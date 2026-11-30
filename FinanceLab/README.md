@@ -46,7 +46,18 @@ Le tableau blanc se pilote par un **ruban** à onglets et groupes libellés (rep
 - **Couleurs** façon Office : couleurs du thème avec 5 nuances (éclaircies 80/60/40 %, assombries 25/50 %), couleurs standard, couleurs récentes, « Autres couleurs… » (roue + transparence).
 - **Texte** : double-clic sur un élément (ou « Texte… ») pour la saisie multiligne ; une ligne commençant par « - » devient une puce.
 - **Polices** du texte : SF Pro, SF Pro Display, Valky, serif, serif italique, mono, **plus toute police `.ttf/.otf` déposée dans `assets/fonts/`** (10 au plus). Elles sont rastérisées en grand pour rester nettes au zoom.
-- Raccourcis : **Ctrl+D** dupliquer, **Suppr** effacer, poignée blanche = redimensionner.
+- **Disposition** : 8 poignées de redimensionnement, **poignée ronde de rotation** (Maj = pas de 15°, ou champ « Rotation » du ruban),
+  **sélection multiple** (Maj+clic), **groupes** (Ctrl+G / Ctrl+Maj+G, contour violet), ordre d'empilement, déplacement au clavier (flèches, Maj = 10).
+  Une modification de format faite sur la sélection multiple n'est reportée que pour la propriété changée.
+- **Pinceau** (Reproduire la mise en forme) dans l'onglet Accueil.
+- **Mini-barre** flottante au-dessus de l'élément sélectionné (taille, gras, souligné, couleurs, dupliquer, supprimer), comme dans PowerPoint.
+- Raccourcis : **Ctrl+D** dupliquer, **Suppr** effacer, **Échap** désélectionner.
+
+## Verre liquide (modéré)
+Matériau inspiré de macOS Tahoe, réservé aux éléments qui flottent au-dessus du contenu : le **ruban** du tableau blanc,
+la **palette** d'épaisseur / opacité et la **mini-barre** de mise en forme. Shader GLSL : réfraction en lentille sur les bords
+(avec une légère dispersion), flou, vibrance, reflets spéculaires du pourtour éclairé en haut à gauche, voile clair supérieur.
+Le canevas passe sous le ruban (le contenu reste visible par transparence). Sans OpenGL 3.3, repli sur un verre givré dessiné à l'ImDrawList.
 
 ## Outils issus du montage vidéo
 - **Fonds procéduraux** (shaders GLSL) : grille, papier, pointillés, millimétré, ardoise, dégradé, nuit — ils suivent le zoom et le déplacement.

@@ -63,17 +63,28 @@ struct Shape {
     int alignH = 0, alignV = 0;                    // 0 gauche/haut, 1 centre, 2 droite/bas
     bool bold = false, underline = false, textShadow = false, textOutline = false, bullets = false;
     float lineSpacing = 1.2f;
+    // --- disposition
+    float rot = 0;                                 // rotation en degrés autour du centre (sens horaire)
+    int group = 0;                                 // 0 = aucun groupe
 };
+
+// Copie la mise en forme (pinceau « Reproduire la mise en forme ») sans toucher géométrie, texte, ni groupe.
+inline void CopyStyle(Shape& dst, const Shape& src) {
+    Shape keep = dst;
+    dst = src;
+    dst.id = keep.id; dst.kind = keep.kind; dst.x = keep.x; dst.y = keep.y; dst.w = keep.w; dst.h = keep.h;
+    dst.text = keep.text; dst.sub = keep.sub; dst.rot = keep.rot; dst.group = keep.group;
+}
 
 // Sérialisation « clé=valeur » du style (colonne wb_shapes.style) : lisible et tolérante aux ajouts.
 inline std::string ShapeStyleToString(const Shape& h) {
     char b[1024];
     std::snprintf(b, sizeof b,
         "fill=%d fa=%g c2=%g,%g,%g,%g angle=%g outline=%d lc=%g,%g,%g,%g dash=%d radius=%g fx=%d%d%d%d%d%d "
-        "fs=%g tc=%g,%g,%g,%g ah=%d av=%d bold=%d ul=%d ts=%d to=%d bul=%d ls=%g font=",
+        "fs=%g tc=%g,%g,%g,%g ah=%d av=%d bold=%d ul=%d ts=%d to=%d bul=%d ls=%g rot=%g grp=%d font=",
         h.fill, h.fillAlpha, h.c2[0], h.c2[1], h.c2[2], h.c2[3], h.angle, (int)h.outline, h.lc[0], h.lc[1], h.lc[2], h.lc[3], h.dash, h.radius,
         (int)h.shadow, (int)h.glow, (int)h.gloss, (int)h.bevel, (int)h.neon, (int)h.glass,
-        h.fontSize, h.tc[0], h.tc[1], h.tc[2], h.tc[3], h.alignH, h.alignV, (int)h.bold, (int)h.underline, (int)h.textShadow, (int)h.textOutline, (int)h.bullets, h.lineSpacing);
+        h.fontSize, h.tc[0], h.tc[1], h.tc[2], h.tc[3], h.alignH, h.alignV, (int)h.bold, (int)h.underline, (int)h.textShadow, (int)h.textOutline, (int)h.bullets, h.lineSpacing, h.rot, h.group);
     return std::string(b) + h.font;               // la police en dernier : son nom peut contenir des espaces
 }
 inline void ShapeStyleFromString(Shape& h, const std::string& s) {
@@ -95,6 +106,7 @@ inline void ShapeStyleFromString(Shape& h, const std::string& s) {
         else if (k == "ah") h.alignH = (int)d; else if (k == "av") h.alignV = (int)d;
         else if (k == "bold") h.bold = d != 0; else if (k == "ul") h.underline = d != 0; else if (k == "ts") h.textShadow = d != 0;
         else if (k == "to") h.textOutline = d != 0; else if (k == "bul") h.bullets = d != 0; else if (k == "ls") h.lineSpacing = (float)d;
+        else if (k == "rot") h.rot = (float)d; else if (k == "grp") h.group = (int)d;
     }
 }
 

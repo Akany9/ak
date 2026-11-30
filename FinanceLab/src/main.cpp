@@ -564,27 +564,43 @@ public:
     }
 
     // ---------------------------------------------------------------- onglet Whiteboard (barre d'outils + inspecteur)
+    // Le canevas occupe toute la zone ; le ruban flotte par-dessus en verre liquide (le contenu défile dessous).
+    float RibbonHeight() const {
+        float tabsH = ImGui::GetFontSize() + ui::S(10);
+        float bodyH = ui::ribbon::ContentHeight() + ImGui::GetFontSize() * 0.84f + ui::S(8) + ImGui::GetStyle().ScrollbarSize;
+        return tabsH + (ribbonCollapsed ? 0 : bodyH + ui::S(6)) + ui::S(14);
+    }
     void BoardTab() {
-        Ribbon();
-        ImGui::Spacing();
-        float iw = showInspector ? ui::S(268) : 0.0f;
-        auto o = wb.Render(doc, ImVec2(showInspector ? -iw - ui::S(10) : 0, 0), dark);
+        ImVec2 p0 = ImGui::GetCursorScreenPos(), avail = ImGui::GetContentRegionAvail();
+        float iw = showInspector ? ui::S(268) : 0.0f, cw = showInspector ? avail.x - iw - ui::S(10) : avail.x;
+        float rh = RibbonHeight(), m = ui::S(10);
+        wb.topInset = rh + m;
+        auto o = wb.Render(doc, ImVec2(cw, avail.y), dark);
         if (o.changed) Commit(o.label);
-        if (showInspector) { ImGui::SameLine(0, ui::S(10)); Inspector(iw); }
+        ImGui::SetCursorScreenPos({p0.x + m, p0.y + m});
+        Ribbon(cw - m * 2, rh);
+        if (showInspector) { ImGui::SetCursorScreenPos({p0.x + cw + ui::S(10), p0.y}); Inspector(iw); }
     }
 
     // ================================================================ ruban (PowerPoint / Word)
-    void Ribbon() {
+    void Ribbon(float width, float height) {
         namespace rb = ui::ribbon;
         Shape* sel = wb.Selected(doc);
         int selId = sel ? sel->id : -1;
         if (selId != ribbonSeen) { if (selId > 0) ribbonTab = 2; else if (ribbonTab == 2) ribbonTab = 0; ribbonSeen = selId; }
         if (!sel && ribbonTab == 2) ribbonTab = 0;
-        float tabsH = ImGui::GetFontSize() + ui::S(10);
         float bodyH = rb::ContentHeight() + ImGui::GetFontSize() * 0.84f + ui::S(8) + ImGui::GetStyle().ScrollbarSize;
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ui::S(ImVec2(10, 6)));
-        ui::BeginCard("ribbon", ImVec2(0, tabsH + (ribbonCollapsed ? 0 : bodyH + ui::S(6)) + ui::S(12)), ImGuiWindowFlags_NoScrollbar);
-        ImGui::PopStyleVar();
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ui::S(ImVec2(12, 7)));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 0);
+        ImGui::BeginChild("ribbon", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+        ImGui::PopStyleVar(2);
+        {   // matériau verre liquide sous tout le ruban
+            ImVec2 a = ImGui::GetWindowPos(), b(a.x + ImGui::GetWindowWidth(), a.y + ImGui::GetWindowHeight());
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->PushClipRect({a.x - 20, a.y - 20}, {b.x + 20, b.y + 20}, false);
+            ui::fx::LiquidPanel(dl, a, b, ui::S(18), dark, 0.9f);
+            dl->PopClipRect();
+        }
         // onglets
         const char* all[] = {"Accueil", "Insertion", "Format de la forme", "Création", "Affichage"};
         std::vector<const char*> names; std::vector<int> map;
@@ -599,7 +615,8 @@ public:
                 else { dl->AddLine({mx - k, my + k * 0.5f}, {mx, my - k * 0.5f}, c, ui::S(1.6f)); dl->AddLine({mx, my - k * 0.5f}, {mx + k, my + k * 0.5f}, c, ui::S(1.6f)); }
             }, ribbonCollapsed ? "Afficher le ruban" : "Réduire le ruban")) ribbonCollapsed = !ribbonCollapsed;
         if (!ribbonCollapsed) {
-            ImGui::Separator();
+            ImGui::GetWindowDrawList()->AddLine({ImGui::GetWindowPos().x + ui::S(12), ImGui::GetCursorScreenPos().y - ui::S(2)},
+                {ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ui::S(12), ImGui::GetCursorScreenPos().y - ui::S(2)}, ui::U32(ui::Pal().hairline), 1);
             ImGui::BeginChild("rbody", ImVec2(0, bodyH), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoBackground);
             ImGui::SetCursorPos({ImGui::GetCursorPosX(), ImGui::GetCursorPosY() + ui::S(2)});
             switch (ribbonTab) {
@@ -611,7 +628,7 @@ public:
             }
             ImGui::EndChild();
         }
-        ui::EndCard();
+        ImGui::EndChild();
     }
 
     void RibbonHome(Shape* sel) {
@@ -640,11 +657,24 @@ public:
 
         rb::BeginGroup("Édition");
         ImGui::BeginDisabled(!sel);
-        if (ui::Button("Dupliquer")) { if (wb.Duplicate(doc)) Commit("Dupliquer un élément"); }
-        ImGui::SameLine(); if (ui::Button("Supprimer")) { int id = sel->id; doc.shapes.erase(std::remove_if(doc.shapes.begin(), doc.shapes.end(), [&](const Shape& h) { return h.id == id; }), doc.shapes.end()); wb.Deselect(); Commit("Supprimer un élément"); }
+        if (ui::Button("Dupliquer")) { if (wb.Duplicate(doc)) Commit("Dupliquer"); }
+        ImGui::SameLine(); if (ui::Button("Supprimer")) { if (wb.DeleteSelection(doc)) Commit("Supprimer"); }
+        ImGui::SameLine(); if (ui::Button("Pinceau", {0, 0}, wb.PainterActive())) { wb.StartPainter(*sel); status = "Pinceau : cliquez l'élément qui doit recevoir la mise en forme"; }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Reproduire la mise en forme de l'élément sélectionné");
         if (ui::Button("Premier plan")) { if (wb.Reorder(doc, +1)) Commit("Premier plan"); }
         ImGui::SameLine(); if (ui::Button("Arrière-plan")) { if (wb.Reorder(doc, -1)) Commit("Arrière-plan"); }
         ImGui::EndDisabled();
+        rb::EndGroup();
+
+        rb::BeginGroup("Organiser");
+        ImGui::BeginDisabled(wb.SelectionIds().size() < 2);
+        if (ui::Button("Grouper")) { if (wb.Group(doc)) Commit("Grouper"); }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Ctrl+G  ·  Maj+clic pour sélectionner plusieurs éléments");
+        ImGui::BeginDisabled(!sel);
+        if (ui::Button("Dissocier")) { if (wb.Ungroup(doc)) Commit("Dissocier"); }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Ctrl+Maj+G");
         ImGui::SameLine(); if (ui::Button("Effacer les tracés")) { doc.strokes.clear(); Commit("Effacer les tracés"); }
         rb::EndGroup();
     }
@@ -705,6 +735,7 @@ public:
     void RibbonFormat(Shape& h) {
         namespace rb = ui::ribbon;
         std::string label;                  // libellé du journal si une modification ponctuelle a eu lieu
+        const Shape before = h;             // pour reporter les seules propriétés modifiées sur la sélection multiple
         auto deact = [&](const char* l) { if (ImGui::IsItemDeactivatedAfterEdit()) label = l; };
         bool line = h.kind == (int)ShapeKind::Arrow;
 
@@ -749,6 +780,14 @@ public:
         if (ui::shapes::IsBoxy(h.kind)) { ImGui::SameLine(); ImGui::SetNextItemWidth(ui::S(78)); ImGui::DragFloat("##rad", &h.radius, 0.3f, 0, 60, "arrondi %.0f"); deact("Arrondi des angles"); }
         ImGui::PopID();
         rb::EndGroup();
+
+        if (!line) {
+            rb::BeginGroup("Rotation");
+            ImGui::SetNextItemWidth(ui::S(78)); ImGui::DragFloat("##rot", &h.rot, 0.5f, -180, 180, "%.0f°"); deact("Rotation");
+            if (ui::Button("↺ 90°")) { h.rot -= 90; if (h.rot <= -180) h.rot += 360; label = "Rotation"; }
+            ImGui::SameLine(0, ui::S(3)); if (ui::Button("0°")) { h.rot = 0; label = "Rotation"; }
+            rb::EndGroup();
+        }
 
         rb::BeginGroup("Effets de forme");
         ImGui::PushID("fx");
@@ -807,7 +846,7 @@ public:
             rb::EndGroup();
 
         }
-        if (!label.empty()) Commit(label);
+        if (!label.empty()) { wb.PropagateStyle(doc, before, h); Commit(label); }
     }
 
     void RibbonDesign() {
@@ -1129,7 +1168,7 @@ public:
                 if (k != ShapeKind::Title) { e.w = w; e.h = h; }
                 e.text = t; e.sub = sub; s.shapes.push_back(e); return s.shapes.back(); };
             shape(ShapeKind::Title, 560, 380, 0, 0, "Gestion du risque", "", 0.11f, 0.11f, 0.13f);
-            shape(ShapeKind::Note, 1040, 380, 175, 150, "VaR 99 % sur 10 jours : multiplier la VaR 1 jour par racine de 10.", "", 1, 0.84f, 0.04f);
+            shape(ShapeKind::Note, 1040, 380, 175, 150, "VaR 99 % sur 10 jours : multiplier la VaR 1 jour par racine de 10.", "", 1, 0.84f, 0.04f).rot = -4;
             shape(ShapeKind::Arrow, 1030, 450, -120, 40, "", "", 0.88f, 0.22f, 0.24f);
             shape(ShapeKind::LowerThird, 60, 420, 360, 66, "Black-Scholes-Merton", "Prix d'un call européen sans dividende", 0.0f, 0.48f, 1.0f);
             { Shape& b = shape(ShapeKind::Bubble, 600, 470, 230, 64, "Le BFR se finance par le FRNG.", "", 1, 1, 1);

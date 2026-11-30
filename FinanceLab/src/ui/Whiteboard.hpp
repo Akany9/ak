@@ -5,6 +5,7 @@
 #include "MathRender.hpp"
 #include "PdfView.hpp"
 #include "ShapeRender.hpp"
+#include "Ribbon.hpp"
 #include "Theme.hpp"
 #include "imgui_stdlib.h"
 #include <algorithm>
@@ -30,13 +31,14 @@ public:
     float brush = 3.5f, opacity = 1.0f;
     int activeLayer = 0;
     int shapeKind = (int)ShapeKind::Note;  // élément posé par l'outil « Élément »
+    float topInset = 0;                    // hauteur du ruban flottant posé sur le canevas (verre liquide)
     PdfDocument pdf;                       // support de cours en arrière-plan
     bool pdfVisible = true;
     float pdfOpacity = 1.0f;
 
     bool LoadPdf(const std::string& path) {
         bool ok = pdf.Load(path);
-        if (ok) { pan_ = {40.0f, 24.0f}; zoom_ = 1.0f; }   // page à gauche : la marge de droite sert aux annotations
+        if (ok) { pan_ = {40.0f, 24.0f + topInset}; zoom_ = 1.0f; }   // page à gauche : la marge de droite sert aux annotations
         return ok;
     }
     void ClosePdf() { pdf.Close(); }
@@ -58,6 +60,7 @@ public:
         ImDrawList* dl = ImGui::GetWindowDrawList();
         origin_ = ImGui::GetCursorScreenPos();
         ImVec2 avail = ImGui::GetContentRegionAvail();
+        if (topInset > 0 && !insetApplied_) { pan_.y += topInset; insetApplied_ = true; }
         float statusH = S(34);                                          // réservé à la barre d'état
         ImVec2 maxp(origin_.x + avail.x, origin_.y + avail.y - statusH);
         ImVec2 canvas(avail.x, std::max(40.0f, avail.y - statusH));
@@ -71,6 +74,7 @@ public:
         if (shaderBg) fx::Backdrop(dl, {{origin_.x, origin_.y, maxp.x, maxp.y}, lk.backdrop, dark ? 1 : 0, pan_.x, pan_.y, zoom_});
         else if (!havePdf) DrawGrid(dl, origin_, maxp, dark);
 
+        ImGui::SetNextItemAllowOverlap();
         ImGui::InvisibleButton("##wbhit", canvas, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
         bool hovered = ImGui::IsItemHovered();
         ImGuiIO& io = ImGui::GetIO();
@@ -89,8 +93,9 @@ public:
 
         dl->PushClipRect(origin_, maxp, true);
         if (havePdf) pdf.Render(dl, origin_, canvas, pan_, zoom_, pdfOpacity);
-        for (auto& h : doc.shapes) DrawShape(dl, h, h.id == selectedShape_);
-        if (creating_) DrawShape(dl, newShape_, true);
+        PruneSelection(doc);
+        for (auto& h : doc.shapes) DrawShape(dl, h);
+        if (creating_) DrawShape(dl, newShape_);
         for (auto& k : doc.strokes) DrawStroke(dl, doc, k);
         if (drawing_) DrawStroke(dl, doc, cur_);
         DrawDiagram(dl, doc, boardDark_);
@@ -98,14 +103,14 @@ public:
         if (lk.grade && fx::Available())
             fx::Grade(dl, {{origin_.x, origin_.y, maxp.x, maxp.y}, lk.preset, lk.mix, lk.exposure, lk.contrast, lk.saturation, lk.temperature, lk.tint,
                            lk.fade, lk.sharpen, lk.vignette, lk.grain, lk.aberration, lk.letterbox ? 1 : 0});
+        DrawSelection(dl, doc);
         dl->PopClipRect();
+        dark_ = dark;
+        MiniBar(doc, out);
 
         // HUD Procreate : taille et opacité, sur une palette en verre dépoli
-        ImVec2 ga(origin_.x + S(10), origin_.y + S(12)), gb(ga.x + S(36), ga.y + S(268));
-        if (fx::Available()) fx::Glass(dl, {{ga.x, ga.y, gb.x, gb.y}, S(14), S(2.2f), {dark ? 0.12f : 0.97f, dark ? 0.12f : 0.97f, dark ? 0.14f : 0.98f, 0.42f}});
-        else dl->AddRectFilled(ga, gb, dark ? IM_COL32(40, 40, 44, 220) : IM_COL32(250, 250, 252, 225), S(14));
-        dl->AddRect(ga, gb, dark ? IM_COL32(255, 255, 255, 38) : IM_COL32(0, 0, 0, 30), S(14));
-        dl->AddLine({ga.x + S(10), ga.y + S(1)}, {gb.x - S(10), ga.y + S(1)}, IM_COL32(255, 255, 255, dark ? 40 : 200), S(1));
+        ImVec2 ga(origin_.x + S(10), origin_.y + topInset + S(12)), gb(ga.x + S(36), ga.y + S(268));
+        fx::LiquidPanel(dl, ga, gb, S(18), dark, 0.8f);
         ImGui::SetCursorScreenPos({ga.x + S(7), ga.y + S(10)});
         VerticalPill("##size", &brush, 1.0f, 30.0f, S(ImVec2(22, 116)));
         if (ImGui::IsItemHovered() || ImGui::IsItemActive()) ImGui::SetTooltip("Épaisseur : %.1f", brush);
@@ -116,10 +121,8 @@ public:
         // Barre d'état + édition de l'objet sélectionné
         ImGui::SetCursorScreenPos({origin_.x + S(6), maxp.y + S(6)});
         ImGui::TextDisabled("Zoom %.0f %%  ·  molette : zoom  ·  clic milieu ou Espace+glisser : déplacer", zoom_ * 100.0f);
-        if (selectedShape_ > 0) {
-            if (FindShape(doc, selectedShape_)) { ImGui::SameLine(); ImGui::TextDisabled("·  double-clic : modifier le texte  ·  Ctrl+D : dupliquer  ·  Suppr : effacer  ·  onglet « Format de la forme » du ruban"); }
-            else selectedShape_ = -1;
-        }
+        if (painter_) { ImGui::SameLine(); ImGui::TextColored(Pal().accent, "·  Pinceau : cliquez l'élément qui doit recevoir la mise en forme (Échap pour annuler)"); }
+        else if (!sel_.empty()) { ImGui::SameLine(); ImGui::TextDisabled(sel_.size() > 1 ? "·  %zu éléments  ·  Ctrl+G grouper  ·  Ctrl+Maj+G dissocier  ·  flèches : déplacer" : "·  double-clic : texte  ·  poignée ronde : rotation (Maj = 15°)  ·  Ctrl+D dupliquer  ·  flèches : déplacer%.0zu", sel_.size() > 1 ? sel_.size() : (size_t)0); }
         TextEditor(doc, out);
         if (selectedEq_ > 0) {
             Equation* q = FindEq(doc, selectedEq_);
@@ -145,8 +148,8 @@ public:
         return out;
     }
 
-    void ResetView() { pan_ = {40, 40}; zoom_ = 1.0f; selected_ = selectedEq_ = selectedShape_ = -1; drawing_ = creating_ = false; }
-    void Deselect() { selected_ = selectedEq_ = selectedShape_ = -1; }
+    void ResetView() { pan_ = {40, 40 + topInset}; zoom_ = 1.0f; selected_ = selectedEq_ = -1; ClearSel(); drawing_ = creating_ = false; }
+    void Deselect() { selected_ = selectedEq_ = -1; ClearSel(); painter_ = false; }
 
 private:
     ImVec2 origin_{0, 0}, pan_{40, 40};
@@ -160,6 +163,14 @@ private:
     // éléments
     int selectedShape_ = -1, dragShape_ = -1; bool resizing_ = false, creating_ = false, shapeMoved_ = false;
     Shape newShape_; ImVec2 anchor_{0, 0};
+    bool insetApplied_ = false, dark_ = false;
+    // sélection multiple, groupes, pinceau
+    std::vector<int> sel_;
+    bool painter_ = false; Shape painterSrc_;
+    enum class Mode { None, Move, Rotate, Resize, ArrowEnd } mode_ = Mode::None;
+    int handle_ = 0;
+    struct Frame { ImVec2 c; float hw, hh, rad; };
+    Frame start_{};
 
     ImVec2 ToScreen(ImVec2 w) const { return {origin_.x + pan_.x + w.x * zoom_, origin_.y + pan_.y + w.y * zoom_}; }
     ImVec2 ToWorld(ImVec2 s) const { return {(s.x - origin_.x - pan_.x) / zoom_, (s.y - origin_.y - pan_.y) / zoom_}; }
@@ -182,6 +193,15 @@ private:
         }
         return {x0, y0, x1, y1};
     }
+    static ImVec2 Rot(ImVec2 v, float a) { float c = std::cos(a), sn = std::sin(a); return {v.x * c - v.y * sn, v.x * sn + v.y * c}; }
+    static Frame FrameOf(const Shape& h) { ImVec4 b = Bounds(h); return {{(b.x + b.z) * 0.5f, (b.y + b.w) * 0.5f}, (b.z - b.x) * 0.5f, (b.w - b.y) * 0.5f, h.rot * IM_PI / 180.0f}; }
+    static ImVec2 LocalOf(const Frame& f, ImVec2 w) { return Rot({w.x - f.c.x, w.y - f.c.y}, -f.rad); }
+    static ImVec2 WorldOf(const Frame& f, ImVec2 l) { ImVec2 r = Rot(l, f.rad); return {f.c.x + r.x, f.c.y + r.y}; }
+    static ImVec2 HandleLocal(int i, float hw, float hh) {
+        static const float hx[8] = {-1, 0, 1, 1, 1, 0, -1, -1}, hy[8] = {-1, -1, -1, 0, 1, 1, 1, 0};
+        return {hx[i] * hw, hy[i] * hh};
+    }
+    ImVec2 RotHandle(const Frame& f) const { return ToScreen(WorldOf(f, {0, -f.hh - 26 / zoom_})); }
     Shape* HitShape(ProjectState& d, ImVec2 w) const {
         for (auto it = d.shapes.rbegin(); it != d.shapes.rend(); ++it) {
             if (it->kind == (int)ShapeKind::Arrow) {
@@ -191,15 +211,24 @@ private:
                 if (std::hypot(w.x - (a.x + t * (b.x - a.x)), w.y - (a.y + t * (b.y - a.y))) < 8 / zoom_) return &*it;
                 continue;
             }
-            ImVec4 r = Bounds(*it);
-            if (w.x >= r.x && w.x <= r.z && w.y >= r.y && w.y <= r.w) return &*it;
+            Frame f = FrameOf(*it); ImVec2 l = LocalOf(f, w);
+            if (std::fabs(l.x) <= f.hw && std::fabs(l.y) <= f.hh) return &*it;
         }
         return nullptr;
     }
-    ImVec2 HandlePos(const Shape& h) const {
-        if (h.kind == (int)ShapeKind::Arrow) return ToScreen({h.x + h.w, h.y + h.h});
-        ImVec4 r = Bounds(h); return ToScreen({r.z, r.w});
+    bool IsSel(int id) const { return std::find(sel_.begin(), sel_.end(), id) != sel_.end(); }
+    void ClearSel() { sel_.clear(); selectedShape_ = -1; mode_ = Mode::None; }
+    void SelectWithGroup(ProjectState& d, int id) {
+        sel_.clear(); Shape* h = FindShape(d, id);
+        if (h && h->group) { for (auto& e : d.shapes) if (e.group == h->group) sel_.push_back(e.id); }
+        else sel_.push_back(id);
+        selectedShape_ = id;
     }
+    void PruneSelection(ProjectState& d) {
+        sel_.erase(std::remove_if(sel_.begin(), sel_.end(), [&](int id) { return !FindShape(d, id); }), sel_.end());
+        if (selectedShape_ > 0 && !IsSel(selectedShape_)) selectedShape_ = sel_.empty() ? -1 : sel_.back();
+    }
+
 public:
     // Élément prêt à poser, couleur principale = couleur de l'encre ; style par défaut du type.
     static Shape DefaultShape(int kind, const float* rgb) {
@@ -224,22 +253,72 @@ public:
         return h;
     }
     Shape* Selected(ProjectState& d) { return selectedShape_ > 0 ? FindShape(d, selectedShape_) : nullptr; }
-    void Select(int id) { selectedShape_ = id; selected_ = selectedEq_ = -1; }
+    void Select(int id) { sel_ = {id}; selectedShape_ = id; selected_ = selectedEq_ = -1; }
+    const std::vector<int>& SelectionIds() const { return sel_; }
+    void StartPainter(const Shape& src) { painter_ = true; painterSrc_ = src; tool = Tool::Element; }
+    bool PainterActive() const { return painter_; }
+    // Supprime tous les éléments sélectionnés.
+    bool DeleteSelection(ProjectState& d) {
+        if (sel_.empty()) return false;
+        d.shapes.erase(std::remove_if(d.shapes.begin(), d.shapes.end(), [&](const Shape& h) { return IsSel(h.id); }), d.shapes.end());
+        ClearSel(); return true;
+    }
+    bool Group(ProjectState& d) {
+        if (sel_.size() < 2) return false;
+        int g = 1; for (auto& e : d.shapes) g = std::max(g, e.group + 1);
+        for (int id : sel_) if (Shape* h = FindShape(d, id)) h->group = g;
+        return true;
+    }
+    bool Ungroup(ProjectState& d) {
+        bool any = false;
+        for (int id : sel_) if (Shape* h = FindShape(d, id)) if (h->group) { h->group = 0; any = true; }
+        return any;
+    }
+    // Reporte sur les autres éléments sélectionnés uniquement les propriétés modifiées sur l'élément principal.
+    void PropagateStyle(ProjectState& d, const Shape& before, const Shape& after) {
+        if (sel_.size() < 2) return;
+        auto split = [](const std::string& st) {
+            std::vector<std::string> kv; size_t fp = st.find(" font=");
+            std::string head = st.substr(0, fp); size_t i = 0;
+            while (i < head.size()) { size_t e = head.find(' ', i); if (e == std::string::npos) e = head.size(); kv.push_back(head.substr(i, e - i)); i = e + 1; }
+            kv.push_back(fp == std::string::npos ? "" : st.substr(fp)); return kv;
+        };
+        auto A = split(ShapeStyleToString(before)), B = split(ShapeStyleToString(after));
+        for (int id : sel_) {
+            if (id == after.id) continue;
+            Shape* o = FindShape(d, id); if (!o) continue;
+            for (size_t k = 0; k < B.size() && k < A.size(); ++k) {
+                if (A[k] == B[k] || B[k].rfind("rot=", 0) == 0 || B[k].rfind("grp=", 0) == 0) continue;
+                ShapeStyleFromString(*o, k + 1 == B.size() ? B[k] : B[k]);
+            }
+            if (before.r != after.r || before.g != after.g || before.b != after.b || before.a != after.a) { o->r = after.r; o->g = after.g; o->b = after.b; o->a = after.a; }
+            if (before.stroke != after.stroke) o->stroke = after.stroke;
+        }
+    }
     void EditText(int id) { editing_ = id; editFocus_ = true; }
     static int NextShapeId(const ProjectState& d) { int id = 1; for (auto& e : d.shapes) id = std::max(id, e.id + 1); return id; }
     // Duplique l'élément sélectionné (décalé), comme Ctrl+D dans PowerPoint.
     bool Duplicate(ProjectState& d) {
-        Shape* h = Selected(d); if (!h) return false;
-        Shape c = *h; c.id = NextShapeId(d); c.x += 24; c.y += 24; d.shapes.push_back(c); selectedShape_ = c.id; return true;
-    }
-    // Ordre d'empilement : +1 premier plan, -1 arrière-plan.
-    bool Reorder(ProjectState& d, int dir) {
-        for (size_t i = 0; i < d.shapes.size(); ++i) if (d.shapes[i].id == selectedShape_) {
-            Shape c = d.shapes[i]; d.shapes.erase(d.shapes.begin() + i);
-            if (dir > 0) d.shapes.push_back(c); else d.shapes.insert(d.shapes.begin(), c);
-            return true;
+        if (sel_.empty()) return false;
+        std::vector<int> fresh; int g0 = 1; for (auto& e : d.shapes) g0 = std::max(g0, e.group + 1);
+        std::vector<std::pair<int, int>> gmap;
+        std::vector<Shape> copies;
+        for (auto& e : d.shapes) if (IsSel(e.id)) copies.push_back(e);
+        for (auto& c : copies) {
+            c.id = NextShapeId(d); c.x += 24; c.y += 24;
+            if (c.group) { int ng = 0; for (auto& m : gmap) if (m.first == c.group) ng = m.second; if (!ng) { ng = g0++; gmap.push_back({c.group, ng}); } c.group = ng; }
+            d.shapes.push_back(c); fresh.push_back(c.id);
         }
-        return false;
+        sel_ = fresh; selectedShape_ = fresh.back(); return true;
+    }
+    // Ordre d'empilement : +1 premier plan, -1 arrière-plan (la sélection garde son ordre interne).
+    bool Reorder(ProjectState& d, int dir) {
+        if (sel_.empty()) return false;
+        std::vector<Shape> a, b;
+        for (auto& e : d.shapes) (IsSel(e.id) ? a : b).push_back(e);
+        d.shapes = dir > 0 ? b : a; auto& rest = dir > 0 ? a : b;
+        d.shapes.insert(d.shapes.end(), rest.begin(), rest.end());
+        return true;
     }
 private:
     int editing_ = -1; bool editFocus_ = false; std::string editBefore_;
@@ -349,25 +428,65 @@ private:
             }
         }
         else if (tool == Tool::Element) {
+            Shape* pr = Selected(doc);
             if (clicked) {
-                Shape* sel = selectedShape_ > 0 ? FindShape(doc, selectedShape_) : nullptr;
-                ImVec2 hp = sel ? HandlePos(*sel) : ImVec2(-1e9f, -1e9f);
-                if (sel && std::hypot(io.MousePos.x - hp.x, io.MousePos.y - hp.y) < S(9)) { resizing_ = true; dragShape_ = sel->id; }
-                else if (Shape* hit = HitShape(doc, w)) { dragShape_ = selectedShape_ = hit->id; }
-                else {
-                    selectedShape_ = -1; creating_ = true; anchor_ = w;
-                    newShape_ = DefaultShape(shapeKind, color); newShape_.x = w.x; newShape_.y = w.y;
-                    if (shapeKind != (int)ShapeKind::Title && shapeKind != (int)ShapeKind::Arrow) { newShape_.w = 0; newShape_.h = 0; }
-                    if (shapeKind == (int)ShapeKind::Arrow) { newShape_.w = 0; newShape_.h = 0; }
+                mode_ = Mode::None;
+                if (pr && !painter_) {
+                    if (pr->kind == (int)ShapeKind::Arrow) {
+                        ImVec2 p0 = ToScreen({pr->x, pr->y}), p1 = ToScreen({pr->x + pr->w, pr->y + pr->h});
+                        if (std::hypot(io.MousePos.x - p0.x, io.MousePos.y - p0.y) < S(8)) { mode_ = Mode::ArrowEnd; handle_ = 0; }
+                        else if (std::hypot(io.MousePos.x - p1.x, io.MousePos.y - p1.y) < S(8)) { mode_ = Mode::ArrowEnd; handle_ = 1; }
+                    } else {
+                        Frame f = FrameOf(*pr); ImVec2 rh = RotHandle(f);
+                        if (std::hypot(io.MousePos.x - rh.x, io.MousePos.y - rh.y) < S(8)) mode_ = Mode::Rotate;
+                        else if (pr->kind != (int)ShapeKind::Title)
+                            for (int i = 0; i < 8; ++i) { ImVec2 hp = ToScreen(WorldOf(f, HandleLocal(i, f.hw, f.hh)));
+                                if (std::fabs(io.MousePos.x - hp.x) < S(7) && std::fabs(io.MousePos.y - hp.y) < S(7)) { mode_ = Mode::Resize; handle_ = i; break; } }
+                        start_ = f;
+                    }
+                    if (mode_ != Mode::None) dragShape_ = pr->id;
+                }
+                if (mode_ == Mode::None) {
+                    if (Shape* hit = HitShape(doc, w)) {
+                        if (painter_) { CopyStyle(*hit, painterSrc_); painter_ = false; Select(hit->id); out.changed = true; out.label = "Reproduire la mise en forme"; }
+                        else if (io.KeyShift) {
+                            if (IsSel(hit->id)) sel_.erase(std::remove(sel_.begin(), sel_.end(), hit->id), sel_.end());
+                            else { if (hit->group) { for (auto& e : doc.shapes) if (e.group == hit->group && !IsSel(e.id)) sel_.push_back(e.id); } else sel_.push_back(hit->id); }
+                            selectedShape_ = IsSel(hit->id) ? hit->id : (sel_.empty() ? -1 : sel_.back());
+                        } else {
+                            if (!IsSel(hit->id)) SelectWithGroup(doc, hit->id);
+                            selectedShape_ = hit->id; mode_ = Mode::Move; dragShape_ = hit->id;
+                        }
+                    } else if (!io.KeyShift) {
+                        painter_ = false; ClearSel(); creating_ = true; anchor_ = w;
+                        newShape_ = DefaultShape(shapeKind, color); newShape_.x = w.x; newShape_.y = w.y;
+                        if (shapeKind != (int)ShapeKind::Title) { newShape_.w = 0; newShape_.h = 0; }
+                    }
                 }
             }
             if (down && (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
                 if (creating_ && newShape_.kind != (int)ShapeKind::Title) { newShape_.w = w.x - anchor_.x; newShape_.h = w.y - anchor_.y; }
-                else if (dragShape_ > 0) if (Shape* h = FindShape(doc, dragShape_)) {
-                    if (resizing_ && h->kind != (int)ShapeKind::Title) {
-                        if (h->kind == (int)ShapeKind::Arrow) { h->w = w.x - h->x; h->h = w.y - h->y; }
-                        else { h->w = std::max(24.0f, w.x - h->x); h->h = std::max(18.0f, w.y - h->y); }
-                    } else if (!resizing_) { h->x += io.MouseDelta.x / zoom_; h->y += io.MouseDelta.y / zoom_; }
+                else if (mode_ == Mode::Move) {
+                    for (int id : sel_) if (Shape* h = FindShape(doc, id)) { h->x += io.MouseDelta.x / zoom_; h->y += io.MouseDelta.y / zoom_; }
+                    shapeMoved_ = true;
+                } else if (Shape* h = dragShape_ > 0 ? FindShape(doc, dragShape_) : nullptr) {
+                    if (mode_ == Mode::Rotate) {
+                        float ang = std::atan2(w.y - start_.c.y, w.x - start_.c.x) * 180.0f / IM_PI + 90.0f;
+                        if (io.KeyShift) ang = std::round(ang / 15.0f) * 15.0f;
+                        while (ang > 180) ang -= 360; while (ang <= -180) ang += 360;
+                        h->rot = std::fabs(ang) < 0.01f ? 0 : ang;
+                    } else if (mode_ == Mode::Resize) {
+                        const Frame& f = start_;
+                        ImVec2 H = HandleLocal(handle_, f.hw, f.hh), A = HandleLocal((handle_ + 4) % 8, f.hw, f.hh), P = LocalOf(f, w);
+                        float x0 = -f.hw, x1 = f.hw, y0 = -f.hh, y1 = f.hh;
+                        if (H.x != 0) { x0 = std::min(A.x, P.x); x1 = std::max(A.x, P.x); if (x1 - x0 < 20) { if (P.x < A.x) x0 = x1 - 20; else x1 = x0 + 20; } }
+                        if (H.y != 0) { y0 = std::min(A.y, P.y); y1 = std::max(A.y, P.y); if (y1 - y0 < 16) { if (P.y < A.y) y0 = y1 - 16; else y1 = y0 + 16; } }
+                        ImVec2 wc = WorldOf(f, {(x0 + x1) * 0.5f, (y0 + y1) * 0.5f});
+                        h->w = x1 - x0; h->h = y1 - y0; h->x = wc.x - h->w * 0.5f; h->y = wc.y - h->h * 0.5f;
+                    } else if (mode_ == Mode::ArrowEnd) {
+                        if (handle_ == 0) { ImVec2 e(h->x + h->w, h->y + h->h); h->x = w.x; h->y = w.y; h->w = e.x - w.x; h->h = e.y - w.y; }
+                        else { h->w = w.x - h->x; h->h = w.y - h->y; }
+                    }
                     shapeMoved_ = true;
                 }
             }
@@ -382,16 +501,30 @@ private:
                         if (h.h < 0) { h.y += h.h; h.h = -h.h; }
                         h.w = std::max(h.w, 24.0f); h.h = std::max(h.h, 18.0f);
                     }
-                    int id = 1; for (auto& e : doc.shapes) id = std::max(id, e.id + 1);
-                    h.id = id; doc.shapes.push_back(h); selectedShape_ = id;
+                    h.id = NextShapeId(doc); doc.shapes.push_back(h); Select(h.id);
                     out.changed = true; out.label = std::string("Nouvel élément : ") + ShapeKindName(h.kind);
-                } else if (shapeMoved_) { out.changed = true; out.label = resizing_ ? "Redimensionner un élément" : "Déplacer un élément"; }
-                shapeMoved_ = resizing_ = false; dragShape_ = -1;
+                } else if (shapeMoved_) {
+                    out.changed = true;
+                    out.label = mode_ == Mode::Rotate ? "Faire pivoter un élément" : mode_ == Mode::Resize || mode_ == Mode::ArrowEnd ? "Redimensionner un élément" : "Déplacer un élément";
+                }
+                shapeMoved_ = false; dragShape_ = -1; mode_ = Mode::None;
             }
-            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) if (Shape* hit = HitShape(doc, w)) { selectedShape_ = hit->id; EditText(hit->id); }
-            if (selectedShape_ > 0 && !io.WantTextInput && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D)) { if (Duplicate(doc)) { out.changed = true; out.label = "Dupliquer un élément"; } }
-            if (selectedShape_ > 0 && !io.WantTextInput && (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
-                DeleteShape(doc, selectedShape_); selectedShape_ = -1; out.changed = true; out.label = "Supprimer un élément"; }
+            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) if (Shape* hit = HitShape(doc, w)) { Select(hit->id); EditText(hit->id); }
+            if (!io.WantTextInput && editing_ <= 0) {
+                if (ImGui::IsKeyPressed(ImGuiKey_Escape)) { painter_ = false; ClearSel(); }
+                if (!sel_.empty()) {
+                    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D)) { if (Duplicate(doc)) { out.changed = true; out.label = "Dupliquer"; } }
+                    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_G)) {
+                        if (io.KeyShift) { if (Ungroup(doc)) { out.changed = true; out.label = "Dissocier"; } }
+                        else if (Group(doc)) { out.changed = true; out.label = "Grouper"; }
+                    }
+                    if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) { if (DeleteSelection(doc)) { out.changed = true; out.label = "Supprimer"; } }
+                    float step = io.KeyShift ? 10.0f : 1.0f; ImVec2 dv(0, 0);
+                    if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) dv.x -= step; if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) dv.x += step;
+                    if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) dv.y -= step; if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) dv.y += step;
+                    if (dv.x != 0 || dv.y != 0) { for (int id : sel_) if (Shape* h = FindShape(doc, id)) { h->x += dv.x; h->y += dv.y; } out.changed = true; out.label = "Déplacer (clavier)"; }
+                }
+            }
         }
         else if (tool == Tool::Equation) {
             if (clicked) {
@@ -410,25 +543,103 @@ private:
             }
         }
         if (tool != Tool::Link) linkFrom_ = -1;
-        if (tool != Tool::Element) { creating_ = false; selectedShape_ = -1; }
+        if (tool != Tool::Element) { creating_ = false; ClearSel(); painter_ = false; }
     }
 
     // ---------------------------------------------------------------- éléments (cartons de montage)
-    void DrawShape(ImDrawList* dl, const Shape& h, bool selected) const {
+    void DrawShape(ImDrawList* dl, const Shape& h) const {
+        if (h.kind == (int)ShapeKind::Arrow) { shapes::Draw(dl, h, ToScreen({h.x, h.y}), ToScreen({h.x + h.w, h.y + h.h}), zoom_, boardDark_); return; }
         ImVec4 bw = Bounds(h);
         ImVec2 tl = ToScreen({bw.x, bw.y}), br = ToScreen({bw.z, bw.w});
-        if (h.kind == (int)ShapeKind::Arrow) shapes::Draw(dl, h, ToScreen({h.x, h.y}), ToScreen({h.x + h.w, h.y + h.h}), zoom_, boardDark_);
-        else if (boardDark_ && !h.text.empty() && shapes::Luma(h.tc) < 0.35f && h.fill == (int)FillType::None) {
-            Shape t = h; t.tc[0] = t.tc[1] = t.tc[2] = 0.94f;       // texte sombre sans fond posé sur ardoise / nuit : passe en clair
-            shapes::Draw(dl, t, tl, br, zoom_, boardDark_);
-        } else shapes::Draw(dl, h, tl, br, zoom_, boardDark_);
-        if (selected) {
-            ImU32 acc = IM_COL32(10, 132, 255, 230);
-            if (h.kind == (int)ShapeKind::Arrow) { dl->AddCircle(ToScreen({h.x, h.y}), S(5), acc, 0, S(1.5f)); }
-            else dl->AddRect({tl.x - S(4), tl.y - S(4)}, {br.x + S(4), br.y + S(4)}, acc, S(4), 0, S(1.2f));
-            ImVec2 hp = HandlePos(h);
-            dl->AddCircleFilled(hp, S(5.5f), IM_COL32(255, 255, 255, 255)); dl->AddCircle(hp, S(5.5f), acc, 0, S(1.5f));
+        Shape t = h;
+        if (boardDark_ && !h.text.empty() && shapes::Luma(h.tc) < 0.35f && h.fill == (int)FillType::None) t.tc[0] = t.tc[1] = t.tc[2] = 0.94f;   // texte sombre sur ardoise / nuit
+        if (h.rot != 0) t.glass = false;               // le verre GPU suit un rectangle d'écran : désactivé une fois pivoté
+        int v0 = dl->VtxBuffer.Size;
+        shapes::Draw(dl, t, tl, br, zoom_, boardDark_);
+        if (h.rot != 0) {                               // rotation de tous les sommets émis (forme, effets et texte)
+            ImVec2 c((tl.x + br.x) * 0.5f, (tl.y + br.y) * 0.5f);
+            float a = h.rot * IM_PI / 180.0f, cs = std::cos(a), sn = std::sin(a);
+            for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+                ImVec2& p = dl->VtxBuffer[i].pos; float dx = p.x - c.x, dy = p.y - c.y;
+                p = {c.x + dx * cs - dy * sn, c.y + dx * sn + dy * cs};
+            }
         }
+    }
+
+    void DrawSelection(ImDrawList* dl, ProjectState& doc) const {
+        ImU32 acc = IM_COL32(10, 132, 255, 230), white = IM_COL32(255, 255, 255, 255);
+        for (int id : sel_) {
+            const Shape* h = nullptr; for (auto& e : doc.shapes) if (e.id == id) h = &e;
+            if (!h) continue;
+            bool primary = id == selectedShape_ && sel_.size() == 1;
+            if (h->kind == (int)ShapeKind::Arrow) {
+                for (ImVec2 p : {ToScreen({h->x, h->y}), ToScreen({h->x + h->w, h->y + h->h})}) { dl->AddCircleFilled(p, S(5.5f), white); dl->AddCircle(p, S(5.5f), acc, 0, S(1.5f)); }
+                continue;
+            }
+            Frame f = FrameOf(*h);
+            float pad = S(4) / zoom_;
+            ImVec2 q[4]; for (int i = 0; i < 4; ++i) q[i] = ToScreen(WorldOf(f, {(i == 1 || i == 2 ? 1 : -1) * (f.hw + pad), (i >= 2 ? 1 : -1) * (f.hh + pad)}));
+            ImU32 lc = h->group ? IM_COL32(175, 82, 222, 230) : acc;
+            dl->AddPolyline(q, 4, lc, ImDrawFlags_Closed, S(1.2f));
+            if (!primary) continue;
+            ImVec2 rh = RotHandle(f), top = ToScreen(WorldOf(f, {0, -f.hh - pad}));
+            dl->AddLine(top, rh, acc, S(1.2f));
+            dl->AddCircleFilled(rh, S(6), white); dl->AddCircle(rh, S(6), acc, 0, S(1.5f));
+            dl->AddCircle(rh, S(2.6f), acc, 0, S(1.2f));
+            if (h->kind != (int)ShapeKind::Title)
+                for (int i = 0; i < 8; ++i) {
+                    ImVec2 p = ToScreen(WorldOf(f, HandleLocal(i, f.hw, f.hh)));
+                    dl->AddRectFilled({p.x - S(4), p.y - S(4)}, {p.x + S(4), p.y + S(4)}, white, S(1.5f));
+                    dl->AddRect({p.x - S(4), p.y - S(4)}, {p.x + S(4), p.y + S(4)}, acc, S(1.5f), 0, S(1.3f));
+                }
+        }
+    }
+
+    // Mini-barre de mise en forme (comme PowerPoint) flottant au-dessus de la sélection, en verre liquide.
+    void MiniBar(ProjectState& doc, WbOutcome& out) {
+        Shape* h = Selected(doc);
+        if (!h || tool != Tool::Element || creating_ || mode_ != Mode::None || editing_ > 0 || painter_) return;
+        namespace rb = ribbon;
+        float fh = ImGui::GetFrameHeight(), sp = S(3), padX = S(10), padY = S(6);
+        bool line = h->kind == (int)ShapeKind::Arrow;
+        int squares = line ? 2 : 6, colors = line ? 1 : 3;
+        float W = squares * fh + colors * (fh + S(10)) + (squares + colors + 1) * sp + S(16) + padX * 2, H = fh + padY * 2;
+        ImVec2 mn(1e9f, 1e9f), mx(-1e9f, -1e9f);
+        if (line) { for (ImVec2 p : {ToScreen({h->x, h->y}), ToScreen({h->x + h->w, h->y + h->h})}) { mn = ImMin(mn, p); mx = ImMax(mx, p); } }
+        else { Frame f = FrameOf(*h); for (int i = 0; i < 4; ++i) { ImVec2 p = ToScreen(WorldOf(f, {(i & 1 ? 1 : -1) * f.hw, (i & 2 ? 1 : -1) * f.hh})); mn = ImMin(mn, p); mx = ImMax(mx, p); } mn.y -= 26; }
+        ImVec2 a((mn.x + mx.x - W) * 0.5f, mn.y - H - S(14));
+        if (a.y < origin_.y + topInset + S(6)) a.y = mx.y + S(16);
+        a.x = std::clamp(a.x, origin_.x + S(54), std::max(origin_.x + S(54), origin_.x + canvasW_ - W - S(8)));
+        a.y = std::clamp(a.y, origin_.y + topInset + S(6), std::max(origin_.y + topInset + S(6), origin_.y + canvasH_ - H - S(6)));
+        ImVec2 b(a.x + W, a.y + H);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        fx::LiquidPanel(dl, a, b, H * 0.5f, dark_, 1.0f);
+        Shape before = *h;
+        std::string label;
+        ImGui::PushID("minibar");
+        ImGui::SetCursorScreenPos({a.x + padX, a.y + padY});
+        auto txt = [&](const char* id, const char* t, const char* tip) {
+            return rb::IconButton(id, false, [&](ImDrawList* d, ImVec2 p, ImVec2 q, ImU32 c) {
+                ImVec2 ts = ImGui::CalcTextSize(t); d->AddText({(p.x + q.x - ts.x) * 0.5f, (p.y + q.y - ts.y) * 0.5f}, c, t); }, tip);
+        };
+        if (!line) {
+            if (txt("##am", "A-", "Réduire le texte")) { h->fontSize = std::max(6.0f, std::round(h->fontSize / 1.15f)); label = "Réduire le texte"; }
+            ImGui::SameLine(0, sp); if (txt("##ap", "A+", "Agrandir le texte")) { h->fontSize = std::min(160.0f, std::round(h->fontSize * 1.15f)); label = "Agrandir le texte"; }
+            ImGui::SameLine(0, sp); if (rb::TextToggle("G", &h->bold, "Gras")) label = "Gras";
+            ImGui::SameLine(0, sp); if (rb::TextToggle("S", &h->underline, "Souligné", nullptr, true)) label = "Souligné";
+            ImGui::SameLine(0, S(8));
+            float c1[4] = {h->r, h->g, h->b, h->a};
+            if (rb::ColorButton("mf", c1, "■", "Remplissage")) { h->r = c1[0]; h->g = c1[1]; h->b = c1[2]; h->a = c1[3]; if (h->fill == (int)FillType::None) h->fill = (int)FillType::Solid; label = "Couleur de remplissage"; }
+            ImGui::SameLine(0, sp);
+        }
+        if (rb::ColorButton("ml", h->lc, "✎", "Contour")) { h->outline = true; label = "Couleur du contour"; }
+        if (!line) { ImGui::SameLine(0, sp); if (rb::ColorButton("mt", h->tc, "A", "Couleur du texte")) label = "Couleur du texte"; }
+        ImGui::SameLine(0, S(8));
+        if (txt("##dup", "⊕", "Dupliquer (Ctrl+D)")) { if (Duplicate(doc)) { out.changed = true; out.label = "Dupliquer"; } ImGui::PopID(); return; }
+        ImGui::SameLine(0, sp);
+        if (txt("##del", "✕", "Supprimer (Suppr)")) { if (DeleteSelection(doc)) { out.changed = true; out.label = "Supprimer"; } ImGui::PopID(); return; }
+        ImGui::PopID();
+        if (!label.empty()) { PropagateStyle(doc, before, *h); out.changed = true; out.label = label; }
     }
 
     void DrawStroke(ImDrawList* dl, const ProjectState& doc, const Stroke& s) const {

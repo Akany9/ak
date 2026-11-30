@@ -23,6 +23,8 @@ struct GradeParams {
     Rect r; int preset; float mix, exposure, contrast, saturation, temperature, tint, fade, sharpen, vignette, grain, aberration; int letterbox;
 };
 struct GlassParams { Rect r; float radius, blur; float tint[4]; };
+// Verre liquide (style macOS Tahoe) : réfraction sur les bords, flou, vibrance, reflets spéculaires du pourtour.
+struct LiquidParams { Rect r; float radius, blur, refract; float tint[4]; int dark; };
 
 namespace detail {
 
@@ -39,7 +41,7 @@ struct Api {
 
 struct State {
     Api gl; bool ok = false;
-    GLuint vao = 0, progBackdrop = 0, progGrade = 0, progGlass = 0, copyTex = 0;
+    GLuint vao = 0, progBackdrop = 0, progGrade = 0, progGlass = 0, progLiquid = 0, copyTex = 0;
     int texW = 0, texH = 0;
 };
 inline State& St() { static State s; return s; }
@@ -178,6 +180,40 @@ void main() {
 }
 )";
 
+inline const char* kLiquidFs = R"(
+uniform sampler2D uTex; uniform vec2 uTexSize; uniform float uRadius, uBlur, uRefract; uniform vec4 uTint; uniform int uDark;
+float sdRound(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+vec3 tapB(vec2 p) {
+  vec3 acc = vec3(0.0); float ws = 0.0;
+  for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) {
+    vec2 o2 = vec2(x, y); float w = exp(-dot(o2, o2) / 4.5);
+    acc += texture(uTex, clamp(p + o2 * uBlur, vec2(0.5), uSize - 0.5) / uTexSize).rgb * w; ws += w;
+  }
+  return acc / ws;
+}
+void main() {
+  vec2 px = gl_FragCoord.xy - uOrigin, c = px - uSize * 0.5, hb = uSize * 0.5;
+  float sd = sdRound(c, hb, uRadius);
+  if (sd > 0.0) discard;
+  float band = max(4.0, min(uRadius * 1.15, min(hb.x, hb.y)));
+  float e = clamp(1.0 + sd / band, 0.0, 1.0);                       // 0 au cœur, 1 sur le bord
+  vec2 n = vec2(sdRound(c + vec2(1, 0), hb, uRadius) - sdRound(c - vec2(1, 0), hb, uRadius),
+                sdRound(c + vec2(0, 1), hb, uRadius) - sdRound(c - vec2(0, 1), hb, uRadius));
+  n = n / max(length(n), 1e-4);
+  float k = pow(e, 2.2) * uRefract;                                 // lentille : le bord aspire l'image vers l'intérieur
+  vec2 sp = px - n * k;
+  vec3 col = vec3(tapB(sp + n * k * 0.06).r, tapB(sp).g, tapB(sp - n * k * 0.06).b);   // légère dispersion
+  col = mix(vec3(luma(col)), col, 1.25);
+  col = mix(col, uTint.rgb, uTint.a);
+  vec2 L = normalize(vec2(-0.55, 0.85));                              // lumière en haut à gauche (y vers le haut)
+  float rim = smoothstep(0.55, 1.0, e);
+  col += pow(max(dot(n, L), 0.0), 2.0) * rim * (uDark != 0 ? 0.32 : 0.5);
+  col += pow(max(dot(n, -L), 0.0), 2.0) * rim * 0.14;
+  col += (uDark != 0 ? 0.025 : 0.05) * smoothstep(0.35, 1.0, px.y / uSize.y);   // voile clair sur le haut
+  o = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+)";
+
 template <class F> inline void Load(F& f, const char* name) { f = reinterpret_cast<F>(SDL_GL_GetProcAddress(name)); }
 
 inline GLuint Compile(GLenum type, const char* a, const char* b = "") {
@@ -289,6 +325,20 @@ inline void GlassCb(const ImDrawList*, const ImDrawCmd* cmd) {
     End();
 }
 
+inline void LiquidCb(const ImDrawList*, const ImDrawCmd* cmd) {
+    State& s = St(); if (!s.progLiquid) return;
+    const auto* p = static_cast<const LiquidParams*>(cmd->UserCallbackData);
+    FbRect f; if (!ToFb(p->r, cmd, f)) return;
+    CopyRegion(f); Scissor(cmd); Begin(s.progLiquid, f);
+    Api& g = s.gl; GLuint pr = s.progLiquid;
+    g.Uniform1i(g.GetUniformLocation(pr, "uTex"), 0);
+    g.Uniform2f(g.GetUniformLocation(pr, "uTexSize"), (float)s.texW, (float)s.texH);
+    g.Uniform1f(g.GetUniformLocation(pr, "uRadius"), p->radius * f.sx); g.Uniform1f(g.GetUniformLocation(pr, "uBlur"), p->blur * f.sx);
+    g.Uniform1f(g.GetUniformLocation(pr, "uRefract"), p->refract * f.sx); g.Uniform1i(g.GetUniformLocation(pr, "uDark"), p->dark);
+    g.Uniform4f(g.GetUniformLocation(pr, "uTint"), p->tint[0], p->tint[1], p->tint[2], p->tint[3]);
+    End();
+}
+
 } // namespace detail
 
 // ---------------------------------------------------------------- API publique
@@ -309,19 +359,19 @@ inline bool Init() {
                    (void*)g.UseProgram, (void*)g.GetUniformLocation, (void*)g.Uniform1f, (void*)g.Uniform2f, (void*)g.Uniform4f, (void*)g.Uniform1i,
                    (void*)g.GenVertexArrays, (void*)g.BindVertexArray, (void*)g.DeleteVertexArrays, (void*)g.ActiveTexture};
     for (void* f : all) if (!f) { std::fprintf(stderr, "[fx] fonctions OpenGL 3.3 indisponibles : effets désactivés\n"); return false; }
-    s.progBackdrop = Link(kBackdropFs); s.progGrade = Link(kGradeFs); s.progGlass = Link(kGlassFs);
+    s.progBackdrop = Link(kBackdropFs); s.progGrade = Link(kGradeFs); s.progGlass = Link(kGlassFs); s.progLiquid = Link(kLiquidFs);
     g.GenVertexArrays(1, &s.vao);
     glGenTextures(1, &s.copyTex); glBindTexture(GL_TEXTURE_2D, s.copyTex);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
     glBindTexture(GL_TEXTURE_2D, 0);
-    s.ok = s.progBackdrop && s.progGrade && s.progGlass;
+    s.ok = s.progBackdrop && s.progGrade && s.progGlass && s.progLiquid;
     return s.ok;
 }
 inline void Shutdown() {
     using namespace detail;
     State& s = St(); if (!s.gl.DeleteProgram) return;
-    for (GLuint p : {s.progBackdrop, s.progGrade, s.progGlass}) if (p) s.gl.DeleteProgram(p);
+    for (GLuint p : {s.progBackdrop, s.progGrade, s.progGlass, s.progLiquid}) if (p) s.gl.DeleteProgram(p);
     if (s.vao) s.gl.DeleteVertexArrays(1, &s.vao);
     if (s.copyTex) glDeleteTextures(1, &s.copyTex);
     s = State{};
@@ -340,6 +390,23 @@ inline void Grade(ImDrawList* dl, const GradeParams& p) {
 inline void Glass(ImDrawList* dl, const GlassParams& p) {
     if (!Available()) return;
     dl->AddCallback(detail::GlassCb, (void*)&p, sizeof p); dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+}
+
+inline void Liquid(ImDrawList* dl, const LiquidParams& p) {
+    if (!Available()) return;
+    dl->AddCallback(detail::LiquidCb, (void*)&p, sizeof p); dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+}
+
+// Panneau en verre liquide « modéré » : matériau GPU si disponible, sinon verre givré dessiné à l'ImDrawList ;
+// puis liseré fin et reflet supérieur, communs aux deux chemins.
+inline void LiquidPanel(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, bool dark, float strength = 1.0f) {
+    if (Available()) {
+        LiquidParams p{{a.x, a.y, b.x, b.y}, radius, 2.4f, 9.0f * strength,
+                       {dark ? 0.16f : 0.985f, dark ? 0.16f : 0.985f, dark ? 0.18f : 0.99f, dark ? 0.48f : 0.40f}, dark ? 1 : 0};
+        Liquid(dl, p);
+    } else dl->AddRectFilled(a, b, dark ? IM_COL32(44, 44, 48, 228) : IM_COL32(250, 250, 252, 232), radius);
+    dl->AddRect(a, b, dark ? IM_COL32(255, 255, 255, 34) : IM_COL32(0, 0, 0, 22), radius, 0, 1.0f);
+    dl->AddRect({a.x + 1, a.y + 1}, {b.x - 1, b.y - 1}, dark ? IM_COL32(255, 255, 255, 18) : IM_COL32(255, 255, 255, 150), radius - 1, 0, 1.0f);
 }
 
 inline const char* const* BackdropNames() { static const char* n[] = {"Grille", "Papier", "Pointillés", "Millimétré", "Ardoise", "Dégradé", "Nuit"}; return n; }

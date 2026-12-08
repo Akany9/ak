@@ -1,4 +1,4 @@
-# Solfège Quest 1.6.3 — version native C++20 / Dear ImGui
+# Solfège Quest 1.6.4 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
 interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
@@ -31,6 +31,30 @@ Ce qui reprend la 1.6 :
   carte « Commencer », grille des chapitres, page de chapitre avec ses leçons ; glossaire complet (recherche, catégories).
 - **Studio** : barre latérale SOURCE / MIXAGE / OUTILS ; Instruments ; console (tranches sombres, panoramique, fader,
   vumètre, muet / solo) avec deux vumètres à aiguille.
+
+
+## Version 1.6.4 : noyau audio « solfege_quest_core » et banques de sons .sqbank
+
+Le noyau fourni (`third_party/sq_core`, en-têtes seuls, inchangé) est intégré au moteur audio :
+
+- **`sqbank_loader.hpp`** : banques `.sqbank` v2 projetées en mémoire (mmap / MapViewOfFile), zones note × vélocité.
+- **`voice_engine.hpp`** : un `PolyphonicSampler` de 64 voix par piste dont l'instrument est une banque
+  (`sqbank:<nom>`), commandé à l'échantillon près par le séquenceur, le clavier numérique et les aperçus ;
+  le son passe ensuite dans le pédalier et l'ampli de la piste.
+- **`dpcm_rice_codec.hpp`** : utilisé pour **fabriquer** les banques (`src/banks.cpp`) — 4096 trames de préchargement
+  par zone, puis trames de 512 emplacements compressées et auto-délimitées.
+- **`ncw_decoder.hpp`** : import des échantillons WAV (16/24/32 bits) et NCW non chiffrés.
+- **`voice_telemetry.hpp`** : triple tampon sans attente ; Studio › Instruments affiche les 64 voix en direct.
+- Tests du noyau : `make test-core` (décodage NCW bit à bit, atlas UI, télémétrie).
+
+**Studio › Instruments › Banques de sons** : « Importer un dossier d'échantillons… » (la note est lue dans le nom :
+`Guitare_C3.wav`, `Do3_v2.wav`, `F#2_mf.wav`, `052.wav` ; couches de vélocité v1… ou pp…ff), « Ouvrir une banque .sqbank… »,
+« Essayer », « Utiliser sur la piste ». Les banques sont rangées dans `<données>/banks` et apparaissent aussi dans la
+bibliothèque (catégorie « Banques importées »).
+
+Bibliothèques Kontakt (ex. Session Guitarist) : leurs échantillons sont dans des conteneurs `.nkx` chiffrés, lisibles
+uniquement par Kontakt avec la licence ; ils ne sont ni extraits ni inclus. Pour les utiliser, enregistrez les notes
+voulues en WAV depuis Kontakt (une note par fichier, nommée avec sa hauteur), puis importez le dossier.
 
 ## Version 1.6.3 : tout le contenu de la 1.6, en C++
 

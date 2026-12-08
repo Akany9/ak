@@ -6,6 +6,7 @@
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "audio.hpp"
+#include "banks.hpp"
 #include "catalog.hpp"
 #include "icons.hpp"
 #include "resource_ids.h"
@@ -45,6 +46,7 @@ void App::notify(const std::string& msg) {
 
 void App::init() {
     catalog().load();
+    banks::registerInstruments();
     audio().init();
     // espace de travail de la 1.6 ; à défaut, on reprend seulement l'échelle réglée dans la 2.0
     std::string ws;

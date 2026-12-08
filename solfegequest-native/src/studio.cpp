@@ -7,6 +7,8 @@
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
 #include "audio.hpp"
+#include "../third_party/sq_core/src/sqbank_loader.hpp"
+#include "banks.hpp"
 #include "catalog.hpp"
 #include "fx.hpp"
 #include "icons.hpp"
@@ -48,6 +50,92 @@ int trackIndex(const Project& P, const std::string& id) {
 }
 
 }  // namespace
+
+// ======================================================================== banques de sons .sqbank
+void App::studioBanks() {
+    float s = S();
+    float W = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImGui::PushFont(theme().f.bold);
+    ImGui::TextUnformatted("Banques de sons (.sqbank)");
+    ImGui::PopFont();
+    richText("Créez un instrument à partir de vos propres échantillons : choisissez un fichier d’un dossier de <b>WAV</b> (ou <b>NCW</b> non chiffrés) "
+             "dont le nom indique la note — « Guitare_C3.wav », « Do3_v2.wav », « 052.wav »… Les couches de vélocité (v1, v2… ou pp, mf, ff) sont reconnues. "
+             "Pour une bibliothèque Kontakt, enregistrez d’abord ses notes en WAV depuis Kontakt avec votre licence.",
+             W, col::ink2, 0.95f);
+    static std::string lastReport;
+    if (skeuo::glossButton("imp", ICON_OPEN "  Importer un dossier d'échantillons…", true, ImVec2(290 * s, 30 * s))) {
+        std::string f = openFileDialogOf("Choisissez un échantillon du dossier à importer", "audio");
+        if (!f.empty()) {
+            std::string err, rep;
+            std::string name = banks::importFolder(f, &err, &rep);
+            if (name.empty()) notify("Import impossible : " + err);
+            else { notify("Banque « " + name + " » créée."); lastReport = rep; audio().update(doc.P); }
+        }
+    }
+    ImGui::SameLine();
+    if (skeuo::glossButton("open", ICON_OPEN "  Ouvrir une banque .sqbank…", false, ImVec2(240 * s, 30 * s))) {
+        std::string f = openFileDialogOf("Ouvrir une banque de sons", "sqbank");
+        if (!f.empty()) {
+            std::string err;
+            std::string name = banks::importBankFile(f, &err);
+            notify(name.empty() ? "Banque refusée : " + err : "Banque « " + name + " » ajoutée.");
+        }
+    }
+    if (!lastReport.empty() && ImGui::TreeNode("Détail du dernier import")) {
+        ImGui::TextUnformatted(lastReport.c_str());
+        ImGui::TreePop();
+    }
+    auto names = banks::list();
+    Track* t = doc.P.track(doc.selTrack);
+    int ti = -1;
+    for (size_t i = 0; i < doc.P.tracks.size(); ++i)
+        if (doc.P.tracks[i].id == doc.selTrack) ti = int(i);
+    audio().setTelemetryTrack(t && banks::isBank(t->inst) ? ti : -1);
+    for (auto& n : names) {
+        ImGui::PushID(n.c_str());
+        auto bk = banks::get(n);
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        float h = 46 * s;
+        bool used = t && t->inst == "sqbank:" + n;
+        dl->AddRectFilled(p, ImVec2(p.x + W, p.y + h), used ? mixColor(col::card, col::accent, 0.25f) : col::card, 10 * s);
+        dl->AddRect(p, ImVec2(p.x + W, p.y + h), used ? col::accent : col::border, 10 * s);
+        svg::drawCentered(dl, ICON_GUITAR, ImVec2(p.x + 24 * s, p.y + h / 2), 20 * s, col::ink2, 1.f);
+        dl->AddText(theme().f.bold, theme().f.bold->FontSize, ImVec2(p.x + 46 * s, p.y + 6 * s), col::ink, n.c_str());
+        char info[96];
+        if (bk) std::snprintf(info, sizeof info, "%u zones · %u Hz", bk->header().zoneCount, bk->header().sampleRate);
+        else std::snprintf(info, sizeof info, "banque illisible");
+        dl->AddText(theme().f.small, theme().f.small->FontSize, ImVec2(p.x + 46 * s, p.y + 26 * s), col::ink3, info);
+        ImGui::SetCursorScreenPos(ImVec2(p.x + W - 300 * s, p.y + 9 * s));
+        if (skeuo::glossButton("try", ICON_PLAY "  Essayer", false, ImVec2(100 * s, 28 * s)))
+            for (int k = 0; k < 3; ++k) audio().audition("sqbank:" + n, 52 + k * 4, 100, 1.5, -1);
+        ImGui::SameLine(0, 6 * s);
+        if (t && skeuo::glossButton("use", used ? "Sur la piste" : "Utiliser sur la piste", used, ImVec2(180 * s, 28 * s)) && !used) {
+            std::string tid = t->id, inst = "sqbank:" + n;
+            doc.edit("Instrument : banque", [&](Project& P) { if (Track* x = P.track(tid)) x->inst = inst; });
+        }
+        ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h + 6 * s));
+        ImGui::PopID();
+    }
+    if (names.empty()) ImGui::TextDisabled("Aucune banque importée pour l'instant.");
+    // télémétrie des voix (TelemetryTripleBuffer du noyau)
+    if (t && banks::isBank(t->inst)) {
+        auto tel = audio().bankTelemetry();
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        char b[64];
+        std::snprintf(b, sizeof b, "Voix actives : %d / 64", tel.active);
+        dl->AddText(theme().f.small, theme().f.small->FontSize, p, col::ink2, b);
+        float cw = std::min(10 * s, (W - 160 * s) / 64);
+        for (int i = 0; i < 64; ++i) {
+            ImVec2 a(p.x + 150 * s + i * (cw + 1), p.y);
+            float e = std::clamp(tel.env[size_t(i)], 0.f, 1.f);
+            dl->AddRectFilled(a, ImVec2(a.x + cw, a.y + 14 * s), col::rgb(255, 255, 255, 18), 2);
+            if (e > 0) dl->AddRectFilled(ImVec2(a.x, a.y + 14 * s * (1 - e)), ImVec2(a.x + cw, a.y + 14 * s), col::accent, 2);
+        }
+        ImGui::Dummy(ImVec2(W, 20 * s));
+    }
+    ImGui::Dummy(ImVec2(1, 10 * s));
+}
 
 // ======================================================================== pédalier & amplis
 void App::studioPedals() {

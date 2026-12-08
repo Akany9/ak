@@ -1,6 +1,6 @@
 # Solfège Quest (C++20 / Dear ImGui) — make linux | make win   (make -j8 recommandé)
 IMGUI   := third_party/imgui
-SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio
+SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio banks
 IMSRC   := imgui imgui_draw imgui_tables imgui_widgets
 FLAGS   := -std=c++20 -O2 -Wall -Wno-unused-function -Wno-missing-field-initializers -Wno-format-truncation -Wno-unused-result \
            -DIMGUI_DEFINE_MATH_OPERATORS -I$(IMGUI)
@@ -59,3 +59,11 @@ build/w/res.o: res/app.rc src/resource_ids.h assets/* res/app.ico res/app.manife
 clean:
 	rm -rf build dist
 .PHONY: linux win clean
+
+# Tests du noyau audio « solfege_quest_core » (third_party/sq_core) : décodeur NCW, atlas UI, télémétrie
+test-core:
+	@mkdir -p build/t
+	@for t in ncw_roundtrip ui_atlas telemetry; do \
+	  g++ -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -UNDEBUG -Ithird_party/sq_core/src third_party/sq_core/tests/$$t.cpp -o build/t/$$t -pthread && ./build/t/$$t | tail -1 || exit 1; \
+	done
+.PHONY: test-core

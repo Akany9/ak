@@ -16,6 +16,12 @@
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
 #include "edu.hpp"
+#include "banks.hpp"
+#include "util.hpp"
+#include "../third_party/sq_core/src/sqbank_loader.hpp"
+#include "../third_party/sq_core/src/ncw_decoder.hpp"
+#include "../third_party/sq_core/src/dpcm_rice_codec.hpp"
+#include <filesystem>
 #include "audio.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
@@ -66,13 +72,74 @@ static void runTest(const std::string& script, ImVec2* hover) {
             gClicks.push_back({x, y, df, k == "rclick"});
         }
         if (k == "scale") theme().setUserScale(float(std::atof(v.c_str())));
-        if (k == "play") audio().play();
+        if (k == "play") sq::audio().play();
         if (k == "home") a.homeCard = std::atoi(v.c_str());
         if (k == "piano") a.piano.open = true;
         if (k == "edutab") a.eduTab = std::atoi(v.c_str());
         if (k == "chapter") a.eduChapter = std::atoi(v.c_str());
         if (k == "lesson") { a.eduChapter = std::atoi(v.c_str()); a.eduLesson = std::atoi(v.substr(v.find(',') + 1).c_str()); }
         if (k == "studio") a.studioPage = std::atoi(v.c_str());
+        if (k == "banktest") {  // banktest=<dossier> : banque à partir de WAV générés, vérification bit à bit, piste 4
+            using namespace sq;
+            std::string dir = v;
+            makeDirs(dir);
+            auto wav = [&](const std::string& name, int midi, int ch, int bits, float amp) {
+                int n = Audio::kRate;  // 1 s (> 4096 trames de préchargement : passe aussi par le codec)
+                std::string d;
+                auto u32 = [&](uint32_t x) { for (int i = 0; i < 4; ++i) d += char((x >> (8 * i)) & 0xff); };
+                auto u16 = [&](uint16_t x) { d += char(x & 0xff); d += char(x >> 8); };
+                uint32_t bytes = uint32_t(n * ch * bits / 8);
+                d += "RIFF"; u32(36 + bytes); d += "WAVEfmt "; u32(16); u16(1); u16(uint16_t(ch)); u32(Audio::kRate);
+                u32(uint32_t(Audio::kRate * ch * bits / 8)); u16(uint16_t(ch * bits / 8)); u16(uint16_t(bits)); d += "data"; u32(bytes);
+                double f = 440.0 * std::pow(2.0, (midi - 69) / 12.0);
+                for (int i = 0; i < n; ++i)
+                    for (int c = 0; c < ch; ++c) {
+                        double x = amp * std::sin(2 * 3.14159265 * f * i / Audio::kRate + c) * std::exp(-2.0 * i / n);
+                        int32_t q = int32_t(std::lround(x * ((1 << (bits - 1)) - 1)));
+                        for (int b = 0; b < bits / 8; ++b) d += char((uint32_t(q) >> (8 * b)) & 0xff);
+                    }
+                writeFile(joinPath(dir, name), d);
+            };
+            wav("Guitare_C3_v1.wav", 48, 1, 16, 0.3f);
+            wav("Guitare_C3_v2.wav", 48, 2, 24, 0.9f);
+            wav("Guitare_G3_v1.wav", 55, 1, 16, 0.3f);
+            wav("Guitare_G3_v2.wav", 55, 2, 16, 0.9f);
+            wav("Do4_v1.wav", 60, 1, 16, 0.3f);
+            wav("Do4_v2.wav", 60, 1, 16, 0.9f);
+            wav("notes_diverses.wav", 60, 1, 16, 0.5f);
+            int m = 0, l = 0;
+            bool p1 = banks::parseName("Guitare_F#2_mf.wav", &m, &l) && m == 42 && l == 4;
+            bool p2 = banks::parseName("Sol#3 v3.wav", &m, &l) && m == 56 && l == 3;
+            bool p3 = banks::parseName("052.wav", &m, &l) && m == 52;
+            std::fprintf(stderr, "BANQUE noms : %s\n", p1 && p2 && p3 ? "OK" : "ÉCHEC");
+            std::string err, rep;
+            std::string name = banks::importFolder(joinPath(dir, "Do4_v1.wav"), &err, &rep);
+            std::fprintf(stderr, "BANQUE import : %s %s\n%s", name.c_str(), err.c_str(), rep.c_str());
+            if (auto bk = banks::get(name)) {
+                // décodage complet de chaque zone et comparaison avec la source 16 bits
+                auto src = [&](const std::string& f) { return ::audio::import::loadAudioFile(std::filesystem::path(joinPath(dir, f))).interleaved; };
+                std::vector<std::string> order = {"Do4_v1.wav", "Do4_v2.wav", "Guitare_C3_v1.wav", "Guitare_C3_v2.wav", "Guitare_G3_v1.wav", "Guitare_G3_v2.wav"};
+                int okZones = 0;
+                for (auto& z : bk->zones()) {
+                    std::vector<int16_t> dec;
+                    auto pre = bk->getPreloadBuffer(z);
+                    dec.assign(pre.begin(), pre.end());
+                    for (uint32_t fi = 0; fi < z.compressedFrameCount; ++fi) {
+                        std::array<int16_t, ::audio::codec::FRAME_SLOTS> blk{};
+                        size_t used = 0;
+                        if (!::audio::codec::decodeFrameSelfDelimited(bk->getCompressedFrame(z, fi), blk, used)) break;
+                        dec.insert(dec.end(), blk.begin(), blk.end());
+                    }
+                    dec.resize(size_t(z.totalFrames) * z.channels);
+                    for (auto& f : order) {
+                        auto s0 = src(f);
+                        if (s0.size() == dec.size() && s0 == dec) { ++okZones; break; }
+                    }
+                }
+                std::fprintf(stderr, "BANQUE zones décodées à l'identique : %d / %u\n", okZones, bk->header().zoneCount);
+                a.doc.edit("banque", [&](Project& P) { if (P.tracks.size() > 4) P.tracks[4].inst = "sqbank:" + name; });
+            }
+        }
         if (k == "take") {  // prise simulée (pas de micro ici) : 2 s de la 440 Hz, enregistrée en WAV puis placée en mesure 2
             std::vector<float> pcm(size_t(Audio::kRate * 2));
             for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = 0.5f * float(std::sin(2 * 3.14159265 * 440 * double(i) / Audio::kRate));
@@ -165,8 +232,8 @@ int main() {
         ++frame;
         if (test && frame == 3) runTest(test, &hover);
         if (std::getenv("SQ_LEVELS") && frame % 20 == 0)
-            std::fprintf(stderr, "niveau cadre %d : pos=%.2f lecture=%d G=%.3f D=%.3f piste0=%.3f piste4=%.3f (%s)\n", frame, audio().position(), audio().playing(),
-                         audio().masterLevel(0), audio().masterLevel(1), audio().trackLevel(0), audio().trackLevel(4), audio().backendName().c_str());
+            std::fprintf(stderr, "niveau cadre %d : pos=%.2f lecture=%d G=%.3f D=%.3f piste0=%.3f piste4=%.3f (%s)\n", frame, sq::audio().position(), sq::audio().playing(),
+                         sq::audio().masterLevel(0), sq::audio().masterLevel(1), sq::audio().trackLevel(0), sq::audio().trackLevel(4), sq::audio().backendName().c_str());
         if (shot && frame == frames && std::getenv("SQ_DUMP")) {
             Region* r = a.doc.selRegion.empty() ? nullptr : a.doc.P.region(a.doc.selRegion);
             std::fprintf(stderr, "ETAT pistes=%zu region=%s notes=%zu annulable=%d visibles=%d%d%d%d%d%d flottant(pianoRoll)=%d\n", a.doc.P.tracks.size(),

@@ -14,6 +14,8 @@ void makeDirs(const std::string& dir);       // crée le dossier (et ses parents
 
 // Boîtes de dialogue natives ; renvoient "" si annulé.
 std::string openFileDialog(const char* title);
+// kind : "audio" (WAV / NCW) ou "sqbank"
+std::string openFileDialogOf(const char* title, const char* kind);
 std::string saveFileDialog(const char* title, const std::string& suggested);
 void messageBox(const std::string& text, bool error);
 

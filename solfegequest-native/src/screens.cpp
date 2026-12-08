@@ -548,6 +548,7 @@ void App::studioScreen() {
         case 0:
             pageHeader("Instruments", "Choisissez le son de la piste sélectionnée ; double-cliquez ou « + » pour créer une nouvelle piste.", 0);
             ImGui::Dummy(ImVec2(1, 6 * s));
+            studioBanks();
             browserPanel();
             break;
         case 4: {

@@ -91,6 +91,7 @@ public:
     void trackColorPopup();
     void pianoWindow();                       // piano.cpp
     void studioPedals();                      // studio.cpp
+    void studioBanks();
     void studioRecord();
     void studioDrums();
     void pianoPress(int midi, bool on);

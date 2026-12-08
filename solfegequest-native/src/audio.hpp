@@ -69,6 +69,11 @@ public:
     static std::shared_ptr<const std::vector<float>> clip(const std::string& name);
     static std::string clipDir();
 
+    // Banques .sqbank (noyau solfege_quest_core) : télémétrie des voix de l'échantillonneur de la piste choisie
+    struct BankTelemetry { int active = 0; float peakL = 0, peakR = 0; std::array<float, 64> env{}; std::array<int, 64> note{}; };
+    void setTelemetryTrack(int t) { telemTrack_ = t; }
+    BankTelemetry bankTelemetry();
+
     // Niveaux crête (0–1+) pour les vumètres
     float masterLevel(int ch) const { return master_[ch].load(); }
     float trackLevel(int t) const { return t >= 0 && t < kMaxTracks ? trackLv_[size_t(t)].load() : 0.f; }
@@ -87,7 +92,7 @@ private:
     std::atomic<double> pos_{0};
     std::atomic<double> seekTo_{-1};
 
-    struct Pending { std::string inst; int midi, vel; double sec; int track; int op = 0; };  // op : 0 note, 1 appui, 2 relâchement
+    struct Pending { std::string inst; int midi, vel; double sec; int track; int op = 0; std::shared_ptr<const void> bank; };  // op : 0 note, 1 appui, 2 relâchement
     std::vector<Pending> pending_;
     std::mutex pendMu_;
 
@@ -114,6 +119,12 @@ private:
     std::array<uint64_t, kMaxTracks> chainHash_{};
     std::vector<float> tbuf_;          // tampons stéréo par piste (pistes avec effets)
     static constexpr uint32_t kMaxFrames = 8192;
+
+    struct BankRt;                       // échantillonneurs par piste (voice_engine.hpp)
+    std::unique_ptr<BankRt> brt_;
+    std::atomic<int> telemTrack_{-1};
+    void bankNote(int slot, const std::shared_ptr<const void>& bank, int midi, int vel, uint32_t delay, int64_t holdFrames);
+    void renderBanks(const Snapshot* s, float* out, uint32_t frames, float* tl, float* (*tbuf)(void*, int), void* ctx);
 
     std::vector<Voice>* voices_ = nullptr;
     std::array<std::atomic<float>, 2> master_{};

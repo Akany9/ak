@@ -112,7 +112,7 @@ std::string dataDir() {
 }
 
 #ifdef _WIN32
-static std::string fileDialog(bool save, const char* title, const std::string& suggested) {
+static std::string fileDialog(bool save, const char* title, const std::string& suggested, const char* kind = "sqproj") {
     wchar_t buf[MAX_PATH * 4] = {};
     std::wstring sug = widen(suggested);
     wcsncpy(buf, sug.c_str(), MAX_PATH * 4 - 1);
@@ -120,16 +120,20 @@ static std::string fileDialog(bool save, const char* title, const std::string& s
     OPENFILENAMEW of{};
     of.lStructSize = sizeof of;
     of.hwndOwner = GetActiveWindow();
-    of.lpstrFilter = L"Projet Solfège Quest (*.sqproj)\0*.sqproj\0Tous les fichiers\0*.*\0";
+    std::string k = kind;
+    of.lpstrFilter = k == "audio" ? L"Échantillons audio (*.wav, *.ncw)\0*.wav;*.ncw\0Tous les fichiers\0*.*\0"
+                     : k == "sqbank" ? L"Banque de sons Solfège Quest (*.sqbank)\0*.sqbank\0Tous les fichiers\0*.*\0"
+                                     : L"Projet Solfège Quest (*.sqproj)\0*.sqproj\0Tous les fichiers\0*.*\0";
     of.lpstrFile = buf;
     of.nMaxFile = MAX_PATH * 4;
     of.lpstrTitle = t.c_str();
-    of.lpstrDefExt = L"sqproj";
+    of.lpstrDefExt = k == "sqbank" ? L"sqbank" : k == "audio" ? L"wav" : L"sqproj";
     of.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     BOOL ok = save ? GetSaveFileNameW(&of) : GetOpenFileNameW(&of);
     return ok ? narrow(buf) : std::string();
 }
 std::string openFileDialog(const char* title) { return fileDialog(false, title, ""); }
+std::string openFileDialogOf(const char* title, const char* kind) { return fileDialog(false, title, "", kind); }
 std::string saveFileDialog(const char* title, const std::string& suggested) { return fileDialog(true, title, suggested); }
 void messageBox(const std::string& text, bool error) {
     MessageBoxW(GetActiveWindow(), widen(text).c_str(), L"Solfège Quest", MB_OK | (error ? MB_ICONERROR : MB_ICONINFORMATION));
@@ -148,6 +152,10 @@ static std::string runZenity(const std::string& args) {
 }
 std::string openFileDialog(const char* title) {
     return runZenity(std::string("--title=\"") + title + "\" --file-filter=\"*.sqproj\"");
+}
+std::string openFileDialogOf(const char* title, const char* kind) {
+    std::string k = kind;
+    return runZenity(std::string("--title=\"") + title + "\" --file-filter=\"" + (k == "audio" ? "*.wav *.WAV *.ncw *.NCW" : "*.sqbank") + "\"");
 }
 std::string saveFileDialog(const char* title, const std::string& suggested) {
     return runZenity(std::string("--save --confirm-overwrite --title=\"") + title + "\" --filename=\"" + suggested + "\"");

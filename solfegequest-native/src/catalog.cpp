@@ -56,6 +56,7 @@ const char* Catalog::icon(const std::string& instId) const {
 }
 
 void Catalog::load() {
+    instruments.reserve(1024);   // les banques importées s'ajoutent sans déplacer les instruments (lus par le fil audio)
     json d;
     try {
         d = json::parse(asset(Asset::Data).view());

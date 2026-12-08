@@ -15,7 +15,9 @@
 #include <ctime>
 #include <cstdio>
 
+#include "../third_party/sq_core/src/voice_engine.hpp"
 #include "assets.hpp"
+#include "banks.hpp"
 #include "catalog.hpp"
 #include "util.hpp"
 
@@ -138,7 +140,8 @@ static SampleBank& bank() {
 // ======================================================================== instantané du projet
 struct Snapshot {
     struct Ev { double b, d; int m, v, track; };
-    struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; std::shared_ptr<fx::ChainDesc> fx; uint64_t fxHash = 0; };
+    struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; std::shared_ptr<fx::ChainDesc> fx; uint64_t fxHash = 0;
+                std::shared_ptr<const audio::bank::MappedSoundBank> bank; };
     struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; };
     std::vector<AReg> aregs;
     std::vector<Ev> evs;
@@ -222,10 +225,114 @@ static void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frame
     static_cast<Audio*>(dev->pUserData)->render(static_cast<float*>(out), frames);
 }
 
+// ------------------------------------------------------------------ échantillonneurs .sqbank
+struct Audio::BankRt {
+    struct Ev { int64_t at; uint8_t note, vel; bool on; };
+    struct Slot {
+        std::unique_ptr<audio::engine::PolyphonicSampler> smp;
+        std::shared_ptr<const audio::bank::MappedSoundBank> bank;
+        std::vector<Ev> evs;
+        bool live = false;   // a joué depuis le dernier silence
+    };
+    std::array<Slot, Audio::kMaxTracks + 1> slots;  // dernier : aperçus (bibliothèque, piano sans piste)
+    audio::engine::TelemetryTripleBuffer telem;
+    std::array<float, Audio::kMaxFrames> L{}, R{};
+};
+
+void Audio::bankNote(int slot, const std::shared_ptr<const void>& bankV, int midi, int vel, uint32_t delay, int64_t holdFrames) {
+    auto bank = std::static_pointer_cast<const audio::bank::MappedSoundBank>(bankV);
+    if (!bank || !brt_) return;
+    if (slot < 0 || slot > kMaxTracks) slot = kMaxTracks;
+    auto& S = brt_->slots[size_t(slot)];
+    if (!S.smp) {
+        S.smp = std::make_unique<audio::engine::PolyphonicSampler>();
+        S.smp->setSampleRate(kRate);
+    }
+    if (S.bank != bank) {
+        S.smp->allNotesOff();
+        S.smp->setSoundBank(bank.get(), 0);
+        S.bank = bank;
+    }
+    if (S.evs.size() > 4096) return;
+    uint8_t n = uint8_t(std::clamp(midi, 0, 127)), v = uint8_t(std::clamp(vel, 1, 127));
+    S.evs.push_back({int64_t(delay), n, v, true});
+    S.evs.push_back({int64_t(delay) + std::max<int64_t>(1, holdFrames), n, 0, false});
+    S.live = true;
+}
+
+void Audio::renderBanks(const Snapshot* s, float* out, uint32_t frames, float* tl, float* (*tbuf)(void*, int), void* ctx) {
+    if (!brt_) return;
+    int tt = telemTrack_.load();
+    for (int slot = 0; slot <= kMaxTracks; ++slot) {
+        auto& S = brt_->slots[size_t(slot)];
+        if (!S.smp || !S.live) continue;
+        float gl = 0.8f, gr = 0.8f;
+        float* dst = out;
+        if (s && slot < kMaxTracks && slot < int(s->tracks.size())) {
+            gl = s->tracks[size_t(slot)].gl;
+            gr = s->tracks[size_t(slot)].gr;
+            if (s->tracks[size_t(slot)].fx) dst = tbuf(ctx, slot);
+        }
+        std::sort(S.evs.begin(), S.evs.end(), [](auto& a, auto& b) { return a.at < b.at || (a.at == b.at && !a.on && b.on); });
+        uint32_t cur = 0;
+        size_t ei = 0;
+        float peak = 0;
+        while (cur < frames) {
+            while (ei < S.evs.size() && S.evs[ei].at <= int64_t(cur)) {
+                auto& e = S.evs[ei++];
+                if (e.on) S.smp->noteOn(e.note, e.vel);
+                else S.smp->noteOff(e.note);
+            }
+            uint32_t next = frames;
+            if (ei < S.evs.size() && S.evs[ei].at < int64_t(frames)) next = uint32_t(S.evs[ei].at);
+            uint32_t n = next - cur;
+            if (n) {
+                S.smp->processAudio(std::span<float>(brt_->L.data(), n), std::span<float>(brt_->R.data(), n));
+                for (uint32_t i = 0; i < n; ++i) {
+                    float l = brt_->L[i] * gl, r = brt_->R[i] * gr;
+                    dst[2 * (cur + i)] += l;
+                    dst[2 * (cur + i) + 1] += r;
+                    peak = std::max(peak, std::max(std::fabs(l), std::fabs(r)));
+                }
+            }
+            cur = next;
+        }
+        // événements restants : décalés vers le prochain bloc
+        S.evs.erase(S.evs.begin(), S.evs.begin() + long(ei));
+        for (auto& e : S.evs) e.at -= frames;
+        if (slot < kMaxTracks) tl[slot] = std::max(tl[slot], peak);
+        if (slot == (tt >= 0 ? tt : kMaxTracks)) {
+            auto& f = brt_->telem.writeBuffer();
+            S.smp->fillTelemetry(f);
+            f.peakLeft = peak;
+            f.peakRight = peak;
+            brt_->telem.publish();
+        }
+        if (S.evs.empty() && peak == 0) {
+            audio::engine::EngineTelemetryFrame f;
+            S.smp->fillTelemetry(f);
+            if (f.activeCount == 0) S.live = false;
+        }
+    }
+}
+
+Audio::BankTelemetry Audio::bankTelemetry() {
+    BankTelemetry r;
+    if (!brt_) return r;
+    audio::engine::EngineTelemetryFrame f;
+    brt_->telem.snapshot(f);
+    r.active = int(f.activeCount);
+    r.peakL = f.peakLeft;
+    r.peakR = f.peakRight;
+    for (size_t i = 0; i < 64; ++i) { r.env[i] = f.voices[i].env; r.note[i] = f.voices[i].active ? f.voices[i].note : -1; }
+    return r;
+}
+
 bool Audio::init() {
     bank().index();
     catalog();
     voices_ = new std::vector<Voice>(160);
+    brt_ = std::make_unique<BankRt>();
     tbuf_.assign(size_t(kMaxTracks) * kMaxFrames * 2, 0.f);
     for (auto& c : chains_) c = std::make_unique<fx::Chain>();
     auto* dev = new ma_device;
@@ -420,6 +527,7 @@ void Audio::update(const Project& p) {
         float g = t.vol * t.vol * 1.6f;
         tr.gl = g * float(std::cos((pan + 1) * kPi / 4));
         tr.gr = g * float(std::sin((pan + 1) * kPi / 4));
+        if (banks::isBank(t.inst)) tr.bank = banks::get(banks::bankName(t.inst));
         if (t.extra.contains("fx")) {
             auto d = std::make_shared<fx::ChainDesc>(fx::fromJson(t.extra["fx"]));
             if (d->active()) { tr.fxHash = d->hash(); tr.fx = std::move(d); }
@@ -463,17 +571,19 @@ void Audio::stop() {
 void Audio::seek(double beat) { seekTo_ = std::max(0.0, beat); }
 
 void Audio::audition(const std::string& inst, int midi, int vel, double seconds, int trackIndex) {
-    const Instrument* in = catalog().inst(inst);
-    if (in && !in->pack.empty()) bank().want(in->pack);
+    std::shared_ptr<const void> bk;
+    if (banks::isBank(inst)) bk = banks::get(banks::bankName(inst));
+    else if (const Instrument* in = catalog().inst(inst); in && !in->pack.empty()) bank().want(in->pack);
     std::lock_guard<std::mutex> l(pendMu_);
-    if (pending_.size() < 64) pending_.push_back({inst, midi, vel, seconds, trackIndex});
+    if (pending_.size() < 64) pending_.push_back({inst, midi, vel, seconds, trackIndex, 0, bk});
 }
 
 void Audio::liveOn(const std::string& inst, int midi, int vel, int trackIndex) {
-    const Instrument* in = catalog().inst(inst);
-    if (in && !in->pack.empty()) bank().want(in->pack);
+    std::shared_ptr<const void> bk;
+    if (banks::isBank(inst)) bk = banks::get(banks::bankName(inst));
+    else if (const Instrument* in = catalog().inst(inst); in && !in->pack.empty()) bank().want(in->pack);
     std::lock_guard<std::mutex> l(pendMu_);
-    if (pending_.size() < 64) pending_.push_back({inst, midi, vel, 0, trackIndex, 1});
+    if (pending_.size() < 64) pending_.push_back({inst, midi, vel, 0, trackIndex, 1, bk});
 }
 
 void Audio::liveOff(int midi) {
@@ -529,6 +639,7 @@ void Audio::click(bool accent, uint32_t delay) {
 
 void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int midi, int vel, double durBeats,
                       double durSeconds, uint32_t delay, float bpm, int liveTag) {
+    if (banks::isBank(inst)) return;   // banque absente : silence plutôt qu'un son de remplacement
     Voice* slot = nullptr;
     for (auto& v : *voices_)
         if (v.kind == VKind::Off) { slot = &v; break; }
@@ -619,11 +730,19 @@ void Audio::render(float* out, uint32_t frames) {
         std::unique_lock<std::mutex> l(pendMu_, std::try_to_lock);
         if (l.owns_lock() && !pending_.empty() && s) {
             for (auto& p : pending_) {
+                if (p.bank && p.op != 2) {   // banque .sqbank : échantillonneur de la piste (ou d'aperçu)
+                    bankNote(p.track, p.bank, p.midi, p.vel, 0, p.op == 1 ? int64_t(3600) * kRate : int64_t(p.sec * kRate));
+                    continue;
+                }
                 if (p.op == 0) startNote(*s, p.track, p.inst, p.midi, p.vel, 0, p.sec, 0, bpm);
                 else if (p.op == 1) startNote(*s, p.track, p.inst, p.midi, p.vel, 0, 3600, 0, bpm, p.midi);
-                else
+                else {
                     for (auto& v : *voices_)
                         if (v.kind != VKind::Off && v.live == p.midi && !v.released) { v.released = true; v.live = -1; }
+                    for (auto& S : brt_->slots)   // notes tenues des banques
+                        for (auto& e : S.evs)
+                            if (!e.on && e.note == p.midi && e.at > int64_t(kRate) * 60) e.at = 0;
+                }
             }
             pending_.clear();
         }
@@ -690,7 +809,9 @@ void Audio::render(float* out, uint32_t frames) {
             for (; it != s->evs.end() && it->b < segEnd; ++it) {
                 if (it->track >= int(s->tracks.size()) || !s->tracks[size_t(it->track)].audible) continue;
                 uint32_t d = done + uint32_t(std::max(0.0, (it->b - pos) / bps));
-                startNote(*s, it->track, s->tracks[size_t(it->track)].inst, it->m, it->v, it->d, 0, d, bpm);
+                const auto& trk = s->tracks[size_t(it->track)];
+                if (trk.bank) bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
+                else startNote(*s, it->track, trk.inst, it->m, it->v, it->d, 0, d, bpm);
             }
             if (metronome) {
                 double b0 = std::ceil(pos - 1e-9);
@@ -798,6 +919,9 @@ void Audio::render(float* out, uint32_t frames) {
         }
         if (v.track >= 0 && v.track < kMaxTracks) tl[v.track] = std::max(tl[v.track], peak * std::max(gl, gr));
     }
+
+    // banques .sqbank
+    renderBanks(s, out, frames, tl, [](void* c, int t) { return static_cast<Audio*>(c)->tbuf_.data() + size_t(t) * kMaxFrames * 2; }, this);
 
     // prises audio (régions enregistrées)
     if (s && nseg) {

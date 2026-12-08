@@ -72,6 +72,19 @@ std::string joinPath(const std::string& a, const std::string& b) {
     return (a.back() == '/' || a.back() == '\\') ? a + b : a + sep + b;
 }
 
+void makeDirs(const std::string& dir) {
+#ifdef _WIN32
+    SHCreateDirectoryExW(nullptr, widen(dir).c_str(), nullptr);
+#else
+    std::string cur;
+    for (size_t i = 0; i <= dir.size(); ++i) {
+        if (i == dir.size() || dir[i] == '/')
+            if (!cur.empty()) mkdir(cur.c_str(), 0755);
+        if (i < dir.size()) cur.push_back(dir[i]);
+    }
+#endif
+}
+
 std::string dataDir() {
     static std::string dir;
     if (!dir.empty()) return dir;

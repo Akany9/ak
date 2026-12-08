@@ -4,6 +4,7 @@
 #include <GLFW/glfw3.h>
 
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
@@ -72,6 +73,20 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "chapter") a.eduChapter = std::atoi(v.c_str());
         if (k == "lesson") { a.eduChapter = std::atoi(v.c_str()); a.eduLesson = std::atoi(v.substr(v.find(',') + 1).c_str()); }
         if (k == "studio") a.studioPage = std::atoi(v.c_str());
+        if (k == "take") {  // prise simulée (pas de micro ici) : 2 s de la 440 Hz, enregistrée en WAV puis placée en mesure 2
+            std::vector<float> pcm(size_t(Audio::kRate * 2));
+            for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = 0.5f * float(std::sin(2 * 3.14159265 * 440 * double(i) / Audio::kRate));
+            std::string name = Audio::saveClip(pcm);
+            a.doc.edit("Enregistrement", [&](Project& P) {
+                Track t; t.id = newId('t'); t.name = "Prises audio"; t.kind = "audio";
+                Region r; r.id = newId('r'); r.name = "Prise 1"; r.s = 0; r.len = 2 * P.bpm / 60; r.ll = r.len; r.extra["wav"] = name;
+                t.regions.push_back(r); P.tracks.push_back(t);
+            });
+        }
+        if (k == "fx") {  // fx=indexPiste : overdrive + delay + réverbération + ampli britannique
+            int ti = std::atoi(v.c_str());
+            a.doc.edit("fx", [&](Project& P) { if (ti < int(P.tracks.size())) P.tracks[size_t(ti)].extra["fx"] = json::parse(R"({"pedals":[{"type":"drive","on":true,"p":{"drive":0.7}},{"type":"delay","on":true,"p":{}},{"type":"reverb","on":true,"p":{}},{"type":"chorus","on":true,"p":{}},{"type":"phaser","on":true,"p":{}},{"type":"octave","on":true,"p":{}},{"type":"comp","on":true,"p":{}},{"type":"wah","on":true,"p":{"auto":0.5}},{"type":"trem","on":true,"p":{}},{"type":"fuzz","on":false,"p":{}}],"amp":{"on":true,"type":"british","p":{"rev":0.3,"echo":0.2}}})"); });
+        }
         if (k == "edusel") sq::edu::testSelect(v);
         if (k == "step") { a.piano.step = true; }
         if (k == "note") a.pianoPress(std::atoi(v.c_str()), true);

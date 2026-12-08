@@ -10,6 +10,7 @@ bool readFile(const std::string& path, std::string& out);
 bool writeFile(const std::string& path, const std::string& data);
 std::string dataDir();                       // %LOCALAPPDATA%\SolfegeQuest\native (créé au besoin)
 std::string joinPath(const std::string& a, const std::string& b);
+void makeDirs(const std::string& dir);       // crée le dossier (et ses parents)
 
 // Boîtes de dialogue natives ; renvoient "" si annulé.
 std::string openFileDialog(const char* title);

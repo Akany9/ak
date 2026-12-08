@@ -12,9 +12,12 @@
 #include <cstring>
 #include <map>
 #include <thread>
+#include <ctime>
+#include <cstdio>
 
 #include "assets.hpp"
 #include "catalog.hpp"
+#include "util.hpp"
 
 namespace sq {
 
@@ -135,7 +138,9 @@ static SampleBank& bank() {
 // ======================================================================== instantané du projet
 struct Snapshot {
     struct Ev { double b, d; int m, v, track; };
-    struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; };
+    struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; std::shared_ptr<fx::ChainDesc> fx; uint64_t fxHash = 0; };
+    struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; };
+    std::vector<AReg> aregs;
     std::vector<Ev> evs;
     std::vector<Tr> tracks;
     double bpm = 110, end = 32, loopS = 0, loopE = 8, bar = 4;
@@ -221,6 +226,8 @@ bool Audio::init() {
     bank().index();
     catalog();
     voices_ = new std::vector<Voice>(160);
+    tbuf_.assign(size_t(kMaxTracks) * kMaxFrames * 2, 0.f);
+    for (auto& c : chains_) c = std::make_unique<fx::Chain>();
     auto* dev = new ma_device;
     ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
     cfg.playback.format = ma_format_f32;
@@ -332,6 +339,56 @@ std::vector<float> Audio::recStop() {
     return r;
 }
 
+// ------------------------------------------------------------------ prises audio (WAV mono 16 bits)
+std::string Audio::clipDir() { return joinPath(dataDir(), "audio"); }
+
+std::string Audio::saveClip(const std::vector<float>& pcm) {
+    static int seq = 0;
+    char name[64];
+    std::snprintf(name, sizeof name, "prise-%lld-%d.wav", static_cast<long long>(std::time(nullptr)), ++seq);
+    std::string d;
+    uint32_t n = uint32_t(pcm.size()), bytes = n * 2;
+    auto u32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) d += char((v >> (8 * i)) & 0xff); };
+    auto u16 = [&](uint16_t v) { d += char(v & 0xff); d += char(v >> 8); };
+    d += "RIFF"; u32(36 + bytes); d += "WAVEfmt "; u32(16); u16(1); u16(1); u32(kRate); u32(kRate * 2); u16(2); u16(16);
+    d += "data"; u32(bytes);
+    for (float x : pcm) {
+        int v = int(std::lround(std::clamp(x, -1.f, 1.f) * 32767));
+        u16(uint16_t(int16_t(v)));
+    }
+    makeDirs(clipDir());
+    writeFile(joinPath(clipDir(), name), d);
+    return name;
+}
+
+std::shared_ptr<const std::vector<float>> Audio::clip(const std::string& name) {
+    static std::mutex mu;
+    static std::map<std::string, std::shared_ptr<const std::vector<float>>> cache;
+    std::lock_guard<std::mutex> l(mu);
+    auto it = cache.find(name);
+    if (it != cache.end()) return it->second;
+    std::string d;
+    if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos || !readFile(joinPath(clipDir(), name), d) || d.size() < 44) return nullptr;
+    // WAV PCM 16 bits (mono ou stéréo) : on cherche le bloc « data »
+    auto rd16 = [&](size_t o) { return uint16_t(uint8_t(d[o]) | (uint8_t(d[o + 1]) << 8)); };
+    auto rd32 = [&](size_t o) { return uint32_t(rd16(o)) | (uint32_t(rd16(o + 2)) << 16); };
+    int ch = rd16(22);
+    size_t o = 12;
+    auto v = std::make_shared<std::vector<float>>();
+    while (o + 8 <= d.size()) {
+        uint32_t sz = rd32(o + 4);
+        if (d.compare(o, 4, "data") == 0) {
+            size_t n = std::min<size_t>(sz, d.size() - o - 8) / 2 / size_t(std::max(1, ch));
+            v->resize(n);
+            for (size_t i = 0; i < n; ++i) (*v)[i] = float(int16_t(rd16(o + 8 + i * 2 * size_t(ch)))) / 32768.f;
+            break;
+        }
+        o += 8 + sz + (sz & 1);
+    }
+    cache[name] = v;
+    return v;
+}
+
 void Audio::shutdown() {
     micStop();
     if (device_) {
@@ -363,7 +420,17 @@ void Audio::update(const Project& p) {
         float g = t.vol * t.vol * 1.6f;
         tr.gl = g * float(std::cos((pan + 1) * kPi / 4));
         tr.gr = g * float(std::sin((pan + 1) * kPi / 4));
+        if (t.extra.contains("fx")) {
+            auto d = std::make_shared<fx::ChainDesc>(fx::fromJson(t.extra["fx"]));
+            if (d->active()) { tr.fxHash = d->hash(); tr.fx = std::move(d); }
+        }
         s->tracks.push_back(tr);
+        for (auto& r : t.regions)
+            if (r.extra.contains("wav") && r.extra["wav"].is_string())
+                if (auto pcm = clip(r.extra["wav"].get<std::string>())) {
+                    s->aregs.push_back({r.s, r.len, int(ti), pcm});
+                    end = std::max(end, r.s + r.len);
+                }
         const Instrument* in = catalog().inst(t.inst);
         if (in && !in->pack.empty()) bank().want(in->pack);
         for (auto& r : t.regions) {
@@ -534,6 +601,10 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
 }
 
 void Audio::render(float* out, uint32_t frames) {
+    if (frames > kMaxFrames) {  // très grandes périodes : en plusieurs morceaux
+        for (uint32_t o = 0; o < frames; o += kMaxFrames) render(out + 2 * o, std::min(kMaxFrames, frames - o));
+        return;
+    }
     std::memset(out, 0, sizeof(float) * frames * 2);
     static std::shared_ptr<const Snapshot> cached;
     {
@@ -597,7 +668,10 @@ void Audio::render(float* out, uint32_t frames) {
     double sk = seekTo_.exchange(-1);
     if (sk >= 0) pos_ = sk;
 
-    // séquenceur
+    // séquenceur (segments : position en noires au début de chaque morceau de trames, pour les prises audio)
+    struct Seg { uint32_t f0, n; double p0; };
+    Seg segs[16];
+    int nseg = 0;
     if (playing_ && s) {
         double bps = s->bpm / 60.0 / kRate;  // noires par trame
         double pos = pos_.load();
@@ -625,6 +699,7 @@ void Audio::render(float* out, uint32_t frames) {
                     click(std::fmod(b, s->bar) < 1e-6, d);
                 }
             }
+            if (nseg < 16) segs[nseg++] = {done, n, pos};
             pos = wrap ? s->loopS : segEnd;
             done += n;
         }
@@ -632,14 +707,22 @@ void Audio::render(float* out, uint32_t frames) {
         pos_ = pos;
     }
 
+    // pistes avec effets : rendues dans leur propre tampon, puis passées dans la chaîne d'effets
+    int nTr = s ? std::min<int>(int(s->tracks.size()), kMaxTracks) : 0;
+    auto tbuf = [&](int t) { return tbuf_.data() + size_t(t) * kMaxFrames * 2; };
+    for (int t = 0; t < nTr; ++t)
+        if (s->tracks[size_t(t)].fx) std::memset(tbuf(t), 0, sizeof(float) * frames * 2);
+
     // rendu des voix
     float tl[kMaxTracks] = {};
     for (auto& v : *voices_) {
         if (v.kind == VKind::Off) continue;
         float gl = 0.8f, gr = 0.8f;
+        float* dst = out;
         if (v.kind != VKind::Click && s && v.track >= 0 && v.track < int(s->tracks.size())) {
             gl = s->tracks[size_t(v.track)].gl;
             gr = s->tracks[size_t(v.track)].gr;
+            if (v.track < kMaxTracks && s->tracks[size_t(v.track)].fx) dst = tbuf(v.track);
         }
         float peak = 0;
         for (uint32_t i = 0; i < frames; ++i) {
@@ -709,11 +792,53 @@ void Audio::render(float* out, uint32_t frames) {
                 if (v.env < 0.0005f) { v.kind = VKind::Off; break; }
             }
             float y = x * v.gain * v.env;
-            out[2 * i] += y * gl;
-            out[2 * i + 1] += y * gr;
+            dst[2 * i] += y * gl;
+            dst[2 * i + 1] += y * gr;
             peak = std::max(peak, std::fabs(y));
         }
         if (v.track >= 0 && v.track < kMaxTracks) tl[v.track] = std::max(tl[v.track], peak * std::max(gl, gr));
+    }
+
+    // prises audio (régions enregistrées)
+    if (s && nseg) {
+        double bps = s->bpm / 60.0 / kRate;
+        for (auto& r : s->aregs) {
+            if (r.track >= nTr || !s->tracks[size_t(r.track)].audible || !r.pcm) continue;
+            const auto& tr = s->tracks[size_t(r.track)];
+            float* dst = tr.fx ? tbuf(r.track) : out;
+            float peak = 0;
+            for (int g = 0; g < nseg; ++g) {
+                const Seg& sg = segs[g];
+                for (uint32_t k = 0; k < sg.n; ++k) {
+                    double b = sg.p0 + k * bps;
+                    if (b < r.s || b >= r.s + r.len) continue;
+                    size_t idx = size_t((b - r.s) * 60.0 / s->bpm * kRate);
+                    if (idx >= r.pcm->size()) continue;
+                    float x = (*r.pcm)[idx];
+                    dst[2 * (sg.f0 + k)] += x * tr.gl;
+                    dst[2 * (sg.f0 + k) + 1] += x * tr.gr;
+                    peak = std::max(peak, std::fabs(x));
+                }
+            }
+            tl[r.track] = std::max(tl[r.track], peak * std::max(tr.gl, tr.gr));
+        }
+    }
+    // chaînes d'effets
+    for (int t = 0; t < nTr; ++t) {
+        const auto& tr = s->tracks[size_t(t)];
+        if (!tr.fx) continue;
+        if (chainHash_[size_t(t)] != tr.fxHash) {
+            chains_[size_t(t)]->configure(*tr.fx);
+            chainHash_[size_t(t)] = tr.fxHash;
+        }
+        float* b = tbuf(t);
+        chains_[size_t(t)]->process(b, frames, kRate);
+        float pk = 0;
+        for (uint32_t i = 0; i < frames * 2; ++i) {
+            out[i] += b[i];
+            pk = std::max(pk, std::fabs(b[i]));
+        }
+        tl[t] = std::max(tl[t], pk);
     }
 
     // master + limiteur doux + vumètres

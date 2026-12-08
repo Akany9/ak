@@ -568,6 +568,21 @@ void App::studioScreen() {
             mixerPanel(true);
             break;
         }
+        case 1:
+            pageHeader("Pédalier & amplis", "Branchez des pédales d'effet et un ampli sur la piste choisie : le son de la piste les traverse, en lecture comme au clavier.", 0);
+            ImGui::Dummy(ImVec2(1, 8 * s));
+            studioPedals();
+            break;
+        case 2:
+            pageHeader("Enregistrement", "Enregistrez au micro sur une piste audio, en rythme avec le projet.", 0);
+            ImGui::Dummy(ImVec2(1, 8 * s));
+            studioRecord();
+            break;
+        case 3:
+            pageHeader("Boîte à rythmes", "Programmez un motif de 16 pas, écoutez-le en boucle, puis ajoutez-le au projet.", 0);
+            ImGui::Dummy(ImVec2(1, 8 * s));
+            studioDrums();
+            break;
         case 5:
             pageHeader("Accordeur", "Jouez une note devant le micro : la note détectée et l'écart en cents s'affichent.", 0);
             ImGui::Dummy(ImVec2(1, 8 * s));

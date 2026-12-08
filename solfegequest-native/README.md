@@ -1,4 +1,4 @@
-# Solfège Quest 1.6.2 — version native C++20 / Dear ImGui
+# Solfège Quest 1.6.3 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
 interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
@@ -32,8 +32,31 @@ Ce qui reprend la 1.6 :
 - **Studio** : barre latérale SOURCE / MIXAGE / OUTILS ; Instruments ; console (tranches sombres, panoramique, fader,
   vumètre, muet / solo) avec deux vumètres à aiguille.
 
-Pas encore portés en C++ (la page le dit clairement) : contenu interactif des leçons, Exercices, Outils, Partitions,
-Pédalier & amplis, Enregistrement, Boîte à rythmes, Accordeur.
+## Version 1.6.3 : tout le contenu de la 1.6, en C++
+
+- **Leçons interactives** (`src/edu.cpp`) : les 75 leçons de la 1.6, extraites telles quelles (`assets/edu.json`, par
+  `tools/extract_edu.js`) et rendues en C++ : texte enrichi, définitions, tableaux, encadrés, portées, écoutes, rythmes avec
+  pulsation, quiz, figures, claviers, gammes, accords, tablatures, diagrammes de guitare, exercices et outils intégrés.
+  Leçons terminées, points d'expérience et niveaux (comme la 1.6 : quiz +3 XP, leçon +10 XP, exercices +1 à +3 XP),
+  enregistrés dans `education.json`.
+- **Notation** (`src/notation.cpp`) : le langage de portée de la 1.6 (`treble 4/4 K+1 | C4:q E4 G4 |]`) — 7 clés, armures,
+  chiffrages, altérations accidentelles, points, liaisons, n-olets, ligatures, articulations, nuances, paroles,
+  accords, reprises et voltas, grand-portée — dessiné avec Bravura, et joué par le moteur audio.
+- **Exercices** : les 16 exercices de la 1.6 (lecture de notes en 5 clés, dictée rythmique, figures, durées, armures,
+  degrés, intervalles écrits et à l'oreille, accords écrits et à l'oreille, vocabulaire, tempo, mesure à compléter,
+  majeur/mineur, chiffrage à l'oreille, dictée mélodique), avec leurs réglages, séries et records.
+- **Outils** : métronome (tempo tapé, subdivisions), cercle des quintes, laboratoires de gammes, d'accords et d'intervalles,
+  clavier de référence, table des tempi, bibliothèque de rythmes, accords de guitare, **accordeur au micro**.
+- **Partitions** : les 12 morceaux, lecture avec suivi des notes, tempo réglable, anecdotes, « Ouvrir dans la Composition ».
+- **Studio** :
+  - **Pédalier & amplis** (`src/fx.cpp`) : 10 pédales (overdrive, fuzz, wah, delay, chorus, phaser, trémolo,
+    réverbération, octave, compresseur) et 4 amplis, par piste, dans l'ordre du signal ; même format de projet que la 1.6.
+  - **Enregistrement** : micro (miniaudio), décompte, prises en WAV jouées avec le projet, forme d'onde dans la Composition,
+    prises incluses dans le `.sqproj`.
+  - **Boîte à rythmes** : 9 sons × 16 pas, accents, 6 kits, 8 motifs, écoute en boucle, ajout au projet.
+  - **Accordeur** : détection de hauteur (YIN simplifié).
+
+Non repris de la 1.6 (dépendaient du navigateur) : import de partitions PDF / reconnaissance optique, plug-ins et MIDI externe.
 
 La disposition est enregistrée dans `workspace-1.6.json` (celle de la 2.0 n'est pas reprise).
 

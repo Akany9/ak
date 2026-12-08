@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "fx.hpp"
 #include "project.hpp"
 
 namespace sq {
@@ -63,6 +64,11 @@ public:
     double recSeconds() const { return double(recN_.load()) / kRate; }
     void micPush(const float* in, uint32_t frames);  // appelé par le fil de capture
 
+    // Prises audio (enregistrements) : fichiers WAV mono dans le dossier de données « audio »
+    static std::string saveClip(const std::vector<float>& pcm);                 // renvoie le nom du fichier
+    static std::shared_ptr<const std::vector<float>> clip(const std::string& name);
+    static std::string clipDir();
+
     // Niveaux crête (0–1+) pour les vumètres
     float masterLevel(int ch) const { return master_[ch].load(); }
     float trackLevel(int t) const { return t >= 0 && t < kMaxTracks ? trackLv_[size_t(t)].load() : 0.f; }
@@ -103,6 +109,11 @@ private:
     std::atomic<size_t> recN_{0};
     std::vector<float> recBuf_;
     std::mutex recMu_;
+
+    std::array<std::unique_ptr<fx::Chain>, kMaxTracks> chains_{};
+    std::array<uint64_t, kMaxTracks> chainHash_{};
+    std::vector<float> tbuf_;          // tampons stéréo par piste (pistes avec effets)
+    static constexpr uint32_t kMaxFrames = 8192;
 
     std::vector<Voice>* voices_ = nullptr;
     std::array<std::atomic<float>, 2> master_{};

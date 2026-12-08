@@ -206,7 +206,7 @@ void App::playlistPanel() {
             {
                 float is = 30 * s;
                 dl->AddRectFilled(ImVec2(x, y), ImVec2(x + is, y + is), tc, 7 * s);
-                svg::drawCentered(dl, catalog().icon(t.inst), ImVec2(x + is / 2, y + is / 2), 18 * s, IM_COL32_WHITE, 1.f);
+                svg::drawCentered(dl, (t.kind == "audio" ? ICON_MIC : catalog().icon(t.inst)), ImVec2(x + is / 2, y + is / 2), 18 * s, IM_COL32_WHITE, 1.f);
             }
             float nx = x + 38 * s;
             if (ed.renameTrack == t.id) {
@@ -328,6 +328,21 @@ void App::playlistPanel() {
             bool sel = doc.selRegion == r.id;
             dl->AddRectFilled(ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y1), regionFill(t, sel), 3 * s);
             dl->AddRect(ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y1), sel ? IM_COL32_WHITE : col::rgb(0, 0, 0, 70), 3 * s, 0, sel ? 2.f : 1.f);
+            // prise audio : forme d'onde
+            if (r.extra.contains("wav") && r.extra["wav"].is_string()) {
+                if (auto pcm = Audio::clip(r.extra["wav"].get<std::string>())) {
+                    float mid = (y0 + 14 * s + y1) / 2, hh = (y1 - y0 - 18 * s) / 2;
+                    double spb = 60.0 / P.bpm * Audio::kRate;   // échantillons par noire
+                    ImGui::PushClipRect(ImVec2(std::max(x0, wp.x), y0 + 12 * s), ImVec2(std::min(x1, wp.x + ws.x), y1), true);
+                    for (float xx = std::max(x0, wp.x); xx < std::min(x1, wp.x + ws.x); xx += 1) {
+                        size_t a0 = size_t((xx - x0) / ppb * spb), a1 = size_t((xx + 1 - x0) / ppb * spb);
+                        float pk = 0;
+                        for (size_t k = a0; k < a1 && k < pcm->size(); k += 8) pk = std::max(pk, std::fabs((*pcm)[k]));
+                        if (pk > 0) dl->AddLine(ImVec2(xx, mid - pk * hh), ImVec2(xx, mid + pk * hh), IM_COL32(255, 255, 255, 220));
+                    }
+                    ImGui::PopClipRect();
+                }
+            }
             // contenu miniature
             if (!r.notes.empty()) {
                 int lo = 127, hi = 0;
@@ -1104,7 +1119,7 @@ void App::mixerPanel(bool large) {
     for (size_t i = 0; i < P.tracks.size(); ++i) {
         Track t = P.tracks[i];
         std::string tid = t.id;
-        bool ch = strip(int(i), x, t.name.c_str(), catalog().icon(t.inst), true, trackColor(t), &t.vol, &t.pan, &t.mute, &t.solo,
+        bool ch = strip(int(i), x, t.name.c_str(), (t.kind == "audio" ? ICON_MIC : catalog().icon(t.inst)), true, trackColor(t), &t.vol, &t.pan, &t.mute, &t.solo,
                         audio().trackLevel(int(i)), doc.selTrack == t.id);
         if (ch) doc.editCoalesced("mix" + tid + std::to_string(int(ImGui::GetActiveID())), [&](Project& Q) {
             if (Track* tr = Q.track(tid)) { tr->vol = t.vol; tr->pan = t.pan; tr->mute = t.mute; tr->solo = t.solo; }

@@ -1,5 +1,7 @@
 #include "project.hpp"
 
+#include <set>
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -275,6 +277,12 @@ bool Doc::loadFile(const std::string& file, std::string* err) {
             if (std::string(st.m_filename) == "project.json") {
                 try { j = json::parse(data); found = true; } catch (...) {}
             } else {
+                std::string fn = st.m_filename;
+                if (fn.rfind("audio/", 0) == 0 && fn.find('/', 6) == std::string::npos && fn.find("..") == std::string::npos && fn.size() > 6) {
+                    // prise audio : extraite dans le dossier de données
+                    makeDirs(joinPath(dataDir(), "audio"));
+                    writeFile(joinPath(joinPath(dataDir(), "audio"), fn.substr(6)), data);
+                }
                 extra[st.m_filename] = std::move(data);
             }
         }
@@ -306,7 +314,17 @@ bool Doc::saveFile(const std::string& file, std::string* err) {
     }
     bool ok = mz_zip_writer_add_mem(&zip, "project.json", text.data(), text.size(), MZ_DEFAULT_COMPRESSION);
     for (auto& [name, data] : zipExtra_)
-        ok = ok && mz_zip_writer_add_mem(&zip, name.c_str(), data.data(), data.size(), MZ_NO_COMPRESSION);
+        if (name.rfind("audio/", 0) != 0) ok = ok && mz_zip_writer_add_mem(&zip, name.c_str(), data.data(), data.size(), MZ_NO_COMPRESSION);
+    // prises audio référencées par les régions : copiées dans l'archive (audio/<nom>.wav)
+    std::set<std::string> clips;
+    for (auto& t : P.tracks)
+        for (auto& r : t.regions)
+            if (r.extra.contains("wav") && r.extra["wav"].is_string()) clips.insert(r.extra["wav"].get<std::string>());
+    for (auto& c : clips) {
+        std::string data;
+        if (c.find('/') == std::string::npos && readFile(joinPath(joinPath(dataDir(), "audio"), c), data))
+            ok = ok && mz_zip_writer_add_mem(&zip, ("audio/" + c).c_str(), data.data(), data.size(), MZ_DEFAULT_COMPRESSION);
+    }
     void* buf = nullptr;
     size_t n = 0;
     ok = ok && mz_zip_writer_finalize_heap_archive(&zip, &buf, &n);

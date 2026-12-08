@@ -251,7 +251,89 @@ bool Audio::init() {
     return true;
 }
 
+static void micCallback(ma_device* d, void* out, const void* in, ma_uint32 frames) {
+    (void)out;
+    static_cast<Audio*>(d->pUserData)->micPush(static_cast<const float*>(in), frames);
+}
+
+void Audio::micPush(const float* in, uint32_t frames) {
+    if (!in) return;
+    size_t w = ringW_.load(std::memory_order_relaxed), n = ring_.size();
+    float pk = 0;
+    for (uint32_t i = 0; i < frames; ++i) {
+        ring_[(w + i) & (n - 1)] = in[i];
+        pk = std::max(pk, std::fabs(in[i]));
+    }
+    ringW_.store(w + frames, std::memory_order_release);
+    micLv_ = std::max(pk, micLv_.load() * 0.92f);
+    if (rec_) {
+        std::lock_guard<std::mutex> l(recMu_);
+        recBuf_.insert(recBuf_.end(), in, in + frames);
+        recN_ = recBuf_.size();
+    }
+}
+
+bool Audio::micStart() {
+    if (mic_) return true;
+    auto* dev = new ma_device;
+    ma_device_config cfg = ma_device_config_init(ma_device_type_capture);
+    cfg.capture.format = ma_format_f32;
+    cfg.capture.channels = 1;
+    cfg.sampleRate = kRate;
+    cfg.periodSizeInFrames = 512;
+    cfg.dataCallback = micCallback;
+    cfg.pUserData = this;
+    if (ma_device_init(nullptr, &cfg, dev) != MA_SUCCESS) {
+        delete dev;
+        micErr_ = "Aucun micro disponible (vérifiez qu'un micro est branché et autorisé dans les paramètres de confidentialité).";
+        return false;
+    }
+    if (ma_device_start(dev) != MA_SUCCESS) {
+        ma_device_uninit(dev);
+        delete dev;
+        micErr_ = "Le micro n'a pas pu démarrer.";
+        return false;
+    }
+    micErr_.clear();
+    mic_ = dev;
+    return true;
+}
+
+void Audio::micStop() {
+    if (!mic_) return;
+    rec_ = false;
+    auto* dev = static_cast<ma_device*>(mic_);
+    ma_device_uninit(dev);
+    delete dev;
+    mic_ = nullptr;
+    micLv_ = 0;
+}
+
+size_t Audio::micRecent(float* dst, size_t n) const {
+    size_t w = ringW_.load(std::memory_order_acquire), N = ring_.size();
+    n = std::min(n, std::min(N, w));
+    for (size_t i = 0; i < n; ++i) dst[i] = ring_[(w - n + i) & (N - 1)];
+    return n;
+}
+
+void Audio::recStart() {
+    std::lock_guard<std::mutex> l(recMu_);
+    recBuf_.clear();
+    recN_ = 0;
+    rec_ = true;
+}
+
+std::vector<float> Audio::recStop() {
+    rec_ = false;
+    std::lock_guard<std::mutex> l(recMu_);
+    std::vector<float> r;
+    r.swap(recBuf_);
+    recN_ = 0;
+    return r;
+}
+
 void Audio::shutdown() {
+    micStop();
     if (device_) {
         auto* dev = static_cast<ma_device*>(device_);
         ma_device_uninit(dev);
@@ -330,6 +412,38 @@ void Audio::liveOn(const std::string& inst, int midi, int vel, int trackIndex) {
 void Audio::liveOff(int midi) {
     std::lock_guard<std::mutex> l(pendMu_);
     if (pending_.size() < 64) pending_.push_back({"", midi, 0, 0, -1, 2});
+}
+
+void Audio::playSeq(std::vector<SeqEv> evs, double bpm, double len, const std::string& inst, int countIn, bool loop) {
+    auto q = std::make_shared<Seq>();
+    std::sort(evs.begin(), evs.end(), [](auto& a, auto& b) { return a.b < b.b; });
+    for (int i = 0; i < countIn; ++i) {  // décompte : clics avant le premier temps
+        SeqEv c;
+        c.b = i - countIn;
+        c.kind = i == 0 ? 2 : 1;
+        evs.insert(evs.begin() + i, c);
+    }
+    q->evs = std::move(evs);
+    q->bpm = std::max(20.0, bpm);
+    q->len = len;
+    q->pos = -countIn;
+    q->inst = inst;
+    q->loop = loop;
+    const Instrument* in = catalog().inst(inst);
+    if (in && !in->pack.empty()) bank().want(in->pack);
+    std::lock_guard<std::mutex> l(seqMu_);
+    seqPending_ = q;
+    seqStop_ = false;
+    seqOn_ = true;
+    seqBeat_ = -countIn;
+    seqId_++;
+}
+
+void Audio::stopSeq() {
+    std::lock_guard<std::mutex> l(seqMu_);
+    seqPending_.reset();
+    seqStop_ = true;
+    seqOn_ = false;
 }
 
 void Audio::click(bool accent, uint32_t delay) {
@@ -441,6 +555,42 @@ void Audio::render(float* out, uint32_t frames) {
                         if (v.kind != VKind::Off && v.live == p.midi && !v.released) { v.released = true; v.live = -1; }
             }
             pending_.clear();
+        }
+    }
+
+    // séquence indépendante
+    {
+        std::unique_lock<std::mutex> l(seqMu_, std::try_to_lock);
+        if (l.owns_lock()) {
+            if (seqPending_) { seq_ = seqPending_; seqPending_.reset(); }
+            if (seqStop_) {
+                seq_.reset();
+                seqStop_ = false;
+                for (auto& v : *voices_)
+                    if (v.kind != VKind::Off && v.track == -2) v.released = true;
+            }
+        }
+    }
+    if (seq_) {
+        static const Snapshot empty{};
+        const Snapshot& ss = s ? *s : empty;
+        Seq& q = *seq_;
+        double bps = q.bpm / 60.0 / kRate;
+        double end = q.pos + frames * bps;
+        while (q.next < q.evs.size() && q.evs[q.next].b < end) {
+            const SeqEv& e = q.evs[q.next++];
+            uint32_t d = uint32_t(std::max(0.0, (e.b - q.pos) / bps));
+            if (e.kind == 1 || e.kind == 2) click(e.kind == 2, d);
+            else {
+                std::string inst = e.kind == 3 ? "kit-acoustic" : q.inst;
+                startNote(ss, -2, inst, e.m, e.v, e.d, 0, d, float(q.bpm));  // piste -2 : séquence
+            }
+        }
+        q.pos = end;
+        seqBeat_ = q.pos;
+        if (q.pos >= q.len) {
+            if (q.loop) { q.pos -= q.len; q.next = 0; while (q.next < q.evs.size() && q.evs[q.next].b < 0) ++q.next; }
+            else { seq_.reset(); seqOn_ = false; }
         }
     }
 

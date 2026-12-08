@@ -14,6 +14,7 @@
 #include "../third_party/imgui/backends/imgui_impl_opengl3.h"
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
+#include "edu.hpp"
 #include "audio.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
@@ -69,7 +70,9 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "piano") a.piano.open = true;
         if (k == "edutab") a.eduTab = std::atoi(v.c_str());
         if (k == "chapter") a.eduChapter = std::atoi(v.c_str());
+        if (k == "lesson") { a.eduChapter = std::atoi(v.c_str()); a.eduLesson = std::atoi(v.substr(v.find(',') + 1).c_str()); }
         if (k == "studio") a.studioPage = std::atoi(v.c_str());
+        if (k == "edusel") sq::edu::testSelect(v);
         if (k == "step") { a.piano.step = true; }
         if (k == "note") a.pianoPress(std::atoi(v.c_str()), true);
     }

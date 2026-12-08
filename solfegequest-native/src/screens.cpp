@@ -10,6 +10,7 @@
 #include "app.hpp"
 #include "audio.hpp"
 #include "catalog.hpp"
+#include "edu.hpp"
 #include "icons.hpp"
 #include "resource_ids.h"
 #include "skeuo.hpp"
@@ -194,10 +195,15 @@ void App::topBar(const char* title, const char* icon, bool) {
         dl->AddRect(a, ImVec2(a.x + sz.x, a.y + sz.y), col::rgb(255, 255, 255, 20), sz.y / 2);
         svg::drawCentered(dl, ICON_AWARD, ImVec2(a.x + 16 * s, a.y + sz.y / 2), 16 * s, col::orange, 1.f);
         ImFont* bf = theme().f.bold;
-        dl->AddText(bf, bf->FontSize, ImVec2(a.x + 30 * s, std::round(a.y + (sz.y - bf->FontSize) / 2)), col::ink, "Niv. 1");
+        auto& pr = edu::prog();
+        std::string lv = "Niv. " + std::to_string(pr.level()), xp = std::to_string(pr.xp) + " XP";
+        auto rg = pr.range();
+        float fr = std::clamp(float(pr.xp - rg.first) / std::max(1, rg.second - rg.first), 0.f, 1.f);
+        dl->AddText(bf, bf->FontSize, ImVec2(a.x + 30 * s, std::round(a.y + (sz.y - bf->FontSize) / 2)), col::ink, lv.c_str());
         dl->AddRectFilled(ImVec2(a.x + 84 * s, a.y + sz.y / 2 - 2 * s), ImVec2(a.x + 132 * s, a.y + sz.y / 2 + 2 * s), col::rgb(255, 255, 255, 30), 2 * s);
+        dl->AddRectFilled(ImVec2(a.x + 84 * s, a.y + sz.y / 2 - 2 * s), ImVec2(a.x + 84 * s + 48 * s * fr, a.y + sz.y / 2 + 2 * s), col::orange, 2 * s);
         ImFont* sf = theme().f.small;
-        dl->AddText(sf, sf->FontSize, ImVec2(a.x + 140 * s, std::round(a.y + (sz.y - sf->FontSize) / 2)), col::ink3, "0 XP");
+        dl->AddText(sf, sf->FontSize, ImVec2(a.x + 140 * s, std::round(a.y + (sz.y - sf->FontSize) / 2)), col::ink3, xp.c_str());
         ImGui::SetCursorScreenPos(a);
         ImGui::Dummy(sz);
         tooltip("Niveau et points d'expérience");
@@ -562,6 +568,11 @@ void App::studioScreen() {
             mixerPanel(true);
             break;
         }
+        case 5:
+            pageHeader("Accordeur", "Jouez une note devant le micro : la note détectée et l'écart en cents s'affichent.", 0);
+            ImGui::Dummy(ImVec2(1, 8 * s));
+            edu::toolWidget(*this, "tuner");
+            break;
         default:
             pageHeader(kStudio[studioPage].title, kStudio[studioPage].sub, 0);
             notPorted(kStudio[studioPage].icon, kStudio[studioPage].title);
@@ -617,7 +628,7 @@ void App::eduScreen() {
             bool click = ImGui::InvisibleButton("ch", ImVec2(iw, 52 * s));
             bool hov = ImGui::IsItemHovered();
             ImGui::PopID();
-            if (click) eduChapter = int(i);
+            if (click) { eduChapter = int(i); eduLesson = -1; }
             ImVec2 b(a.x + iw, a.y + 52 * s);
             bool sel = eduChapter == int(i);
             cdl->AddRectFilled(a, b, sel ? col::rgb(48, 209, 88, 40) : hov ? col::rgb(48, 48, 51) : col::rgb(38, 38, 40), 9 * s);
@@ -626,7 +637,7 @@ void App::eduScreen() {
             ImFont* bf = theme().f.bold;
             ImFont* sf = theme().f.small;
             std::string nm = std::to_string(i + 1) + ". " + c.name;
-            std::string sub = "0 / " + std::to_string(c.lessons) + " leçons";
+            std::string sub = std::to_string(edu::prog().chapterDone(i)) + " / " + std::to_string(c.lessons) + " leçons";
             cdl->PushClipRect(a, ImVec2(b.x - 6 * s, b.y), true);
             cdl->AddText(bf, bf->FontSize, ImVec2(a.x + 52 * s, a.y + 9 * s), col::ink, nm.c_str());
             cdl->AddText(sf, sf->FontSize, ImVec2(a.x + 52 * s, a.y + 28 * s), col::ink3, sub.c_str());
@@ -664,34 +675,42 @@ void App::eduScreen() {
             ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + W, a.y + 168 * s);
             cdl->AddRectFilled(a, b, col::card, 12 * s);
             cdl->AddRect(a, b, col::border, 12 * s);
-            const Chapter* c0 = cat.chapters.empty() ? nullptr : &cat.chapters[0];
-            const Lesson* l0 = c0 && !c0->list.empty() ? &c0->list[0] : nullptr;
-            capsLabel(cdl, ImVec2(a.x + 26 * s, a.y + 26 * s), "COMMENCER");
-            std::string ln = l0 ? l0->name : "Les bases";
+            int nc = 0, nl = 0;
+            std::string ln = edu::firstUnfinished(&nc, &nl);
+            const Chapter* c0 = cat.chapters.empty() ? nullptr : &cat.chapters[size_t(nc)];
+            const Lesson* l0 = c0 && size_t(nl) < c0->list.size() ? &c0->list[size_t(nl)] : nullptr;
+            auto& pr = edu::prog();
+            int done = pr.totalDone(), total = std::max(1, cat.totalLessons());
+            capsLabel(cdl, ImVec2(a.x + 26 * s, a.y + 26 * s), done ? "CONTINUER" : "COMMENCER");
             cdl->AddText(bigf, bigf->FontSize * 1.35f, ImVec2(a.x + 26 * s, a.y + 44 * s), col::ink, ln.c_str());
-            std::string sub = c0 ? "Chapitre 1 · " + c0->name + (l0 ? " · " + std::to_string(l0->minutes) + " min" : "") : "";
+            std::string sub = c0 ? "Chapitre " + std::to_string(nc + 1) + " · " + c0->name + (l0 ? " · " + std::to_string(l0->minutes) + " min" : "") : "";
             cdl->AddText(theme().f.ui, theme().f.ui->FontSize, ImVec2(a.x + 26 * s, a.y + 86 * s), col::ink2, sub.c_str());
             ImGui::SetCursorScreenPos(ImVec2(a.x + 26 * s, a.y + 116 * s));
-            const char* go1 = ICON_PLAY "  Commencer le cours";
-            if (skeuo::glossButton("start", go1, true, ImVec2(labelSize(go1).x + 28 * s, 28 * s))) {
-                eduChapter = 0;
-                notify("Les leçons interactives ne sont pas encore portées en C++ natif : voici le programme du chapitre.");
-            }
+            const char* go1 = done ? ICON_PLAY "  Reprendre le cours" : ICON_PLAY "  Commencer le cours";
+            if (skeuo::glossButton("start", go1, true, ImVec2(labelSize(go1).x + 28 * s, 28 * s))) { eduChapter = nc; eduLesson = nl; }
             // anneau de progression + bilan
             ImVec2 rc(b.x - 270 * s, a.y + 84 * s);
             float rr = 44 * s;
+            float frac = float(done) / total;
             cdl->AddCircleFilled(rc, rr, col::rgb(28, 28, 30));
             cdl->AddCircle(rc, rr - 5 * s, col::rgb(255, 255, 255, 22), 0, 7 * s);
-            ImVec2 ps = bigf->CalcTextSizeA(bigf->FontSize, FLT_MAX, 0, "0%");
-            cdl->AddText(bigf, bigf->FontSize, ImVec2(rc.x - ps.x / 2, rc.y - ps.y / 2 - 6 * s), col::ink, "0%");
+            if (frac > 0) {
+                cdl->PathArcTo(rc, rr - 5 * s, -IM_PI / 2, -IM_PI / 2 + 2 * IM_PI * frac, 48);
+                cdl->PathStroke(col::accent, 0, 7 * s);
+            }
+            std::string pc = std::to_string(int(std::lround(frac * 100))) + "%";
+            ImVec2 ps = bigf->CalcTextSizeA(bigf->FontSize, FLT_MAX, 0, pc.c_str());
+            cdl->AddText(bigf, bigf->FontSize, ImVec2(rc.x - ps.x / 2, rc.y - ps.y / 2 - 6 * s), col::ink, pc.c_str());
             ImVec2 dc = sf->CalcTextSizeA(sf->FontSize * 0.85f, FLT_MAX, 0, "du cours");
             cdl->AddText(sf, sf->FontSize * 0.85f, ImVec2(rc.x - dc.x / 2, rc.y + 10 * s), col::ink3, "du cours");
             float tx = rc.x + rr + 22 * s;
-            std::string tot = "0 / " + std::to_string(cat.totalLessons());
+            std::string tot = std::to_string(done) + " / " + std::to_string(cat.totalLessons());
             cdl->AddText(bigf, bigf->FontSize * 0.85f, ImVec2(tx, a.y + 34 * s), col::ink, tot.c_str());
             cdl->AddText(sf, sf->FontSize, ImVec2(tx, a.y + 60 * s), col::ink2, "leçons terminées");
-            cdl->AddText(bigf, bigf->FontSize * 0.85f, ImVec2(tx, a.y + 86 * s), col::ink, "Niveau 1");
-            cdl->AddText(sf, sf->FontSize, ImVec2(tx, a.y + 112 * s), col::ink2, "0 XP · prochain : 30");
+            std::string lv = "Niveau " + std::to_string(pr.level());
+            cdl->AddText(bigf, bigf->FontSize * 0.85f, ImVec2(tx, a.y + 86 * s), col::ink, lv.c_str());
+            std::string xp = std::to_string(pr.xp) + " XP · prochain : " + std::to_string(pr.range().second);
+            cdl->AddText(sf, sf->FontSize, ImVec2(tx, a.y + 112 * s), col::ink2, xp.c_str());
             ImGui::SetCursorScreenPos(ImVec2(a.x, b.y + 22 * s));
         }
         ImGui::PushFont(theme().f.big);
@@ -706,7 +725,7 @@ void App::eduScreen() {
             if (i % size_t(cols)) ImGui::SameLine(0, gap);
             ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + cw, a.y + chh);
             ImGui::PushID(int(i));
-            if (ImGui::InvisibleButton("card", ImVec2(cw, chh))) eduChapter = int(i);
+            if (ImGui::InvisibleButton("card", ImVec2(cw, chh))) { eduChapter = int(i); eduLesson = -1; }
             bool hov = ImGui::IsItemHovered();
             ImGui::PopID();
             cdl->AddRectFilled(a, b, hov ? col::rgb(42, 42, 44) : col::card, 12 * s);
@@ -717,10 +736,17 @@ void App::eduScreen() {
             cdl->AddText(bigf, bigf->FontSize * 0.86f, ImVec2(a.x + 16 * s, a.y + 92 * s), col::ink, c.name.c_str());
             cdl->AddText(theme().f.ui, theme().f.ui->FontSize * 0.93f, ImVec2(a.x + 16 * s, a.y + 122 * s), col::ink2, c.desc.c_str(), nullptr, cw - 32 * s);
             cdl->AddRectFilled(ImVec2(a.x + 16 * s, b.y - 38 * s), ImVec2(b.x - 16 * s, b.y - 35 * s), col::rgb(255, 255, 255, 20), 2 * s);
-            std::string l = "0 / " + std::to_string(c.lessons) + " leçons";
+            std::string l = std::to_string(edu::prog().chapterDone(i)) + " / " + std::to_string(c.lessons) + " leçons";
+            if (c.lessons) cdl->AddRectFilled(ImVec2(a.x + 16 * s, b.y - 38 * s), ImVec2(a.x + 16 * s + (cw - 32 * s) * edu::prog().chapterDone(i) / c.lessons, b.y - 35 * s), col::accent, 2 * s);
             cdl->AddText(sf, sf->FontSize, ImVec2(a.x + 16 * s, b.y - 26 * s), col::ink3, l.c_str());
             if (i % size_t(cols) == size_t(cols - 1)) ImGui::Dummy(ImVec2(1, gap - ImGui::GetStyle().ItemSpacing.y));
         }
+    } else if (eduTab == 0 && eduLesson >= 0) {
+        ImGui::PushFont(theme().f.ui);
+        std::string back = std::string(ICON_CHEVRON_LEFT " ") + cat.chapters[size_t(std::clamp(eduChapter, 0, int(cat.chapters.size()) - 1))].name;
+        if (linkButton("chap", back.c_str(), col::link)) { eduLesson = -1; audio().stopSeq(); }
+        ImGui::PopFont();
+        edu::lessonPage(*this, eduChapter, &eduLesson);
     } else if (eduTab == 0) {
         // chapitre ouvert : liste des leçons
         const Chapter& c = cat.chapters[size_t(std::clamp(eduChapter, 0, int(cat.chapters.size()) - 1))];
@@ -740,25 +766,7 @@ void App::eduScreen() {
         ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
         ImGui::Dummy(ImVec2(1, 10 * s));
-        for (size_t k = 0; k < c.list.size(); ++k) {
-            const Lesson& l = c.list[k];
-            ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + W, a.y + 54 * s);
-            cdl->AddRectFilled(a, b, col::card, 10 * s);
-            cdl->AddRect(a, b, col::border, 10 * s);
-            ImVec2 cc(a.x + 28 * s, a.y + 27 * s);
-            cdl->AddCircle(cc, 13 * s, col::rgb(255, 255, 255, 60), 0, 1.5f * s);
-            std::string num = std::to_string(k + 1);
-            ImVec2 ns = bf->CalcTextSizeA(bf->FontSize, FLT_MAX, 0, num.c_str());
-            cdl->AddText(bf, bf->FontSize, ImVec2(std::round(cc.x - ns.x / 2), std::round(cc.y - ns.y / 2)), col::ink2, num.c_str());
-            cdl->AddText(bf, bf->FontSize, ImVec2(a.x + 56 * s, a.y + 10 * s), col::ink, l.name.c_str());
-            std::string sub = std::to_string(l.minutes) + " min";
-            cdl->AddText(sf, sf->FontSize, ImVec2(a.x + 56 * s, a.y + 30 * s), col::ink3, sub.c_str());
-            const char* st = "Leçon interactive à venir";
-            ImVec2 ss = sf->CalcTextSizeA(sf->FontSize, FLT_MAX, 0, st);
-            cdl->AddText(sf, sf->FontSize, ImVec2(b.x - ss.x - 18 * s, a.y + (54 * s - ss.y) / 2), col::ink3, st);
-            ImGui::Dummy(ImVec2(W, 54 * s));
-            ImGui::Dummy(ImVec2(1, 2 * s));
-        }
+        edu::chapterPage(*this, eduChapter, &eduLesson);
     } else if (eduTab == 4) {
         // glossaire
         ImGui::PushFont(theme().f.hero);
@@ -794,13 +802,12 @@ void App::eduScreen() {
             cdl->AddLine(ImVec2(a.x, a.y + rh - 6 * s), ImVec2(a.x + W, a.y + rh - 6 * s), col::sep);
             ImGui::Dummy(ImVec2(W, rh));
         }
+    } else if (eduTab == 1) {
+        edu::exercisesTab(*this);
+    } else if (eduTab == 2) {
+        edu::toolsTab(*this);
     } else {
-        const char* names[] = {"Cours", "Exercices", "Outils", "Partitions", "Glossaire"};
-        const char* icons[] = {ICON_BOOK, ICON_TARGET, ICON_SLIDERS, ICON_SCORE, ICON_LIST};
-        ImGui::PushFont(theme().f.hero);
-        ImGui::TextUnformatted(names[eduTab]);
-        ImGui::PopFont();
-        notPorted(icons[eduTab], names[eduTab]);
+        edu::piecesTab(*this);
     }
     ImGui::EndChild();
     ImGui::End();

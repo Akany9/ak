@@ -69,6 +69,7 @@ public:
     void applyModeAccent();
     int eduTab = 0;        // Éducation : Cours, Exercices, Outils, Partitions, Glossaire
     int eduChapter = -1;   // chapitre ouvert (-1 : sommaire)
+    int eduLesson = -1;    // leçon ouverte dans le chapitre (-1 : liste)
     int studioPage = 4;    // Studio : 0 Instruments … 4 Console, 5 Accordeur
     char glossQuery[64] = {};
 

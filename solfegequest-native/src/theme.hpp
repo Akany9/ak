@@ -59,6 +59,12 @@ void sectionLabel(const char* text);
 // (seule : au centre exact ; suivie d'un texte : au centre optique du texte). Police et taille courantes.
 void drawLabel(ImDrawList* dl, ImVec2 center, ImU32 col, const char* label, const char* end = nullptr, ImU32 shadow = 0);
 ImVec2 labelSize(const char* label, const char* end = nullptr);
+// Texte enrichi des leçons de la 1.6 : <b>, <i>, <small>, <sup>, <br>, entités ; coupé à « wrap » pixels.
+// Dessiné à la position du curseur (élément ImGui) ; renvoie la hauteur. scale : taille relative à la police d'interface.
+float richText(const std::string& html, float wrap, ImU32 col, float scale = 1.f, bool center = false);
+// même rendu, sans élément ImGui (dl nul : mesure seulement)
+float richTextAt(ImDrawList* dl, ImVec2 pos, const std::string& html, float wrap, ImU32 col, float scale = 1.f, bool center = false, float* widthOut = nullptr);
+std::string stripTags(const std::string& html);
 float centeredText(ImDrawList* dl, ImFont* font, float size, float cx, float y, float wrap, ImU32 col, const char* text);
 
 }  // namespace sq

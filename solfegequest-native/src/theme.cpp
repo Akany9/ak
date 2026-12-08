@@ -2,6 +2,10 @@
 
 #include <cmath>
 #include <cstring>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <cctype>
 
 #include "../third_party/imgui/imgui_internal.h"
 
@@ -30,7 +34,7 @@ static ImFont* addFont(Asset a, float size, bool withIcons, const ImWchar* range
     ImFont* f = io.Fonts->AddFontFromMemoryTTF(const_cast<uint8_t*>(b.data), int(b.size), size, &cfg, ranges);
     if (symbols) {
         // ♭ ♮ ♯ et flèches (DejaVu Sans), absents d'Inter et de Fraunces
-        static const ImWchar symRanges[] = {0x2022, 0x2026, 0x2190, 0x21BB, 0x2248, 0x2248, 0x2264, 0x2265, 0x266D, 0x266F, 0};
+        static const ImWchar symRanges[] = {0x0391, 0x03C9, 0x25A0, 0x25FF, 0x2713, 0x2717, 0x02B0, 0x02E4, 0x1D2C, 0x1D6A, 0x2070, 0x209C, 0x2022, 0x2026, 0x2190, 0x21BB, 0x2248, 0x2248, 0x2264, 0x2265, 0x266D, 0x266F, 0};
         Blob sb = asset(Asset::Symbols);
         ImFontConfig sc;
         sc.FontDataOwnedByAtlas = false;
@@ -47,7 +51,7 @@ static ImFont* addFont(Asset a, float size, bool withIcons, const ImWchar* range
 void Theme::buildFonts() {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
-    static const ImWchar latin[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x2000, 0x206F, 0x2190, 0x21FF, 0x2190, 0x2199, 0x266D, 0x266F, 0x2212, 0x2212, 0x2248, 0x2248, 0x2264, 0x2265, 0};
+    static const ImWchar latin[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x2000, 0x206F, 0x2190, 0x21FF, 0x2190, 0x2199, 0x266D, 0x266F, 0x2212, 0x2212, 0x2248, 0x2248, 0x2264, 0x2265, 0x02B0, 0x02E4, 0x1D2C, 0x1D6A, 0x2070, 0x209C, 0x0391, 0x03C9, 0x25A0, 0x25FF, 0x2713, 0x2717, 0};
     static const ImWchar smufl[] = {0xE000, 0xF8FF, 0};
     float s = scale;
     f.ui = addFont(Asset::Inter, 15 * s, true, latin);
@@ -276,6 +280,128 @@ float centeredText(ImDrawList* dl, ImFont* font, float size, float cx, float y, 
         while (p < end && (*p == ' ' || *p == '\n')) ++p;
     }
     return y - y0;
+}
+
+
+// ------------------------------------------------------------------ texte enrichi
+namespace {
+struct Run { std::string t; bool b = false, i = false, sm = false, sup = false, br = false; };
+std::string entity(const std::string& e) {
+    if (e == "nbsp") return "\xC2\xA0";
+    if (e == "lt") return "<";
+    if (e == "gt") return ">";
+    if (e == "amp") return "&";
+    if (e == "quot") return "\"";
+    if (e == "thinsp" || e == "#8201") return "\xE2\x80\x89";
+    return "";
+}
+std::vector<Run> parseRich(const std::string& h) {
+    std::vector<Run> out;
+    Run cur;
+    int b = 0, it = 0, sm = 0, sup = 0;
+    auto flush = [&]() {
+        if (!cur.t.empty()) out.push_back(cur);
+        cur = Run{};
+        cur.b = b > 0; cur.i = it > 0; cur.sm = sm > 0; cur.sup = sup > 0;
+    };
+    for (size_t i = 0; i < h.size();) {
+        char c = h[i];
+        if (c == '<') {
+            size_t e = h.find('>', i);
+            if (e == std::string::npos) { cur.t += c; ++i; continue; }
+            std::string tag = h.substr(i + 1, e - i - 1);
+            bool close = !tag.empty() && tag[0] == '/';
+            std::string name;
+            for (size_t k = close ? 1 : 0; k < tag.size() && std::isalnum(static_cast<unsigned char>(tag[k])); ++k) name += char(std::tolower(static_cast<unsigned char>(tag[k])));
+            flush();
+            int d = close ? -1 : 1;
+            if (name == "b" || name == "strong") b = std::max(0, b + d);
+            else if (name == "i" || name == "em") it = std::max(0, it + d);
+            else if (name == "small") sm = std::max(0, sm + d);
+            else if (name == "sup") sup = std::max(0, sup + d);
+            else if (name == "br") { Run r; r.br = true; out.push_back(r); }
+            cur.b = b > 0; cur.i = it > 0; cur.sm = sm > 0; cur.sup = sup > 0;
+            i = e + 1;
+            continue;
+        }
+        if (c == '&') {
+            size_t e = h.find(';', i);
+            if (e != std::string::npos && e - i < 10) {
+                cur.t += entity(h.substr(i + 1, e - i - 1));
+                i = e + 1;
+                continue;
+            }
+        }
+        cur.t += c;
+        ++i;
+    }
+    flush();
+    return out;
+}
+}  // namespace
+
+std::string stripTags(const std::string& html) {
+    std::string r;
+    for (auto& x : parseRich(html)) r += x.br ? " " : x.t;
+    return r;
+}
+
+float richText(const std::string& html, float wrap, ImU32 col, float scale, bool center) {
+    ImVec2 p0 = ImGui::GetCursorScreenPos();
+    float w = 0;
+    float h = richTextAt(ImGui::GetWindowDrawList(), p0, html, wrap, col, scale, center, &w);
+    ImGui::Dummy(ImVec2(wrap > 0 ? wrap : std::max(1.f, w), h));
+    return h;
+}
+
+float richTextAt(ImDrawList* dl, ImVec2 p0, const std::string& html, float wrap, ImU32 col, float scale, bool center, float* widthOut) {
+    std::vector<Run> runs = parseRich(html);
+    ImFont* fu = theme().f.ui;
+    ImFont* fb = theme().f.bold;
+    ImFont* fs = theme().f.small;
+    float base = fu->FontSize * scale;
+    float lineH = base * 1.45f;
+    // découpe en mots (avec leurs espaces) puis en lignes
+    struct W { std::string t; ImFont* f; float size; ImU32 c; float w; bool sup; bool br; bool space; };
+    std::vector<W> words;
+    for (auto& r : runs) {
+        if (r.br) { words.push_back({"", fu, base, col, 0, false, true, false}); continue; }
+        ImFont* f = r.sm ? fs : r.b ? fb : fu;
+        float size = r.sm || r.sup ? base * 0.8f : base;
+        ImU32 c = r.sm ? ((col & 0x00ffffff) | (150u << 24)) : r.i ? ((col & 0x00ffffff) | (215u << 24)) : col;
+        std::string w;
+        auto push = [&](bool sp) {
+            if (w.empty()) return;
+            words.push_back({w, f, size, c, f->CalcTextSizeA(size, FLT_MAX, 0, w.c_str()).x, r.sup, false, sp});
+            w.clear();
+        };
+        for (size_t i = 0; i < r.t.size(); ++i) {
+            char ch = r.t[i];
+            if (ch == ' ' || ch == '\n') { w += ' '; push(true); }
+            else w += ch;
+        }
+        push(false);
+    }
+    std::vector<std::vector<const W*>> lines(1);
+    std::vector<float> lw(1, 0);
+    for (auto& w : words) {
+        if (w.br) { lines.emplace_back(); lw.push_back(0); continue; }
+        if (wrap > 0 && lw.back() + w.w > wrap && !lines.back().empty()) { lines.emplace_back(); lw.push_back(0); }
+        lines.back().push_back(&w);
+        lw.back() += w.w;
+    }
+    float y = p0.y;
+    for (size_t l = 0; l < lines.size(); ++l) {
+        float x = p0.x + (center && wrap > 0 ? std::round((wrap - lw[l]) / 2) : 0);
+        for (const W* w : lines[l]) {
+            float yy = y + (lineH - base) * 0.5f + (base - w->size) * (w->sup ? 0.f : 0.75f) - (w->sup ? base * 0.15f : 0);
+            if (dl) dl->AddText(w->f, w->size, ImVec2(std::round(x), std::round(yy)), w->c, w->t.c_str());
+            x += w->w;
+        }
+        y += lineH;
+    }
+    if (widthOut) *widthOut = lw.empty() ? 0 : *std::max_element(lw.begin(), lw.end());
+    return y - p0.y;
 }
 
 }  // namespace sq

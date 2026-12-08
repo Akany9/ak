@@ -42,6 +42,27 @@ public:
     void liveOn(const std::string& inst, int midi, int vel, int trackIndex = -1);
     void liveOff(int midi);
 
+    // Séquence indépendante du projet (écoutes des leçons, exercices, partitions, métronome)
+    struct SeqEv { double b = 0, d = 1; int m = 60, v = 90; int kind = 0; };  // kind : 0 note, 1 clic, 2 clic accentué, 3 batterie (m = note GM)
+    void playSeq(std::vector<SeqEv> evs, double bpm, double len, const std::string& inst = "grand", int countIn = 0, bool loop = false);
+    void stopSeq();
+    bool seqPlaying() const { return seqOn_.load(); }
+    double seqBeat() const { return seqBeat_.load(); }   // temps écoulés (négatif pendant le décompte)
+    int seqId() const { return seqId_.load(); }
+
+    // Micro (accordeur, enregistrement) : capture mono 44,1 kHz dans un tampon circulaire
+    bool micStart();
+    void micStop();
+    bool micOn() const { return mic_ != nullptr; }
+    std::string micError() const { return micErr_; }
+    size_t micRecent(float* dst, size_t n) const;   // n derniers échantillons
+    float micLevel() const { return micLv_.load(); }
+    void recStart();                                // enregistre la capture (en plus du tampon circulaire)
+    std::vector<float> recStop();
+    bool recording() const { return rec_.load(); }
+    double recSeconds() const { return double(recN_.load()) / kRate; }
+    void micPush(const float* in, uint32_t frames);  // appelé par le fil de capture
+
     // Niveaux crête (0–1+) pour les vumètres
     float masterLevel(int ch) const { return master_[ch].load(); }
     float trackLevel(int t) const { return t >= 0 && t < kMaxTracks ? trackLv_[size_t(t)].load() : 0.f; }
@@ -63,6 +84,25 @@ private:
     struct Pending { std::string inst; int midi, vel; double sec; int track; int op = 0; };  // op : 0 note, 1 appui, 2 relâchement
     std::vector<Pending> pending_;
     std::mutex pendMu_;
+
+    struct Seq { std::vector<SeqEv> evs; double bpm = 90, len = 4, pos = 0; std::string inst; bool loop = false; size_t next = 0; };
+    std::shared_ptr<Seq> seqPending_;
+    bool seqStop_ = false;
+    std::mutex seqMu_;
+    std::shared_ptr<Seq> seq_;
+    std::atomic<bool> seqOn_{false};
+    std::atomic<double> seqBeat_{0};
+    std::atomic<int> seqId_{0};
+
+    void* mic_ = nullptr;
+    std::string micErr_;
+    std::vector<float> ring_ = std::vector<float>(1 << 16);
+    std::atomic<size_t> ringW_{0};
+    std::atomic<float> micLv_{0};
+    std::atomic<bool> rec_{false};
+    std::atomic<size_t> recN_{0};
+    std::vector<float> recBuf_;
+    std::mutex recMu_;
 
     std::vector<Voice>* voices_ = nullptr;
     std::array<std::atomic<float>, 2> master_{};

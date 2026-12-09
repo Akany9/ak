@@ -9,6 +9,7 @@
 #include "audio.hpp"
 #include "catalog.hpp"
 #include "core/automation.hpp"
+#include "core/rhythm_input.hpp"
 #include "icons.hpp"
 #include "skeuo.hpp"
 #include "svgicons.hpp"
@@ -843,28 +844,160 @@ int midiFromDiatonic(int d, int acc) {
 }
 }  // namespace
 
+// Saisie de la partition : valeurs (notes / silences, points, triolets, liaisons) note à note, ou motifs
+// rythmiques complets avec leurs hauteurs (rhythm_input.hpp), aperçu fantôme avant insertion, écoute,
+// curseur de saisie au clavier (2–7 : valeurs, lettres : hauteurs, 0 : silence, flèches, retour arrière).
+namespace {
+constexpr ImWchar G_REST[] = {0xE4E3, 0xE4E4, 0xE4E5, 0xE4E6, 0xE4E7, 0xE4E8, 0xE4E9};   // pause → 64e de soupir
+const int kDens[] = {1, 2, 4, 8, 16, 32};
+
+ImWchar restGlyph(double beats) {
+    if (beats >= 3.9) return G_REST[0];
+    if (beats >= 1.9) return G_REST[1];
+    if (beats >= 0.9) return G_REST[2];
+    if (beats >= 0.45) return G_REST[3];
+    if (beats >= 0.2) return G_REST[4];
+    if (beats >= 0.1) return G_REST[5];
+    return G_REST[6];
+}
+
+// bouton de palette dessiné avec un glyphe musical
+bool glyphButton(const char* id, ImWchar g, bool active, const char* tip, bool rest) {
+    float s = theme().scale;
+    ImVec2 sz(30 * s, 34 * s);
+    ImVec2 a = ImGui::GetCursorScreenPos();
+    bool pressed = ImGui::InvisibleButton(id, sz);
+    bool hov = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 b(a.x + sz.x, a.y + sz.y);
+    dl->AddRectFilled(a, b, active ? col::segOn : hov ? col::rgb(255, 255, 255, 30) : col::rgb(255, 255, 255, 12), 6 * s);
+    float sp = 4.6f * s;
+    ImU32 c = active ? IM_COL32_WHITE : col::ink;
+    if (rest) {
+        float y = a.y + sz.y / 2 - (g == G_REST[0] ? 0.8f * sp : 0);
+        glyph(dl, g, a.x + sz.x / 2 - 0.7f * sp, y, sp, c);
+    } else {
+        // note isolée composée : tête + hampe + crochets (index de valeur dans g : 0 ronde … 5 triple croche)
+        int v = int(g);
+        float x = a.x + sz.x / 2 - 0.9f * sp, y = b.y - 1.5f * sp;
+        if (v == 0) y = a.y + sz.y / 2;
+        glyph(dl, v == 0 ? G_WHOLE : v == 1 ? G_HALF : G_BLACK, x, y, sp, c);
+        if (v > 0) {
+            float sx = x + 1.18f * sp - 0.06f * sp, ey = y - 3.5f * sp;
+            dl->AddLine(ImVec2(sx, y), ImVec2(sx, ey), c, std::max(1.f, 0.12f * sp));
+            if (v >= 3) glyph(dl, v == 3 ? G_FLAG8U : v == 4 ? G_FLAG16U : ImWchar(0xE244), sx - 0.06f * sp, ey, sp, c);
+        }
+    }
+    if (hov && tip) ImGui::SetTooltip("%s", tip);
+    return pressed;
+}
+}  // namespace
+
 void App::scorePanel() {
     float s = theme().scale;
     Project& P = doc.P;
     Track* t = nullptr;
     Region* r = doc.selRegion.empty() ? nullptr : P.region(doc.selRegion, &t);
 
-    // valeurs rythmiques
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2 * s, ImGui::GetStyle().ItemSpacing.y));
+    // ------------------------------------------------ palette : valeurs, silences, points, triolet, liaison
+    rin::Value cur;
+    cur.den = kDens[std::clamp(ed.scoreDur, 0, 5)];
+    cur.dots = ed.scoreDots;
+    cur.tuplet = ed.scoreTuplet;
+    cur.rest = ed.scoreRest;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3 * s, ImGui::GetStyle().ItemSpacing.y));
+    static const char* keysTip[] = {"7", "6", "5", "4", "3", "2"};
     for (int i = 0; i < 6; ++i) {
         ImGui::PushID(i);
-        if (pillButton(kDurs[i].name, ed.scoreDur == i)) ed.scoreDur = i;
+        std::string tip = std::string(ed.scoreRest ? kDurs[i].rest : kDurs[i].name) + " (touche " + keysTip[i] + ")";
+        if (glyphButton("v", ed.scoreRest ? G_REST[i] : ImWchar(i), ed.scoreDur == i, tip.c_str(), ed.scoreRest)) ed.scoreDur = i;
         ImGui::PopID();
         ImGui::SameLine();
     }
-    ImGui::PopStyleVar();
     ImGui::SameLine(0, 8 * s);
-    if (pillButton("Pointée", ed.scoreDot, "Note pointée (× 1,5)")) ed.scoreDot = !ed.scoreDot;
+    if (glyphButton("rest", G_REST[2], ed.scoreRest, "Silences (touche 0 : poser un silence au curseur)", true)) ed.scoreRest = !ed.scoreRest;
+    ImGui::SameLine();
+    ImGui::PopStyleVar();
+    float bh = 34 * s;
+    ImGui::SameLine(0, 8 * s);
+    if (pillButton(ed.scoreDots == 2 ? "··" : "·", ed.scoreDots > 0, "Pointée / double pointée (touche .)")) ed.scoreDots = (ed.scoreDots + 1) % 3;
+    ImGui::SameLine(0, 3 * s);
+    if (pillButton("3", ed.scoreTuplet == 3, "Triolet : 3 valeurs dans le temps de 2 (touche T)")) ed.scoreTuplet = ed.scoreTuplet == 3 ? 0 : 3;
+    ImGui::SameLine(0, 3 * s);
+    if (pillButton("Liaison", ed.scoreTie, "Lier à la note précédente de même hauteur (touche L)")) ed.scoreTie = !ed.scoreTie;
     ImGui::SameLine(0, 8 * s);
     if (pillButton("♯", ed.scoreAcc == 1, "Dièse")) ed.scoreAcc = ed.scoreAcc == 1 ? 0 : 1;
-    ImGui::SameLine(0, 2);
+    ImGui::SameLine(0, 3 * s);
     if (pillButton("♭", ed.scoreAcc == -1, "Bémol")) ed.scoreAcc = ed.scoreAcc == -1 ? 0 : -1;
+    ImGui::SameLine(0, 10 * s);
+    static const char* inputs[] = {"Note à note", "Motif rythmique"};
+    skeuo::segmented("scin", inputs, 2, &ed.scoreInput);
+    (void)bh;
     panels.headerButtons(P_Score);
+
+    // ------------------------------------------------ motif rythmique + hauteurs
+    rin::Rhythm rhythm = rin::parseRhythm(ed.scorePattern);
+    int prevPitch = ed.scoreLastPitch;
+    rin::Pitches pitches = rin::parsePitches(ed.scorePitches, prevPitch);
+    static const char* modes[] = {"Remplacer", "Insérer", "Superposer"};
+    if (ed.scoreInput == 1) {
+        ImGui::SetNextItemWidth(170 * s);
+        if (ImGui::BeginCombo("##pat", "Motifs…", ImGuiComboFlags_HeightLarge)) {
+            for (auto& p : rin::patterns()) {
+                std::string lab = std::string(p.name) + "   " + p.text;
+                if (ImGui::Selectable(lab.c_str())) std::snprintf(ed.scorePattern, sizeof ed.scorePattern, "%s", p.text);
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(190 * s);
+        ImGui::InputTextWithHint("##ptxt", "Rythme : 8 8 4 r4 t8 t8 t8", ed.scorePattern, sizeof ed.scorePattern);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("1 ronde · 2 blanche · 4 noire · 8 croche · 16 double · 32 triple\n"
+                              ". pointée · r silence · t triolet · q quintolet · x sextolet · ~ liaison\n"
+                              "Exemple : 4. 8 r8 t16 t16 t16 2~8");
+        if (ImGui::IsItemDeactivatedAfterEdit() || ImGui::IsItemActive()) {}
+        ImGui::SameLine();
+        if (ImGui::Button("+ valeur")) {   // ajoute la valeur de la palette au motif
+            std::string add = rin::toText({cur});
+            std::string txt = ed.scorePattern;
+            if (!txt.empty() && txt.back() != ' ') txt += ' ';
+            txt += add;
+            std::snprintf(ed.scorePattern, sizeof ed.scorePattern, "%s", txt.c_str());
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ajouter la valeur choisie dans la palette à la fin du motif");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(200 * s);
+        ImGui::InputTextWithHint("##pitch", "Hauteurs : do4 mi sol [do mi sol]", ed.scorePitches, sizeof ed.scorePitches);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Notes à poser sur le rythme, dans l'ordre (reprises en boucle) :\n"
+                              "do ré mi fa sol la si · C D E F G A B · # ♯ b ♭ · octave (do4 = Do central)\n"
+                              "sans octave : la plus proche · 60 (MIDI) · [do mi sol] accord · _ même note\n"
+                              "Vide : toutes les notes à la hauteur pointée par la souris.");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(230 * s);
+        skeuo::segmented("scmode", modes, 3, &ed.scoreMode);
+        ImGui::SameLine();
+        ImGui::Checkbox("Gamme", &ed.scoreScale);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ajuster chaque hauteur à la gamme du projet");
+        ImGui::SameLine();
+        ImGui::Checkbox("Allonger", &ed.scoreExtend);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Allonger la région si le motif dépasse sa fin");
+        double tb = rin::totalBeats(rhythm.vals);
+        if (!rhythm.error.empty()) ImGui::TextColored(ImVec4(1, 0.45f, 0.4f, 1), "%s", rhythm.error.c_str());
+        else if (!pitches.error.empty()) ImGui::TextColored(ImVec4(1, 0.45f, 0.4f, 1), "%s", pitches.error.c_str());
+        else {
+            int sounding = 0;
+            for (auto& v : rhythm.vals) sounding += !v.rest && !v.tie;
+            char b[200];
+            std::snprintf(b, sizeof b, "%zu valeur(s), %d note(s) · %.4g temps · %s", rhythm.vals.size(), sounding, tb / (4.0 / P.tsDen),
+                          pitches.groups.empty() ? "hauteur : celle de la souris" : (std::to_string(pitches.groups.size()) + " hauteur(s)").c_str());
+            ImGui::TextDisabled("%s · clic : poser à la souris · Inser : poser au curseur", b);
+        }
+    } else {
+        ImGui::TextDisabled("Clic : poser · Maj+clic : accord · clic droit : effacer · clavier : 2–7 valeurs, lettres A–G hauteurs, 0 silence, "
+                            ". point, T triolet, ←/→ curseur, ↑/↓ demi-ton (Ctrl : octave), ⌫ effacer");
+    }
 
     if (!r) {
         ImGui::Dummy(ImVec2(1, 30 * s));
@@ -878,19 +1011,78 @@ void App::scorePanel() {
         ImGui::TextDisabled("Notation de batterie : éditez cette région dans le piano roll.");
         return;
     }
+    if (ed.scoreCaretRegion != r->id) { ed.scoreCaretRegion = r->id; ed.scoreCaret = -1; }
     double avgM = 0;
     for (auto& n : r->notes) avgM += n.m;
     avgM = r->notes.empty() ? 67 : avgM / double(r->notes.size());
     bool treble = avgM >= 57;
     const int bot = treble ? 30 : 18;   // degré diatonique de la ligne du bas (Mi4 / Sol2)
     bool flats = ed.scoreAcc == -1 || P.keyRoot == 5 || P.keyRoot == 10 || P.keyRoot == 3 || P.keyRoot == 8 || P.keyRoot == 1;
+    std::string rid = r->id, inst = t->inst;
+    const double bb = P.barBeats();
+    bool minor = P.keyMode == "min";
+
+    // insertion (commune à la souris, au bouton et au clavier) ; renvoie la fin du motif posé
+    auto doInsert = [&](const rin::Built& B, const char* label, rin::Mode mode) {
+        double need = 0;
+        doc.edit(label, [&](Project& Q) {
+            Region* x = Q.region(rid);
+            if (!x) return;
+            std::vector<rin::NoteV> v;
+            for (auto& n : x->notes) v.push_back({n.t, n.d, n.m, n.v});
+            need = rin::apply(v, B, mode);
+            if (need > x->len + 1e-9 && ed.scoreExtend) {
+                x->len = std::ceil(need / bb - 1e-9) * bb;
+                if (!x->loop) x->ll = x->len;
+            }
+            x->notes.clear();
+            for (auto& n : v)
+                if (n.t < x->len - 1e-9) x->notes.push_back({n.t, std::min(n.d, x->len - n.t), n.m, n.v});
+        });
+        ed.scoreCaret = B.end;
+        if (!B.notes.empty()) ed.scoreLastPitch = B.notes.back().m;
+        // écoute des notes posées
+        std::vector<Audio::SeqEv> evs;
+        for (auto& n : B.notes) evs.push_back({n.t - B.start, n.d, n.m, n.v, 0});
+        if (!evs.empty()) audio().playSeq(evs, P.bpm, B.end - B.start + 0.25, inst);
+        return B.end;
+    };
+    auto groupsWith = [&](int hoverMidi) {
+        std::vector<rin::Group> g = pitches.groups;
+        if (g.empty()) g.push_back({hoverMidi});
+        if (ed.scoreScale)
+            for (auto& x : g)
+                for (auto& m : x) m = rin::snapToScale(m, P.keyRoot, minor);
+        return g;
+    };
+    auto singleValue = [&](int midi, double st, bool chord) {
+        rin::Value v = cur;
+        v.tie = false;
+        std::vector<rin::Group> g;
+        if (!v.rest) g.push_back({ed.scoreScale ? rin::snapToScale(midi, P.keyRoot, minor) : midi});
+        rin::Built B = rin::build({v}, g, st);
+        if (ed.scoreTie && !v.rest && !g.empty()) {
+            // liaison : prolonge la note précédente de même hauteur qui finit exactement ici
+            int m = g[0][0];
+            bool tied = false;
+            doc.edit("Lier la note", [&](Project& Q) {
+                Region* x = Q.region(rid);
+                if (!x) return;
+                for (auto& n : x->notes)
+                    if (n.m == m && std::fabs(n.t + n.d - st) < 1e-6) { n.d += v.beats(); tied = true; break; }
+                if (tied && st + v.beats() > x->len && ed.scoreExtend) x->len = std::ceil((st + v.beats()) / bb - 1e-9) * bb;
+            });
+            if (tied) { ed.scoreCaret = st + v.beats(); return; }
+            doc.undo();   // aucune note à lier : annule le point d'annulation vide et pose une note normale
+        }
+        doInsert(B, v.rest ? "Poser un silence" : "Poser une note", chord ? rin::Mode::Merge : v.rest ? rin::Mode::Replace : rin::Mode(ed.scoreMode));
+    };
 
     ImGui::BeginChild("##score", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_None);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+    ImVec2 ws = ImGui::GetWindowSize();
     ImVec2 o = ImGui::GetCursorScreenPos();
     float sp = 9 * s;                  // interligne
-    const double bb = P.barBeats();
     int nBars = std::max(1, int(std::ceil(r->len / bb - 1e-9)));
     float clefW = 5.5f * sp, marginL = 14 * s, marginR = 14 * s;
     float lineW = ws.x - marginL - marginR - ImGui::GetStyle().ScrollbarSize;
@@ -898,7 +1090,6 @@ void App::scorePanel() {
     float barW = (lineW - clefW) / perLine;
     float sysH = 15 * sp;
     int nLines = (nBars + perLine - 1) / perLine;
-    // papier blanc
     float paperH = nLines * sysH + 4 * sp;
     {
         ImVec2 pa(o.x + 6 * s, o.y + 2 * s), pb(o.x + ws.x - 6 * s - ImGui::GetStyle().ScrollbarSize, o.y + paperH);
@@ -931,11 +1122,11 @@ void App::scorePanel() {
         smallText(dl, ImVec2(x0, y0 - 2.4f * sp), col::rgb(120, 120, 128), num);
     }
     auto noteX = [&](double beat) {
-        int bar = std::min(nBars - 1, int(std::floor(beat / bb + 1e-9)));
-        double in = beat - bar * bb;
-        return barX(bar) + 1.2f * sp + float(in / bb) * (barW - 2.4f * sp);
+        int bar = std::clamp(int(std::floor(beat / bb + 1e-9)), 0, nBars - 1);
+        double inb = beat - bar * bb;
+        return barX(bar) + 1.2f * sp + float(inb / bb) * (barW - 2.4f * sp);
     };
-    auto lineOf = [&](double beat) { return std::min(nBars - 1, int(std::floor(beat / bb + 1e-9))) / perLine; };
+    auto lineOf = [&](double beat) { return std::clamp(int(std::floor(beat / bb + 1e-9)), 0, nBars - 1) / perLine; };
     auto drawNote = [&](double beat, double dur, int midi, ImU32 c, int accOverride, bool forceAcc) {
         int acc = 0;
         int d = diatonic(midi, flats, &acc);
@@ -944,46 +1135,75 @@ void App::scorePanel() {
         int L = lineOf(beat);
         float x = noteX(beat), y = posY(L, pos);
         float headW = 1.18f * sp;
-        // lignes supplémentaires
         for (int l = -2; l >= pos; l -= 2) dl->AddLine(ImVec2(x - 0.4f * sp, posY(L, l)), ImVec2(x + headW + 0.4f * sp, posY(L, l)), c, 1.2f);
         for (int l = 10; l <= pos; l += 2) dl->AddLine(ImVec2(x - 0.4f * sp, posY(L, l)), ImVec2(x + headW + 0.4f * sp, posY(L, l)), c, 1.2f);
         if (acc) glyph(dl, acc > 0 ? G_SHARP : G_FLAT, x - 1.3f * sp, y, sp, c);
-        // valeur rythmique la plus proche (les notes jouées sont souvent un peu raccourcies)
-        double base = 1;
-        bool dot = false;
-        double best = 1e9;
-        for (auto& k : kDurs)
-            for (int dd = 0; dd < 2; ++dd) {
-                double v = k.beats * (dd ? 1.5 : 1);
-                double e = std::fabs(std::log(std::max(dur, 1e-3) / v));
-                if (e < best) { best = e; base = k.beats; dot = dd == 1; }
-            }
+        rin::Shape sh = rin::classify(dur);
+        double base = sh.base;
         ImWchar head = base >= 3.9 ? G_WHOLE : base >= 1.9 ? G_HALF : G_BLACK;
         glyph(dl, head, x, y, sp, c);
+        bool up = pos < 4;
         if (head != G_WHOLE) {
-            bool up = pos < 4;
             float sx = up ? x + headW - 0.06f * sp : x + 0.06f * sp;
             float ey = up ? y - 3.5f * sp : y + 3.5f * sp;
             dl->AddLine(ImVec2(sx, y), ImVec2(sx, ey), c, 0.12f * sp);
             if (base < 0.9) {
-                ImWchar f = base < 0.4 ? (up ? G_FLAG16U : G_FLAG16D) : (up ? G_FLAG8U : G_FLAG8D);
+                ImWchar f = base < 0.2 ? (up ? 0xE244 : 0xE245) : base < 0.4 ? (up ? G_FLAG16U : G_FLAG16D) : (up ? G_FLAG8U : G_FLAG8D);
                 glyph(dl, f, sx - 0.06f * sp, ey, sp, c);
             }
+            if (sh.tuplet) {
+                char tb[4];
+                std::snprintf(tb, sizeof tb, "%d", sh.tuplet);
+                ImFont* tf = theme().f.tiny;
+                dl->AddText(tf, tf->FontSize, ImVec2(sx - 0.3f * sp, up ? ey - tf->FontSize - 0.2f * sp : ey + 0.2f * sp), c, tb);
+            }
         }
-        if (dot) dl->AddCircleFilled(ImVec2(x + headW + 0.55f * sp, y - (pos % 2 == 0 ? sp * 0.5f : 0)), 0.17f * sp, c);
+        for (int k = 0; k < sh.dots; ++k)
+            dl->AddCircleFilled(ImVec2(x + headW + (0.55f + 0.5f * k) * sp, y - (pos % 2 == 0 ? sp * 0.5f : 0)), 0.17f * sp, c);
     };
+    auto drawRest = [&](double beat, double beats, ImU32 c, bool fullBar) {
+        int L = lineOf(beat);
+        ImWchar g = fullBar ? G_REST[0] : restGlyph(beats);
+        float x = fullBar ? barX(std::clamp(int(std::floor(beat / bb + 1e-9)), 0, nBars - 1)) + barW / 2 - 0.6f * sp : noteX(beat);
+        float y = g == G_REST[0] ? posY(L, 6) : posY(L, 4);
+        glyph(dl, g, x, y, sp, c);
+    };
+
+    // notes existantes
     for (auto& n : r->notes)
         if (n.t < r->len) drawNote(n.t, n.d, n.m, ink, 0, false);
+    // silences : comble les vides de chaque mesure (bornes arrondies au 1/8 de temps)
+    {
+        auto q8 = [](double x) { return std::round(x * 8) / 8; };
+        for (int bar = 0; bar < nBars; ++bar) {
+            double b0 = bar * bb, b1 = std::min(r->len, b0 + bb);
+            std::vector<std::pair<double, double>> occ;
+            for (auto& n : r->notes)
+                if (n.t < b1 - 1e-9 && n.t + n.d > b0 + 1e-9) occ.push_back({std::max(b0, q8(n.t)), std::min(b1, std::max(q8(n.t + n.d), q8(n.t) + 0.125))});
+            std::sort(occ.begin(), occ.end());
+            double p = b0;
+            auto gap = [&](double a, double b) {
+                if (b - a < 0.125 - 1e-9) return;
+                for (auto& g : rin::restsFor(a, b, b0, bb)) drawRest(g.t, g.beats, col::rgb(28, 28, 30, 200), std::fabs(g.beats - bb) < 1e-6 && bb != 2);
+            };
+            for (auto& [a, b] : occ) {
+                if (a > p) gap(p, a);
+                p = std::max(p, b);
+            }
+            gap(p, b1);
+        }
+    }
 
-    // interaction : aperçu + ajout / suppression
+    // ------------------------------------------------ souris : aperçu + pose
     ImGui::SetCursorScreenPos(o);
     ImGui::InvisibleButton("##scbtn", ImVec2(std::max(1.f, ws.x - ImGui::GetStyle().ScrollbarSize), paperH), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     bool hov = ImGui::IsItemHovered();
     ImVec2 mp = ImGui::GetIO().MousePos;
     int L = std::clamp(int((mp.y - o.y - 2 * sp) / sysH), 0, nLines - 1);
     int pos = int(std::lround((posY(L, 0) - mp.y) / (sp / 2)));
-    double durB = kDurs[ed.scoreDur].beats * (ed.scoreDot ? 1.5 : 1);
-    double grid = std::min(kDurs[ed.scoreDur].beats, 1.0);
+    double durB = cur.beats();
+    double grid = cur.tuplet ? durB : std::min(4.0 / cur.den, 1.0);
+    if (ed.scoreInput == 1) grid = std::min(grid, 0.25);
     int barIdx = -1;
     double beatIn = 0;
     for (int b = 0; b < perLine; ++b) {
@@ -992,37 +1212,163 @@ void App::scorePanel() {
         float x0 = barX(bar), x1 = x0 + barW;
         if (mp.x >= x0 && mp.x < x1) {
             barIdx = bar;
-            beatIn = std::clamp(double((mp.x - x0 - 1.2f * sp) / (barW - 2.4f * sp)) * bb, 0.0, bb - grid);
+            beatIn = std::clamp(double((mp.x - x0 - 1.2f * sp) / (barW - 2.4f * sp)) * bb, 0.0, bb - std::min(grid, bb));
         }
     }
-    std::string rid = r->id, inst = t->inst;
+    ImU32 ghostOk = col::rgb(10, 132, 255, 210), ghostBad = col::rgb(255, 159, 10, 210);
+    auto drawGhost = [&](const rin::Built& B, const std::vector<rin::Value>& vals, bool ok, int alpha) {
+        ImU32 c = (ok ? ghostOk : ghostBad) & 0x00ffffff;
+        c |= ImU32(alpha) << 24;
+        // zone couverte, mesure par mesure
+        for (double b = std::floor(B.start / bb) * bb; b < B.end - 1e-9; b += bb) {
+            double a0 = std::max(b, B.start), a1 = std::min(b + bb, B.end);
+            if (a0 >= nBars * bb) break;
+            int Lg = lineOf(a0);
+            float xa = noteX(a0) - 0.5f * sp, xb = a1 >= b + bb - 1e-9 ? barX(int(b / bb)) + barW - 0.3f * sp : noteX(a1) - 0.2f * sp;
+            dl->AddRectFilled(ImVec2(xa, lineY(Lg) - 1.5f * sp), ImVec2(xb, lineY(Lg) + 5.5f * sp), (c & 0x00ffffff) | 0x1c000000u, 0.6f * sp);
+        }
+        for (auto& n : B.notes)
+            if (n.t < nBars * bb) drawNote(n.t, n.d, n.m, c, 0, false);
+        double tt = B.start;
+        for (auto& v : vals) {
+            if (v.rest && tt < nBars * bb) drawRest(tt, v.beats(), c, false);
+            tt += v.beats();
+        }
+    };
     if (hov && barIdx >= 0 && pos >= -8 && pos <= 16) {
         double st = barIdx * bb + std::round(beatIn / grid) * grid;
         int d = pos + bot;
         int acc = ed.scoreAcc;
         int midi = midiFromDiatonic(d, acc);
-        bool ok = st + 1e-9 < r->len;
-        // note existante sous la souris ?
+        if (ed.scoreScale) midi = rin::snapToScale(midi, P.keyRoot, minor);
         int near = -1;
         for (size_t i = 0; i < r->notes.size(); ++i) {
             const Note& n = r->notes[i];
             int a2 = 0;
             if (std::fabs(n.t - st) < grid / 2 + 1e-6 && diatonic(n.m, flats, &a2) - bot == pos) near = int(i);
         }
-        float gx = noteX(st);
-        dl->AddRectFilled(ImVec2(gx - 0.9f * sp, lineY(L) - 1.5f * sp), ImVec2(gx + 2.1f * sp, lineY(L) + 5.5f * sp), ok ? col::rgb(10, 132, 255, 26) : col::rgb(255, 159, 10, 26), 0.6f * sp);
-        drawNote(st, durB, midi, ok ? col::rgb(10, 132, 255, 210) : col::rgb(255, 159, 10, 210), acc, acc != 0);
-        std::string tip = pitchName(midi, acc < 0) + " · " + rhythmLabel(durB) + "\n" + (ok ? posLabel(P, st) : "Hors de la région : allongez-la");
-        if (near >= 0) tip += "\nClic droit : effacer la note";
-        ImGui::SetTooltip("%s", tip.c_str());
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && ok) {
-            double dd = std::min(durB, r->len - st);
-            doc.edit("Ajouter une note", [&](Project& Q) { if (Region* x = Q.region(rid)) x->notes.push_back({st, dd, midi, 92}); });
-            audio().audition(inst, midi, 92, std::min(1.0, dd * 60 / P.bpm), -1);
+        std::string tip;
+        if (ed.scoreInput == 1 && rhythm.error.empty() && pitches.error.empty() && !rhythm.vals.empty()) {
+            rin::Built B = rin::build(rhythm.vals, groupsWith(midi), st);
+            bool ok = ed.scoreExtend || B.end <= r->len + 1e-9;
+            drawGhost(B, rhythm.vals, ok, 210);
+            tip = std::string(ed.scorePattern) + "\n" + posLabel(P, st) + " → " + posLabel(P, B.end) + " · " + modes[ed.scoreMode];
+            if (!B.notes.empty()) {
+                tip += "\n";
+                for (size_t i = 0; i < B.notes.size() && i < 12; ++i) tip += (i ? " " : "") + pitchName(B.notes[i].m, flats);
+                if (B.notes.size() > 12) tip += " …";
+            }
+            if (!ok) tip += "\nDépasse la région (activez « Allonger »)";
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && ok) doInsert(B, "Poser un motif rythmique", rin::Mode(ed.scoreMode));
+        } else {
+            bool ok = st + 1e-9 < r->len || ed.scoreExtend;
+            float gx = noteX(st);
+            dl->AddRectFilled(ImVec2(gx - 0.9f * sp, lineY(L) - 1.5f * sp), ImVec2(gx + 2.1f * sp, lineY(L) + 5.5f * sp), ok ? col::rgb(10, 132, 255, 26) : col::rgb(255, 159, 10, 26), 0.6f * sp);
+            if (cur.rest) drawRest(st, durB, ok ? ghostOk : ghostBad, false);
+            else drawNote(st, durB, midi, ok ? ghostOk : ghostBad, acc, acc != 0);
+            tip = (cur.rest ? std::string("Silence") : pitchName(midi, acc < 0)) + " · " + rin::toText({cur}) + " (" + rhythmLabel(durB) + ")\n" + posLabel(P, st);
+            if (ed.scoreTie && !cur.rest) tip += "\nLiée à la note précédente si elle finit ici";
+            if (near >= 0) tip += "\nClic droit : effacer la note";
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && ok) singleValue(midi, st, ImGui::GetIO().KeyShift);
         }
+        ImGui::SetTooltip("%s", tip.c_str());
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && near >= 0)
             doc.edit("Effacer la note", [&](Project& Q) { if (Region* x = Q.region(rid)) if (near < int(x->notes.size())) x->notes.erase(x->notes.begin() + near); });
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    } else if (ed.scoreInput == 1 && ed.scoreCaret >= 0 && rhythm.error.empty() && pitches.error.empty() && !rhythm.vals.empty() && !pitches.groups.empty()) {
+        // aperçu de ce que posera « Inser » au curseur
+        rin::Built B = rin::build(rhythm.vals, groupsWith(ed.scoreLastPitch), ed.scoreCaret);
+        drawGhost(B, rhythm.vals, ed.scoreExtend || B.end <= r->len + 1e-9, 90);
+    }
+
+    // ------------------------------------------------ clavier (panneau actif)
+    ImGuiIO& io = ImGui::GetIO();
+    bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) || ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
+    if (focused && !io.WantTextInput && !piano.open && !io.KeyCtrl) {
+        static const ImGuiKey dk[] = {ImGuiKey_7, ImGuiKey_6, ImGuiKey_5, ImGuiKey_4, ImGuiKey_3, ImGuiKey_2};
+        for (int i = 0; i < 6; ++i)
+            if (ImGui::IsKeyPressed(dk[i], false)) ed.scoreDur = i;
+        if (ImGui::IsKeyPressed(ImGuiKey_Period, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadDecimal, false)) ed.scoreDots = (ed.scoreDots + 1) % 3;
+        if (ImGui::IsKeyPressed(ImGuiKey_T, false)) ed.scoreTuplet = ed.scoreTuplet ? 0 : 3;
+        if (ImGui::IsKeyPressed(ImGuiKey_L, false)) ed.scoreTie = !ed.scoreTie;
+    }
+    if (focused && !io.WantTextInput && !piano.open) {
+        double caret = ed.scoreCaret;
+        if (caret < 0) {
+            caret = 0;
+            for (auto& n : r->notes) caret = std::max(caret, n.t + n.d);
+        }
+        static const ImGuiKey letters[] = {ImGuiKey_C, ImGuiKey_D, ImGuiKey_E, ImGuiKey_F, ImGuiKey_G, ImGuiKey_A, ImGuiKey_B};
+        static const int pcs[] = {0, 2, 4, 5, 7, 9, 11};
+        if (!io.KeyCtrl)
+            for (int i = 0; i < 7; ++i)
+                if (ImGui::IsKeyPressed(letters[i], false)) {
+                    int pc = (pcs[i] + ed.scoreAcc + 12) % 12;
+                    if (ed.scoreAcc == 0) {   // armure du projet : altérations de la gamme
+                        int snapped = rin::snapToScale(pcs[i] + 60, P.keyRoot, minor) - 60;
+                        if (std::abs(snapped - pcs[i]) == 1) pc = (snapped + 12) % 12;
+                    }
+                    int m = rin::nearestOctave(pc, ed.scoreLastPitch);
+                    rin::Value v = cur;
+                    v.rest = false;
+                    rin::Value keep = cur;
+                    cur = v;
+                    singleValue(m, caret, io.KeyShift);
+                    cur = keep;
+                    if (io.KeyShift) ed.scoreCaret = caret;   // accord : le curseur reste en place
+                    audio().audition(inst, m, 92, 0.4, -1);
+                }
+        if (ImGui::IsKeyPressed(ImGuiKey_0, false) || ImGui::IsKeyPressed(ImGuiKey_Keypad0, false)) {
+            rin::Value v = cur;
+            v.rest = true;
+            doInsert(rin::build({v}, {}, caret), "Poser un silence", rin::Mode::Replace);
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Insert, false) && ed.scoreInput == 1 && rhythm.error.empty() && pitches.error.empty() && !rhythm.vals.empty())
+            doInsert(rin::build(rhythm.vals, groupsWith(ed.scoreLastPitch), caret), "Poser un motif rythmique", rin::Mode(ed.scoreMode));
+        double stepB = std::max(0.125, durB);
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) ed.scoreCaret = std::min(r->len, caret + stepB);
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) ed.scoreCaret = std::max(0.0, caret - stepB);
+        if (ImGui::IsKeyPressed(ImGuiKey_Home, false)) ed.scoreCaret = 0;
+        // ↑/↓ : transpose les notes qui finissent au curseur (la dernière posée)
+        int tr = ImGui::IsKeyPressed(ImGuiKey_UpArrow) ? 1 : ImGui::IsKeyPressed(ImGuiKey_DownArrow) ? -1 : 0;
+        if (tr) {
+            int st = io.KeyCtrl ? 12 * tr : tr;
+            int last = -1;
+            doc.edit("Transposer", [&](Project& Q) {
+                Region* x = Q.region(rid);
+                if (!x) return;
+                double lastEnd = -1;
+                for (auto& n : x->notes)
+                    if (n.t < caret - 1e-9) lastEnd = std::max(lastEnd, n.t);
+                for (auto& n : x->notes)
+                    if (std::fabs(n.t - lastEnd) < 1e-9) { n.m = std::clamp(n.m + st, 0, 127); last = n.m; }
+            });
+            if (last >= 0) { ed.scoreLastPitch = last; audio().audition(inst, last, 92, 0.35, -1); }
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Backspace)) {
+            double startOfLast = -1;
+            for (auto& n : r->notes)
+                if (n.t < caret - 1e-9) startOfLast = std::max(startOfLast, n.t);
+            if (startOfLast >= 0) {
+                doc.edit("Effacer la note", [&](Project& Q) {
+                    Region* x = Q.region(rid);
+                    if (!x) return;
+                    x->notes.erase(std::remove_if(x->notes.begin(), x->notes.end(), [&](const Note& n) { return std::fabs(n.t - startOfLast) < 1e-9; }), x->notes.end());
+                });
+                ed.scoreCaret = startOfLast;
+            }
+        }
+    }
+
+    // curseur de saisie
+    if (ed.scoreCaret >= 0 && ed.scoreCaret <= nBars * bb + 1e-9) {
+        double c = std::min(ed.scoreCaret, nBars * bb - 1e-6);
+        int Lc = lineOf(c);
+        float x = ed.scoreCaret >= nBars * bb - 1e-9 ? barX(nBars - 1) + barW - 0.6f * sp : noteX(c) - 0.45f * sp;
+        float blink = 0.55f + 0.45f * float(std::sin(ImGui::GetTime() * 6));
+        ImU32 cc = col::rgb(10, 132, 255, int(255 * blink));
+        dl->AddLine(ImVec2(x, lineY(Lc) - 1.6f * sp), ImVec2(x, lineY(Lc) + 5.6f * sp), cc, 2 * s);
+        dl->AddTriangleFilled(ImVec2(x - 0.5f * sp, lineY(Lc) - 2.1f * sp), ImVec2(x + 0.5f * sp, lineY(Lc) - 2.1f * sp), ImVec2(x, lineY(Lc) - 1.5f * sp), cc);
     }
     // tête de lecture
     double pp = audio().position() - r->s;
@@ -1031,8 +1377,49 @@ void App::scorePanel() {
         float x = noteX(pp);
         dl->AddLine(ImVec2(x, lineY(Lp) - 1.2f * sp), ImVec2(x, lineY(Lp) + 5.2f * sp), col::accent, 2);
     }
-    (void)wp;
     ImGui::EndChild();
+}
+
+// Banc d'essai (SQ_TEST) : « score=<motif>/<hauteurs>/<début en noires>/<mode> » pose un motif dans la région sélectionnée.
+void scoreTestAction(App& A, const std::string& spec) {
+    std::vector<std::string> f;
+    size_t p = 0;
+    for (;;) {
+        size_t q = spec.find('/', p);
+        f.push_back(spec.substr(p, q == std::string::npos ? std::string::npos : q - p));
+        if (q == std::string::npos) break;
+        p = q + 1;
+    }
+    if (f.size() < 3) return;
+    Project& P = A.doc.P;
+    if (A.doc.selRegion.empty()) {
+        for (auto& t : P.tracks)
+            if (!t.regions.empty()) { A.doc.selTrack = t.id; A.doc.selRegion = t.regions.front().id; break; }
+    }
+    if (A.doc.selRegion.empty()) return;
+    auto rh = rin::parseRhythm(f[0]);
+    auto pi = rin::parsePitches(f[1]);
+    if (!rh.error.empty() || !pi.error.empty()) { std::fprintf(stderr, "score: %s%s\n", rh.error.c_str(), pi.error.c_str()); return; }
+    rin::Built B = rin::build(rh.vals, pi.groups, std::atof(f[2].c_str()));
+    int mode = f.size() > 3 ? std::atoi(f[3].c_str()) : 0;
+    std::string rid = A.doc.selRegion;
+    double bb = P.barBeats();
+    A.doc.edit("Motif (test)", [&](Project& Q) {
+        Region* x = Q.region(rid);
+        if (!x) return;
+        std::vector<rin::NoteV> v;
+        for (auto& n : x->notes) v.push_back({n.t, n.d, n.m, n.v});
+        double need = rin::apply(v, B, rin::Mode(mode));
+        if (need > x->len) { x->len = std::ceil(need / bb - 1e-9) * bb; if (!x->loop) x->ll = x->len; }
+        x->notes.clear();
+        for (auto& n : v) x->notes.push_back({n.t, n.d, n.m, n.v});
+    });
+    A.ed.scoreCaretRegion = rid;
+    A.ed.scoreCaret = B.end;
+    std::snprintf(A.ed.scorePattern, sizeof A.ed.scorePattern, "%s", f[0].c_str());
+    std::snprintf(A.ed.scorePitches, sizeof A.ed.scorePitches, "%s", f[1].c_str());
+    A.ed.scoreInput = 1;
+    A.panels.show(P_Score);
 }
 
 // ======================================================================== Mixeur

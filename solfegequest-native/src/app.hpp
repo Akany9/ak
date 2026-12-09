@@ -17,8 +17,21 @@ struct EditState {
     double snap = 0.25;       // grille (en noires)
     double noteLen = 0.5;     // longueur des notes posées
     int scoreDur = 2;         // index dans kDurs (noire par défaut)
-    bool scoreDot = false;
     int scoreAcc = 0;         // 0 armure, 1 ♯, -1 ♭
+    // saisie rythmique de la partition (rhythm_input.hpp)
+    int scoreDots = 0;        // 0, 1 ou 2 points
+    int scoreTuplet = 0;      // 0 ou 3 (triolet)
+    bool scoreRest = false;   // poser des silences
+    bool scoreTie = false;    // lier à la note précédente de même hauteur
+    int scoreInput = 0;       // 0 note à note, 1 motif rythmique
+    int scoreMode = 0;        // 0 remplacer, 1 insérer (décaler la suite), 2 superposer
+    bool scoreScale = false;  // ajuster les hauteurs à la gamme du projet
+    bool scoreExtend = true;  // allonger la région si le motif dépasse
+    char scorePattern[160] = "8 8 4";
+    char scorePitches[160] = "";
+    double scoreCaret = -1;   // curseur de saisie (noires, relatif à la région)
+    std::string scoreCaretRegion;
+    int scoreLastPitch = 67;
     int prTool = 0;           // 0 crayon, 1 sélection, 2 gomme
     bool follow = true;       // suivre la tête de lecture
     std::vector<int> prSel;   // notes sélectionnées (indices dans la région)
@@ -111,6 +124,7 @@ public:
 };
 
 App& app();
-void automationTestAction(App& a, const std::string& spec);   // banc d'essai : « vol:0,0.2|8,0.9 »
+void automationTestAction(App& a, const std::string& spec);
+void scoreTestAction(App& a, const std::string& spec);        // « 8 8 4/do4 mi sol/0/0 »   // banc d'essai : « vol:0,0.2|8,0.9 »
 
 }  // namespace sq

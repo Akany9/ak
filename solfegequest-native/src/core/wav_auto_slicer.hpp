@@ -27,6 +27,9 @@ struct Params {
     double minSliceMs = 60.0;      // en dessous : clic parasite, ignoré
     double pitchFromMs = 50.0, pitchToMs = 250.0;
     double fMin = 70.0, fMax = 1200.0;
+    // notes réellement jouées, dans l'ordre (auto-échantillonnage piloté en MIDI) : si leur nombre égale celui
+    // des tranches, elles remplacent la hauteur détectée (banque déterministe, même pour un son peu tonal)
+    std::vector<int> expectedNotes;
 };
 
 struct Slice {
@@ -172,6 +175,19 @@ inline Result sliceToBank(const std::vector<int16_t>& pcm, int ch, uint32_t rate
         float pk = 0;
         for (size_t i = s.begin * size_t(ch); i < s.end * size_t(ch); ++i) pk = std::max(pk, std::fabs(float(pcm[i]) / 32768.f));
         s.peak = pk;
+    }
+    if (!P.expectedNotes.empty()) {
+        if (P.expectedNotes.size() == R.slices.size()) {
+            int diff = 0;
+            for (size_t i = 0; i < R.slices.size(); ++i) {
+                diff += R.slices[i].rootNote != P.expectedNotes[i];
+                R.slices[i].rootNote = std::clamp(P.expectedNotes[i], 0, 127);
+            }
+            R.report += "notes de référence : " + std::to_string(R.slices.size()) + " tranches = notes jouées (" + std::to_string(diff) +
+                        " hauteur(s) détectée(s) différente(s))\n";
+        } else
+            R.report += "attention : " + std::to_string(R.slices.size()) + " tranches pour " + std::to_string(P.expectedNotes.size()) +
+                        " notes jouées — hauteurs détectées utilisées\n";
     }
     // tranches sans hauteur (bruit, souffle) : écartées
     std::vector<Slice> kept;

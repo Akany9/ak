@@ -16,6 +16,7 @@
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
 #include "importers.hpp"
+#include "midi_out.hpp"
 #include "edu.hpp"
 #include "banks.hpp"
 #include "util.hpp"
@@ -80,6 +81,14 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "chapter") a.eduChapter = std::atoi(v.c_str());
         if (k == "lesson") { a.eduChapter = std::atoi(v.c_str()); a.eduLesson = std::atoi(v.substr(v.find(',') + 1).c_str()); }
         if (k == "studio") a.studioPage = std::atoi(v.c_str());
+        if (k == "midiout") {   // midiout=index[,ext] : ouvre un port de sortie MIDI (ext : MIDI externe uniquement)
+            auto& mo = sq::midiOut();
+            mo.ports = mo.port.listPorts();
+            mo.port.openPort(unsigned(std::atoi(v.c_str())));
+            if (v.find("ext") != std::string::npos) mo.route = sq::MidiRoute::ExternalOnly;
+        }
+        if (k == "press") { for (auto& t : std::vector<std::string>{v}) { size_t p0 = 0; while (p0 < t.size()) { size_t c = t.find(',', p0); a.pianoPress(std::atoi(t.substr(p0, c - p0).c_str()), true); if (c == std::string::npos) break; p0 = c + 1; } } }
+        if (k == "release") { for (int m : std::vector<int>(a.piano.held)) a.pianoPress(m, false); }
         if (k == "omr") sq::openOmr(v);
         if (k == "midiimp") sq::openMidiImport(v);
         if (k == "audioimp") sq::openAudioTranscription(v);

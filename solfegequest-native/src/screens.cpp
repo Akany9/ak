@@ -9,6 +9,7 @@
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
 #include "importers.hpp"
+#include "midi_out.hpp"
 #include "audio.hpp"
 #include "catalog.hpp"
 #include "edu.hpp"
@@ -121,6 +122,47 @@ const char* kKeysFr[] = {"Do", "Do♯", "Ré", "Mi♭", "Mi", "Fa", "Fa♯", "So
 }  // namespace
 
 // ================================================================== barre du haut (1.6)
+// Sélecteur de sortie MIDI : moteur interne, ou un port externe (loopMIDI, IAC, snd-virmidi…) avec routage
+static float midiOutWidth(float s) { return 236 * s; }
+static void midiOutSelector(float s) {
+    auto& mo = midiOut();
+    std::string cur = mo.port.isOpen() ? std::string(ICON_PIANO "  ") + mo.port.portName() : std::string(ICON_PIANO "  Désactivé (Moteur interne)");
+    ImGui::SetNextItemWidth(midiOutWidth(s));
+    ImGui::PushFont(theme().f.small);
+    if (ImGui::IsWindowAppearing() || mo.ports.empty()) {
+        static double lastScan = -10;
+        if (ImGui::GetTime() - lastScan > 5) { mo.ports = mo.port.listPorts(); lastScan = ImGui::GetTime(); }
+    }
+    if (ImGui::BeginCombo("##midiout", cur.c_str(), ImGuiComboFlags_HeightLarge)) {
+        mo.ports = mo.port.listPorts();
+        ImGui::SeparatorText("Sortie MIDI");
+        if (ImGui::Selectable("Désactivé (Moteur interne)", !mo.port.isOpen())) mo.port.close();
+        for (size_t i = 0; i < mo.ports.size(); ++i) {
+            ImGui::PushID(int(i));
+            if (ImGui::Selectable(mo.ports[i].c_str(), mo.port.isOpen() && mo.port.portIndex() == int(i))) {
+                if (!mo.port.openPort(unsigned(i))) app().notify("Port MIDI : " + mo.port.lastError());
+                else app().notify("Sortie MIDI : " + mo.port.portName());
+            }
+            ImGui::PopID();
+        }
+        if (mo.ports.empty()) ImGui::TextDisabled("Aucun port MIDI détecté (installez loopMIDI ou un port virtuel).");
+        ImGui::SeparatorText("Routage du jeu en direct");
+        if (ImGui::RadioButton("Moteur interne + MIDI externe", mo.route == MidiRoute::Both)) mo.route = MidiRoute::Both;
+        if (ImGui::RadioButton("MIDI externe uniquement", mo.route == MidiRoute::ExternalOnly)) mo.route = MidiRoute::ExternalOnly;
+        ImGui::SetNextItemWidth(120 * s);
+        int ch = mo.channel + 1;
+        if (ImGui::SliderInt("Canal", &ch, 1, 16)) {
+            if (mo.port.isOpen()) mo.port.sendAllNotesOff(uint8_t(mo.channel));
+            mo.channel = ch - 1;
+        }
+        if (mo.port.isOpen() && ImGui::Button("Couper toutes les notes (CC 123)"))
+            for (uint8_t c = 0; c < 16; ++c) mo.port.sendAllNotesOff(c);
+        ImGui::EndCombo();
+    }
+    ImGui::PopFont();
+    tooltip("Sortie MIDI : piloter un instrument virtuel externe (port loopMIDI, IAC…)");
+}
+
 void App::topBar(const char* title, const char* icon, bool) {
     float s = theme().scale;
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -217,9 +259,12 @@ void App::topBar(const char* title, const char* icon, bool) {
     float wMode = 4 * s;
     for (auto n : names) wMode += std::round(labelSize(n).x + 26 * s);
     ImGui::PopFont();
-    float wRight = wMode + 10 * s + scaleBoxWidth() + 10 * s + fh + 6 * s;
+    float wRight = midiOutWidth(s) + 10 * s + wMode + 10 * s + scaleBoxWidth() + 10 * s + fh + 6 * s;
     float right = p1.x - 14 * s - wRight;
     ImGui::SetCursorScreenPos(ImVec2(std::max(ImGui::GetCursorScreenPos().x, right), cy));
+    midiOutSelector(s);
+    ImGui::SameLine(0, 10 * s);
+    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, cy));
     ImGui::PushFont(theme().f.small);
     {
         Mode modes[] = {Mode::Edu, Mode::Studio, Mode::Comp};

@@ -35,8 +35,13 @@ endif()
 
 # ---------------------------------------------------------------- outil d'empaquetage .sqbank
 if(EXISTS ${CMAKE_SOURCE_DIR}/tools/sqbank_packer.cpp)
-  add_executable(sqbank_packer tools/sqbank_packer.cpp)
+  add_executable(sqbank_packer tools/sqbank_packer.cpp src/midi_out.cpp)
   target_link_libraries(sqbank_packer PRIVATE sq_audio_engine)
+  if(WIN32)
+    target_link_libraries(sqbank_packer PRIVATE winmm ole32)   # MIDI Out (winmm), WASAPI (COM)
+  else()
+    target_link_libraries(sqbank_packer PRIVATE ${CMAKE_DL_LIBS} m)
+  endif()
 endif()
 
 # ---------------------------------------------------------------- tests
@@ -45,7 +50,7 @@ enable_testing()
 add_library(sq_miniz STATIC third_party/miniz/miniz.c)
 set_source_files_properties(third_party/miniz/miniz.c PROPERTIES LANGUAGE C COMPILE_OPTIONS "-w")
 set(SQ_TESTS ncw_roundtrip ui_atlas telemetry)
-foreach(extra auto_slicer music omr)
+foreach(extra auto_slicer auto_sampler music omr)
   if(EXISTS ${CMAKE_SOURCE_DIR}/tests/${extra}.cpp)
     list(APPEND SQ_TESTS ${extra})
   endif()

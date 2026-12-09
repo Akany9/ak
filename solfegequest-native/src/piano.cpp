@@ -9,6 +9,8 @@
 #include "audio.hpp"
 #include "catalog.hpp"
 #include "icons.hpp"
+#include "midi_out.hpp"
+#include "notation.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
 #include "util.hpp"
@@ -41,7 +43,9 @@ void App::pianoPress(int midi, bool on) {
     if (on) {
         if (it != piano.held.end()) return;
         piano.held.push_back(midi);
-        audio().liveOn(inst, midi, piano.vel, ti);
+        auto& mo = midiOut();
+        if (mo.internalEnabled()) audio().liveOn(inst, midi, piano.vel, ti);
+        if (mo.externalEnabled()) mo.port.sendNoteOn(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)), uint8_t(std::clamp(piano.vel, 1, 127)));
         // saisie pas à pas : la note est écrite à la position courante (les notes simultanées forment un accord)
         if (piano.step && !doc.selRegion.empty()) {
             Region* r = doc.P.region(doc.selRegion);
@@ -59,7 +63,9 @@ void App::pianoPress(int midi, bool on) {
     } else {
         if (it == piano.held.end()) return;
         piano.held.erase(it);
-        audio().liveOff(midi);
+        audio().liveOff(midi);   // sans effet si la note n'a pas été jouée en interne
+        auto& mo = midiOut();
+        if (mo.port.isOpen()) mo.port.sendNoteOff(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)));
         if (piano.held.empty() && piano.chordAdded) {  // accord terminé : on avance d'une durée
             piano.chordAdded = false;
             piano.stepPos += ed.noteLen;
@@ -182,8 +188,57 @@ void App::pianoWindow() {
         dl->AddText(sf, sf->FontSize, ImVec2(a.x + 14 * s, ry + hh + 4 * s), IM_COL32(150, 210, 255, 220), st);
     }
 
+    // ---- portée (clé de sol) : notes tenues, orthographiées dans l'armure du projet
+    float staffW = std::min(170 * s, (b.x - a.x) * 0.22f);
+    {
+        static const int ksMaj[12] = {0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5};
+        int root = ((doc.P.keyRoot % 12) + 12) % 12;
+        int ks = ksMaj[doc.P.keyMode == "min" ? (root + 3) % 12 : root];
+        std::vector<int> hs = piano.held;
+        std::sort(hs.begin(), hs.end());
+        std::string body;
+        if (hs.empty()) body = "r:w";
+        else {
+            body = "[";
+            for (int m : hs) {
+                auto sp = nota::spell(m, ks);
+                body += nota::tokOf(sp.d, sp.a) + " ";
+            }
+            body += "]:w";
+        }
+        char ksTok[8];
+        std::snprintf(ksTok, sizeof ksTok, "K%+d", ks);
+        static std::string lastDsl;
+        static nota::Score sc;
+        std::string dsl = std::string("treble ") + (ks ? ksTok : "") + " | " + body + " |";
+        if (dsl != lastDsl) { sc = nota::parse(dsl, "treble", false); lastDsl = dsl; }
+        float sy0 = ry + hh + (piano.step ? 22 : 10) * s, sy1 = b.y - 12 * s;
+        ImVec2 s0(a.x + 12 * s, sy0), s1(a.x + 12 * s + staffW, sy1);
+        dl->AddRectFilled(s0, s1, IM_COL32(250, 248, 242, 255), 6 * s);
+        nota::DrawOpt o;
+        o.sp = std::clamp((sy1 - sy0) / 13.f, 5.f * s, 9.f * s);
+        o.showTs = false;
+        o.paper = false;
+        ImVec2 sz = nota::draw(nullptr, ImVec2(0, 0), sc, o);
+        dl->PushClipRect(s0, s1, true);
+        nota::draw(dl, ImVec2(std::round(s0.x + std::max(4 * s, (staffW - sz.x) / 2)), std::round(sy0 + std::max(0.f, (sy1 - sy0 - sz.y) / 2))), sc, o);
+        dl->PopClipRect();
+        if (!hs.empty()) {
+            std::string names;
+            for (int m : hs) names += (names.empty() ? "" : " ") + pitchName(m);
+            ImFont* sf2 = theme().f.small;
+            dl->AddText(sf2, sf2->FontSize, ImVec2(s0.x + 6 * s, s1.y - sf2->FontSize - 4 * s), IM_COL32(60, 60, 70, 255), names.c_str());
+        }
+        auto& mo = midiOut();
+        if (mo.port.isOpen()) {
+            ImFont* sf2 = theme().f.small;
+            std::string tag = std::string(mo.route == MidiRoute::ExternalOnly ? "MIDI externe" : "Interne + MIDI") + " · can. " + std::to_string(mo.channel + 1);
+            dl->AddText(sf2, sf2->FontSize, ImVec2(s0.x + 6 * s, s0.y + 4 * s), IM_COL32(10, 100, 220, 255), tag.c_str());
+        }
+    }
+
     // ---- touches
-    float kx0 = a.x + 12 * s, kx1 = b.x - 12 * s, ky0 = ry + hh + (piano.step ? 22 : 10) * s, ky1 = b.y - 12 * s;
+    float kx0 = a.x + 12 * s + staffW + 10 * s, kx1 = b.x - 12 * s, ky0 = ry + hh + (piano.step ? 22 : 10) * s, ky1 = b.y - 12 * s;
     float wkW = std::clamp((kx1 - kx0) / 21.f, 22 * s, 40 * s);
     int nWhite = std::max(7, int((kx1 - kx0) / wkW));
     wkW = (kx1 - kx0) / nWhite;

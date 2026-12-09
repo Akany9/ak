@@ -16,5 +16,14 @@ void omrWindow(App& a);                                // omr.cpp
 void importWindows(App& a);                            // à appeler à chaque cadre
 void importMenuButton(App& a);                         // bouton « Importer » de la barre de transport
 void importTestAction(App& a, const std::string& what);  // banc d'essai : « omr-analyze », « omr-import », « midi-import », « audio-import »
-void omrTestAction(App& a, int what);                  // omr.cpp : 0 reconnaître, 1 importer
+void omrTestAction(App& a, int what);
+int catalogInstIndex(const std::string& id);                   // index dans catalog().instruments
+bool catalogInstCombo(const char* id, int* idx, float width);  // liste des instruments par catégorie
+// Boucles personnelles (loops_ui.cpp)
+void loopsToolbar(App& a);                       // boutons « Créer une boucle » et « Importer une boucle »
+void loopsList(App& a, bool imported, const std::string& query);  // panneau « Mes boucles » / « Importées »
+size_t loopsCount(bool imported);
+void loopWindows(App& a);                        // fenêtres de création / d'import (à chaque cadre)
+void openLoopImport(const std::string& path);
+void loopsTestAction(App& a, const std::string& key, const std::string& value);                  // omr.cpp : 0 reconnaître, 1 importer
 }  // namespace sq

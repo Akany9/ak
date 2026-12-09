@@ -201,6 +201,7 @@ void App::frame() {
     trackColorPopup();
     pianoWindow();
     importWindows(*this);
+    loopWindows(*this);
     drawToast();
 
     // sauvegardes automatiques (projet + espace de travail)

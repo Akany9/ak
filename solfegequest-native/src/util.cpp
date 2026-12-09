@@ -126,12 +126,14 @@ static std::string fileDialog(bool save, const char* title, const std::string& s
                      : k == "midi" ? L"Fichiers MIDI (*.mid, *.midi, *.kar, *.rmi)\0*.mid;*.midi;*.kar;*.rmi\0Tous les fichiers\0*.*\0"
                      : k == "score" ? L"Partitions (*.pdf, *.png, *.jpg, *.bmp)\0*.pdf;*.png;*.jpg;*.jpeg;*.bmp\0Tous les fichiers\0*.*\0"
                      : k == "savemidi" ? L"Fichier MIDI (*.mid)\0*.mid\0"
+                     : k == "loop" ? L"Boucles (*.wav, *.mid, *.midi, *.sqloop)\0*.wav;*.mid;*.midi;*.sqloop\0Audio WAV (*.wav)\0*.wav\0MIDI (*.mid, *.midi)\0*.mid;*.midi\0Boucle Solfège Quest (*.sqloop)\0*.sqloop\0Tous les fichiers\0*.*\0"
+                     : k == "sqloop" ? L"Boucle Solfège Quest (*.sqloop)\0*.sqloop\0"
                      : k == "sqbank" ? L"Banque de sons Solfège Quest (*.sqbank)\0*.sqbank\0Tous les fichiers\0*.*\0"
                                      : L"Projet Solfège Quest (*.sqproj)\0*.sqproj\0Tous les fichiers\0*.*\0";
     of.lpstrFile = buf;
     of.nMaxFile = MAX_PATH * 4;
     of.lpstrTitle = t.c_str();
-    of.lpstrDefExt = k == "sqbank" ? L"sqbank" : k == "audio" || k == "wav" ? L"wav" : k == "midi" || k == "savemidi" ? L"mid" : k == "score" ? L"pdf" : L"sqproj";
+    of.lpstrDefExt = k == "sqbank" ? L"sqbank" : k == "sqloop" ? L"sqloop" : k == "loop" ? L"wav" : k == "audio" || k == "wav" ? L"wav" : k == "midi" || k == "savemidi" ? L"mid" : k == "score" ? L"pdf" : L"sqproj";
     of.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     BOOL ok = save ? GetSaveFileNameW(&of) : GetOpenFileNameW(&of);
     return ok ? narrow(buf) : std::string();
@@ -161,7 +163,7 @@ std::string openFileDialog(const char* title) {
 std::string openFileDialogOf(const char* title, const char* kind) {
     std::string k = kind;
     const char* f = k == "audio" ? "*.wav *.WAV *.ncw *.NCW" : k == "wav" ? "*.wav *.WAV" : k == "midi" ? "*.mid *.midi *.MID *.kar *.rmi"
-                    : k == "score" ? "*.pdf *.PDF *.png *.jpg *.jpeg *.bmp" : "*.sqbank";
+                    : k == "score" ? "*.pdf *.PDF *.png *.jpg *.jpeg *.bmp" : k == "loop" ? "*.wav *.WAV *.mid *.midi *.MID *.sqloop" : "*.sqbank";
     return runZenity(std::string("--title=\"") + title + "\" --file-filter=\"" + f + "\"");
 }
 std::string saveFileDialogOf(const char* title, const std::string& suggested, const char* kind) {

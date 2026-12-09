@@ -155,7 +155,9 @@ struct Snapshot {
                 float vol = 0.78f, pan = 0;
                 autom::EqParams eq;
                 std::vector<Lane> lanes; };
-    struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; };
+    // région audio : srcBpm = tempo d'origine (la boucle suit le tempo du projet, comme un vinyle accéléré) ;
+    // ll > 0 : la région répète ses ll premières noires
+    struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; double srcBpm = 0, ll = 0; };
     std::vector<AReg> aregs;
     std::vector<Ev> evs;
     std::vector<Tr> tracks;
@@ -481,6 +483,28 @@ std::string Audio::saveClip(const std::vector<float>& pcm) {
     return name;
 }
 
+bool Audio::saveClipAs(const std::string& name, const std::vector<float>& pcm) {
+    if (name.empty() || name.find('/') != std::string::npos || name.find('\\') != std::string::npos) return false;
+    std::string d;
+    uint32_t n = uint32_t(pcm.size()), bytes = n * 2;
+    auto u32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) d += char((v >> (8 * i)) & 0xff); };
+    auto u16 = [&](uint16_t v) { d += char(v & 0xff); d += char(v >> 8); };
+    d += "RIFF"; u32(36 + bytes); d += "WAVEfmt "; u32(16); u16(1); u16(1); u32(kRate); u32(kRate * 2); u16(2); u16(16);
+    d += "data"; u32(bytes);
+    for (float x : pcm) u16(uint16_t(int16_t(int(std::lround(std::clamp(x, -1.f, 1.f) * 32767)))));
+    makeDirs(clipDir());
+    return writeFile(joinPath(clipDir(), name), d);
+}
+
+void Audio::previewClip(std::shared_ptr<const std::vector<float>> pcm, bool loop) {
+    std::lock_guard<std::mutex> l(prevMu_);
+    prevPending_ = std::move(pcm);
+    prevLoopPending_ = loop;
+    prevSet_ = true;
+    prevOn_ = prevPending_ != nullptr;
+}
+void Audio::stopPreview() { previewClip(nullptr); }
+
 std::shared_ptr<const std::vector<float>> Audio::clip(const std::string& name) {
     static std::mutex mu;
     static std::map<std::string, std::shared_ptr<const std::vector<float>>> cache;
@@ -565,7 +589,8 @@ void Audio::update(const Project& p) {
         for (auto& r : t.regions)
             if (r.extra.contains("wav") && r.extra["wav"].is_string())
                 if (auto pcm = clip(r.extra["wav"].get<std::string>())) {
-                    s->aregs.push_back({r.s, r.len, int(ti), pcm});
+                    double sb = r.extra.contains("bpm") && r.extra["bpm"].is_number() ? r.extra["bpm"].get<double>() : 0;
+                    s->aregs.push_back({r.s, r.len, int(ti), pcm, sb, r.loop && r.ll > 0.01 && r.ll < r.len - 1e-6 ? r.ll : 0});
                     end = std::max(end, r.s + r.len);
                 }
         const Instrument* in = catalog().inst(t.inst);
@@ -965,9 +990,13 @@ void Audio::render(float* out, uint32_t frames) {
                 for (uint32_t k = 0; k < sg.n; ++k) {
                     double b = sg.p0 + k * bps;
                     if (b < r.s || b >= r.s + r.len) continue;
-                    size_t idx = size_t((b - r.s) * 60.0 / s->bpm * kRate);
+                    double off = b - r.s;
+                    if (r.ll > 0) off = std::fmod(off, r.ll);
+                    double src = off * 60.0 / (r.srcBpm > 0 ? r.srcBpm : s->bpm) * kRate;
+                    size_t idx = size_t(src);
                     if (idx >= r.pcm->size()) continue;
                     float x = (*r.pcm)[idx];
+                    if (r.srcBpm > 0 && idx + 1 < r.pcm->size()) x += ((*r.pcm)[idx + 1] - x) * float(src - double(idx));
                     dst[2 * (sg.f0 + k)] += x * tr.gl;
                     dst[2 * (sg.f0 + k) + 1] += x * tr.gr;
                     peak = std::max(peak, std::fabs(x));
@@ -1045,6 +1074,30 @@ void Audio::render(float* out, uint32_t frames) {
             pk = std::max(pk, std::fabs(b[i]));
         }
         tl[t] = tr.fader ? pk : std::max(tl[t], pk);
+    }
+
+    // écoute d'une boucle audio de la bibliothèque
+    {
+        std::unique_lock<std::mutex> l(prevMu_, std::try_to_lock);
+        if (l.owns_lock() && prevSet_) {
+            prev_.swap(prevPending_);   // l'ancienne reste vivante dans prevPending_ (libérée côté UI)
+            prevLoop_ = prevLoopPending_;
+            prevPos_ = 0;
+            prevSet_ = false;
+        }
+        if (l.owns_lock() && prev_) {
+            const auto& v = *prev_;
+            for (uint32_t i = 0; i < frames; ++i) {
+                if (prevPos_ >= v.size()) {
+                    if (!prevLoop_ || v.empty()) break;
+                    prevPos_ = 0;
+                }
+                float x = v[prevPos_++] * 0.8f;
+                out[2 * i] += x;
+                out[2 * i + 1] += x;
+            }
+            if (prevPos_ >= v.size() && !prevLoop_) prevOn_ = false;
+        }
     }
 
     // master + limiteur doux + vumètres

@@ -148,6 +148,10 @@ void beginModal(const char* title, bool* open, ImVec2 size) {
 }
 }  // namespace
 
+int catalogInstIndex(const std::string& id) { return instIndex(id); }
+bool catalogInstCombo(const char* id, int* idx, float w) { return instCombo(id, idx, w); }
+void beginImportModal(const char* title, bool* open, ImVec2 size) { beginModal(title, open, size); }
+
 // ======================================================================== MIDI
 void openMidiImport(const std::string& path) {
     gMidi = MidiState{};

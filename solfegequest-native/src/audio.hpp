@@ -69,6 +69,12 @@ public:
     static std::string saveClip(const std::vector<float>& pcm);                 // renvoie le nom du fichier
     static std::shared_ptr<const std::vector<float>> clip(const std::string& name);
     static std::string clipDir();
+    // Écoute d'une boucle audio de la bibliothèque (hors projet) ; une seule à la fois.
+    void previewClip(std::shared_ptr<const std::vector<float>> pcm, bool loop = false);
+    void stopPreview();
+    bool previewing() const { return prevOn_.load(); }
+    // Enregistre un WAV mono 16 bits 44,1 kHz sous un nom donné dans le dossier des prises (boucles importées).
+    static bool saveClipAs(const std::string& name, const std::vector<float>& pcm);
 
     // Banques .sqbank (noyau solfege_quest_core) : télémétrie des voix de l'échantillonneur de la piste choisie
     struct BankTelemetry { int active = 0; float peakL = 0, peakR = 0; std::array<float, 64> env{}; std::array<int, 64> note{}; };
@@ -105,6 +111,13 @@ private:
     std::atomic<bool> seqOn_{false};
     std::atomic<double> seqBeat_{0};
     std::atomic<int> seqId_{0};
+
+    // écoute d'une boucle audio : passage UI → audio sous verrou essayé (try_lock), sans allocation côté audio
+    std::mutex prevMu_;
+    std::shared_ptr<const std::vector<float>> prevPending_, prev_;
+    bool prevSet_ = false, prevLoopPending_ = false, prevLoop_ = false;
+    size_t prevPos_ = 0;
+    std::atomic<bool> prevOn_{false};
 
     void* mic_ = nullptr;
     std::string micErr_;

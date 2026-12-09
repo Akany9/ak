@@ -173,6 +173,7 @@ static void runTest(const std::string& script, ImVec2* hover) {
             int ti = std::atoi(v.c_str());
             a.doc.edit("fx", [&](Project& P) { if (ti < int(P.tracks.size())) P.tracks[size_t(ti)].extra["fx"] = json::parse(R"({"pedals":[{"type":"drive","on":true,"p":{"drive":0.7}},{"type":"delay","on":true,"p":{}},{"type":"reverb","on":true,"p":{}},{"type":"chorus","on":true,"p":{}},{"type":"phaser","on":true,"p":{}},{"type":"octave","on":true,"p":{}},{"type":"comp","on":true,"p":{}},{"type":"wah","on":true,"p":{"auto":0.5}},{"type":"trem","on":true,"p":{}},{"type":"fuzz","on":false,"p":{}}],"amp":{"on":true,"type":"british","p":{"rev":0.3,"echo":0.2}}})"); });
         }
+        if (k.rfind("loop", 0) == 0) loopsTestAction(a, k, v);
         if (k == "edusel") sq::edu::testSelect(v);
         if (k == "step") { a.piano.step = true; }
         if (k == "note") a.pianoPress(std::atoi(v.c_str()), true);

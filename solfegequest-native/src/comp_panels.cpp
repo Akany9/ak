@@ -6,6 +6,7 @@
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
+#include "importers.hpp"
 #include "audio.hpp"
 #include "catalog.hpp"
 #include "core/automation.hpp"
@@ -1543,12 +1544,13 @@ void App::mixerPanel(bool large) {
 }
 
 // ======================================================================== Bibliothèque
+int gBrowserTab = 0, gLoopSub = 0;   // onglet (0 instruments, 1 boucles) ; boucles : 0 catalogue, 1 mes boucles, 2 importées
 void App::browserPanel() {
     float s = theme().scale;
     Project& P = doc.P;
     Catalog& cat = catalog();
     static char q[64] = "";
-    static int tab = 0;
+    int& tab = gBrowserTab;
     if (pillButton(ICON_PIANO "  Instruments", tab == 0)) tab = 0;
     ImGui::SameLine(0, 2);
     if (pillButton(ICON_LOOP "  Boucles", tab == 1)) tab = 1;
@@ -1564,6 +1566,24 @@ void App::browserPanel() {
         return l.find(ql) != std::string::npos;
     };
     Track* st = P.track(doc.selTrack);
+    int& loopSub = gLoopSub;
+    if (tab == 1) {
+        loopsToolbar(*this);
+        char l1[48], l2[48];
+        std::snprintf(l1, sizeof l1, "Mes boucles (%zu)###mine", loopsCount(false));
+        std::snprintf(l2, sizeof l2, "Importées (%zu)###imp", loopsCount(true));
+        // onglets qui passent à la ligne si le panneau est étroit
+        bool first = true;
+        auto pill = [&](const char* l, bool act, const char* tip) {
+            float w = ImGui::CalcTextSize(l, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2 + 10 * s;
+            if (!first && ImGui::GetItemRectMax().x + 2 + w < ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) ImGui::SameLine(0, 2);
+            first = false;
+            return pillButton(l, act, tip);
+        };
+        if (pill("Catalogue", loopSub == 0, "Boucles fournies avec l'application")) loopSub = 0;
+        if (pill(l1, loopSub == 1, "Boucles que vous avez créées")) loopSub = 1;
+        if (pill(l2, loopSub == 2, "Boucles importées (WAV, MIDI, .sqloop)")) loopSub = 2;
+    }
     ImGui::BeginChild("##blist");
     if (tab == 0) {
         for (auto& c : cat.categories) {
@@ -1594,6 +1614,8 @@ void App::browserPanel() {
                 ImGui::PopID();
             }
         }
+    } else if (loopSub != 0) {
+        loopsList(*this, loopSub == 2, q);
     } else {
         static int lc = 0;
         static const char* cats[] = {"Tout", "Batterie", "Basse", "Clavier", "Guitare", "Synthé", "Cordes", "Monde"};

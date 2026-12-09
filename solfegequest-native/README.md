@@ -1,4 +1,4 @@
-# Solfège Quest 1.6.7 — version native C++20 / Dear ImGui
+# Solfège Quest 1.6.8 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
 interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
@@ -32,6 +32,25 @@ Ce qui reprend la 1.6 :
 - **Studio** : barre latérale SOURCE / MIXAGE / OUTILS ; Instruments ; console (tranches sombres, panoramique, fader,
   vumètre, muet / solo) avec deux vumètres à aiguille.
 
+
+## Version 1.6.8 : boucles personnelles et importées
+
+Bibliothèque › **Boucles** : deux boutons et trois onglets, **Catalogue**, **Mes boucles**, **Importées**
+(`src/loops_ui.cpp`, `src/core/user_loops.hpp`, stockage `<données>/loops/library.json`).
+
+- **Créer une boucle** : depuis la région sélectionnée (notes ou prise audio, longueur arrondie à la mesure), ou
+  **boucle vide** (nom, catégorie, instrument, 1/2/4/8 mesures) ouverte sur une nouvelle piste à écrire dans le
+  piano roll. La région reste liée : quand elle change, « ↻ » apparaît pour mettre la boucle à jour.
+- **Importer une boucle** : **WAV** (boucle audio ; tempo lu dans le nom du fichier, « funk_96bpm », sinon déduit
+  de la durée et du nombre de mesures ; rééchantillonnée en 44,1 kHz), **MIDI** (pistes fusionnées, recalées sur
+  la première mesure jouée, batterie et instrument General MIDI reconnus) ou **.sqloop** (boucle partagée).
+  Fenêtre d'aperçu : nom, catégorie, instrument ou tempo d'origine, mesures, **Écouter**, « Ajouter aussi au projet ».
+- Chaque boucle : clic = écoute en boucle, « + » = nouvelle piste à la tête de lecture ; clic droit : mettre à jour
+  depuis la région liée, remplacer par la région sélectionnée, renommer, catégorie, **exporter en .sqloop**, supprimer.
+  Filtre par catégorie et recherche.
+- Les boucles audio suivent le tempo du projet (lecture accélérée ou ralentie, interpolée) et une région audio
+  « bouclée » se répète sur toute sa longueur.
+- Test `user_loops` (JSON, .sqloop, tempo dans le nom, mesures, rééchantillonnage, MIDI → boucle).
 
 ## Version 1.6.7 : intensité des effets, automatisable sans à-coups
 
@@ -180,7 +199,7 @@ La disposition est enregistrée dans `workspace-1.6.json` (celle de la 2.0 n'est
 - Windows x64 depuis Linux/WSL (MinGW-w64) : `./build.sh` → `dist/SolfegeQuest.exe`
 - Version Linux (GLFW + OpenGL 3, sert aux tests) : `./build.sh --linux` → `dist/solfegequest`
 - CMake (noyau, outils, tests, application Linux) : `cmake -S . -B build/cm -DSQ_BUILD_UI=ON && cmake --build build/cm && (cd build/cm && ctest)`
-  — 11 tests : ncw_roundtrip, ui_atlas, telemetry, auto_slicer, auto_sampler, music, omr, automation, rhythm_input, score_markdown, fx_chain ;
+  — 12 tests : ncw_roundtrip, ui_atlas, telemetry, auto_slicer, auto_sampler, music, omr, automation, rhythm_input, score_markdown, fx_chain, user_loops ;
   `-DSQ_SANITIZE=ON` les compile sous ThreadSanitizer + UBSan.
 - Test du format de projet : `g++ -std=c++20 tests/test_project.cpp src/project.cpp src/util.cpp build/l/miniz.o -o build/t && build/t assets/data.json`
 

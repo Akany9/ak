@@ -1,4 +1,4 @@
-# Solfège Quest 1.6.5 — version native C++20 / Dear ImGui
+# Solfège Quest 1.6.6 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
 interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
@@ -32,6 +32,41 @@ Ce qui reprend la 1.6 :
 - **Studio** : barre latérale SOURCE / MIXAGE / OUTILS ; Instruments ; console (tranches sombres, panoramique, fader,
   vumètre, muet / solo) avec deux vumètres à aiguille.
 
+
+## Version 1.6.6 : écrire la partition en texte
+
+Panneau **« Texte de partition »** (Composition, Maj+F6 ; `src/core/score_markdown.hpp`, `src/score_text_ui.cpp`) :
+on écrit à gauche, la partition se dessine à droite **pendant la frappe**, y compris la note dont la parenthèse
+n'est pas encore fermée (en bleu, « croche ? ») ; **Tab** complète le rythme (`(cro` → `(croche)`).
+
+```
+---
+titre: Au clair de la lune
+tempo: 100
+mesure: 4/4
+tonalité: do majeur
+clé: sol
+---
+## Mélodie (Piano à queue)
+do4(noire) do do ré | mi(blanche) ré | do(noire) mi ré ré | do(ronde) |
+```
+
+- **Clé choisie au préalable** (sol, fa, ut 3e, ut 4e) : elle place la portée et la première note (la plus proche
+  de la ligne du milieu). « clé: » dans l'en-tête ou `## Basse (Contrebasse, clé de fa)` la remplacent.
+- **Octave** : `do4` (do central), `'` monte, `,` descend ; sans indication, **la note la plus proche de la
+  précédente** (à une quarte près, comme on lit sur la portée).
+- **Rythme entre parenthèses**, conservé pour les notes suivantes : `(noire)`, `(croche pointée)`, `(double croche)`,
+  `(blanche double pointée)`, abréviations `(n) (c.) (dc)` ou chiffres `(4) (8.) (16)`.
+- **Altérations** `# b =` (♯ ♭ ♮) ; l'armure de la tonalité s'applique et une altération vaut jusqu'à la barre.
+- **Silences** : `pause` (mesure entière), `demi-pause`, `soupir`, `demi-soupir`, `quart-de-soupir`, `-(croche)`.
+- **Accords** `[do mi sol](blanche)`, **liaisons** `do(blanche)~ do(croche)`, **nolets** `triolet{do ré mi}(croche)`,
+  `quintolet{…}`, `sextolet{…}`, **reprises** `|: … :|` et `{…}x2`, **nuances** `@p @mf @f`, accent `>`, staccato `!`.
+- **Mesures vérifiées** à chaque `|` (barre rouge et remarque « Mesure 3 : 2,5 temps au lieu de 3 ») ; la première
+  mesure peut être une anacrouse. Erreurs localisées (ligne:colonne, clic = aller au texte).
+- **Lien texte ↔ partition** : la note sous le curseur est surlignée ; clic sur une note = curseur dans le texte ;
+  chaque note écrite est jouée. « Synchroniser » met à jour la région (tempo, mesure, tonalité, une piste par
+  section `##`, instrument par son nom) avec une seule annulation par saisie ; « Lire la partition » écrit le texte
+  d'une région (notes jouées arrondies aux croches / triolets, liaisons aux barres, armure respectée).
 
 ## Version 1.6.5 : composition complète, automation, imports, MIDI externe, auto-échantillonneur
 
@@ -133,7 +168,7 @@ La disposition est enregistrée dans `workspace-1.6.json` (celle de la 2.0 n'est
 - Windows x64 depuis Linux/WSL (MinGW-w64) : `./build.sh` → `dist/SolfegeQuest.exe`
 - Version Linux (GLFW + OpenGL 3, sert aux tests) : `./build.sh --linux` → `dist/solfegequest`
 - CMake (noyau, outils, tests, application Linux) : `cmake -S . -B build/cm -DSQ_BUILD_UI=ON && cmake --build build/cm && (cd build/cm && ctest)`
-  — 9 tests : ncw_roundtrip, ui_atlas, telemetry, auto_slicer, auto_sampler, music, omr, automation, rhythm_input ;
+  — 10 tests : ncw_roundtrip, ui_atlas, telemetry, auto_slicer, auto_sampler, music, omr, automation, rhythm_input, score_markdown ;
   `-DSQ_SANITIZE=ON` les compile sous ThreadSanitizer + UBSan.
 - Test du format de projet : `g++ -std=c++20 tests/test_project.cpp src/project.cpp src/util.cpp build/l/miniz.o -o build/t && build/t assets/data.json`
 

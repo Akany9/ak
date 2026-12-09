@@ -97,6 +97,7 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "imp") sq::importTestAction(a, v);
         if (k == "auto") sq::automationTestAction(a, v);
         if (k == "score") sq::scoreTestAction(a, v);
+        if (k == "text") sq::scoreTextTestAction(a, v);
         if (k == "banktest") {  // banktest=<dossier> : banque à partir de WAV générés, vérification bit à bit, piste 4
             using namespace sq;
             std::string dir = v;

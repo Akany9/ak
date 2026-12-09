@@ -102,6 +102,7 @@ public:
     void browserPanel();
     void chordsPanel();
     void automationPanel();                   // automation_ui.cpp
+    void scoreTextPanel();                    // score_text_ui.cpp
     void trackColorPopup();
     void pianoWindow();                       // piano.cpp
     void studioPedals();                      // studio.cpp
@@ -125,6 +126,8 @@ public:
 
 App& app();
 void automationTestAction(App& a, const std::string& spec);
-void scoreTestAction(App& a, const std::string& spec);        // « 8 8 4/do4 mi sol/0/0 »   // banc d'essai : « vol:0,0.2|8,0.9 »
+void scoreTestAction(App& a, const std::string& spec);
+void scoreTextTestAction(App& a, const std::string& text);     // « text=do4(noire) ré\\n… »
+std::string rhythmLabelFr(double beats);        // « 8 8 4/do4 mi sol/0/0 »   // banc d'essai : « vol:0,0.2|8,0.9 »
 
 }  // namespace sq

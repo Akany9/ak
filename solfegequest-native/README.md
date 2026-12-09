@@ -1,4 +1,4 @@
-# Solfège Quest 1.6.8 — version native C++20 / Dear ImGui
+# Solfège Quest 1.6.9 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
 interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
@@ -32,6 +32,48 @@ Ce qui reprend la 1.6 :
 - **Studio** : barre latérale SOURCE / MIXAGE / OUTILS ; Instruments ; console (tranches sombres, panoramique, fader,
   vumètre, muet / solo) avec deux vumètres à aiguille.
 
+
+## Version 1.6.9 : lecteur MIDI natif, analyse harmonique et mode Wait-for-Note
+
+**Studio › Lecteur MIDI** (ou `SolfegeQuest [banque.sqbank] [morceau.mid]` en ligne de commande).
+
+- **Parseur SMF format 0/1** (`src/core/smf_sequencer.hpp`, `audio::midi::SmfSequence`) : statut courant, méta-événements tempo (0x51), chiffrage (0x58), armure (0x59), noms de pistes, fichiers RIFF RMID. Chaque événement est daté à l'échantillon près (tempo variable).
+- **Séquenceur dans le moteur audio** (`Audio::renderFile`, `src/audio.cpp`) :
+  - pas d'allocation ni de verrou bloquant dans le fil audio ; le morceau est confié par un verrou essayé, et l'ancien est libéré côté interface ;
+  - tempo de 30 à 150 % ;
+  - boucle A–B à la mesure près : toutes les notes sont coupées en fin de boucle, puis la lecture repart au point A (recherche dichotomique `indexAtSample`) ;
+  - pédale de sustain (CC 64) pour les voix internes et pour l'échantillonneur `.sqbank` (`PolyphonicSampler::controlChange`) ;
+  - un instrument par canal (catalogue, banque `.sqbank` ou sortie MIDI externe).
+- **Entrée MIDI matérielle** (`src/midi_in.hpp/.cpp`, `audio::driver::MidiInPort`) :
+  - Windows : winmm, `CALLBACK_FUNCTION` ;
+  - Linux : ALSA rawmidi, plus `SQ_MIDI_IN_DEVICE` ;
+  - les messages 0x80 / 0x90 / 0xB0 / 0xE0 sont poussés tels quels dans une file SPSC de 1 024 messages, lue par le fil audio ;
+  - sélecteur dans la page et dans le menu MIDI de la barre du haut ; renvoi MIDI Thru en option.
+- **Analyse** (`src/core/midi_theory_analyzer.hpp`, `audio::theory`) :
+  - orthographe enharmonique selon l'armure, altérations valables pour la mesure ;
+  - reconnaissance d'accords avec renversements (C, Am/E, F#dim7, Bbmaj7/D…) ;
+  - l'accord reconnu et l'armure sont publiés dans `EngineTelemetryFrame::detectedChord` / `keySignature`, et dans la télémétrie du lecteur (triple tampon aligné sur 64 octets, `src/core/triple_buffer.hpp`).
+- **Double portée gravée** (`src/ui_grand_staff.hpp`) :
+  - quantification à la double-croche ; découpage aux barres de mesure ; valeurs usuelles (pointées comprises) reliées par des liaisons ;
+  - accords avec décalage des secondes, hampes, ligatures par temps (pente bornée à ±0,25), crochets, points ;
+  - clés, armure et chiffrage en glyphes Bravura ;
+  - rendu limité à la fenêtre visible.
+- **Mode Wait-for-Note** (`src/core/quest_mode.hpp`) :
+  - la lecture s'arrête à chaque attaque de la main travaillée (notes regroupées à 35 ms) jusqu'à ce que l'élève tienne exactement les bonnes notes (clavier MIDI, piano à l'écran ou AZERTY) ;
+  - couleurs : bleu pour la note attendue, vert pour la note validée, rouge pour la fausse note ;
+  - mesures : notes justes, fausses notes, précision, temps de réaction moyen.
+- Tests : `tests/midi_theory.cpp` couvre :
+  - SMF format 1 (tempo, armure, ordre des événements) ;
+  - orthographe et accords ;
+  - déblocage Wait-for-Note à 35 ms ;
+  - sustain ;
+  - analyse du flux MIDI ;
+  - `MidiInPort` jusqu'à la file SPSC ;
+  - triple tampon sur deux fils.
+
+  Tous les tests passent aussi sous `-DSQ_SANITIZE=ON` (TSan/UBSan).
+
+Correspondance avec la demande : la classe audio s'appelle `Audio` (et non `MiniaudioHost`) et tourne à 44,1 kHz ; l'application démarre dans `main_glfw.cpp` / `main_win32.cpp`.
 
 ## Version 1.6.8 : boucles personnelles et importées
 

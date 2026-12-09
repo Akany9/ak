@@ -10,6 +10,7 @@
 #include "app.hpp"
 #include "importers.hpp"
 #include "midi_out.hpp"
+#include "midi_file_ui.hpp"
 #include "audio.hpp"
 #include "catalog.hpp"
 #include "edu.hpp"
@@ -158,6 +159,7 @@ static void midiOutSelector(float s) {
         if (mo.port.isOpen() && ImGui::Button("Couper toutes les notes (CC 123)"))
             for (uint8_t c = 0; c < 16; ++c) mo.port.sendAllNotesOff(c);
         midiProjectSection(app());
+        midiInSection();
         ImGui::EndCombo();
     }
     ImGui::PopFont();
@@ -500,6 +502,7 @@ const StudioItem kStudio[] = {
     {nullptr, ICON_DRUM, "Boîte à rythmes", "Motifs & pads"},
     {"MIXAGE", ICON_MIXER, "Console", "Volume et panoramique"},
     {"OUTILS", ICON_TUNER, "Accordeur", "Chromatique"},
+    {nullptr, ICON_SCORE, "Lecteur MIDI", "Fichiers .mid, déchiffrage"},
 };
 
 // vumètre à aiguille (cadran clair, zone rouge à droite)
@@ -576,7 +579,7 @@ void App::studioScreen() {
     dl->AddRectFilled(sa, sb, col::rgb(45, 45, 49), Theme::kRadius * s);
     dl->AddRect(sa, sb, col::border, Theme::kRadius * s);
     float y = sa.y + 14 * s;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         const StudioItem& it = kStudio[i];
         if (it.section) {
             if (i) y += 6 * s;
@@ -654,8 +657,13 @@ void App::studioScreen() {
             ImGui::Dummy(ImVec2(1, 8 * s));
             edu::toolWidget(*this, "tuner");
             break;
+        case 6:
+            pageHeader("Lecteur MIDI", "Lecture native d'un fichier .mid, double portée, accord et tonalité en temps réel, mode Wait-for-Note.", 0);
+            ImGui::Dummy(ImVec2(1, 6 * s));
+            studioMidiPlayer();
+            break;
         default: {
-            const StudioItem& it = kStudio[std::clamp(studioPage, 0, 5)];
+            const StudioItem& it = kStudio[std::clamp(studioPage, 0, 6)];
             pageHeader(it.title, it.sub, 0);
             notPorted(it.icon, it.title);
             break;

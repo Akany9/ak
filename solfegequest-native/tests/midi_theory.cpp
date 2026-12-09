@@ -13,6 +13,13 @@
 #include <filesystem>
 #include "../src/core/quest_mode.hpp"
 #include "../src/core/smf_sequencer.hpp"
+#include "../src/core/triple_buffer.hpp"
+#include "../src/midi_in.hpp"
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
+#include <thread>
 
 using namespace audio;
 
@@ -213,6 +220,74 @@ int main() {
         std::filesystem::remove(path);
     }
     std::puts("sustain : OK");
+    // ---------------------------------------------------------------- 6. entrée MIDI : analyse du flux
+    {
+        audio::driver::MidiInPort::Parser ps;
+        std::vector<uint32_t> got;
+        // NoteOn, statut courant, horloge temps réel intercalée, SysEx ignoré, CC64, Program Change (refusé), Pitch Bend
+        const uint8_t bytes[] = {0x90, 60, 100, 64, 0xF8, 90, 0xF0, 1, 2, 3, 0xF7, 0xB0, 64, 127, 0xC0, 5, 0xE0, 0, 64, 0x80, 60, 0};
+        for (uint8_t b : bytes)
+            ps.feed(b, [&](uint8_t st, uint8_t a, uint8_t c) { if (audio::driver::acceptedStatus(st)) got.push_back(audio::driver::packMidi(st, a, c)); });
+        using audio::driver::packMidi;
+        assert((got == std::vector<uint32_t>{packMidi(0x90, 60, 100), packMidi(0x90, 64, 90), packMidi(0xB0, 64, 127), packMidi(0xE0, 0, 64), packMidi(0x80, 60, 0)}));
+    }
+    std::puts("analyse du flux MIDI : OK");
+    // ---------------------------------------------------------------- 7. MidiInPort (Linux : fichier de test) → file SPSC
+#if !defined(_WIN32) && !defined(__APPLE__)
+    {
+        auto path = std::filesystem::temp_directory_path() / "sq_midi_in_test.bin";
+        {
+            std::ofstream f(path, std::ios::binary);
+            const uint8_t b[] = {0x91, 67, 80, 0xFE, 0x81, 67, 0, 0xB1, 64, 0};
+            f.write(reinterpret_cast<const char*>(b), sizeof b);
+        }
+        setenv("SQ_MIDI_IN_DEVICE", path.string().c_str(), 1);
+        audio::driver::MidiInRing ring;
+        audio::driver::MidiInPort port;
+        auto names = port.listPorts();
+        assert(!names.empty());
+        assert(port.openPort(unsigned(names.size() - 1), &ring));
+        std::vector<uint32_t> got;
+        for (int i = 0; i < 200 && got.size() < 3; ++i) {   // consommateur (rôle du fil audio)
+            uint32_t m;
+            while (ring.pop(m)) got.push_back(m);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        port.close();
+        using audio::driver::packMidi;
+        assert((got == std::vector<uint32_t>{packMidi(0x91, 67, 80), packMidi(0x81, 67, 0), packMidi(0xB1, 64, 0)}));
+        assert(!port.isOpen());
+        std::filesystem::remove(path);
+    }
+    std::puts("MidiInPort : OK");
+#endif
+    // ---------------------------------------------------------------- 8. triple tampon (télémétrie du lecteur)
+    {
+        struct Frame { uint64_t a = 0, b = 0; char chord[32] = {}; };
+        sq::TripleBuffer<Frame> tb;
+        std::atomic<bool> stop{false};
+        std::thread writer([&] {
+            for (uint64_t i = 1; i <= 200000; ++i) {
+                auto& f = tb.writeBuffer();
+                f.a = i;
+                f.b = i * 3;
+                std::snprintf(f.chord, sizeof f.chord, "%llu", static_cast<unsigned long long>(i % 97));
+                tb.publish();
+            }
+            stop = true;
+        });
+        uint64_t last = 0;
+        Frame f;
+        while (!stop.load()) {
+            tb.snapshot(f);
+            assert(f.b == f.a * 3 && f.a >= last);   // trame cohérente et jamais plus ancienne
+            last = f.a;
+        }
+        writer.join();
+        tb.snapshot(f);
+        assert(f.a == 200000);
+    }
+    std::puts("triple tampon : OK");
     std::puts("midi_theory : OK");
     return 0;
 }

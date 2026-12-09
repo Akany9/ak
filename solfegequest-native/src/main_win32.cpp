@@ -5,11 +5,13 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "../third_party/imgui/backends/imgui_impl_dx11.h"
 #include "../third_party/imgui/backends/imgui_impl_win32.h"
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
+#include "midi_file_ui.hpp"
 #include "resource_ids.h"
 #include "skeuo.hpp"
 #include "theme.hpp"
@@ -194,6 +196,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         skeuo::endWrap = [](ImDrawList* dl) { dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr); };
     }
     skeuo::init();
+    {   // solfege_quest [banque.sqbank] [morceau.mid]
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        std::vector<std::string> args;
+        for (int i = 1; argv && i < argc; ++i) {
+            int n = WideCharToMultiByte(CP_UTF8, 0, argv[i], -1, nullptr, 0, nullptr, nullptr);
+            std::string u(size_t(std::max(0, n - 1)), '\0');
+            if (n > 1) WideCharToMultiByte(CP_UTF8, 0, argv[i], -1, u.data(), n, nullptr, nullptr);
+            args.push_back(u);
+        }
+        if (argv) LocalFree(argv);
+        sq::midiFileArgs(args);
+    }
 
     bool done = false;
     while (!done && !a.quit) {

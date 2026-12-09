@@ -1,6 +1,7 @@
 // Moteur audio (miniaudio) : lecture du projet, prévisualisation des notes, métronome, vumètres.
 // Le fil audio lit un « instantané » immuable du projet, remplacé à chaque modification.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <memory>
@@ -11,7 +12,12 @@
 #include "fx.hpp"
 #include "core/automation.hpp"
 #include "core/midi_schedule.hpp"
+#include "core/quest_mode.hpp"
+#include "core/smf_sequencer.hpp"
+#include "core/triple_buffer.hpp"
 #include "project.hpp"
+
+namespace audio::engine { class PolyphonicSampler; }
 
 namespace sq {
 
@@ -96,6 +102,49 @@ public:
     void midiClock(uint64_t* frame, int64_t* ns) const { *ns = refNs_.load(); *frame = refFrame_.load(); }
     double midiDropped() const { return double(midiDrops_.load()); }
 
+    // ---------------------------------------------------------------- lecteur de fichiers MIDI (.mid)
+    // Préparé côté interface (analyse, instruments par canal, groupes Wait-for-Note), confié au fil audio par
+    // un échange sous verrou essayé. Après fileLoad, seul le fil audio touche aux échantillonneurs.
+    struct MidiSong {
+        std::shared_ptr<const audio::midi::SmfSequence> seq;
+        std::array<std::string, 16> inst;                            // instrument interne par canal
+        std::array<std::shared_ptr<const void>, 16> bank;            // banque .sqbank par canal (sinon nul)
+        std::array<std::unique_ptr<audio::engine::PolyphonicSampler>, 16> smp;
+        std::array<bool, 16> ext{};                                  // canal envoyé à la sortie MIDI
+        std::vector<audio::quest::StepGroup> groups;                 // pas Wait-for-Note (pistes travaillées)
+        uint64_t practiceMask = 0;                                   // pistes travaillées (bit i = piste i)
+        MidiSong();
+        ~MidiSong();
+    };
+    void fileLoad(std::shared_ptr<MidiSong> song);                  // nul : décharge
+    void filePlay(bool on) { filePlaying_ = on; }
+    bool filePlaying() const { return filePlaying_.load(); }
+    void fileStop() { filePlaying_ = false; fileSeek(0); }
+    void fileSeek(uint64_t sample) { fileSeek_ = int64_t(sample); }
+    void fileTempo(float scale) { fileTempo_ = std::clamp(scale, 0.30f, 1.50f); }
+    float fileTempo() const { return fileTempo_.load(); }
+    void fileLoop(bool on, uint64_t a, uint64_t b) { fileLoopA_ = a; fileLoopB_ = b; fileLoop_ = on; }
+    void fileWait(bool on) { fileWait_ = on; }
+    bool fileWaitOn() const { return fileWait_.load(); }
+    // Entrée de l'élève (clavier à l'écran, AZERTY, souris) : même file que l'entrée MIDI matérielle.
+    void studentInput(uint8_t status, uint8_t d1, uint8_t d2, bool alreadyAudible = false);
+    midisched::SpscRing<uint32_t, 1024>* midiInRing() { return &midiInRing_; }  // pour MidiInPort::openPort
+    void setInputInstrument(const std::string& inst);               // instrument joué par l'entrée de l'élève
+    std::atomic<bool> midiThru{false};                               // entrée renvoyée vers la sortie MIDI
+
+    struct FileTelem {
+        uint64_t sample = 0, tick = 0;
+        bool loaded = false, playing = false, waiting = false;
+        audio::quest::NoteMask expected, held, wrong, sounding;
+        audio::quest::QuestStats stats;
+        uint32_t step = 0, steps = 0;
+        char chord[32] = {};
+        int8_t keySig = 0;
+        bool keyMinor = false;
+        uint32_t inCount = 0;
+    };
+    FileTelem fileTelemetry();                                       // fil UI (libère aussi l'ancien morceau)
+
 private:
     struct Voice;
     void startNote(const Snapshot& s, int track, const std::string& inst, int midi, int vel, double durBeats,
@@ -165,6 +214,26 @@ private:
     std::atomic<uint32_t> midiDrops_{0};
     bool midiWasPlaying_ = false;
     uint32_t midiTag_ = 0;
+    // lecteur de fichiers MIDI
+    struct FileRt;
+    std::unique_ptr<FileRt> frt_;
+    std::mutex fileMu_;
+    std::shared_ptr<MidiSong> filePending_, fileOld_;
+    bool fileSet_ = false;
+    std::shared_ptr<const std::string> inInstPending_;
+    bool inInstSet_ = false;
+    std::atomic<bool> filePlaying_{false}, fileLoop_{false}, fileWait_{false};
+    std::atomic<float> fileTempo_{1.f};
+    std::atomic<int64_t> fileSeek_{-1};
+    std::atomic<uint64_t> fileLoopA_{0}, fileLoopB_{0};
+    alignas(64) midisched::SpscRing<uint32_t, 1024> midiInRing_;   // MidiInPort (rappel système)
+    alignas(64) midisched::SpscRing<uint32_t, 1024> uiInRing_;     // clavier / souris (fil UI)
+    TripleBuffer<FileTelem> fileTelem_;
+    void renderFile(const Snapshot* s, float* out, uint32_t frames, float bpm);
+    void fileNote(int ch, uint8_t n, uint8_t vel, uint32_t delay, const Snapshot* s, float bpm);
+    void fileOff(int ch, uint8_t n, uint32_t delay);
+    void fileAllOff();
+
     void pushMidi(uint64_t frame, uint8_t st, uint8_t d1, uint8_t d2, uint32_t tag = 0) {
         if (!midiRing_.push({frame, st, d1, d2, tag})) midiDrops_.fetch_add(1);
     }

@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "midi_out.hpp"
+#include "midi_file_ui.hpp"
 #include "importers.hpp"
 
 #include <algorithm>
@@ -76,6 +77,7 @@ void App::applyModeAccent() {
 }
 
 void App::shutdown() {
+    midiInShutdown();   // plus aucun message vers la file du moteur audio
     midiPlayerStop();
     doc.autosave(joinPath(dataDir(), "autosave.json"));
     audio().shutdown();

@@ -10,6 +10,7 @@
 #include "catalog.hpp"
 #include "icons.hpp"
 #include "midi_out.hpp"
+#include "midi_file_ui.hpp"
 #include "notation.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
@@ -43,6 +44,7 @@ void App::pianoPress(int midi, bool on) {
     if (on) {
         if (it != piano.held.end()) return;
         piano.held.push_back(midi);
+        midiFileStudentKey(midi, true);
         auto& mo = midiOut();
         if (mo.internalEnabled()) audio().liveOn(inst, midi, piano.vel, ti);
         if (mo.externalEnabled()) mo.port.sendNoteOn(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)), uint8_t(std::clamp(piano.vel, 1, 127)));
@@ -63,6 +65,7 @@ void App::pianoPress(int midi, bool on) {
     } else {
         if (it == piano.held.end()) return;
         piano.held.erase(it);
+        midiFileStudentKey(midi, false);
         audio().liveOff(midi);   // sans effet si la note n'a pas été jouée en interne
         auto& mo = midiOut();
         if (mo.port.isOpen()) mo.port.sendNoteOff(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)));

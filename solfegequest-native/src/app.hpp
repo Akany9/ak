@@ -109,6 +109,7 @@ public:
     void studioBanks();
     void studioRecord();
     void studioDrums();
+    void studioMidiPlayer();                  // midi_file_ui.cpp
     void pianoPress(int midi, bool on);
 
 private:

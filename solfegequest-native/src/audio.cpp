@@ -27,6 +27,7 @@
 #include "assets.hpp"
 #include "banks.hpp"
 #include "catalog.hpp"
+#include "core/midi_theory_analyzer.hpp"
 #include "util.hpp"
 
 namespace sq {
@@ -257,6 +258,33 @@ struct Audio::BankRt {
     std::array<float, Audio::kMaxFrames> L{}, R{};
 };
 
+// ======================================================================== lecteur de fichiers MIDI
+// Canaux 0–15 : morceau ; 16 : entrée de l'élève. Notes du moteur interne étiquetées (Voice::live) pour le
+// relâchement : 1000 + canal × 128 + note. Pédale de sustain (CC64) gérée ici pour les voix internes, par
+// l'échantillonneur pour les banques .sqbank.
+struct Audio::FileRt {
+    static constexpr int kIn = 16;
+    std::shared_ptr<MidiSong> song;
+    double pos = 0;                  // position en échantillons du fichier (avant mise à l'échelle du tempo)
+    size_t next = 0;
+    audio::quest::WaitForNote quest;
+    std::array<bool, 17> sus{};
+    std::array<audio::quest::NoteMask, 17> down{}, sounding{};
+    std::shared_ptr<const std::string> inInst;   // instrument de l'entrée (catalogue)
+    std::unique_ptr<audio::engine::PolyphonicSampler> inSmp;   // non utilisé pour l'instant (instruments internes)
+    // événements datés des échantillonneurs du bloc courant
+    struct BEv { uint32_t at; uint8_t ch, st, d1, d2; };
+    std::array<BEv, 2048> bev{};
+    size_t nbev = 0;
+    std::array<float, Audio::kMaxFrames> L{}, R{};
+    bool chordDirty = true;
+    char chord[32] = {};
+    uint32_t inCount = 0;
+    int8_t key = 0;
+    bool wasPlaying = false;
+    static int tag(int ch, uint8_t n) { return 1000 + ch * 128 + n; }
+};
+
 void Audio::bankNote(int slot, const std::shared_ptr<const void>& bankV, int midi, int vel, uint32_t delay, int64_t holdFrames) {
     auto bank = std::static_pointer_cast<const audio::bank::MappedSoundBank>(bankV);
     if (!bank || !brt_) return;
@@ -322,6 +350,10 @@ void Audio::renderBanks(const Snapshot* s, float* out, uint32_t frames, float* t
         if (slot == (tt >= 0 ? tt : kMaxTracks)) {
             auto& f = brt_->telem.writeBuffer();
             S.smp->fillTelemetry(f);
+            if (frt_) {   // accord reconnu et armure du lecteur de fichiers MIDI
+                std::memcpy(f.detectedChord, frt_->chord, sizeof(f.detectedChord));
+                f.keySignature = frt_->key;
+            }
             f.peakLeft = peak;
             f.peakRight = peak;
             brt_->telem.publish();
@@ -346,11 +378,334 @@ Audio::BankTelemetry Audio::bankTelemetry() {
     return r;
 }
 
+Audio::MidiSong::MidiSong() = default;
+Audio::MidiSong::~MidiSong() = default;
+
+void Audio::fileLoad(std::shared_ptr<MidiSong> song) {
+    if (song)
+        for (int c = 0; c < 16; ++c)
+            if (song->bank[size_t(c)] && !song->smp[size_t(c)]) {
+                auto bk = std::static_pointer_cast<const audio::bank::MappedSoundBank>(song->bank[size_t(c)]);
+                auto smp = std::make_unique<audio::engine::PolyphonicSampler>();
+                smp->setSampleRate(kRate);
+                smp->setSoundBank(bk.get(), 0);
+                song->smp[size_t(c)] = std::move(smp);
+            }
+    if (song)
+        for (auto& i : song->inst)
+            if (const Instrument* in = catalog().inst(i); in && !in->pack.empty()) bank().want(in->pack);
+    std::lock_guard<std::mutex> l(fileMu_);
+    filePending_ = std::move(song);
+    fileSet_ = true;
+}
+
+void Audio::setInputInstrument(const std::string& inst) {
+    if (const Instrument* in = catalog().inst(inst); in && !in->pack.empty()) bank().want(in->pack);
+    auto p = std::make_shared<const std::string>(inst);
+    std::lock_guard<std::mutex> l(fileMu_);
+    inInstPending_ = std::move(p);
+    inInstSet_ = true;
+}
+
+void Audio::studentInput(uint8_t st, uint8_t d1, uint8_t d2, bool audible) {
+    uiInRing_.push(uint32_t(st) | uint32_t(d1) << 8 | uint32_t(d2) << 16 | (audible ? 1u << 24 : 0u));
+}
+
+Audio::FileTelem Audio::fileTelemetry() {
+    FileTelem t;
+    fileTelem_.snapshot(t);
+    std::shared_ptr<MidiSong> old;
+    {
+        std::lock_guard<std::mutex> l(fileMu_);
+        if (!fileSet_) old = std::move(fileOld_);   // ancien morceau rendu par le fil audio : libéré ici
+    }
+    return t;
+}
+
+void Audio::fileNote(int ch, uint8_t n, uint8_t vel, uint32_t delay, const Snapshot* s, float bpm) {
+    auto& F = *frt_;
+    MidiSong* song = F.song.get();
+    if (ch < 16 && song && song->smp[size_t(ch)]) {
+        if (F.nbev < F.bev.size()) F.bev[F.nbev++] = {delay, uint8_t(ch), 0x90, n, vel};
+    } else {
+        static const Snapshot empty{};
+        const std::string* inst = ch == FileRt::kIn ? F.inInst.get() : song ? &song->inst[size_t(ch)] : nullptr;
+        if (!inst || inst->empty()) return;
+        // relance d'une note déjà tenue : relâche la précédente
+        for (auto& v : *voices_)
+            if (v.kind != VKind::Off && v.live == FileRt::tag(ch, n) && !v.released) { v.released = true; v.live = -1; }
+        startNote(s ? *s : empty, -3, *inst, n, vel, 0, 3600, delay, bpm, ch == 9 ? -1 : FileRt::tag(ch, n));
+    }
+    F.down[size_t(ch)].set(n);
+    F.sounding[size_t(ch)].set(n);
+    F.chordDirty = true;
+}
+
+void Audio::fileOff(int ch, uint8_t n, uint32_t delay) {
+    auto& F = *frt_;
+    F.down[size_t(ch)].clear(n);
+    MidiSong* song = F.song.get();
+    if (ch < 16 && song && song->smp[size_t(ch)]) {
+        if (F.nbev < F.bev.size()) F.bev[F.nbev++] = {delay, uint8_t(ch), 0x80, n, 0};
+        if (!F.sus[size_t(ch)]) F.sounding[size_t(ch)].clear(n);
+    } else if (!F.sus[size_t(ch)]) {
+        for (auto& v : *voices_)
+            if (v.kind != VKind::Off && v.live == FileRt::tag(ch, n) && !v.released) {
+                // relâchement différé à l'intérieur du bloc
+                v.hold = std::min<int64_t>(v.hold, int64_t(delay) - int64_t(v.delay) + 1);
+                if (v.hold <= 0) v.released = true;
+                v.live = -1;
+            }
+        F.sounding[size_t(ch)].clear(n);
+    }
+    F.chordDirty = true;
+}
+
+void Audio::fileAllOff() {
+    auto& F = *frt_;
+    for (auto& v : *voices_)
+        if (v.kind != VKind::Off && v.live >= 1000 && v.live < 1000 + 16 * 128) { v.released = true; v.live = -1; }
+    for (int c = 0; c < 16; ++c) {
+        F.sus[size_t(c)] = false;
+        F.down[size_t(c)] = {};
+        F.sounding[size_t(c)] = {};
+    }
+    if (F.song)
+        for (auto& smp : F.song->smp)
+            if (smp) smp->allNotesOff();
+    F.nbev = 0;
+    F.chordDirty = true;
+}
+
+void Audio::renderFile(const Snapshot* s, float* out, uint32_t frames, float bpm) {
+    if (!frt_) return;
+    auto& F = *frt_;
+    const bool midiExt = midiExt_.load();
+    // morceau / instrument d'entrée : échange sous verrou essayé (aucune libération ici)
+    {
+        std::unique_lock<std::mutex> l(fileMu_, std::try_to_lock);
+        if (l.owns_lock()) {
+            if (fileSet_ && !fileOld_) {
+                fileAllOff();
+                bool same = F.song && filePending_ && F.song->seq == filePending_->seq;
+                fileOld_ = std::move(F.song);
+                F.song = std::move(filePending_);
+                fileSet_ = false;
+                if (F.song) F.quest.setGroups(F.song->groups);
+                if (!same) { F.pos = 0; F.next = 0; }
+                else if (F.song) { F.next = F.song->seq->indexAtSample(uint64_t(F.pos)); F.quest.seek(uint64_t(F.pos)); }
+            }
+            if (inInstSet_) { F.inInst.swap(inInstPending_); inInstSet_ = false; }
+        }
+    }
+    MidiSong* song = F.song.get();
+    const audio::midi::SmfSequence* seq = song ? song->seq.get() : nullptr;
+    F.nbev = 0;
+
+    // entrée de l'élève (MIDI In matériel puis clavier / souris)
+    auto input = [&](uint32_t m) {
+        uint8_t st = uint8_t(m), d1 = uint8_t(m >> 8) & 0x7F, d2 = uint8_t(m >> 16) & 0x7F, t = st & 0xF0;
+        const bool audible = (m >> 24) & 1u;   // déjà joué par le piano à l'écran : analyse seulement
+        ++F.inCount;
+        if (midiExt && midiThru && !audible) pushMidi(frameCount_, st, d1, d2);
+        if (audible) {
+            if (t == 0x90 && d2 > 0) {
+                F.down[FileRt::kIn].set(d1);
+                F.sounding[FileRt::kIn].set(d1);
+                if (seq && fileWait_) F.quest.noteOn(d1, frameCount_, kRate);
+            } else if (t == 0x80 || t == 0x90) {
+                F.down[FileRt::kIn].clear(d1);
+                F.sounding[FileRt::kIn].clear(d1);
+                F.quest.noteOff(d1);
+            }
+            F.chordDirty = true;
+            return;
+        }
+        if (t == 0x90 && d2 > 0) {
+            fileNote(FileRt::kIn, d1, d2, 0, s, bpm);
+            if (seq && fileWait_ && F.quest.noteOn(d1, frameCount_, kRate)) { /* pas validé : la lecture repart */ }
+        } else if (t == 0x80 || t == 0x90) {
+            fileOff(FileRt::kIn, d1, 0);
+            F.quest.noteOff(d1);
+        } else if (t == 0xB0 && d1 == 64) {
+            bool on = d2 >= 64;
+            if (F.sus[FileRt::kIn] && !on) {
+                F.sus[FileRt::kIn] = false;
+                for (int n = 0; n < 128; ++n)
+                    if (F.sounding[FileRt::kIn].has(uint8_t(n)) && !F.down[FileRt::kIn].has(uint8_t(n))) fileOff(FileRt::kIn, uint8_t(n), 0);
+            }
+            F.sus[FileRt::kIn] = on;
+        }
+    };
+    uint32_t m;
+    while (midiInRing_.pop(m)) input(m);
+    while (uiInRing_.pop(m)) input(m);
+
+    int64_t sk = fileSeek_.exchange(-1);
+    if (sk >= 0 && seq) {
+        fileAllOff();
+        F.pos = double(sk);
+        F.next = seq->indexAtSample(uint64_t(sk));
+        F.quest.seek(uint64_t(sk));
+    }
+    bool playing = filePlaying_.load() && seq;
+    if (F.wasPlaying && !playing) fileAllOff();
+    if (playing && !F.wasPlaying && seq && midiExt) {   // programmes initiaux des canaux externes
+        auto prog = seq->initialPrograms();
+        for (int c = 0; c < 16; ++c)
+            if (song->ext[size_t(c)] && prog[size_t(c)] >= 0) pushMidi(frameCount_, uint8_t(0xC0 | c), uint8_t(prog[size_t(c)]), 0);
+    }
+    F.wasPlaying = playing;
+
+    bool waiting = false;
+    if (playing) {
+        const double tempo = std::clamp(double(fileTempo_.load()), 0.30, 1.50);
+        const bool wait = fileWait_.load();
+        const bool loop = fileLoop_.load();
+        const double la = double(fileLoopA_.load()), lb = double(fileLoopB_.load());
+        const auto& evs = seq->events;
+        uint32_t done = 0;
+        int guard = 0;
+        while (done < frames && guard++ < 64) {
+            double target = F.pos + double(frames - done) * tempo;
+            bool wrap = false;
+            if (loop && lb > la && F.pos < lb && target >= lb) { target = lb; wrap = true; }
+            if (wait) {
+                uint64_t lim = F.quest.limit(uint64_t(target), frameCount_ + done);
+                if (double(lim) < target) { target = std::max(F.pos, double(lim)); wrap = false; waiting = true; }
+            }
+            for (; F.next < evs.size() && double(evs[F.next].samplePos) < target; ++F.next) {
+                const auto& e = evs[F.next];
+                uint32_t d = done + uint32_t(std::clamp((double(e.samplePos) - F.pos) / tempo, 0.0, double(frames - done - 1)));
+                int ch = e.channel();
+                bool practiced = wait && song->practiceMask && ((song->practiceMask >> std::min<int>(e.track, 63)) & 1ull);
+                if (song->ext[size_t(ch)] && midiExt) {
+                    if (!practiced) pushMidi(frameCount_ + d, e.status, e.data1, e.data2);
+                    continue;
+                }
+                if (practiced) continue;   // la main travaillée est jouée par l'élève
+                if (e.isNoteOn()) fileNote(ch, e.data1, e.data2, d, s, bpm);
+                else if (e.isNoteOff()) fileOff(ch, e.data1, d);
+                else if ((e.status & 0xF0) == 0xB0) {
+                    if (song->smp[size_t(ch)] && F.nbev < F.bev.size()) F.bev[F.nbev++] = {d, uint8_t(ch), e.status, e.data1, e.data2};
+                    if (e.data1 == 64) {
+                        bool on = e.data2 >= 64;
+                        if (F.sus[size_t(ch)] && !on) {
+                            F.sus[size_t(ch)] = false;
+                            for (int n = 0; n < 128; ++n)
+                                if (F.sounding[size_t(ch)].has(uint8_t(n)) && !F.down[size_t(ch)].has(uint8_t(n))) fileOff(ch, uint8_t(n), d);
+                        }
+                        F.sus[size_t(ch)] = on;
+                    } else if (e.data1 == 120 || e.data1 == 123) {
+                        for (int n = 0; n < 128; ++n)
+                            if (F.sounding[size_t(ch)].has(uint8_t(n))) fileOff(ch, uint8_t(n), d);
+                    }
+                }
+            }
+            uint32_t used = waiting ? frames - done : uint32_t(std::clamp(std::ceil((target - F.pos) / tempo), 1.0, double(frames - done)));
+            F.pos = target;
+            done += used;
+            if (wrap) {   // boucle A–B : notes coupées, retour au point A
+                fileAllOff();
+                F.pos = la;
+                F.next = seq->indexAtSample(uint64_t(la));
+                F.quest.seek(uint64_t(la));
+            }
+            if (waiting) break;
+        }
+        // fin du morceau
+        if (!loop && F.next >= evs.size() && !waiting &&
+            (evs.empty() || F.pos > double(evs.back().samplePos) + kRate)) {
+            filePlaying_ = false;
+            F.pos = 0;
+            F.next = 0;
+            F.quest.seek(0);
+        }
+    }
+
+    // échantillonneurs .sqbank du morceau : rendu découpé aux instants des événements
+    if (song) {
+        std::sort(F.bev.begin(), F.bev.begin() + long(F.nbev), [](const FileRt::BEv& a, const FileRt::BEv& b) { return a.at < b.at; });
+        for (int c = 0; c < 16; ++c) {
+            auto* smp = song->smp[size_t(c)].get();
+            if (!smp) continue;
+            uint32_t cur = 0;
+            size_t ei = 0;
+            while (cur < frames) {
+                for (; ei < F.nbev && F.bev[ei].at <= cur; ++ei) {
+                    const auto& e = F.bev[ei];
+                    if (e.ch != c) continue;
+                    if (e.st == 0x90) smp->noteOn(e.d1, e.d2);
+                    else if (e.st == 0x80) smp->noteOff(e.d1);
+                    else smp->controlChange(e.d1, e.d2);
+                }
+                uint32_t nx = frames;
+                for (size_t k = ei; k < F.nbev; ++k)
+                    if (F.bev[k].ch == c) { nx = std::min(frames, std::max(cur + 1, F.bev[k].at)); break; }
+                uint32_t n = nx - cur;
+                smp->processAudio(std::span<float>(F.L.data(), n), std::span<float>(F.R.data(), n));
+                for (uint32_t i = 0; i < n; ++i) {
+                    out[2 * (cur + i)] += F.L[i] * 0.8f;
+                    out[2 * (cur + i) + 1] += F.R[i] * 0.8f;
+                }
+                cur = nx;
+            }
+        }
+    }
+
+    // analyse harmonique des notes qui sonnent (morceau, hors batterie, + élève)
+    audio::quest::NoteMask all;
+    for (int c = 0; c < 17; ++c)
+        if (c != 9) { all.w[0] |= F.sounding[size_t(c)].w[0]; all.w[1] |= F.sounding[size_t(c)].w[1]; }
+    uint64_t tick = seq ? seq->sampleToTick(uint64_t(F.pos)) : 0;
+    int8_t key = 0;
+    bool minor = false;
+    if (seq) {
+        key = seq->keyAtTick(tick);
+        for (const auto& k : seq->keySigs)
+            if (k.tick <= tick) minor = k.minor;
+    }
+    F.key = key;
+    if (F.chordDirty) {
+        uint8_t notes[128];
+        size_t nn = 0;
+        for (int n = 0; n < 128; ++n)
+            if (all.has(uint8_t(n))) notes[nn++] = uint8_t(n);
+        auto a = audio::theory::analyzeChord(std::span<const uint8_t>(notes, nn), key);
+        // note étrangère de la mélodie (passage, broderie) : accord de l'accompagnement sans la note la plus aiguë
+        if (!a.valid && nn >= 4) a = audio::theory::analyzeChord(std::span<const uint8_t>(notes, nn - 1), key);
+        std::memcpy(F.chord, a.valid ? a.name : "", a.valid ? sizeof(F.chord) : 1);
+        F.chord[sizeof(F.chord) - 1] = 0;
+        F.chordDirty = false;
+    }
+
+    auto& t = fileTelem_.writeBuffer();
+    t.sample = uint64_t(F.pos);
+    t.tick = tick;
+    t.loaded = seq != nullptr;
+    t.playing = playing && filePlaying_.load();
+    t.waiting = waiting;
+    const auto* exp = F.quest.expected();
+    t.expected = exp ? *exp : audio::quest::NoteMask{};
+    t.held = F.quest.held();
+    t.wrong = F.quest.wrongHeld();
+    t.sounding = all;
+    t.stats = F.quest.stats();
+    t.step = uint32_t(F.quest.stepIndex());
+    t.steps = uint32_t(F.quest.stepCount());
+    std::memcpy(t.chord, F.chord, sizeof(t.chord));
+    t.keySig = key;
+    t.keyMinor = minor;
+    t.inCount = F.inCount;
+    fileTelem_.publish();
+}
+
 bool Audio::init() {
     bank().index();
     catalog();
     voices_ = new std::vector<Voice>(160);
     brt_ = std::make_unique<BankRt>();
+    frt_ = std::make_unique<FileRt>();
     tbuf_.assign(size_t(kMaxTracks) * kMaxFrames * 2, 0.f);
     for (auto& c : chains_) c = std::make_unique<fx::Chain>();
     auto* dev = new ma_device;
@@ -911,6 +1266,9 @@ void Audio::render(float* out, uint32_t frames) {
         if (!s->loopOn && pos > std::max(s->end, 1.0) + s->bar) playing_ = false;
         pos_ = pos;
     }
+
+    // lecteur de fichiers MIDI (.mid) et entrée de l'élève
+    renderFile(s, out, frames, bpm);
 
     // pistes avec effets : rendues dans leur propre tampon, puis passées dans la chaîne d'effets
     int nTr = s ? std::min<int>(int(s->tracks.size()), kMaxTracks) : 0;

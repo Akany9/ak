@@ -17,6 +17,7 @@
 #include "app.hpp"
 #include "importers.hpp"
 #include "midi_out.hpp"
+#include "midi_file_ui.hpp"
 #include "edu.hpp"
 #include "banks.hpp"
 #include "util.hpp"
@@ -180,13 +181,14 @@ static void runTest(const std::string& script, ImVec2* hover) {
             a.doc.edit("fx", [&](Project& P) { if (ti < int(P.tracks.size())) P.tracks[size_t(ti)].extra["fx"] = json::parse(R"({"pedals":[{"type":"drive","on":true,"p":{"drive":0.7}},{"type":"delay","on":true,"p":{}},{"type":"reverb","on":true,"p":{}},{"type":"chorus","on":true,"p":{}},{"type":"phaser","on":true,"p":{}},{"type":"octave","on":true,"p":{}},{"type":"comp","on":true,"p":{}},{"type":"wah","on":true,"p":{"auto":0.5}},{"type":"trem","on":true,"p":{}},{"type":"fuzz","on":false,"p":{}}],"amp":{"on":true,"type":"british","p":{"rev":0.3,"echo":0.2}}})"); });
         }
         if (k.rfind("loop", 0) == 0) loopsTestAction(a, k, v);
+        if (k.rfind("mf", 0) == 0) sq::midiFileTestAction(a, k, v);
         if (k == "edusel") sq::edu::testSelect(v);
         if (k == "step") { a.piano.step = true; }
         if (k == "note") a.pianoPress(std::atoi(v.c_str()), true);
     }
 }
 
-int main() {
+int main(int argc, char** argv) {
     if (!glfwInit()) return 1;
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
@@ -223,6 +225,8 @@ int main() {
         return ImTextureID(intptr_t(t));
     };
     skeuo::init();
+    // solfege_quest [banque.sqbank] [morceau.mid]
+    sq::midiFileArgs(std::vector<std::string>(argv + 1, argv + std::max(1, argc)));
 
     const char* test = std::getenv("SQ_TEST");
     const char* shot = std::getenv("SQ_SHOT");
@@ -257,6 +261,12 @@ int main() {
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         ++frame;
         if (test && frame == 3) runTest(test, &hover);
+        // second et troisième scripts différés (SQ_TEST2 au cadre SQ_AT2, SQ_TEST3 au cadre SQ_AT3)
+        for (int k = 2; k <= 3; ++k) {
+            const char* t2 = std::getenv(k == 2 ? "SQ_TEST2" : "SQ_TEST3");
+            const char* at = std::getenv(k == 2 ? "SQ_AT2" : "SQ_AT3");
+            if (t2 && frame == (at ? std::atoi(at) : 30 * k)) runTest(t2, &hover);
+        }
         if (std::getenv("SQ_LEVELS") && frame % 20 == 0)
             std::fprintf(stderr, "niveau cadre %d : pos=%.2f lecture=%d G=%.3f D=%.3f piste0=%.3f piste4=%.3f (%s)\n", frame, sq::audio().position(), sq::audio().playing(),
                          sq::audio().masterLevel(0), sq::audio().masterLevel(1), sq::audio().trackLevel(0), sq::audio().trackLevel(4), sq::audio().backendName().c_str());

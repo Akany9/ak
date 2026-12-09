@@ -1965,7 +1965,15 @@ void piecesTab(App& a) {
     ImGui::PopFont();
     ImGui::TextDisabled("%s", p.value("sub", "").c_str());
     ImGui::Dummy(ImVec2(1, 4 * s));
-    const Score& sc = p.contains("g") ? cachedGrand(p["g"][0], p["g"][1]) : cached(p.value("s", ""));
+    const Score* scp = nullptr;   // références vers le cache (jamais vers un temporaire)
+    if (p.contains("g")) {
+        const std::string tr = p["g"][0], bs = p["g"][1];
+        scp = &cachedGrand(tr, bs);
+    } else {
+        const std::string one = p.value("s", "");
+        scp = &cached(one);
+    }
+    const Score& sc = *scp;
     std::string key = "piece:" + std::to_string(sel);
     double bpm = p.value("bpm", 90.0) * tempo;
     bool on = isPlaying(key);

@@ -925,7 +925,7 @@ void App::scorePanel() {
             if (b == 0) continue;
             dl->AddLine(ImVec2(x, y0), ImVec2(x, y0 + 4 * sp), ink, bar == nBars ? 2.5f : 1.f);
         }
-        char num[8];
+        char num[16];
         std::snprintf(num, sizeof num, "%d", L * perLine + 1);
         smallText(dl, ImVec2(x0, y0 - 2.4f * sp), col::rgb(120, 120, 128), num);
     }

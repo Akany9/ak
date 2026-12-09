@@ -3,7 +3,14 @@
 #define MA_NO_FLAC
 #define MA_NO_WAV
 #define MA_NO_GENERATION
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-result"
+#endif
 #include "../third_party/miniaudio.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 #include "audio.hpp"
 
@@ -588,7 +595,7 @@ void Audio::liveOn(const std::string& inst, int midi, int vel, int trackIndex) {
 
 void Audio::liveOff(int midi) {
     std::lock_guard<std::mutex> l(pendMu_);
-    if (pending_.size() < 64) pending_.push_back({"", midi, 0, 0, -1, 2});
+    if (pending_.size() < 64) pending_.push_back({"", midi, 0, 0, -1, 2, nullptr});
 }
 
 void Audio::playSeq(std::vector<SeqEv> evs, double bpm, double len, const std::string& inst, int countIn, bool loop) {

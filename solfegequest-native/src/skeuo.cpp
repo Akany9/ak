@@ -49,10 +49,6 @@ void make(Mat m, int w, int h, const std::function<float(int, int)>& f) {
 }
 ImVec4 f4(ImU32 c) { return ImGui::ColorConvertU32ToFloat4(c); }
 ImU32 u32(ImVec4 v) { return ImGui::ColorConvertFloat4ToU32(v); }
-ImU32 lighten(ImU32 c, float k) {
-    ImVec4 v = f4(c);
-    return u32(ImVec4(v.x + (1 - v.x) * k, v.y + (1 - v.y) * k, v.z + (1 - v.z) * k, v.w));
-}
 ImU32 darken(ImU32 c, float k) {
     ImVec4 v = f4(c);
     return u32(ImVec4(v.x * (1 - k), v.y * (1 - k), v.z * (1 - k), v.w));

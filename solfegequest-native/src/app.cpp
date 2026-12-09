@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "importers.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -199,6 +200,7 @@ void App::frame() {
     }
     trackColorPopup();
     pianoWindow();
+    importWindows(*this);
     drawToast();
 
     // sauvegardes automatiques (projet + espace de travail)

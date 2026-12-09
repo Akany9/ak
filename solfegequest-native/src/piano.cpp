@@ -28,10 +28,6 @@ const KeyMap kAzerty[] = {{ImGuiKey_Q, 0, "Q"}, {ImGuiKey_Z, 1, "Z"}, {ImGuiKey_
                           {ImGuiKey_U, 10, "U"}, {ImGuiKey_J, 11, "J"}, {ImGuiKey_K, 12, "K"}, {ImGuiKey_O, 13, "O"}, {ImGuiKey_L, 14, "L"},
                           {ImGuiKey_P, 15, "P"}, {ImGuiKey_M, 16, "M"}};
 
-bool black(int m) {
-    int pc = ((m % 12) + 12) % 12;
-    return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
-}
 
 }  // namespace
 

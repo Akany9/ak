@@ -122,18 +122,23 @@ static std::string fileDialog(bool save, const char* title, const std::string& s
     of.hwndOwner = GetActiveWindow();
     std::string k = kind;
     of.lpstrFilter = k == "audio" ? L"Échantillons audio (*.wav, *.ncw)\0*.wav;*.ncw\0Tous les fichiers\0*.*\0"
+                     : k == "wav" ? L"Audio WAV (*.wav)\0*.wav\0Tous les fichiers\0*.*\0"
+                     : k == "midi" ? L"Fichiers MIDI (*.mid, *.midi, *.kar, *.rmi)\0*.mid;*.midi;*.kar;*.rmi\0Tous les fichiers\0*.*\0"
+                     : k == "score" ? L"Partitions (*.pdf, *.png, *.jpg, *.bmp)\0*.pdf;*.png;*.jpg;*.jpeg;*.bmp\0Tous les fichiers\0*.*\0"
+                     : k == "savemidi" ? L"Fichier MIDI (*.mid)\0*.mid\0"
                      : k == "sqbank" ? L"Banque de sons Solfège Quest (*.sqbank)\0*.sqbank\0Tous les fichiers\0*.*\0"
                                      : L"Projet Solfège Quest (*.sqproj)\0*.sqproj\0Tous les fichiers\0*.*\0";
     of.lpstrFile = buf;
     of.nMaxFile = MAX_PATH * 4;
     of.lpstrTitle = t.c_str();
-    of.lpstrDefExt = k == "sqbank" ? L"sqbank" : k == "audio" ? L"wav" : L"sqproj";
+    of.lpstrDefExt = k == "sqbank" ? L"sqbank" : k == "audio" || k == "wav" ? L"wav" : k == "midi" || k == "savemidi" ? L"mid" : k == "score" ? L"pdf" : L"sqproj";
     of.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     BOOL ok = save ? GetSaveFileNameW(&of) : GetOpenFileNameW(&of);
     return ok ? narrow(buf) : std::string();
 }
 std::string openFileDialog(const char* title) { return fileDialog(false, title, ""); }
 std::string openFileDialogOf(const char* title, const char* kind) { return fileDialog(false, title, "", kind); }
+std::string saveFileDialogOf(const char* title, const std::string& suggested, const char* kind) { return fileDialog(true, title, suggested, kind); }
 std::string saveFileDialog(const char* title, const std::string& suggested) { return fileDialog(true, title, suggested); }
 void messageBox(const std::string& text, bool error) {
     MessageBoxW(GetActiveWindow(), widen(text).c_str(), L"Solfège Quest", MB_OK | (error ? MB_ICONERROR : MB_ICONINFORMATION));
@@ -155,7 +160,13 @@ std::string openFileDialog(const char* title) {
 }
 std::string openFileDialogOf(const char* title, const char* kind) {
     std::string k = kind;
-    return runZenity(std::string("--title=\"") + title + "\" --file-filter=\"" + (k == "audio" ? "*.wav *.WAV *.ncw *.NCW" : "*.sqbank") + "\"");
+    const char* f = k == "audio" ? "*.wav *.WAV *.ncw *.NCW" : k == "wav" ? "*.wav *.WAV" : k == "midi" ? "*.mid *.midi *.MID *.kar *.rmi"
+                    : k == "score" ? "*.pdf *.PDF *.png *.jpg *.jpeg *.bmp" : "*.sqbank";
+    return runZenity(std::string("--title=\"") + title + "\" --file-filter=\"" + f + "\"");
+}
+std::string saveFileDialogOf(const char* title, const std::string& suggested, const char* kind) {
+    (void)kind;
+    return runZenity(std::string("--save --confirm-overwrite --title=\"") + title + "\" --filename=\"" + suggested + "\"");
 }
 std::string saveFileDialog(const char* title, const std::string& suggested) {
     return runZenity(std::string("--save --confirm-overwrite --title=\"") + title + "\" --filename=\"" + suggested + "\"");

@@ -15,6 +15,7 @@
 #include "../third_party/imgui/backends/imgui_impl_opengl3.h"
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
+#include "importers.hpp"
 #include "edu.hpp"
 #include "banks.hpp"
 #include "util.hpp"
@@ -79,6 +80,12 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "chapter") a.eduChapter = std::atoi(v.c_str());
         if (k == "lesson") { a.eduChapter = std::atoi(v.c_str()); a.eduLesson = std::atoi(v.substr(v.find(',') + 1).c_str()); }
         if (k == "studio") a.studioPage = std::atoi(v.c_str());
+        if (k == "omr") sq::openOmr(v);
+        if (k == "midiimp") sq::openMidiImport(v);
+        if (k == "audioimp") sq::openAudioTranscription(v);
+        if (k == "corr") { if (!a.doc.P.tracks.empty() && !a.doc.P.tracks[0].regions.empty()) sq::openCorrection(a.doc.P.tracks[0].regions[0].id); }
+        if (k == "bounce") sq::openBounceImport();
+        if (k == "imp") sq::importTestAction(a, v);
         if (k == "banktest") {  // banktest=<dossier> : banque à partir de WAV générés, vérification bit à bit, piste 4
             using namespace sq;
             std::string dir = v;
@@ -239,6 +246,13 @@ int main() {
             std::fprintf(stderr, "ETAT pistes=%zu region=%s notes=%zu annulable=%d visibles=%d%d%d%d%d%d flottant(pianoRoll)=%d\n", a.doc.P.tracks.size(),
                          a.doc.selRegion.c_str(), r ? r->notes.size() : 0, a.doc.canUndo(), a.panels.p[0].visible, a.panels.p[1].visible, a.panels.p[2].visible,
                          a.panels.p[3].visible, a.panels.p[4].visible, a.panels.p[5].visible, a.panels.p[1].floating);
+            if (!a.doc.P.tracks.empty() && !a.doc.P.tracks.back().regions.empty()) {
+                auto& t = a.doc.P.tracks.back();
+                std::fprintf(stderr, "DERNIERE PISTE « %s » (%s) bpm=%.0f %d/%d tonalite=%d%s :", t.name.c_str(), t.inst.c_str(), a.doc.P.bpm, a.doc.P.tsNum, a.doc.P.tsDen,
+                             a.doc.P.keyRoot, a.doc.P.keyMode.c_str());
+                for (auto& n : t.regions[0].notes) std::fprintf(stderr, " %.2f:%d", n.t, n.m);
+                std::fprintf(stderr, "\n");
+            }
         }
         if (shot && frame == frames) {
             std::vector<unsigned char> px(size_t(dw) * dh * 3);

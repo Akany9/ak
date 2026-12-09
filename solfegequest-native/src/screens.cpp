@@ -8,6 +8,7 @@
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
+#include "importers.hpp"
 #include "audio.hpp"
 #include "catalog.hpp"
 #include "edu.hpp"
@@ -259,6 +260,8 @@ void App::transportBar(bool full) {
     ImGui::SameLine(0, 4 * s);
     if (skeuo::glossButton("open", ICON_OPEN, false, sq, false, "Ouvrir un projet .sqproj (Ctrl+O)")) openProject();
     if (full) {
+        ImGui::SameLine(0, 4 * s);
+        importMenuButton(*this);
         ImGui::SameLine(0, 14 * s);
         panels.toggleBar();
     }
@@ -302,7 +305,7 @@ void App::transportBar(bool full) {
         double inBar = pos - (bar - 1) * bb;
         int beat = int(inBar * doc.P.tsDen / 4.0) + 1;
         int sub = int(std::fmod(inBar, 4.0 / doc.P.tsDen) / 0.25) + 1;
-        char v0[32], v2[16], v4[16];
+        char v0[48], v2[16], v4[24];
         std::snprintf(v0, sizeof v0, "%03d.%d.%d", bar, beat, sub);
         std::string v1 = fmtTime(pos * 60 / doc.P.bpm);
         std::snprintf(v2, sizeof v2, "%d", int(std::lround(doc.P.bpm)));
@@ -589,9 +592,12 @@ void App::studioScreen() {
             ImGui::Dummy(ImVec2(1, 8 * s));
             edu::toolWidget(*this, "tuner");
             break;
-        default:
-            pageHeader(kStudio[studioPage].title, kStudio[studioPage].sub, 0);
-            notPorted(kStudio[studioPage].icon, kStudio[studioPage].title);
+        default: {
+            const StudioItem& it = kStudio[std::clamp(studioPage, 0, 5)];
+            pageHeader(it.title, it.sub, 0);
+            notPorted(it.icon, it.title);
+            break;
+        }
             break;
     }
     ImGui::EndChild();

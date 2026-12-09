@@ -1,4 +1,4 @@
-# Solfège Quest 1.6.4 — version native C++20 / Dear ImGui
+# Solfège Quest 1.6.5 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
 interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
@@ -32,6 +32,50 @@ Ce qui reprend la 1.6 :
 - **Studio** : barre latérale SOURCE / MIXAGE / OUTILS ; Instruments ; console (tranches sombres, panoramique, fader,
   vumètre, muet / solo) avec deux vumètres à aiguille.
 
+
+## Version 1.6.5 : composition complète, automation, imports, MIDI externe, auto-échantillonneur
+
+**Partition › saisie rythmique** (`src/core/rhythm_input.hpp`, panneau Partition) :
+
+- Palette de valeurs dessinée en notation (ronde → triple croche), bascule **notes / silences**, point et double point,
+  **triolet**, **liaison** (prolonge la note précédente de même hauteur), ♯ / ♭.
+- **Note à note** : aperçu fantôme sous la souris (hauteur, valeur, position « mesure 2, temps 3 »), clic = poser,
+  Maj+clic = accord, clic droit = effacer. Clavier quand la partition est active : 2–7 valeurs, A–G hauteurs (octave
+  la plus proche, armure du projet), 0 silence, `.` point, T triolet, L liaison, ←/→ curseur, ↑/↓ demi-ton (Ctrl : octave),
+  ⌫ efface la note avant le curseur. Un curseur bleu clignotant indique où va la saisie suivante.
+- **Motif rythmique** : 25 motifs prêts (croche pointée-double, lombard, triolets, sextolet, quintolet, habanera, tresillo,
+  charleston, syncope…) ou motif écrit : `4 8 8 r4 4. 8 t8 t8 t8 16~8` (r silence, t triolet, q quintolet, x sextolet,
+  ~ liaison). Hauteurs à poser dessus : `do4 ré mi`, `C#5 Bb3`, `60`, accords `[do mi sol]`, `_` = même note (vide :
+  hauteur de la souris). Modes **Remplacer** / **Insérer** (décale la suite) / **Superposer**, « Gamme » (ajuste à la
+  tonalité du projet), « Allonger » (agrandit la région). Aperçu complet du motif avant de cliquer, écoute à la pose,
+  Inser = poser au curseur.
+- Les silences sont maintenant **dessinés** dans les vides de chaque mesure (pause de mesure, demi-pause, soupir…,
+  alignés sur les temps), les nolets portent leur chiffre, les doubles points et triples croches sont affichés.
+
+**Automation** (`src/core/automation.hpp`, panneau « Automation », Maj+F9) :
+
+- Courbes de **keyframes** par piste : volume, panoramique, **égaliseur 3 bandes** (grave, médium, fréquence du médium,
+  aigu) et **chaque réglage des pédales et de l'ampli** de la piste (chorus / phaser / trémolo / wah = modulation,
+  réverbération taille / mélange / ton, délai, drive…).
+- Interpolation par clé : **Bézier cubique** (poignées réglables, tangente continue ; Alt : poignées indépendantes),
+  linéaire ou palier. Double-clic : ajouter ; glisser : déplacer (magnétisme, Maj : libre) ; clic droit : supprimer.
+  Valeurs affichées en unités réelles (dB, Hz, gauche/droite, %), autres courbes de la piste en filigrane.
+- Moteur audio : bus de piste égaliseur → pédales → fader ; courbes évaluées par bloc, gain et panoramique en rampe
+  linéaire par échantillon, **aucune allocation dans le fil audio**. Les faders du mixeur suivent la courbe (« AUTO »).
+- Égaliseur de piste (filtres RBJ) avec courbe de réponse en direct, enregistré dans le projet (`track.extra.eq`).
+
+**Imports** (bouton « Importer » de la Composition) : fichiers **MIDI** (pistes, instruments GM, nouveau projet ou ajout),
+**audio** transcrit en notes, **partitions PDF / images** avec reconnaissance optique (portées, clés, armure, têtes,
+hampes, ligatures, points, silences, mesures) et **correction automatique des fausses notes** (tonalité détectée,
+ajustement contextuel par programmation dynamique).
+
+**MIDI externe** (`src/midi_out.cpp`) : sélecteur de port dans la barre du haut (Windows : winmm ; Linux : ALSA rawmidi),
+« Moteur interne + MIDI externe » ou « MIDI externe uniquement », canal, CC123. Le piano et le clavier AZERTY jouent sur le port.
+
+**Auto-échantillonneur** : `sqbank_packer --capture-midi <port> <sortie.sqbank> [basse] [haute] [pas] [couches]` joue chaque
+note sur l'instrument MIDI externe (2 s tenue + 1,2 s relâchement), enregistre la sortie (boucle WASAPI sous Windows),
+normalise à −1 dBFS, découpe et fabrique une banque `.sqbank` v2. `--list-midi` liste les ports ;
+`--gen-midi` et `--auto-slice <wav> <sortie.sqbank>` restent disponibles.
 
 ## Version 1.6.4 : noyau audio « solfege_quest_core » et banques de sons .sqbank
 
@@ -80,7 +124,7 @@ voulues en WAV depuis Kontakt (une note par fichier, nommée avec sa hauteur), p
   - **Boîte à rythmes** : 9 sons × 16 pas, accents, 6 kits, 8 motifs, écoute en boucle, ajout au projet.
   - **Accordeur** : détection de hauteur (YIN simplifié).
 
-Non repris de la 1.6 (dépendaient du navigateur) : import de partitions PDF / reconnaissance optique, plug-ins et MIDI externe.
+Non repris de la 1.6 (dépendaient du navigateur) : plug-ins. L'import PDF avec reconnaissance et le MIDI externe sont revenus en 1.6.5.
 
 La disposition est enregistrée dans `workspace-1.6.json` (celle de la 2.0 n'est pas reprise).
 
@@ -88,6 +132,9 @@ La disposition est enregistrée dans `workspace-1.6.json` (celle de la 2.0 n'est
 
 - Windows x64 depuis Linux/WSL (MinGW-w64) : `./build.sh` → `dist/SolfegeQuest.exe`
 - Version Linux (GLFW + OpenGL 3, sert aux tests) : `./build.sh --linux` → `dist/solfegequest`
+- CMake (noyau, outils, tests, application Linux) : `cmake -S . -B build/cm -DSQ_BUILD_UI=ON && cmake --build build/cm && (cd build/cm && ctest)`
+  — 9 tests : ncw_roundtrip, ui_atlas, telemetry, auto_slicer, auto_sampler, music, omr, automation, rhythm_input ;
+  `-DSQ_SANITIZE=ON` les compile sous ThreadSanitizer + UBSan.
 - Test du format de projet : `g++ -std=c++20 tests/test_project.cpp src/project.cpp src/util.cpp build/l/miniz.o -o build/t && build/t assets/data.json`
 
 Dépendances (toutes dans `third_party/`, licences libres) : Dear ImGui 1.91.5-docking (MIT), miniaudio 0.11.21 (MIT-0 / domaine public),

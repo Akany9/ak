@@ -380,7 +380,7 @@ void App::studioMidiPlayer() {
 }
 
 // Banc d'essai (SQ_TEST) : mfopen=chemin, mfbank=chemin, mfplay=1, mfwait=1, mfpractice=i, mftempo=%, mfloop=a,b,
-// mfkey=note (appui), mfkeyup=note, mfseek=échantillon
+// mfkey=note (appui), mfkeyup=note, mfseek=échantillon, mfin (entrée MIDI)
 void midiFileTestAction(App& a, const std::string& k, const std::string& v) {
     auto& S = st();
     if (k == "mfopen") { midiFileOpen(v); a.go(Mode::Studio); a.studioPage = 6; }
@@ -392,6 +392,10 @@ void midiFileTestAction(App& a, const std::string& k, const std::string& v) {
     if (k == "mfloop") { S.loopOn = true; std::sscanf(v.c_str(), "%d,%d", &S.loopA, &S.loopB); applyLoop(); }
     if (k == "mfkey") audio().studentInput(0x90, uint8_t(std::atoi(v.c_str())), 100);
     if (k == "mfkeyup") audio().studentInput(0x80, uint8_t(std::atoi(v.c_str())), 0);
+    if (k == "mfin") {   // mfin : ouvre le dernier port d'entrée (SQ_MIDI_IN_DEVICE sous Linux)
+        auto names = inPort().listPorts();
+        if (!names.empty()) inPort().openPort(unsigned(names.size() - 1), audio().midiInRing());
+    }
     if (k == "mfseek") audio().fileSeek(uint64_t(std::atoll(v.c_str())));
 }
 

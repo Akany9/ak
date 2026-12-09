@@ -20,6 +20,8 @@ struct EngineTelemetryFrame {
     uint32_t activeCount = 0;
     float peakLeft = 0.0f;
     float peakRight = 0.0f;
+    char detectedChord[32] = {};   // accord reconnu sur les notes actives (« Am/E »), vide sinon
+    int8_t keySignature = 0;       // armure courante (−7…+7)
 };
 
 // Triple-buffer SPSC wait-free: l'audio n'attend jamais, l'UI lit toujours un

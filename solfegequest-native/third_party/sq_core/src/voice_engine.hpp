@@ -34,10 +34,14 @@ public:
         releaseStep_ = gain / float(0.120 * hostRate);
         cacheValid_ = false; curBlock_ = UINT32_MAX;
         blocks_ = z->compressedFrameCount;
-        stage_ = Stage::Attack; active_ = true; age_ = 0;
+        stage_ = Stage::Attack; active_ = true; age_ = 0; sustainedByPedal_ = false;
     }
 
-    void release() noexcept { if (active_) stage_ = Stage::Release; }
+    void release() noexcept { if (active_) { stage_ = Stage::Release; sustainedByPedal_ = false; } }
+    // Pédale de sustain : la voix ignore son note-off et reste tenue jusqu'au relâchement de la pédale.
+    void holdByPedal() noexcept { if (active_ && stage_ != Stage::Release) sustainedByPedal_ = true; }
+    bool sustainedByPedal() const noexcept { return sustainedByPedal_; }
+    bool releasing() const noexcept { return stage_ == Stage::Release; }
 
     // Avance d'une frame et produit les deux canaux (mono duplique en L/R).
     void render(float& l, float& r) noexcept {
@@ -132,6 +136,7 @@ private:
     float env_ = 0.0f, peak_ = 1.0f, attackStep_ = 1.0f, releaseStep_ = 1.0f;
     Stage stage_ = Stage::Attack;
     bool active_ = false;
+    bool sustainedByPedal_ = false;
     uint64_t age_ = 0;
 };
 
@@ -158,10 +163,30 @@ public:
 
     void noteOff(uint8_t note) noexcept {
         for (Voice& v : voices_)
-            if (v.active() && v.note() == note) v.release();
+            if (v.active() && v.note() == note && !v.releasing()) {
+                if (sustainPedal_) v.holdByPedal();   // CC 64 enfoncé : la voix reste tenue
+                else v.release();
+            }
     }
 
-    void allNotesOff() noexcept { for (Voice& v : voices_) v.release(); }
+    // Contrôleurs : 64 = pédale de sustain (≥ 64 enfoncée) ; 120 / 123 = tout couper.
+    void controlChange(uint8_t cc, uint8_t value) noexcept {
+        if (cc == 64) {
+            const bool down = value >= 64;
+            if (sustainPedal_ && !down)
+                for (Voice& v : voices_)
+                    if (v.active() && v.sustainedByPedal()) v.release();
+            sustainPedal_ = down;
+        } else if (cc == 120 || cc == 123) {
+            allNotesOff();
+        }
+    }
+    bool sustainPedal() const noexcept { return sustainPedal_; }
+
+    void allNotesOff() noexcept {
+        sustainPedal_ = false;
+        for (Voice& v : voices_) v.release();
+    }
 
     void processAudio(std::span<float> left, std::span<float> right) noexcept {
         std::fill(left.begin(), left.end(), 0.0f);
@@ -202,6 +227,7 @@ private:
     bank::InstrumentLookupTable lookup_{};
     const bank::MappedSoundBank* bank_ = nullptr;
     double rate_ = 48000.0;
+    bool sustainPedal_ = false;
 };
 
 } // namespace audio::engine

@@ -15,6 +15,7 @@
 #include "audio.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -154,7 +155,9 @@ struct Snapshot {
                 bool bus = false, fader = false, eqOn = false;
                 float vol = 0.78f, pan = 0;
                 autom::EqParams eq;
-                std::vector<Lane> lanes; };
+                std::vector<Lane> lanes;
+                // lecteur MIDI natif : canal 0–15 (−1 = moteur interne), programme (−1 = aucun), volume/pan CC
+                int midiCh = -1, midiProg = -1; uint8_t cc7 = 100, cc10 = 64; };
     // région audio : srcBpm = tempo d'origine (la boucle suit le tempo du projet, comme un vinyle accéléré) ;
     // ll > 0 : la région répète ses ll premières noires
     struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; double srcBpm = 0, ll = 0; };
@@ -561,6 +564,12 @@ void Audio::update(const Project& p) {
         tr.inst = t.inst;
         tr.audible = !t.mute && (!anySolo || t.solo);
         float pan = std::clamp(t.pan, -1.f, 1.f);
+        if (t.extra.contains("midi") && t.extra["midi"].is_object() && t.extra["midi"].value("out", false) && t.kind != "audio") {
+            tr.midiCh = std::clamp(t.extra["midi"].value("ch", 0), 0, 15);
+            tr.midiProg = std::clamp(t.extra["midi"].value("prog", -1), -1, 127);
+            tr.cc7 = uint8_t(std::clamp(int(std::lround(t.vol / 0.78f * 100)), 0, 127));
+            tr.cc10 = uint8_t(std::clamp(int(std::lround((pan + 1) * 63.5f)), 0, 127));
+        }
         float g = t.vol * t.vol * 1.6f;
         tr.gl = g * float(std::cos((pan + 1) * kPi / 4));
         tr.gr = g * float(std::sin((pan + 1) * kPi / 4));
@@ -778,6 +787,9 @@ void Audio::render(float* out, uint32_t frames) {
     }
     const Snapshot* s = cached.get();
     float bpm = s ? float(s->bpm) : 110.f;
+    refNs_.store(int64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));
+    refFrame_.store(frameCount_);
+    const bool midiExt = midiExt_.load();
 
     // prévisualisations
     {
@@ -845,6 +857,16 @@ void Audio::render(float* out, uint32_t frames) {
     struct Seg { uint32_t f0, n; double p0; };
     Seg segs[16];
     int nseg = 0;
+    // début de lecture : programme, volume et panoramique de chaque piste routée vers la sortie MIDI
+    if (playing_ && s && midiExt && !midiWasPlaying_)
+        for (auto& t : s->tracks) {
+            if (t.midiCh < 0) continue;
+            uint8_t c = uint8_t(t.midiCh);
+            if (t.midiProg >= 0) pushMidi(frameCount_, uint8_t(0xC0 | c), uint8_t(t.midiProg), 0);
+            pushMidi(frameCount_, uint8_t(0xB0 | c), 7, t.cc7);
+            pushMidi(frameCount_, uint8_t(0xB0 | c), 10, t.cc10);
+        }
+    midiWasPlaying_ = playing_ && s && midiExt;
     if (playing_ && s) {
         double bps = s->bpm / 60.0 / kRate;  // noires par trame
         double pos = pos_.load();
@@ -864,6 +886,14 @@ void Audio::render(float* out, uint32_t frames) {
                 if (it->track >= int(s->tracks.size()) || !s->tracks[size_t(it->track)].audible) continue;
                 uint32_t d = done + uint32_t(std::max(0.0, (it->b - pos) / bps));
                 const auto& trk = s->tracks[size_t(it->track)];
+                if (trk.midiCh >= 0 && midiExt) {   // instrument externe : note-on / note-off datés
+                    uint64_t f0 = frameCount_ + d, f1 = f0 + uint64_t(std::max(1.0, it->d * 60.0 / bpm * kRate - 1));
+                    uint32_t tag = ++midiTag_ ? midiTag_ : ++midiTag_;
+                    uint8_t c = uint8_t(trk.midiCh), m = uint8_t(std::clamp(it->m, 0, 127));
+                    pushMidi(f0, uint8_t(0x90 | c), m, uint8_t(std::clamp(it->v, 1, 127)), tag);
+                    pushMidi(f1, uint8_t(0x80 | c), m, 0, tag);
+                    continue;
+                }
                 if (trk.bank) bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
                 else startNote(*s, it->track, trk.inst, it->m, it->v, it->d, 0, d, bpm);
             }

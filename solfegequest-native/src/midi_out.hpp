@@ -5,6 +5,7 @@
 //   macOS   : liste vide (CoreMIDI non lié) — le moteur interne reste utilisé.
 // Les envois sont protégés par un verrou : appelables depuis l'interface comme depuis un fil de lecture.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <string>
@@ -54,9 +55,18 @@ struct MidiOutState {
     MidiRoute route = MidiRoute::Both;   // effectif seulement si un port est ouvert
     int channel = 0;                     // 0..15 (le canal 10 = 9 pour la batterie GM)
     std::vector<std::string> ports;      // dernière liste
+    std::atomic<float> offsetMs{0};      // lecteur MIDI : décalage d'envoi (compense la latence audio / du synthé)
     bool internalEnabled() const { return !port.isOpen() || route != MidiRoute::ExternalOnly; }
     bool externalEnabled() { return port.isOpen() && route != MidiRoute::Internal; }
 };
 MidiOutState& midiOut();
+
+// Lecteur MIDI natif (midi_player.cpp) : fil d'envoi des notes du projet vers le port ouvert.
+void midiPlayerTick();     // à chaque cadre : active le routage et démarre le fil au besoin
+void midiPlayerStop();     // à la fermeture (avant l'arrêt du moteur audio)
+class App;
+void trackMidiMenu(App& a, const std::string& trackId);   // sous-menu « Sortie MIDI externe » d'une piste
+void midiProjectSection(App& a);                          // section « Lecture du projet » du sélecteur MIDI
+bool trackMidiInfo(const App& a, const std::string& trackId, int* channel);   // piste routée vers le port ?
 
 }  // namespace sq

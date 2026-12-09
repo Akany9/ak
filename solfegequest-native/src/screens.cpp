@@ -157,6 +157,7 @@ static void midiOutSelector(float s) {
         }
         if (mo.port.isOpen() && ImGui::Button("Couper toutes les notes (CC 123)"))
             for (uint8_t c = 0; c < 16; ++c) mo.port.sendAllNotesOff(c);
+        midiProjectSection(app());
         ImGui::EndCombo();
     }
     ImGui::PopFont();
@@ -312,11 +313,23 @@ void App::transportBar(bool full) {
     }
 
     // ---- au centre : transport + écran
-    const float lcdW = 520 * s, lcdH = 46 * s;
+    // le groupe central ne doit chevaucher ni les boutons de gauche (fichier, panneaux) ni ceux de droite :
+    // on le décale après le dernier bouton de gauche et on rétrécit l'écran si la fenêtre est étroite
+    float leftEnd = ImGui::GetItemRectMax().x + 18 * s;
+    float rightStart;
+    {
+        ImGui::PushFont(theme().f.bold);
+        float wsv0 = std::round(labelSize(ICON_SAVE "  Enregistrer").x + 24 * s);
+        ImGui::PopFont();
+        rightStart = p1.x - 14 * s - wsv0 - 8 * s - sq.x * 2 - 4 * s - 18 * s;
+    }
+    const float lcdH = 46 * s;
     float tw = bh * 5 + 4 * s * 4 + 14 * s;
+    const float lcdW = std::clamp(rightStart - leftEnd - tw, 260 * s, 520 * s);
     float groupW = tw + lcdW;
     float gx = std::round(p0.x + (p1.x - p0.x - groupW) / 2);
-    gx = std::max(gx, ImGui::GetCursorScreenPos().x + 18 * s);
+    gx = std::max(gx, leftEnd);
+    if (gx + groupW > rightStart) gx = std::max(leftEnd, rightStart - groupW);
     ImGui::SetCursorScreenPos(ImVec2(gx, by));
     if (skeuo::glossButton("rew", ICON_SKIP_BACK, false, sq, false, "Retour au début (Entrée)")) au.seek(0);
     ImGui::SameLine(0, 4 * s);

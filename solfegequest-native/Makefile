@@ -1,6 +1,6 @@
 # Solfège Quest (C++20 / Dear ImGui) — make linux | make win   (make -j8 recommandé)
 IMGUI   := third_party/imgui
-SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio banks importers omr midi_out automation_ui loops_ui score_text_ui
+SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio banks importers omr midi_out midi_player automation_ui loops_ui score_text_ui
 IMSRC   := imgui imgui_draw imgui_tables imgui_widgets
 FLAGS   := -std=c++20 -O2 -Wall -Wno-unused-function -Wno-missing-field-initializers -Wno-format-truncation -Wno-unused-result \
            -DIMGUI_DEFINE_MATH_OPERATORS -I$(IMGUI) -Ithird_party/sq_core/src -Isrc/core

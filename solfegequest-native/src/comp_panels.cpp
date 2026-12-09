@@ -6,6 +6,7 @@
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
+#include "midi_out.hpp"
 #include "importers.hpp"
 #include "audio.hpp"
 #include "catalog.hpp"
@@ -200,6 +201,7 @@ void App::playlistPanel() {
                     std::snprintf(ed.renameBuf, sizeof ed.renameBuf, "%s", t.name.c_str());
                 }
                 if (ImGui::MenuItem("Dupliquer la piste")) toDup = t.id;
+                trackMidiMenu(*this, t.id);
                 ImGui::Separator();
                 if (ImGui::MenuItem("Supprimer la piste")) toDelete = t.id;
                 ImGui::EndPopup();
@@ -227,6 +229,17 @@ void App::playlistPanel() {
                 ImGui::PushClipRect(ImVec2(nx, a.y), ImVec2(b.x - 68 * s, b.y), true);
                 dl->AddText(bf, bf->FontSize, ImVec2(nx, std::round(y + (30 * s - bf->FontSize) / 2)), col::ink, t.name.c_str());
                 ImGui::PopClipRect();
+                int mch = 0;
+                if (trackMidiInfo(*this, t.id, &mch)) {   // piste jouée par l'instrument externe
+                    char mb[24];
+                    std::snprintf(mb, sizeof mb, "MIDI %d", mch + 1);
+                    ImFont* tf = theme().f.tiny;
+                    ImVec2 ts = tf->CalcTextSizeA(tf->FontSize, FLT_MAX, 0, mb);
+                    ImVec2 q(nx, y + 30 * s + 3 * s);
+                    bool live = midiOut().port.isOpen();
+                    dl->AddRectFilled(q, ImVec2(q.x + ts.x + 8 * s, q.y + ts.y + 2 * s), live ? col::rgb(10, 132, 255, 220) : col::rgb(120, 120, 128, 160), 3 * s);
+                    dl->AddText(tf, tf->FontSize, ImVec2(q.x + 4 * s, q.y + 1 * s), IM_COL32_WHITE, mb);
+                }
             }
             // boutons M S ● (à droite du nom, comme en 1.6)
             ImGui::PushFont(theme().f.small);

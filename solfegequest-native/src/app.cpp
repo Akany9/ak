@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "midi_out.hpp"
 #include "importers.hpp"
 
 #include <algorithm>
@@ -75,6 +76,7 @@ void App::applyModeAccent() {
 }
 
 void App::shutdown() {
+    midiPlayerStop();
     doc.autosave(joinPath(dataDir(), "autosave.json"));
     audio().shutdown();
 }
@@ -146,6 +148,7 @@ void App::addTrack(const std::string& inst, const std::string& name) {
 // ------------------------------------------------------------------ cadre
 
 void App::syncAudio() {
+    midiPlayerTick();
     if (doc.version != audioVersion_) {
         audio().update(doc.P);
         audioVersion_ = doc.version;

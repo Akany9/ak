@@ -10,6 +10,7 @@
 
 #include "fx.hpp"
 #include "core/automation.hpp"
+#include "core/midi_schedule.hpp"
 #include "project.hpp"
 
 namespace sq {
@@ -87,6 +88,14 @@ public:
 
     void render(float* out, uint32_t frames);  // appelé par le fil audio
 
+    // Lecteur MIDI natif : les pistes dont « Sortie MIDI » est cochée sont envoyées au port externe (fil d'envoi
+    // midi_player.cpp) au lieu du moteur interne, tant que setMidiOutActive(true) (un port est ouvert).
+    void setMidiOutActive(bool on) { midiExt_ = on; }
+    bool popMidi(midisched::Ev& e) { return midiRing_.pop(e); }
+    // dernière référence d'horloge publiée par le fil audio : (trame, instant steady_clock en ns)
+    void midiClock(uint64_t* frame, int64_t* ns) const { *ns = refNs_.load(); *frame = refFrame_.load(); }
+    double midiDropped() const { return double(midiDrops_.load()); }
+
 private:
     struct Voice;
     void startNote(const Snapshot& s, int track, const std::string& inst, int midi, int vel, double durBeats,
@@ -148,6 +157,17 @@ private:
     bool ok_ = false;
     std::string backend_;
     uint64_t frameCount_ = 0;
+
+    midisched::SpscRing<midisched::Ev, 8192> midiRing_;
+    std::atomic<bool> midiExt_{false};
+    std::atomic<uint64_t> refFrame_{0};
+    std::atomic<int64_t> refNs_{0};
+    std::atomic<uint32_t> midiDrops_{0};
+    bool midiWasPlaying_ = false;
+    uint32_t midiTag_ = 0;
+    void pushMidi(uint64_t frame, uint8_t st, uint8_t d1, uint8_t d2, uint32_t tag = 0) {
+        if (!midiRing_.push({frame, st, d1, d2, tag})) midiDrops_.fetch_add(1);
+    }
 };
 
 Audio& audio();

@@ -87,6 +87,12 @@ static void runTest(const std::string& script, ImVec2* hover) {
             mo.port.openPort(unsigned(std::atoi(v.c_str())));
             if (v.find("ext") != std::string::npos) mo.route = sq::MidiRoute::ExternalOnly;
         }
+        if (k == "midiall") {   // midiall : toutes les pistes du projet vers la sortie MIDI (lecteur MIDI natif)
+            a.doc.edit("midi", [&](sq::Project& P) {
+                int c = 0;
+                for (auto& t : P.tracks) { t.extra["midi"] = {{"out", true}, {"ch", c}, {"prog", c}}; c = (c + 1) % 16; }
+            });
+        }
         if (k == "press") { for (auto& t : std::vector<std::string>{v}) { size_t p0 = 0; while (p0 < t.size()) { size_t c = t.find(',', p0); a.pianoPress(std::atoi(t.substr(p0, c - p0).c_str()), true); if (c == std::string::npos) break; p0 = c + 1; } } }
         if (k == "release") { for (int m : std::vector<int>(a.piano.held)) a.pianoPress(m, false); }
         if (k == "omr") sq::openOmr(v);

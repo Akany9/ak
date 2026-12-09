@@ -29,7 +29,7 @@ struct Key {
 };
 
 struct Lane {
-    std::string target;    // "vol", "pan", "eq.low", "eq.mid", "eq.high", "eq.freq", "fx.<i>.<k>", "amp.<k>"
+    std::string target;    // "vol", "pan", "eq.low", "eq.mid", "eq.high", "eq.freq", "fx.<i>.<k>", "amp.<k>" (k = 8 : intensité)
     bool on = true;
     std::vector<Key> keys; // triées par position
     void sort() { std::stable_sort(keys.begin(), keys.end(), [](const Key& a, const Key& b) { return a.b < b.b; }); }
@@ -119,10 +119,10 @@ inline Target parseTarget(const std::string& s) {
     else if (s == "eq.freq") t.kind = Target::EqFreq;
     else if (s.rfind("fx.", 0) == 0) {
         int u = -1, k = -1;
-        if (std::sscanf(s.c_str() + 3, "%d.%d", &u, &k) == 2 && u >= 0 && k >= 0 && k < 8) { t.kind = Target::Fx; t.unit = u; t.knob = k; }
+        if (std::sscanf(s.c_str() + 3, "%d.%d", &u, &k) == 2 && u >= 0 && k >= 0 && k < 9) { t.kind = Target::Fx; t.unit = u; t.knob = k; }
     } else if (s.rfind("amp.", 0) == 0) {
         int k = -1;
-        if (std::sscanf(s.c_str() + 4, "%d", &k) == 1 && k >= 0 && k < 8) { t.kind = Target::Amp; t.knob = k; }
+        if (std::sscanf(s.c_str() + 4, "%d", &k) == 1 && k >= 0 && k < 9) { t.kind = Target::Amp; t.knob = k; }
     }
     return t;
 }

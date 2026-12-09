@@ -13,8 +13,8 @@
 #define SQ_RES_SYMBOLS 108
 #define SQ_RES_EDU 109
 
-#define SQ_VERSION_STR "1.6.6"
-#define SQ_VERSION_RC 1, 6, 6, 0
-#define SQ_VERSION_RC_STR "1.6.6.0"
+#define SQ_VERSION_STR "1.6.7"
+#define SQ_VERSION_RC 1, 6, 7, 0
+#define SQ_VERSION_RC_STR "1.6.7.0"
 
 #endif

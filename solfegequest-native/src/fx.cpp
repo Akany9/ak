@@ -57,6 +57,7 @@ static Unit unitFrom(const json& j, const Def* d) {
             if (p.contains(d->knobs[i].id) && p[d->knobs[i].id].is_number()) v = p[d->knobs[i].id].get<float>();
             u.p[i] = std::clamp(v, 0.f, 1.f);
         }
+    if (j.contains("intensity") && j["intensity"].is_number()) u.p[kIntensity] = std::clamp(j["intensity"].get<float>(), 0.f, 1.f);
     return u;
 }
 
@@ -171,6 +172,8 @@ struct State {
     double ph = 0;
     float env = 0;
     float ap[2][4] = {};
+    std::array<float, kParams> cur{};   // réglages réellement appliqués à la fin du bloc précédent (rampes)
+    bool curOk = false;
 };
 
 }  // namespace
@@ -209,10 +212,17 @@ void Chain::configure(const ChainDesc& d) {
 void Chain::reset() { m_->ready = false; }
 
 void Chain::setParam(int unit, int knob, float v) {
-    if (knob < 0 || knob >= 8) return;
+    if (knob < 0 || knob >= kParams) return;
     v = std::clamp(v, 0.f, 1.f);
     if (unit < 0) m_->desc.amp.p[size_t(knob)] = v;
     else if (size_t(unit) < m_->desc.pedals.size()) m_->desc.pedals[size_t(unit)].p[size_t(knob)] = v;
+}
+
+void Chain::restore(const ChainDesc& d) {
+    ChainDesc& D = m_->desc;
+    if (D.pedals.size() != d.pedals.size()) return;
+    for (size_t i = 0; i < d.pedals.size(); ++i) D.pedals[i].p = d.pedals[i].p;
+    D.amp.p = d.amp.p;
 }
 
 void Chain::process(float* lr, uint32_t n, double rate) {
@@ -221,12 +231,21 @@ void Chain::process(float* lr, uint32_t n, double rate) {
     for (size_t u = 0; u < D.pedals.size() + 1 && u < m_->st.size(); ++u) {
         bool isAmp = u == D.pedals.size();
         const Unit& U = isAmp ? D.amp : D.pedals[u];
-        if (isAmp ? !D.ampOn : !U.on) continue;
         State& S = m_->st[u];
-        const auto& p = U.p;
+        if (isAmp ? !D.ampOn : !U.on) { S.curOk = false; continue; }
+        // rampe linéaire de chaque réglage, des valeurs du bloc précédent vers les cibles actuelles
+        std::array<float, kParams> p = S.curOk ? S.cur : U.p, dp{};
+        bool ramp = false;
+        for (int k = 0; k < kParams; ++k) {
+            dp[size_t(k)] = n ? (U.p[size_t(k)] - p[size_t(k)]) / float(n) : 0.f;
+            ramp |= dp[size_t(k)] != 0.f;
+        }
+        S.cur = U.p;
+        S.curOk = true;
         const std::string& t = isAmp ? std::string("amp") : U.type;
         for (uint32_t i = 0; i < n; ++i) {
             float* x = lr + 2 * i;
+            const float dry0 = x[0], dry1 = x[1];
             if (t == "drive" || t == "fuzz") {
                 bool fz = t == "fuzz";
                 float g = fz ? 5 + p[0] * 80 : 1 + p[0] * 28;
@@ -318,6 +337,14 @@ void Chain::process(float* lr, uint32_t n, double rate) {
                     x[1] += r * p[5];
                 }
             }
+            // intensité : dosage entre le son entrant et le son traité
+            const float w = p[size_t(kIntensity)];
+            if (w < 1.f) {
+                x[0] = dry0 + (x[0] - dry0) * w;
+                x[1] = dry1 + (x[1] - dry1) * w;
+            }
+            if (ramp)
+                for (int k = 0; k < kParams; ++k) p[size_t(k)] += dp[size_t(k)];
         }
     }
 }

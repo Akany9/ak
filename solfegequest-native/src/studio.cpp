@@ -137,6 +137,29 @@ void App::studioBanks() {
     ImGui::Dummy(ImVec2(1, 10 * s));
 }
 
+// Réglette « Intensité » d'un effet (dosage son direct / son traité) : glisser, double-clic = 100 %.
+static bool intensityBar(const char* id, float* v, ImVec2 p, float w, float s) {
+    float h = 14 * s;
+    ImGui::SetCursorScreenPos(p);
+    ImGui::InvisibleButton(id, ImVec2(w, h));
+    bool ch = false;
+    if (ImGui::IsItemActive()) {
+        float nv = std::clamp((ImGui::GetIO().MousePos.x - p.x) / w, 0.f, 1.f);
+        if (nv != *v) { *v = nv; ch = true; }
+    }
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0) && *v != 1.f) { *v = 1.f; ch = true; }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Intensité de l'effet : %d %%\n(dosage entre le son direct et le son traité ; automatisable)", int(std::lround(*v * 100)));
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), IM_COL32(0, 0, 0, 110), h / 2);
+    dl->AddRectFilled(p, ImVec2(p.x + std::max(h, w * *v), p.y + h), IM_COL32(255, 255, 255, ImGui::IsItemActive() ? 150 : 95), h / 2);
+    char b[32];
+    std::snprintf(b, sizeof b, "Intensité %d %%", int(std::lround(*v * 100)));
+    ImFont* tf = theme().f.tiny;
+    ImVec2 ts = tf->CalcTextSizeA(tf->FontSize, FLT_MAX, 0, b);
+    dl->AddText(tf, tf->FontSize, ImVec2(p.x + (w - ts.x) / 2, p.y + (h - ts.y) / 2), IM_COL32_WHITE, b);
+    return ch;
+}
+
 // ======================================================================== pédalier & amplis
 void App::studioPedals() {
     float s = S();
@@ -204,6 +227,15 @@ void App::studioPedals() {
             ImFont* tf = theme().f.tiny;
             ImVec2 ls = tf->CalcTextSizeA(tf->FontSize, FLT_MAX, 0, kn.label);
             dl->AddText(tf, tf->FontSize, ImVec2(kx + kr - ls.x / 2, ky + kr * 2 + 2 * s), IM_COL32(255, 255, 255, 220), kn.label);
+        }
+        {   // intensité
+            float iv = peds[i].value("intensity", 1.f);
+            if (intensityBar("int", &iv, ImVec2(p.x + 12 * s, p.y + ph - 64 * s), pw - 24 * s, s)) {
+                json nf = fxj;
+                nf["pedals"][i]["intensity"] = iv;
+                commit("Effet : Intensité", nf, true);
+            }
+            if (ImGui::IsItemDeactivated()) doc.endCoalesce();
         }
         // interrupteur au pied
         ImVec2 fs(p.x + pw / 2, p.y + ph - 34 * s);
@@ -291,6 +323,16 @@ void App::studioPedals() {
     for (float yy = p.y + 84 * s; yy < p.y + ah - 8 * s; yy += 6 * s) dl->AddLine(ImVec2(p.x + 10 * s, yy), ImVec2(p.x + aw - 10 * s, yy), IM_COL32(0, 0, 0, 70));
     dl->AddText(theme().f.title, theme().f.title->FontSize * 0.8f, ImVec2(p.x + 16 * s, p.y + 10 * s), IM_COL32(240, 220, 170, 255), ad->name);
     dl->AddCircleFilled(ImVec2(p.x + aw - 20 * s, p.y + 22 * s), 6 * s, aon ? IM_COL32(255, 70, 60, 255) : IM_COL32(60, 20, 20, 255));
+    {
+        float iv = amp.value("intensity", 1.f);
+        if (intensityBar("ampint", &iv, ImVec2(p.x + 16 * s, p.y + 52 * s), 170 * s, s)) {
+            json nf = fxj;
+            nf["amp"]["intensity"] = iv;
+            nf["amp"]["on"] = true;
+            commit("Ampli : Intensité", nf, true);
+        }
+        if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+    }
     float kr = 16 * s;
     for (size_t k = 0; k < ad->knobs.size(); ++k) {
         const fx::Knob& kn = ad->knobs[k];

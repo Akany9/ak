@@ -47,13 +47,16 @@ std::vector<TargetInfo> targetsFor(const Track& t) {
         const fx::Def* def = fx::pedalDef(d.pedals[i].type);
         if (!def) continue;
         std::string grp = std::string(def->name) + " (" + def->sub + ")" + (d.pedals[i].on ? "" : " — éteinte");
+        v.push_back({"fx." + std::to_string(i) + "." + std::to_string(fx::kIntensity), "Intensité", grp});
         for (size_t k = 0; k < def->knobs.size() && k < 8; ++k)
             v.push_back({"fx." + std::to_string(i) + "." + std::to_string(k), def->knobs[k].label, grp});
     }
     if (d.ampOn)
-        if (const fx::Def* def = fx::ampDef(d.amp.type))
+        if (const fx::Def* def = fx::ampDef(d.amp.type)) {
+            v.push_back({"amp." + std::to_string(fx::kIntensity), "Intensité", std::string("Ampli ") + def->name});
             for (size_t k = 0; k < def->knobs.size() && k < 8; ++k)
                 v.push_back({"amp." + std::to_string(k), def->knobs[k].label, std::string("Ampli ") + def->name});
+        }
     return v;
 }
 

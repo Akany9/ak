@@ -1,4 +1,4 @@
-# Solfège Quest 1.6.6 — version native C++20 / Dear ImGui
+# Solfège Quest 1.6.7 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
 interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
@@ -32,6 +32,18 @@ Ce qui reprend la 1.6 :
 - **Studio** : barre latérale SOURCE / MIXAGE / OUTILS ; Instruments ; console (tranches sombres, panoramique, fader,
   vumètre, muet / solo) avec deux vumètres à aiguille.
 
+
+## Version 1.6.7 : intensité des effets, automatisable sans à-coups
+
+- **Intensité** sur chaque pédale et sur l'ampli (réglette sous les boutons, double-clic = 100 %) : dosage entre le
+  son entrant et le son traité, pour tous les effets, y compris ceux qui n'ont pas de bouton « Mélange »
+  (overdrive, fuzz, wah, trémolo, compresseur). Enregistrée dans le projet (`"intensity"`).
+- **Courbes de Bézier sur l'intensité** : dans le panneau Automation, chaque effet propose « Intensité » en tête de
+  ses réglages (cible `fx.<i>.8`, `amp.8`).
+- **Rampes échantillon par échantillon** : la courbe est lue en fin de bloc audio et chaque réglage d'effet y glisse
+  linéairement (plus de marches d'escalier de 5 à 10 ms, même sur une montée rapide du drive ou du mélange) ;
+  un réglage tourné à la main est lissé de la même façon. Supprimer une courbe rend aussitôt la valeur du projet.
+- Test `fx_chain` : intensité 0 = son direct exact pour les 10 pédales, 50 % = moitié exacte, rampe sans saut.
 
 ## Version 1.6.6 : écrire la partition en texte
 
@@ -168,7 +180,7 @@ La disposition est enregistrée dans `workspace-1.6.json` (celle de la 2.0 n'est
 - Windows x64 depuis Linux/WSL (MinGW-w64) : `./build.sh` → `dist/SolfegeQuest.exe`
 - Version Linux (GLFW + OpenGL 3, sert aux tests) : `./build.sh --linux` → `dist/solfegequest`
 - CMake (noyau, outils, tests, application Linux) : `cmake -S . -B build/cm -DSQ_BUILD_UI=ON && cmake --build build/cm && (cd build/cm && ctest)`
-  — 10 tests : ncw_roundtrip, ui_atlas, telemetry, auto_slicer, auto_sampler, music, omr, automation, rhythm_input, score_markdown ;
+  — 11 tests : ncw_roundtrip, ui_atlas, telemetry, auto_slicer, auto_sampler, music, omr, automation, rhythm_input, score_markdown, fx_chain ;
   `-DSQ_SANITIZE=ON` les compile sous ThreadSanitizer + UBSan.
 - Test du format de projet : `g++ -std=c++20 tests/test_project.cpp src/project.cpp src/util.cpp build/l/miniz.o -o build/t && build/t assets/data.json`
 

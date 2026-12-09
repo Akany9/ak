@@ -1001,11 +1001,15 @@ void Audio::render(float* out, uint32_t frames) {
                 chains_[size_t(t)]->configure(*tr.fx);
                 chainHash_[size_t(t)] = tr.fxHash;
             }
+            // valeur de la courbe à la FIN du bloc : la chaîne y glisse échantillon par échantillon depuis la
+            // valeur de fin du bloc précédent (suivi exact, par morceaux linéaires de ~5 ms)
+            chains_[size_t(t)]->restore(*tr.fx);
+            double bEnd = nseg ? segs[nseg - 1].p0 + segs[nseg - 1].n * (s->bpm / 60.0 / kRate) : here;
             for (auto& l : tr.lanes) {
                 if (l.tgt.kind == autom::Target::Fx && size_t(l.tgt.unit) < tr.fx->pedals.size())
-                    chains_[size_t(t)]->setParam(l.tgt.unit, l.tgt.knob, autom::eval(l.lane, b0, tr.fx->pedals[size_t(l.tgt.unit)].p[size_t(l.tgt.knob)]));
+                    chains_[size_t(t)]->setParam(l.tgt.unit, l.tgt.knob, autom::eval(l.lane, bEnd, tr.fx->pedals[size_t(l.tgt.unit)].p[size_t(l.tgt.knob)]));
                 else if (l.tgt.kind == autom::Target::Amp)
-                    chains_[size_t(t)]->setParam(-1, l.tgt.knob, autom::eval(l.lane, b0, tr.fx->amp.p[size_t(l.tgt.knob)]));
+                    chains_[size_t(t)]->setParam(-1, l.tgt.knob, autom::eval(l.lane, bEnd, tr.fx->amp.p[size_t(l.tgt.knob)]));
             }
             chains_[size_t(t)]->process(b, frames, kRate);
         }

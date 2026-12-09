@@ -147,8 +147,14 @@ static SampleBank& bank() {
 // ======================================================================== instantané du projet
 struct Snapshot {
     struct Ev { double b, d; int m, v, track; };
+    struct Lane { autom::Target tgt; autom::Lane lane; };
     struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; std::shared_ptr<fx::ChainDesc> fx; uint64_t fxHash = 0;
-                std::shared_ptr<const audio::bank::MappedSoundBank> bank; };
+                std::shared_ptr<const audio::bank::MappedSoundBank> bank;
+                // bus : la piste est rendue dans son propre tampon (effets, égaliseur ou automation)
+                bool bus = false, fader = false, eqOn = false;
+                float vol = 0.78f, pan = 0;
+                autom::EqParams eq;
+                std::vector<Lane> lanes; };
     struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; };
     std::vector<AReg> aregs;
     std::vector<Ev> evs;
@@ -278,7 +284,7 @@ void Audio::renderBanks(const Snapshot* s, float* out, uint32_t frames, float* t
         if (s && slot < kMaxTracks && slot < int(s->tracks.size())) {
             gl = s->tracks[size_t(slot)].gl;
             gr = s->tracks[size_t(slot)].gr;
-            if (s->tracks[size_t(slot)].fx) dst = tbuf(ctx, slot);
+            if (s->tracks[size_t(slot)].bus) dst = tbuf(ctx, slot);
         }
         std::sort(S.evs.begin(), S.evs.end(), [](auto& a, auto& b) { return a.at < b.at || (a.at == b.at && !a.on && b.on); });
         uint32_t cur = 0;
@@ -539,6 +545,22 @@ void Audio::update(const Project& p) {
             auto d = std::make_shared<fx::ChainDesc>(fx::fromJson(t.extra["fx"]));
             if (d->active()) { tr.fxHash = d->hash(); tr.fx = std::move(d); }
         }
+        // égaliseur et automation
+        if (t.extra.contains("eq")) tr.eq = autom::eqFromJson(t.extra["eq"]);
+        tr.vol = t.vol;
+        tr.pan = pan;
+        if (t.extra.contains("auto"))
+            for (auto& l : autom::fromJson(t.extra["auto"])) {
+                if (!l.on || l.keys.empty()) continue;
+                auto tg = autom::parseTarget(l.target);
+                if (tg.kind == autom::Target::None) continue;
+                if (tg.kind == autom::Target::Vol || tg.kind == autom::Target::Pan) tr.fader = true;
+                if (tg.kind >= autom::Target::EqLow && tg.kind <= autom::Target::EqFreq) tr.eqOn = true;
+                tr.lanes.push_back({tg, std::move(l)});
+            }
+        tr.eqOn = tr.eqOn || tr.eq.on;
+        if (tr.fader) tr.gl = tr.gr = 1;   // gain et panoramique appliqués après les effets (fader automatisé)
+        tr.bus = tr.fx || tr.eqOn || tr.fader;
         s->tracks.push_back(tr);
         for (auto& r : t.regions)
             if (r.extra.contains("wav") && r.extra["wav"].is_string())
@@ -839,7 +861,7 @@ void Audio::render(float* out, uint32_t frames) {
     int nTr = s ? std::min<int>(int(s->tracks.size()), kMaxTracks) : 0;
     auto tbuf = [&](int t) { return tbuf_.data() + size_t(t) * kMaxFrames * 2; };
     for (int t = 0; t < nTr; ++t)
-        if (s->tracks[size_t(t)].fx) std::memset(tbuf(t), 0, sizeof(float) * frames * 2);
+        if (s->tracks[size_t(t)].bus) std::memset(tbuf(t), 0, sizeof(float) * frames * 2);
 
     // rendu des voix
     float tl[kMaxTracks] = {};
@@ -850,7 +872,7 @@ void Audio::render(float* out, uint32_t frames) {
         if (v.kind != VKind::Click && s && v.track >= 0 && v.track < int(s->tracks.size())) {
             gl = s->tracks[size_t(v.track)].gl;
             gr = s->tracks[size_t(v.track)].gr;
-            if (v.track < kMaxTracks && s->tracks[size_t(v.track)].fx) dst = tbuf(v.track);
+            if (v.track < kMaxTracks && s->tracks[size_t(v.track)].bus) dst = tbuf(v.track);
         }
         float peak = 0;
         for (uint32_t i = 0; i < frames; ++i) {
@@ -936,7 +958,7 @@ void Audio::render(float* out, uint32_t frames) {
         for (auto& r : s->aregs) {
             if (r.track >= nTr || !s->tracks[size_t(r.track)].audible || !r.pcm) continue;
             const auto& tr = s->tracks[size_t(r.track)];
-            float* dst = tr.fx ? tbuf(r.track) : out;
+            float* dst = tr.bus ? tbuf(r.track) : out;
             float peak = 0;
             for (int g = 0; g < nseg; ++g) {
                 const Seg& sg = segs[g];
@@ -954,22 +976,71 @@ void Audio::render(float* out, uint32_t frames) {
             tl[r.track] = std::max(tl[r.track], peak * std::max(tr.gl, tr.gr));
         }
     }
-    // chaînes d'effets
+    // bus de piste : égaliseur → chaîne d'effets → fader (automation évaluée sur les courbes de Bézier)
+    double here = pos_.load();
     for (int t = 0; t < nTr; ++t) {
         const auto& tr = s->tracks[size_t(t)];
-        if (!tr.fx) continue;
-        if (chainHash_[size_t(t)] != tr.fxHash) {
-            chains_[size_t(t)]->configure(*tr.fx);
-            chainHash_[size_t(t)] = tr.fxHash;
-        }
+        if (!tr.bus) continue;
         float* b = tbuf(t);
-        chains_[size_t(t)]->process(b, frames, kRate);
+        double b0 = nseg ? segs[0].p0 : here;
+        auto valueAt = [&](autom::Target::Kind k, double beat, float def) {
+            for (auto& l : tr.lanes)
+                if (l.tgt.kind == k) return autom::eval(l.lane, beat, def);
+            return def;
+        };
+        if (tr.eqOn) {
+            float lo = autom::toReal("eq.low", valueAt(autom::Target::EqLow, b0, autom::toNorm("eq.low", tr.eq.low)));
+            float mi = autom::toReal("eq.mid", valueAt(autom::Target::EqMid, b0, autom::toNorm("eq.mid", tr.eq.mid)));
+            float hi = autom::toReal("eq.high", valueAt(autom::Target::EqHigh, b0, autom::toNorm("eq.high", tr.eq.high)));
+            float fq = autom::toReal("eq.freq", valueAt(autom::Target::EqFreq, b0, autom::toNorm("eq.freq", tr.eq.freq)));
+            eqs_[size_t(t)].configure(lo, mi, hi, fq, kRate);
+            eqs_[size_t(t)].process(b, frames);
+        }
+        if (tr.fx) {
+            if (chainHash_[size_t(t)] != tr.fxHash) {
+                chains_[size_t(t)]->configure(*tr.fx);
+                chainHash_[size_t(t)] = tr.fxHash;
+            }
+            for (auto& l : tr.lanes) {
+                if (l.tgt.kind == autom::Target::Fx && size_t(l.tgt.unit) < tr.fx->pedals.size())
+                    chains_[size_t(t)]->setParam(l.tgt.unit, l.tgt.knob, autom::eval(l.lane, b0, tr.fx->pedals[size_t(l.tgt.unit)].p[size_t(l.tgt.knob)]));
+                else if (l.tgt.kind == autom::Target::Amp)
+                    chains_[size_t(t)]->setParam(-1, l.tgt.knob, autom::eval(l.lane, b0, tr.fx->amp.p[size_t(l.tgt.knob)]));
+            }
+            chains_[size_t(t)]->process(b, frames, kRate);
+        }
+        if (tr.fader) {
+            // rampe linéaire par segment entre les valeurs de début et de fin (pas de saut audible)
+            auto gains = [&](double beat, float* gL, float* gR) {
+                float v = valueAt(autom::Target::Vol, beat, tr.vol);
+                float p = valueAt(autom::Target::Pan, beat, (tr.pan + 1) / 2) * 2 - 1;
+                float g = v * v * 1.6f;
+                *gL = g * float(std::cos((p + 1) * kPi / 4));
+                *gR = g * float(std::sin((p + 1) * kPi / 4));
+            };
+            Seg one[1] = {{0, frames, here}};
+            const Seg* sg = nseg ? segs : one;
+            int ns = nseg ? nseg : 1;
+            double bps = s->bpm / 60.0 / kRate;
+            for (int g = 0; g < ns; ++g) {
+                float l0, r0, l1, r1;
+                gains(sg[g].p0, &l0, &r0);
+                gains(nseg ? sg[g].p0 + sg[g].n * bps : sg[g].p0, &l1, &r1);
+                float inv = sg[g].n ? 1.f / float(sg[g].n) : 0.f;
+                for (uint32_t k = 0; k < sg[g].n; ++k) {
+                    float f = float(k) * inv;
+                    uint32_t i = sg[g].f0 + k;
+                    b[2 * i] *= l0 + (l1 - l0) * f;
+                    b[2 * i + 1] *= r0 + (r1 - r0) * f;
+                }
+            }
+        }
         float pk = 0;
         for (uint32_t i = 0; i < frames * 2; ++i) {
             out[i] += b[i];
             pk = std::max(pk, std::fabs(b[i]));
         }
-        tl[t] = std::max(tl[t], pk);
+        tl[t] = tr.fader ? pk : std::max(tl[t], pk);
     }
 
     // master + limiteur doux + vumètres

@@ -8,6 +8,7 @@
 #include "app.hpp"
 #include "audio.hpp"
 #include "catalog.hpp"
+#include "core/automation.hpp"
 #include "icons.hpp"
 #include "skeuo.hpp"
 #include "svgicons.hpp"
@@ -1119,11 +1120,29 @@ void App::mixerPanel(bool large) {
     for (size_t i = 0; i < P.tracks.size(); ++i) {
         Track t = P.tracks[i];
         std::string tid = t.id;
+        // volume / panoramique automatisés : le fader suit la courbe (la valeur fixe de la piste reste inchangée)
+        bool autoVol = false, autoPan = false;
+        if (t.extra.contains("auto"))
+            for (auto& l : autom::fromJson(t.extra["auto"])) {
+                if (!l.on || l.keys.empty()) continue;
+                if (l.target == "vol") { autoVol = true; t.vol = autom::eval(l, audio().position(), t.vol); }
+                if (l.target == "pan") { autoPan = true; t.pan = autom::eval(l, audio().position(), 0.5f) * 2 - 1; }
+            }
         bool ch = strip(int(i), x, t.name.c_str(), (t.kind == "audio" ? ICON_MIC : catalog().icon(t.inst)), true, trackColor(t), &t.vol, &t.pan, &t.mute, &t.solo,
                         audio().trackLevel(int(i)), doc.selTrack == t.id);
         if (ch) doc.editCoalesced("mix" + tid + std::to_string(int(ImGui::GetActiveID())), [&](Project& Q) {
-            if (Track* tr = Q.track(tid)) { tr->vol = t.vol; tr->pan = t.pan; tr->mute = t.mute; tr->solo = t.solo; }
+            if (Track* tr = Q.track(tid)) {
+                if (!autoVol) tr->vol = t.vol;
+                if (!autoPan) tr->pan = t.pan;
+                tr->mute = t.mute;
+                tr->solo = t.solo;
+            }
         });
+        if ((autoVol || autoPan)) {
+            ImFont* tf = theme().f.tiny;
+            ImGui::GetWindowDrawList()->AddText(tf, tf->FontSize, ImVec2(x + 8 * s, origin.y + 8 * s), col::accent, "AUTO");
+        }
+
         x += stripW + gap;
     }
     x += 10 * s;

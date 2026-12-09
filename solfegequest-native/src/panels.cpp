@@ -18,6 +18,7 @@ Panels::Panels() {
     p[P_Mixer] = {"mixer", ICON_MIXER "  Mixeur###mixer", "Mixeur", ICON_MIXER, "F9", ImGuiKey_F9, false, true, true};
     p[P_Browser] = {"browser", ICON_BROWSER "  Bibliothèque###browser", "Bibliothèque", ICON_BROWSER, "F8", ImGuiKey_F8, false, true, true};
     p[P_Chords] = {"chords", ICON_CHORDS "  Accords###chords", "Accords", ICON_CHORDS, "F6", ImGuiKey_F6, false, true, true};
+    p[P_Automation] = {"automation", ICON_ACTIVITY "  Automation###automation", "Automation", ICON_ACTIVITY, "Maj+F9", ImGuiKey_F9, true, false, false};
 }
 
 bool Panels::anyVisible() const {
@@ -82,6 +83,7 @@ void Panels::buildDefault(unsigned id) {
     ImGui::DockBuilderDockWindow(p[P_Score].window, bottom);
     ImGui::DockBuilderDockWindow(p[P_Mixer].window, bottomR);
     ImGui::DockBuilderDockWindow(p[P_Chords].window, bottomR);
+    ImGui::DockBuilderDockWindow(p[P_Automation].window, bottom);
     ImGui::DockBuilderFinish(id);
     nodeLeft_ = left;
     nodeCenter_ = center;
@@ -131,6 +133,8 @@ bool Panels::begin(PanelId id, ImGuiWindowFlags extra) {
         beganStack[beganDepth++] = false;
         return false;
     }
+    // panneau jamais ouvert (absent de la disposition enregistrée) : ancré à sa place par défaut
+    if (!s.wantFloat && !ImGui::FindWindowByName(s.window) && !ImGui::FindWindowSettingsByID(ImHashStr(s.window))) s.wantDock = true;
     if (s.wantDock) {
         ImGui::DockBuilderDockWindow(s.window, targetNode(*this, id, nodeLeft_, nodeCenter_, nodeBottom_, nodeBottomR_, dockId_));
         s.wantDock = false;

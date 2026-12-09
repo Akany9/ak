@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "fx.hpp"
+#include "core/automation.hpp"
 #include "project.hpp"
 
 namespace sq {
@@ -117,6 +118,7 @@ private:
 
     std::array<std::unique_ptr<fx::Chain>, kMaxTracks> chains_{};
     std::array<uint64_t, kMaxTracks> chainHash_{};
+    std::array<autom::Eq3, kMaxTracks> eqs_{};    // égaliseur 3 bandes par piste
     std::vector<float> tbuf_;          // tampons stéréo par piste (pistes avec effets)
     static constexpr uint32_t kMaxFrames = 8192;
 

@@ -208,6 +208,13 @@ void Chain::configure(const ChainDesc& d) {
 
 void Chain::reset() { m_->ready = false; }
 
+void Chain::setParam(int unit, int knob, float v) {
+    if (knob < 0 || knob >= 8) return;
+    v = std::clamp(v, 0.f, 1.f);
+    if (unit < 0) m_->desc.amp.p[size_t(knob)] = v;
+    else if (size_t(unit) < m_->desc.pedals.size()) m_->desc.pedals[size_t(unit)].p[size_t(knob)] = v;
+}
+
 void Chain::process(float* lr, uint32_t n, double rate) {
     if (std::fabs(rate - m_->rate) > 1) { m_->rate = rate; m_->ready = false; configure(m_->desc); }
     const ChainDesc& D = m_->desc;

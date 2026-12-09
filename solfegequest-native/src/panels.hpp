@@ -14,7 +14,7 @@
 
 namespace sq {
 
-enum PanelId { P_Playlist, P_PianoRoll, P_Score, P_Mixer, P_Browser, P_Chords, P_Count };
+enum PanelId { P_Playlist, P_PianoRoll, P_Score, P_Mixer, P_Browser, P_Chords, P_Automation, P_Count };
 
 struct PanelState {
     const char* key;       // identifiant stable (playlist, pianoRoll…)

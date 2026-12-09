@@ -471,6 +471,8 @@ void App::compScreen() {
     panels.end();
     if (panels.begin(P_Chords)) chordsPanel();
     panels.end();
+    if (panels.begin(P_Automation)) automationPanel();
+    panels.end();
 }
 
 // ================================================================== Studio

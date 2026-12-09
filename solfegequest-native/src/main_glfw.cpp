@@ -95,6 +95,7 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "corr") { if (!a.doc.P.tracks.empty() && !a.doc.P.tracks[0].regions.empty()) sq::openCorrection(a.doc.P.tracks[0].regions[0].id); }
         if (k == "bounce") sq::openBounceImport();
         if (k == "imp") sq::importTestAction(a, v);
+        if (k == "auto") sq::automationTestAction(a, v);
         if (k == "banktest") {  // banktest=<dossier> : banque à partir de WAV générés, vérification bit à bit, piste 4
             using namespace sq;
             std::string dir = v;

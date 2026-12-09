@@ -88,6 +88,7 @@ public:
     void mixerPanel(bool large);
     void browserPanel();
     void chordsPanel();
+    void automationPanel();                   // automation_ui.cpp
     void trackColorPopup();
     void pianoWindow();                       // piano.cpp
     void studioPedals();                      // studio.cpp
@@ -110,5 +111,6 @@ public:
 };
 
 App& app();
+void automationTestAction(App& a, const std::string& spec);   // banc d'essai : « vol:0,0.2|8,0.9 »
 
 }  // namespace sq

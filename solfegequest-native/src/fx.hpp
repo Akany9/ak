@@ -41,6 +41,8 @@ public:
     void configure(const ChainDesc& d);     // garde l'état des effets inchangés
     void process(float* lr, uint32_t frames, double rate);
     void reset();
+    // Automation : remplace un réglage (unit = indice de pédale, -1 = ampli) sans allocation.
+    void setParam(int unit, int knob, float v);
 private:
     struct Impl;
     std::unique_ptr<Impl> m_;

@@ -202,6 +202,13 @@ void radioRow(const char* id, const char* const* labels, const char* const* help
 }  // namespace
 
 void openExport() { gE.open = true; }
+void openExportAs(int fmt) { gE.fmt = std::clamp(fmt, 0, 1); gE.open = true; }
+
+std::string exportMidiFile(App& A, const std::string& path) {
+    double b0, b1;
+    rangeOf(A.doc.P, 0, &b0, &b1);
+    return writeMidi(A.doc.P, path, b0, b1);
+}
 
 void exportWindow(App& A) {
     // fin du rendu : message et fermeture du fil

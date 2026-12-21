@@ -17,6 +17,12 @@ void importWindows(App& a);                            // à appeler à chaque c
 void importMenuButton(App& a);                         // bouton « Importer » de la barre de transport
 // Export (export_ui.cpp) : fenêtre de rendu WAV / FLAC / MIDI (Ctrl+R)
 void openExport();
+void openExportAs(int fmt);                                       // 0 WAV, 1 FLAC
+std::string exportMidiFile(App& a, const std::string& path);      // "" ou message d'erreur
+// Projet & partage, aide rapide (project_ui.cpp)
+void openShare();
+void openHelp();
+void projectWindows(App& a);
 void exportWindow(App& a);
 void exportShutdown();
 void exportTestAction(App& a, const std::string& key, const std::string& value);

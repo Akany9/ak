@@ -78,6 +78,7 @@ public:
 
     // actions
     void newProject();
+    void loadDemo();       // projet de démonstration « Soleil de minuit »
     void openProject();
     void saveProject(bool as);
     void addTrack(const std::string& inst, const std::string& name = "");

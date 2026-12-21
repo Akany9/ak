@@ -210,7 +210,8 @@ void App::topBar(const char* title, const char* icon, bool) {
             a.y = std::round(p0.y + (h - 24 * s) / 2);
             ImGui::SetCursorScreenPos(a);
             ImVec2 sz(std::min(220 * s, ls.x + 22 * s), 24 * s);
-            if (ImGui::InvisibleButton("proj", sz)) {
+            if (ImGui::InvisibleButton("proj", sz)) openShare();   // Projet & partage (comme la 1.6)
+            if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {   // double-clic : renommer ici
                 editing = true;
                 std::snprintf(buf, sizeof buf, "%s", doc.P.name.c_str());
             }
@@ -220,7 +221,7 @@ void App::topBar(const char* title, const char* icon, bool) {
             drawLabel(dl, ImVec2(a.x + std::min(sz.x, ls.x + 22 * s) / 2, a.y + sz.y / 2), col::ink2, label.c_str());
             dl->PopClipRect();
             ImGui::PopFont();
-            tooltip("Nom du projet (cliquer pour renommer)");
+            tooltip("Projet & partage : nom, exports, imports, nouveau projet (double-clic : renommer)");
         } else {
             ImGui::SetNextItemWidth(200 * s);
             ImGui::SetKeyboardFocusHere();

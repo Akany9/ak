@@ -109,6 +109,15 @@ void App::newProject() {
     notify("Nouveau projet");
 }
 
+void App::loadDemo() {
+    doc.setProject(demoProject());
+    doc.path.clear();
+    audio().stop();
+    audio().seek(0);
+    autoLanes_.clear();
+    notify("Projet de démonstration chargé");
+}
+
 void App::openProject() {
     std::string f = openFileDialog("Ouvrir un projet Solfège Quest");
     if (f.empty()) return;
@@ -168,7 +177,8 @@ void App::shortcuts() {
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_O, false)) openProject();
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_N, false)) newProject();
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_K, false)) piano.open = !piano.open;
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_R, false)) openExport();   // rendu (comme les stations audionumériques)
+    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_R, false)) openExport();
+    if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) openHelp();   // rendu (comme les stations audionumériques)
     if (ctrl && io.KeyAlt) {
         float& s = gScale[int(mode)];
         float old = s;
@@ -228,6 +238,7 @@ void App::frame() {
     pianoWindow();
     importWindows(*this);
     exportWindow(*this);
+    projectWindows(*this);
     loopWindows(*this);
     drawToast();
     glassDecorate();

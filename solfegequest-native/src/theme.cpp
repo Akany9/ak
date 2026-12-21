@@ -96,7 +96,7 @@ void Theme::applyStyle() {
     st.TabRounding = 8;
     st.ScrollbarRounding = 8;
     st.WindowBorderSize = 1;
-    st.FrameBorderSize = 0;
+    st.FrameBorderSize = 1;   // liseré du verre (couleur ImGuiCol_Border)
     st.PopupBorderSize = 1;
     st.WindowPadding = ImVec2(10, 10);
     st.FramePadding = ImVec2(9, 5);
@@ -116,9 +116,11 @@ void Theme::applyStyle() {
     k[ImGuiCol_ChildBg] = c(IM_COL32(0, 0, 0, 0));
     k[ImGuiCol_PopupBg] = c(col::rgb(44, 44, 46, 250));
     k[ImGuiCol_Border] = c(col::border);
-    k[ImGuiCol_FrameBg] = c(col::rgb(28, 28, 30));
-    k[ImGuiCol_FrameBgHovered] = c(col::rgb(36, 36, 39));
-    k[ImGuiCol_FrameBgActive] = c(col::rgb(44, 44, 47));
+    k[ImGuiCol_BorderShadow] = c(IM_COL32(0, 0, 0, 0));
+    // Champs en verre (Logic Pro / liquid glass) : fond translucide, liseré fin, plus clair au survol
+    k[ImGuiCol_FrameBg] = c(col::rgb(255, 255, 255, 13));
+    k[ImGuiCol_FrameBgHovered] = c(col::rgb(255, 255, 255, 22));
+    k[ImGuiCol_FrameBgActive] = c(col::rgb(255, 255, 255, 30));
     k[ImGuiCol_TitleBg] = c(col::rgb(30, 30, 33));
     k[ImGuiCol_TitleBgActive] = c(col::rgb(40, 40, 44));
     k[ImGuiCol_TitleBgCollapsed] = c(col::rgb(30, 30, 33));
@@ -130,9 +132,9 @@ void Theme::applyStyle() {
     k[ImGuiCol_CheckMark] = c(col::ink);
     k[ImGuiCol_SliderGrab] = c(col::rgb(229, 229, 234));
     k[ImGuiCol_SliderGrabActive] = c(col::rgb(255, 255, 255));
-    k[ImGuiCol_Button] = c(col::ctl);
-    k[ImGuiCol_ButtonHovered] = c(col::ctlHi);
-    k[ImGuiCol_ButtonActive] = c(col::rgb(84, 84, 88));
+    k[ImGuiCol_Button] = c(col::rgb(255, 255, 255, 20));
+    k[ImGuiCol_ButtonHovered] = c(col::rgb(255, 255, 255, 34));
+    k[ImGuiCol_ButtonActive] = c(col::rgb(255, 255, 255, 48));
     k[ImGuiCol_Header] = c(col::rgb(255, 255, 255, 18));
     k[ImGuiCol_HeaderHovered] = c(col::rgb(255, 255, 255, 30));
     k[ImGuiCol_HeaderActive] = c(col::rgb(255, 255, 255, 40));
@@ -142,12 +144,13 @@ void Theme::applyStyle() {
     k[ImGuiCol_ResizeGrip] = c(col::rgb(255, 255, 255, 20));
     k[ImGuiCol_ResizeGripHovered] = c(col::accent);
     k[ImGuiCol_ResizeGripActive] = c(col::accent);
-    k[ImGuiCol_Tab] = c(col::rgb(38, 38, 40));
-    k[ImGuiCol_TabHovered] = c(col::rgb(72, 72, 74));
-    k[ImGuiCol_TabSelected] = c(col::rgb(99, 99, 102));     // onglet choisi : pastille grise (1.6)
+    // onglets façon FL Studio : verre discret, onglet choisi plus clair avec liseré d'accent en haut
+    k[ImGuiCol_Tab] = c(col::rgb(255, 255, 255, 8));
+    k[ImGuiCol_TabHovered] = c(col::rgb(255, 255, 255, 30));
+    k[ImGuiCol_TabSelected] = c(col::rgb(255, 255, 255, 42));
     k[ImGuiCol_TabSelectedOverline] = c(col::accent);
-    k[ImGuiCol_TabDimmed] = c(col::rgb(38, 38, 40));
-    k[ImGuiCol_TabDimmedSelected] = c(col::rgb(72, 72, 74));
+    k[ImGuiCol_TabDimmed] = c(col::rgb(255, 255, 255, 6));
+    k[ImGuiCol_TabDimmedSelected] = c(col::rgb(255, 255, 255, 26));
     k[ImGuiCol_TabDimmedSelectedOverline] = c(col::rgb(0, 0, 0, 0));
     k[ImGuiCol_DockingPreview] = c(col::rgb(10, 132, 255, 90));
     k[ImGuiCol_DockingEmptyBg] = c(col::bg0);

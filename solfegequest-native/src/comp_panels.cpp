@@ -379,8 +379,17 @@ void App::playlistPanel() {
             float x0 = o.x + float(r.s) * ppb, x1 = o.x + float(r.s + r.len) * ppb;
             if (x1 < wp.x || x0 > wp.x + ws.x) continue;
             bool sel = doc.selRegion == r.id;
-            dl->AddRectFilled(ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y1), regionFill(t, sel), 3 * s);
-            dl->AddRect(ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y1), sel ? IM_COL32_WHITE : col::rgb(0, 0, 0, 70), 3 * s, 0, sel ? 2.f : 1.f);
+            {   // région façon Logic Pro : corps teinté translucide (verre), bandeau de titre plein, reflet en haut
+                ImU32 fc = regionFill(t, sel);
+                float rr = 5 * s, hb = std::min(14 * s, (y1 - y0) * 0.4f);
+                ImU32 body = (fc & 0x00FFFFFF) | (ImU32(sel ? 205 : 165) << 24);
+                dl->AddRectFilled(ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y1), body, rr);
+                gradientRect(dl, ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y0 + hb), mixColor(fc, IM_COL32_WHITE, 0.22f), fc, std::min(rr, (x1 - x0) / 2 - 1));
+                dl->AddRectFilled(ImVec2(x0 + 1, y0 + hb - rr), ImVec2(x1 - 1, y0 + hb), fc);   // bas du bandeau à angle droit
+                dl->AddLine(ImVec2(x0 + rr, y0 + 1), ImVec2(x1 - rr, y0 + 1), IM_COL32(255, 255, 255, 90));
+                dl->AddLine(ImVec2(x0 + 1, y0 + hb), ImVec2(x1 - 1, y0 + hb), IM_COL32(0, 0, 0, 60));
+                dl->AddRect(ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y1), sel ? IM_COL32_WHITE : col::rgb(0, 0, 0, 90), rr, 0, sel ? 2.f : 1.f);
+            }
             // prise audio : forme d'onde
             if (r.extra.contains("wav") && r.extra["wav"].is_string()) {
                 if (auto pcm = Audio::clip(r.extra["wav"].get<std::string>())) {
@@ -409,7 +418,7 @@ void App::playlistPanel() {
                         if (n.t >= inner || off + n.t >= r.len) continue;
                         float nx0 = o.x + float(r.s + off + n.t) * ppb, nx1 = std::max(nx0 + 2, o.x + float(r.s + off + n.t + n.d) * ppb - 1);
                         float ny = y1 - 4 * s - (float(n.m - lo) / range) * (y1 - y0 - 20 * s);
-                        dl->AddRectFilled(ImVec2(nx0, ny - 1), ImVec2(nx1, ny + 1), IM_COL32(255, 255, 255, 235));
+                        dl->AddRectFilled(ImVec2(nx0, ny - 1), ImVec2(nx1, ny + 1), mixColor(trackColor(t), IM_COL32_WHITE, 0.78f), 1.f);
                     }
                     if (!r.loop) break;
                     if (off > 0) dl->AddLine(ImVec2(o.x + float(r.s + off) * ppb, y0 + 14 * s), ImVec2(o.x + float(r.s + off) * ppb, y1), col::rgb(255, 255, 255, 50));

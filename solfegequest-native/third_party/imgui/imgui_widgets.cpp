@@ -3256,9 +3256,21 @@ bool ImGui::SliderScalar(const char* label, ImGuiDataType data_type, void* p_dat
     if (value_changed)
         MarkItemEdited(id);
 
-    // Render grab
+    // Render grab — SolfegeQuest : remplissage de la valeur (couleur d'accent translucide) jusqu'à une poignée fine,
+    // à la manière des curseurs de Logic Pro : la valeur affichée reste lisible au-dessus.
     if (grab_bb.Max.x > grab_bb.Min.x)
-        window->DrawList->AddRectFilled(grab_bb.Min, grab_bb.Max, GetColorU32(g.ActiveId == id ? ImGuiCol_SliderGrabActive : ImGuiCol_SliderGrab), style.GrabRounding);
+    {
+        const float gx = (grab_bb.Min.x + grab_bb.Max.x) * 0.5f;
+        ImVec4 ac = style.Colors[ImGuiCol_PlotHistogram];
+        ac.w = (g.ActiveId == id ? 0.55f : hovered ? 0.45f : 0.36f);
+        if (gx > frame_bb.Min.x + 1.0f)
+            window->DrawList->AddRectFilled(frame_bb.Min, ImVec2(gx, frame_bb.Max.y), GetColorU32(ac), style.FrameRounding,
+                                            gx >= frame_bb.Max.x - style.FrameRounding ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersLeft);
+        const float hw = ImMax(1.5f, style.GrabMinSize * 0.16f);
+        if (hovered || g.ActiveId == id)   // poignée seulement au survol : la valeur reste lisible au repos
+        window->DrawList->AddRectFilled(ImVec2(gx - hw, frame_bb.Min.y + 3.0f), ImVec2(gx + hw, frame_bb.Max.y - 3.0f),
+                                        GetColorU32(g.ActiveId == id ? ImGuiCol_SliderGrabActive : ImGuiCol_SliderGrab), hw);
+    }
 
     // Display value using user-provided display format so user can add prefix/suffix/decorations to the value.
     char value_buf[64];

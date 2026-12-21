@@ -1,8 +1,26 @@
-# Solfège Quest 1.6.9 — version native C++20 / Dear ImGui
+# Solfège Quest 1.7.0 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
 interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
 échantillons, polices et données sont embarqués en ressources.
+
+
+## Version 1.7.0
+
+- **Automation par piste** (keyframes et courbes de Bézier du moteur sonore) : couloirs sous chaque piste (touche U),
+  cibles instrument et mixage (brillance, trémolo, rotary, drive, résonance, filtre, coupe-bas, compression, réverbération,
+  écho, ambiance). Clics façon After Effects et FL Studio : Easy Ease (F9), linéaire / maintien (Ctrl+clic), poignées,
+  tension de segment, rectangle de sélection, copier / coller.
+- **Glissements de notes** (bend, portamento) dans le piano roll : outil Glissement, poignées de début et d'arrivée,
+  préréglages (vers la note suivante, montées, chutes, attaque glissée), 5 formes de courbe, touche G. Rendu par le moteur
+  audio et dans l'export.
+- **Glissements d'accords** (conduite des voix) dans le panneau Accords ; couloir vélocité / expression sous le piano roll.
+- **Export** façon rendu FL Studio (Ctrl+R) : WAV 16/24/32 bits, FLAC, pistes séparées, MIDI, fin coupée / résonnante /
+  rebouclée. **Projet & partage** et **Aide rapide** (F1).
+- **Studio** : chaînes prêtes à jouer et chaîne du signal (pédalier) ; boîte à rythmes à 4 motifs A–D, swing, pinceau,
+  aléatoire, pads au clavier et REC pads ; accordeur avec accordages (guitare, Ré grave, basse, ukulélé, violon) et diapason.
+- **Interface** : verre liquide, curseurs à remplissage, champs et onglets en verre, régions à bandeau de titre et
+  tranches de console teintées (inspiration Logic Pro, FL Studio).
 
 ## Version 1.6.2 : l'interface de la 1.6.0, en C++ natif
 

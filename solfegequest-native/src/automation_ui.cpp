@@ -2,13 +2,22 @@
 // le panoramique, l'égaliseur 3 bandes et chaque réglage des pédales / de l'ampli de la piste (modulation,
 // réverbération, délai…), plus l'égaliseur de la piste avec sa courbe de réponse.
 //
-// Souris : double-clic (ou Ctrl+clic) = ajouter une clé ; glisser = déplacer (Maj : sans magnétisme) ;
-// glisser une poignée = courbure (Alt : poignées indépendantes) ; clic droit sur une clé = supprimer.
+// Le même éditeur de courbe sert au panneau et aux couloirs d'automation affichés sous chaque piste (Pistes).
+//
+// Souris, façon After Effects : clic = sélectionner (Maj : ajouter / retirer), glisser dans le vide = rectangle de
+// sélection, glisser une clé = déplacer toute la sélection (Maj : sans magnétisme), Ctrl+clic sur une clé =
+// linéaire ↔ auto-Bézier, Ctrl+Alt+clic = clé maintenue (palier), poignées = influence / vitesse (Alt : poignées
+// indépendantes), chronomètre ⏱ et navigateur ◀ ◆ ▶ à la tête de lecture.
+// Clavier : F9 Easy Ease, Maj+F9 entrant, Ctrl+Maj+F9 sortant, J / K clé précédente / suivante, Ctrl+A, Ctrl+C / V,
+// Suppr, Échap.
+// Façon FL Studio : double-clic ou clic droit dans le vide = ajouter un point, clic droit sur un point = menu des
+// courbes (Alt+clic droit : supprimer), rond au milieu d'un segment = tension de la courbe.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 #include "app.hpp"
+#include "catalog.hpp"
 #include "audio.hpp"
 #include "core/automation.hpp"
 #include "fx.hpp"
@@ -23,12 +32,26 @@ namespace {
 
 struct AutoUi {
     std::string track, target = "vol";
-    int sel = -1;            // clé sélectionnée
-    int drag = 0;            // 1 clé, 2 poignée entrante, 3 poignée sortante
     float zoom = 36;         // pixels par noire (avant échelle)
     bool snap = true;
 };
 AutoUi gA;
+
+// Sélection de clés (une seule courbe à la fois : « piste|cible »), glisser en cours, presse-papiers.
+struct CurveSel {
+    std::string owner;
+    std::vector<int> keys;
+    int drag = 0;              // 1 clés, 2 poignée entrante, 3 sortante, 4 rectangle, 5 tension
+    int dragKey = -1;          // clé de la poignée / segment de la tension
+    double grabB = 0, anchorB = 0;
+    float grabV = 0, t0 = 0;
+    ImVec2 m0;
+    std::vector<autom::Key> orig;
+    std::vector<int> origSel;
+    int hotFrame = -10, hoverFrame = -10;
+};
+CurveSel gC;
+std::vector<autom::Key> gClip;   // clés copiées (positions relatives à la première)
 
 struct TargetInfo { std::string id, label, group; };
 
@@ -42,6 +65,13 @@ std::vector<TargetInfo> targetsFor(const Track& t) {
                                  {"eq.mid", "Médium (cloche)", "Égaliseur"},
                                  {"eq.freq", "Fréquence du médium", "Égaliseur"},
                                  {"eq.high", "Aigu (plateau 6 kHz)", "Égaliseur"}};
+    // moteur sonore de la piste (sons de la 1.6) : réglages de l'instrument puis tranche de mixage
+    if (t.kind != "audio")
+        if (const Instrument* in = catalog().inst(t.inst))
+            for (auto& c : in->ctl)
+                if (int si = autom::stripIndex("p." + c.key); si >= 0) v.push_back({autom::kStripIds[si], c.label, "Instrument (" + in->name + ")"});
+    static const char* mixLab[] = {"Filtre (Transform Pad)", "Coupe-bas", "Compression", "Réverbération (envoi)", "Écho (envoi)", "Ambiance (envoi)"};
+    for (int k = 5; k < autom::kStripCount; ++k) v.push_back({autom::kStripIds[k], mixLab[k - 5], "Moteur sonore · Mixage"});
     fx::ChainDesc d = chainOf(t);
     for (size_t i = 0; i < d.pedals.size(); ++i) {
         const fx::Def* def = fx::pedalDef(d.pedals[i].type);
@@ -75,6 +105,22 @@ float staticNorm(const Track& t, const std::string& id) {
     if (id == "eq.high") return autom::toNorm(id, e.high);
     if (id == "eq.freq") return autom::toNorm(id, e.freq);
     auto tg = autom::parseTarget(id);
+    if (tg.kind == autom::Target::Strip) {
+        if (id.rfind("p.", 0) == 0) {
+            std::string k = id.substr(2);
+            const json* pj = t.extra.contains("p") && t.extra.at("p").is_object() ? &t.extra.at("p") : nullptr;
+            if (pj && pj->contains(k) && (*pj)[k].is_number()) return std::clamp((*pj)[k].get<float>(), 0.f, 1.f);
+            if (const Instrument* in = catalog().inst(t.inst))
+                for (auto& c : in->ctl)
+                    if (c.key == k) return c.def;
+            return id == "p.bright" ? 0.5f : 0.f;
+        }
+        const json* fj = t.extra.contains("fx") && t.extra.at("fx").is_object() ? &t.extra.at("fx") : nullptr;
+        auto num = [&](const json* j, const char* k, float d) { return j && j->contains(k) && (*j)[k].is_number() ? std::clamp((*j)[k].get<float>(), 0.f, 1.f) : d; };
+        if (id == "mix.cut") return fj && fj->contains("cut") && (*fj)["cut"].is_null() ? 1.f : num(fj, "cut", 1);
+        if (id == "mix.lowcut") return num(fj && fj->contains("eq") && (*fj)["eq"].is_object() ? &(*fj)["eq"] : nullptr, "lowcut", 0);
+        return num(fj, id.c_str() + 4, 0);
+    }
     fx::ChainDesc d = chainOf(t);
     if (tg.kind == autom::Target::Fx && size_t(tg.unit) < d.pedals.size()) return d.pedals[size_t(tg.unit)].p[size_t(tg.knob)];
     if (tg.kind == autom::Target::Amp) return d.amp.p[size_t(tg.knob)];
@@ -92,6 +138,13 @@ std::string fmtValue(const std::string& id, float n) {
         if (std::fabs(p) < 0.02f) std::snprintf(b, sizeof b, "Centre");
         else std::snprintf(b, sizeof b, "%s %d", p < 0 ? "Gauche" : "Droite", int(std::lround(std::fabs(p) * 100)));
     } else if (id == "eq.freq") std::snprintf(b, sizeof b, "%.0f Hz", autom::toReal(id, n));
+    else if (id == "mix.cut") {
+        if (n >= 0.99f) std::snprintf(b, sizeof b, "Ouvert");
+        else std::snprintf(b, sizeof b, "%.0f Hz", 200 * std::pow(100.f, n));
+    } else if (id == "mix.lowcut") {
+        if (n <= 0.001f) std::snprintf(b, sizeof b, "Aucun");
+        else std::snprintf(b, sizeof b, "%.0f Hz", 20 * std::pow(25.f, n));
+    }
     else if (id.rfind("eq.", 0) == 0) std::snprintf(b, sizeof b, "%+.1f dB", autom::toReal(id, n));
     else std::snprintf(b, sizeof b, "%d %%", int(std::lround(n * 100)));
     return b;
@@ -195,7 +248,561 @@ void eqColumn(App& A, const Track& t, float w) {
     }
 }
 
+// ---------------------------------------------------------------- éditeur de courbe partagé (panneau + couloirs)
+struct CurveGeom {
+    ImVec2 a, b;        // zone interactive (écran)
+    float x0 = 0;       // abscisse écran de la noire 0
+    float ppb = 1;      // pixels par noire
+    float y0 = 0, y1 = 0;   // ordonnées des valeurs 1 et 0
+    bool compact = false;
+};
+
+std::string ownerOf(const std::string& tid, const std::string& target) { return tid + "|" + target; }
+
+double snapBeat(const App& A, double b) {
+    if (!gA.snap || ImGui::GetIO().KeyShift || A.ed.snap <= 0) return b;
+    return std::round(b / A.ed.snap) * A.ed.snap;
+}
+
+// Applique une opération à la courbe et à sa sélection (un point d'annulation).
+void editSel(App& A, const std::string& tid, const std::string& target, const char* label,
+             const std::function<void(autom::Lane&, std::vector<int>&)>& fn) {
+    std::vector<int> sel = gC.owner == ownerOf(tid, target) ? gC.keys : std::vector<int>{};
+    editLanes(A, tid, label, false, [&](auto& M) {
+        if (auto* l = findLane(M, target)) fn(*l, sel);
+    });
+    gC.owner = ownerOf(tid, target);
+    gC.keys = sel;
+}
+
+void easeSel(App& A, const std::string& tid, const std::string& target, bool in, bool out) {
+    editSel(A, tid, target, in && out ? "Easy Ease" : in ? "Easy Ease entrant" : "Easy Ease sortant", [&](autom::Lane& l, std::vector<int>& sel) {
+        for (int i : sel) autom::easeKey(l, size_t(i), in, out);
+    });
+}
+void deleteSel(App& A, const std::string& tid, const std::string& target) {
+    editSel(A, tid, target, "Supprimer les clés", [&](autom::Lane& l, std::vector<int>& sel) {
+        std::vector<int> d = sel;
+        std::sort(d.rbegin(), d.rend());
+        for (int i : d)
+            if (i < int(l.keys.size())) l.keys.erase(l.keys.begin() + i);
+        sel.clear();
+    });
+}
+void copySel(const autom::Lane& l) {
+    gClip.clear();
+    double b0 = 1e18;
+    for (int i : gC.keys)
+        if (i < int(l.keys.size())) b0 = std::min(b0, l.keys[size_t(i)].b);
+    for (int i : gC.keys)
+        if (i < int(l.keys.size())) { autom::Key k = l.keys[size_t(i)]; k.b -= b0; gClip.push_back(k); }
+}
+void pasteAt(App& A, const std::string& tid, const std::string& target, double at) {
+    if (gClip.empty()) return;
+    std::vector<int> sel;
+    editLanes(A, tid, "Coller les clés", false, [&](auto& M) {
+        autom::Lane* l = findLane(M, target);
+        if (!l) { M.push_back({target, true, {}}); l = &M.back(); }
+        for (auto k : gClip) {
+            k.b += at;
+            int ex = autom::keyAt(*l, k.b, 1e-6);
+            if (ex >= 0) l->keys[size_t(ex)] = k;
+            else l->keys.push_back(k);
+        }
+        l->sort();
+        for (auto& k : gClip) sel.push_back(autom::keyAt(*l, k.b + at, 1e-6));
+    });
+    gC.owner = ownerOf(tid, target);
+    gC.keys = sel;
+}
+
+// Ajoute / retire la clé à la tête de lecture (◆ du navigateur d'After Effects).
+void toggleKeyAtPlayhead(App& A, const Track& T, const std::string& target) {
+    double ph = audio().position();
+    auto L = lanesOf(T);
+    autom::Lane* l = findLane(L, target);
+    float def = staticNorm(T, target);
+    float v = l ? autom::eval(*l, ph, def) : def;
+    int at = l ? autom::keyAt(*l, ph, 1e-3) : -1;
+    std::string tid = T.id;
+    editLanes(A, tid, at >= 0 ? "Retirer la clé" : "Ajouter une clé", false, [&](auto& M) {
+        autom::Lane* x = findLane(M, target);
+        if (!x) { M.push_back({target, true, {}}); x = &M.back(); }
+        if (at >= 0 && at < int(x->keys.size())) x->keys.erase(x->keys.begin() + at);
+        else autom::addKey(*x, ph, v);
+    });
+    gC.owner.clear();
+    gC.keys.clear();
+}
+
+// Chronomètre et navigateur de clés : ⏱ ◀ ◆ ▶ (renvoie la largeur utilisée)
+void keyNav(App& A, const Track& T, const std::string& target) {
+    float s = theme().scale;
+    auto L = lanesOf(T);
+    const autom::Lane* l = findLane(L, target);
+    double ph = audio().position();
+    std::string tid = T.id;
+    ImGui::PushID(target.c_str());
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * s, 2 * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2 * s, 0));
+    // chronomètre : active l'animation (clé à la tête de lecture) ou la supprime
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(l ? col::accent : col::ink3));
+    if (ImGui::Button(ICON_CLOCK "##sw")) {
+        if (l) {
+            editLanes(A, tid, "Supprimer l'animation", false, [&](auto& M) { if (auto* x = findLane(M, target)) x->keys.clear(); });
+            gC.keys.clear();
+        } else {
+            float v = staticNorm(T, target);
+            editLanes(A, tid, "Animer le réglage", false, [&](auto& M) {
+                M.push_back({target, true, {}});
+                autom::addKey(M.back(), ph, v);
+            });
+        }
+    }
+    ImGui::PopStyleColor();
+    tooltip(l ? "Chronomètre : supprimer toutes les clés de ce réglage" : "Chronomètre : animer ce réglage (clé à la tête de lecture)");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!l || autom::prevKey(*l, ph) < 0);
+    if (ImGui::Button(ICON_CHEVRON_LEFT "##pk")) audio().seek(autom::prevKey(*l, ph));
+    ImGui::EndDisabled();
+    tooltip("Clé précédente (J)");
+    ImGui::SameLine();
+    // ◆ : clé à la tête de lecture (pleine si une clé y est déjà)
+    bool on = l && autom::keyAt(*l, ph, 1e-3) >= 0;
+    float h = ImGui::GetFrameHeight();
+    if (ImGui::InvisibleButton("##kd", ImVec2(h, h))) toggleKeyAtPlayhead(A, T, target);
+    {
+        ImVec2 c((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) / 2, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) / 2);
+        float r = h * 0.3f;
+        ImVec2 d[4] = {ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - r, c.y)};
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (ImGui::IsItemHovered()) dl->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), col::rgb(255, 255, 255, 24), 4 * s);
+        if (on) dl->AddConvexPolyFilled(d, 4, col::accent);
+        dl->AddPolyline(d, 4, on ? IM_COL32_WHITE : col::ink2, ImDrawFlags_Closed, 1.3f * s);
+    }
+    tooltip(on ? "Retirer la clé à la tête de lecture" : "Ajouter une clé à la tête de lecture");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!l || autom::nextKey(*l, ph) < 0);
+    if (ImGui::Button(ICON_CHEVRON_RIGHT "##nk")) audio().seek(autom::nextKey(*l, ph));
+    ImGui::EndDisabled();
+    tooltip("Clé suivante (K)");
+    ImGui::PopStyleVar(2);
+    ImGui::PopID();
+}
+
+void keyMenuItems(App& A, const std::string& tid, const std::string& target, const autom::Lane* lane) {
+    size_t n = gC.keys.size();
+    ImGui::TextDisabled("%zu clé%s", n, n > 1 ? "s" : "");
+    if (ImGui::MenuItem("Easy Ease", "F9")) easeSel(A, tid, target, true, true);
+    if (ImGui::MenuItem("Easy Ease entrant", "Maj+F9")) easeSel(A, tid, target, true, false);
+    if (ImGui::MenuItem("Easy Ease sortant", "Ctrl+Maj+F9")) easeSel(A, tid, target, false, true);
+    ImGui::Separator();
+    if (ImGui::MenuItem("Auto-Bézier"))
+        editSel(A, tid, target, "Auto-Bézier", [](autom::Lane& l, std::vector<int>& sel) {
+            for (int i : sel) { l.keys[size_t(i)].mode = autom::Mode::Bezier; autom::autoBezier(l, size_t(i)); }
+        });
+    if (ImGui::MenuItem("Bézier continue (tangente plate)"))
+        editSel(A, tid, target, "Lisser", [](autom::Lane& l, std::vector<int>& sel) {
+            for (int i : sel) { l.keys[size_t(i)].mode = autom::Mode::Bezier; autom::smoothHandles(l, size_t(i)); }
+        });
+    if (ImGui::MenuItem("Linéaire", "Ctrl+clic"))
+        editSel(A, tid, target, "Linéaire", [](autom::Lane& l, std::vector<int>& sel) {
+            for (int i : sel) l.keys[size_t(i)].mode = autom::Mode::Linear;
+        });
+    if (ImGui::MenuItem("Maintien (palier)", "Ctrl+Alt+clic"))
+        editSel(A, tid, target, "Maintien", [](autom::Lane& l, std::vector<int>& sel) {
+            for (int i : sel) l.keys[size_t(i)].mode = autom::Mode::Hold;
+        });
+    if (ImGui::BeginMenu("Tension du segment (FL Studio)")) {
+        static const float ts[] = {-1, -0.5f, 0, 0.5f, 1};
+        static const char* tl[] = {"Départ très rapide", "Départ rapide", "Droite", "Départ lent", "Départ très lent"};
+        for (int k = 0; k < 5; ++k)
+            if (ImGui::MenuItem(tl[k]))
+                editSel(A, tid, target, "Tension", [&](autom::Lane& l, std::vector<int>& sel) {
+                    for (int i : sel) autom::setSegmentTension(l, size_t(i), ts[k]);
+                });
+        ImGui::EndMenu();
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem("Copier", "Ctrl+C") && lane) copySel(*lane);
+    if (ImGui::MenuItem("Coller à la tête de lecture", "Ctrl+V", false, !gClip.empty())) pasteAt(A, tid, target, audio().position());
+    if (n == 1 && lane && gC.keys[0] < int(lane->keys.size()) && ImGui::MenuItem("Aller à la clé")) audio().seek(lane->keys[size_t(gC.keys[0])].b);
+    if (ImGui::MenuItem("Supprimer", "Suppr")) deleteSel(A, tid, target);
+}
+
+// Dessine la courbe (remplissage, trait, clés, poignées, tensions) et gère la souris et le clavier.
+void curveEdit(App& A, const std::string& tid, const std::string& target, const CurveGeom& g) {
+    float s = theme().scale;
+    Project& P = A.doc.P;
+    Track* T = P.track(tid);
+    if (!T) return;
+    const std::string me = ownerOf(tid, target);
+    auto L = lanesOf(*T);
+    autom::Lane* lane = findLane(L, target);
+    const float def = staticNorm(*T, target);
+    if (gC.owner == me) {
+        size_t n = lane ? lane->keys.size() : 0;
+        gC.keys.erase(std::remove_if(gC.keys.begin(), gC.keys.end(), [&](int i) { return i < 0 || size_t(i) >= n; }), gC.keys.end());
+    }
+    const bool mine = gC.owner == me;
+    auto isSel = [&](int i) { return mine && std::find(gC.keys.begin(), gC.keys.end(), i) != gC.keys.end(); };
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    auto X = [&](double b) { return g.x0 + float(b) * g.ppb; };
+    auto Y = [&](float v) { return g.y1 - v * (g.y1 - g.y0); };
+    auto Bof = [&](float x) { return std::max(0.0, double(x - g.x0) / g.ppb); };
+    auto Vof = [&](float y) { return std::clamp((g.y1 - y) / (g.y1 - g.y0), 0.f, 1.f); };
+    ImU32 tc = hexColor(effectiveTrackColor(P, *T));
+    const bool active = lane && lane->on;
+    ImU32 lineC = active ? mixColor(tc, IM_COL32_WHITE, 0.25f) : col::ink3;
+    float vx0 = std::max(g.a.x, dl->GetClipRectMin().x), vx1 = std::min(g.b.x, dl->GetClipRectMax().x);
+    if (vx1 <= vx0) return;
+    // courbe : remplissage + trait
+    {
+        std::vector<ImVec2> pts;
+        for (float x = vx0; x <= vx1 + 2 * s; x += 2 * s) pts.push_back(ImVec2(x, Y(lane ? autom::eval(*lane, Bof(x), def) : def)));
+        ImU32 fc = (tc & 0x00ffffff) | (active ? 0x30000000u : 0x14000000u);
+        for (size_t i = 0; i + 1 < pts.size(); ++i) dl->AddQuadFilled(pts[i], pts[i + 1], ImVec2(pts[i + 1].x, g.y1), ImVec2(pts[i].x, g.y1), fc);
+        dl->AddPolyline(pts.data(), int(pts.size()), lineC, 0, (lane ? 2.f : 1.f) * s);
+    }
+    double ph = audio().position();
+    if (lane && audio().playing()) dl->AddCircleFilled(ImVec2(X(ph), Y(autom::eval(*lane, ph, def))), 3.5f * s, col::rgb(255, 69, 58));
+
+    // zone interactive
+    ImGui::SetCursorScreenPos(g.a);
+    ImGui::InvisibleButton(("##cv" + me).c_str(), ImVec2(std::max(1.f, g.b.x - g.a.x), std::max(1.f, g.b.y - g.a.y)),
+                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    const bool hovered = ImGui::IsItemHovered(), itemActive = ImGui::IsItemActive();
+    if (hovered) gC.hoverFrame = ImGui::GetFrameCount();
+    ImGuiIO& io = ImGui::GetIO();
+    ImVec2 mp = io.MousePos;
+    const float hr = (g.compact ? 5.f : 6.f) * s;
+    auto near2 = [&](ImVec2 p, float r) { float dx = p.x - mp.x, dy = p.y - mp.y; return dx * dx + dy * dy <= r * r * 2.2f; };
+    int hitKey = -1, hitHandle = 0, hitSeg = -1;
+    if (lane) {
+        const auto& K = lane->keys;
+        // tensions (rond au milieu des segments, façon FL Studio)
+        for (size_t i = 0; i + 1 < K.size(); ++i) {
+            if (K[i].mode == autom::Mode::Hold || std::fabs(K[i + 1].v - K[i].v) < 0.02f) continue;
+            float xa = X(K[i].b), xc = X(K[i + 1].b);
+            if (xc - xa < 18 * s || xc < vx0 || xa > vx1) continue;
+            float xm = (xa + xc) / 2;
+            ImVec2 c(xm, Y(autom::eval(*lane, Bof(xm), def)));
+            bool hot = hovered && near2(c, hr * 0.8f);
+            dl->AddCircle(c, hr * 0.55f, hot || (gC.drag == 5 && mine && gC.dragKey == int(i)) ? IM_COL32_WHITE : (lineC & 0x00ffffff) | 0x90000000u, 0, 1.4f * s);
+            if (hot) hitSeg = int(i);
+        }
+        // clés (losanges) et poignées des clés sélectionnées
+        for (size_t i = 0; i < K.size(); ++i) {
+            const auto& k = K[i];
+            ImVec2 c(X(k.b), Y(k.v));
+            if (c.x < vx0 - 40 * s || c.x > vx1 + 40 * s) continue;
+            bool sel = isSel(int(i));
+            if (sel) {
+                if (i > 0 && K[i - 1].mode == autom::Mode::Bezier) {
+                    ImVec2 h(X(k.b + k.ix), Y(k.v + k.iy));
+                    dl->AddLine(c, h, col::ink2, 1 * s);
+                    dl->AddCircleFilled(h, hr * 0.62f, col::ink);
+                    if (hovered && near2(h, hr)) { hitKey = int(i); hitHandle = 2; }
+                }
+                if (i + 1 < K.size() && k.mode == autom::Mode::Bezier) {
+                    ImVec2 h(X(k.b + k.ox), Y(k.v + k.oy));
+                    dl->AddLine(c, h, col::ink2, 1 * s);
+                    dl->AddCircleFilled(h, hr * 0.62f, col::ink);
+                    if (hovered && near2(h, hr)) { hitKey = int(i); hitHandle = 3; }
+                }
+            }
+            // forme selon l'interpolation sortante : losange (Bézier), losange creux (linéaire), carré (maintien)
+            bool hot = hovered && hitHandle == 0 && near2(c, hr);
+            if (hot) hitKey = int(i);
+            ImU32 fill = sel ? col::accent : hot ? IM_COL32_WHITE : lineC;
+            if (k.mode == autom::Mode::Hold) {
+                dl->AddRectFilled(ImVec2(c.x - hr * 0.72f, c.y - hr * 0.72f), ImVec2(c.x + hr * 0.72f, c.y + hr * 0.72f), fill);
+                dl->AddRect(ImVec2(c.x - hr * 0.72f, c.y - hr * 0.72f), ImVec2(c.x + hr * 0.72f, c.y + hr * 0.72f), sel ? IM_COL32_WHITE : IM_COL32(0, 0, 0, 160), 0, 0, 1 * s);
+            } else {
+                ImVec2 dia[4] = {ImVec2(c.x, c.y - hr), ImVec2(c.x + hr, c.y), ImVec2(c.x, c.y + hr), ImVec2(c.x - hr, c.y)};
+                if (k.mode == autom::Mode::Linear && !sel) {
+                    dl->AddConvexPolyFilled(dia, 4, col::rgb(28, 28, 30));
+                    dl->AddPolyline(dia, 4, fill, ImDrawFlags_Closed, 1.6f * s);
+                } else {
+                    dl->AddConvexPolyFilled(dia, 4, fill);
+                    dl->AddPolyline(dia, 4, sel ? IM_COL32_WHITE : IM_COL32(0, 0, 0, 160), ImDrawFlags_Closed, 1 * s);
+                }
+            }
+        }
+    }
+    if (hitKey >= 0) hitSeg = -1;
+
+    // ---- souris
+    auto beginKeyDrag = [&](int key) {
+        gC.drag = 1;
+        gC.dragKey = key;
+        gC.grabB = Bof(mp.x);
+        gC.grabV = Vof(mp.y);
+        gC.anchorB = lane->keys[size_t(key)].b;
+        gC.orig = lane->keys;
+        gC.origSel = gC.keys;
+    };
+    const bool lclick = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    const bool dclick = hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    const bool rclick = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    auto addAtMouse = [&]() {
+        double b = snapBeat(A, Bof(mp.x));
+        float v = Vof(mp.y);
+        int ns = 0;
+        editLanes(A, tid, "Ajouter une clé", false, [&](auto& M) {
+            autom::Lane* l = findLane(M, target);
+            if (!l) { M.push_back({target, true, {}}); l = &M.back(); }
+            ns = int(autom::addKey(*l, b, v));
+        });
+        gC.owner = me;
+        gC.keys = {ns};
+        gC.drag = 0;
+    };
+    if (dclick && hitKey < 0 && hitSeg < 0) addAtMouse();   // double-clic dans le vide : nouvelle clé
+    else if (lclick) {
+        if (!mine) { gC.owner = me; gC.keys.clear(); }
+        if (hitKey >= 0 && hitHandle) {
+            gC.drag = hitHandle;
+            gC.dragKey = hitKey;
+        } else if (hitKey >= 0) {
+            if (io.KeyCtrl && io.KeyAlt) {
+                int i = hitKey;
+                editSel(A, tid, target, "Clé maintenue", [&](autom::Lane& l, std::vector<int>&) { autom::toggleHold(l, size_t(i)); });
+                gC.drag = 0;
+            } else if (io.KeyCtrl) {
+                int i = hitKey;
+                editSel(A, tid, target, "Interpolation", [&](autom::Lane& l, std::vector<int>&) { autom::toggleLinear(l, size_t(i)); });
+                gC.drag = 0;
+            } else if (io.KeyShift) {
+                auto it = std::find(gC.keys.begin(), gC.keys.end(), hitKey);
+                if (it != gC.keys.end()) { gC.keys.erase(it); gC.drag = 0; }
+                else { gC.keys.push_back(hitKey); beginKeyDrag(hitKey); }
+            } else {
+                if (!isSel(hitKey) || gC.owner != me) gC.keys = {hitKey};
+                gC.owner = me;
+                beginKeyDrag(hitKey);
+            }
+        } else if (hitSeg >= 0) {
+            gC.drag = 5;
+            gC.dragKey = hitSeg;
+            gC.m0 = mp;
+            gC.t0 = autom::segmentTension(*lane, size_t(hitSeg));
+        } else if (io.KeyCtrl) {
+            addAtMouse();
+        } else {
+            gC.drag = 4;   // rectangle de sélection
+            gC.m0 = mp;
+            gC.origSel = io.KeyShift ? gC.keys : std::vector<int>{};
+            if (!io.KeyShift) gC.keys.clear();
+        }
+    }
+    static std::string menuOwner;
+    if (rclick) {
+        if (hitKey >= 0 && hitHandle == 0) {
+            if (io.KeyAlt) {   // Alt+clic droit : supprimer tout de suite
+                gC.owner = me;
+                gC.keys = {hitKey};
+                deleteSel(A, tid, target);
+            } else {
+                if (!mine || !isSel(hitKey)) { gC.owner = me; gC.keys = {hitKey}; }
+                menuOwner = me;
+                ImGui::OpenPopup("##keymenu");
+            }
+        } else if (hitKey < 0 && hitSeg < 0) {
+            addAtMouse();   // FL Studio : clic droit dans le vide = point
+        }
+    }
+    if (menuOwner == me && ImGui::BeginPopup("##keymenu")) {
+        keyMenuItems(A, tid, target, lane);
+        ImGui::EndPopup();
+    }
+    // glisser
+    if (mine && itemActive && ImGui::IsMouseDown(ImGuiMouseButton_Left) && gC.drag) {
+        bool moved = ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2);
+        if (gC.drag == 1 && moved && lane && !gC.orig.empty()) {
+            double db = snapBeat(A, gC.anchorB + (Bof(mp.x) - gC.grabB)) - gC.anchorB;
+            float dv = (g.y1 - mp.y) / (g.y1 - g.y0) - gC.grabV;
+            std::vector<int> sel = gC.origSel;
+            if (std::find(sel.begin(), sel.end(), gC.dragKey) == sel.end()) sel.push_back(gC.dragKey);
+            auto orig = gC.orig;
+            editLanes(A, tid, "akdrag" + me, true, [&](auto& M) {
+                if (auto* l = findLane(M, target)) autom::moveKeys(*l, orig, sel, db, dv);
+            });
+            gC.keys = sel;
+        } else if ((gC.drag == 2 || gC.drag == 3) && moved) {
+            int i = gC.dragKey, mode = gC.drag;
+            bool alt = io.KeyAlt;
+            double mb = Bof(mp.x);
+            float rawV = (g.y1 - mp.y) / (g.y1 - g.y0);
+            editLanes(A, tid, "akdrag" + me, true, [&](auto& M) {
+                autom::Lane* l = findLane(M, target);
+                if (!l || i >= int(l->keys.size())) return;
+                autom::Key& k = l->keys[size_t(i)];
+                if (mode == 3) {
+                    double lim = i + 1 < int(l->keys.size()) ? l->keys[size_t(i + 1)].b - k.b : 1e9;
+                    k.ox = float(std::clamp(mb - k.b, 0.0, lim));
+                    k.oy = rawV - k.v;
+                    if (!alt && k.ox > 1e-4f) k.iy = k.oy / k.ox * k.ix;   // tangente continue
+                } else {
+                    double lim = i > 0 ? k.b - l->keys[size_t(i - 1)].b : 1e9;
+                    k.ix = float(std::clamp(mb - k.b, -lim, 0.0));
+                    k.iy = rawV - k.v;
+                    if (!alt && k.ix < -1e-4f) k.oy = k.iy / k.ix * k.ox;
+                }
+            });
+        } else if (gC.drag == 5 && lane) {
+            int i = gC.dragKey;
+            if (i + 1 < int(lane->keys.size())) {
+                float dv = lane->keys[size_t(i + 1)].v - lane->keys[size_t(i)].v;
+                float t = gC.t0 + (mp.y - gC.m0.y) / (60 * s) * (dv > 0 ? 1.f : -1.f);
+                editLanes(A, tid, "akdrag" + me, true, [&](auto& M) { if (auto* l = findLane(M, target)) autom::setSegmentTension(*l, size_t(i), t); });
+                ImGui::SetTooltip("Tension %+.0f %%", std::clamp(t, -1.f, 1.f) * 100);
+            }
+        } else if (gC.drag == 4) {
+            ImVec2 r0(std::min(gC.m0.x, mp.x), std::min(gC.m0.y, mp.y)), r1(std::max(gC.m0.x, mp.x), std::max(gC.m0.y, mp.y));
+            dl->AddRectFilled(r0, r1, col::rgb(10, 132, 255, 40));
+            dl->AddRect(r0, r1, col::rgb(10, 132, 255, 200), 0, 0, 1 * s);
+            gC.keys = gC.origSel;
+            if (lane)
+                for (size_t i = 0; i < lane->keys.size(); ++i) {
+                    ImVec2 c(X(lane->keys[i].b), Y(lane->keys[i].v));
+                    if (c.x >= r0.x && c.x <= r1.x && c.y >= r0.y && c.y <= r1.y && std::find(gC.keys.begin(), gC.keys.end(), int(i)) == gC.keys.end())
+                        gC.keys.push_back(int(i));
+                }
+        }
+        if (gC.drag == 1 && lane && gC.dragKey >= 0) {
+            // valeur et position de la clé saisie
+            double b = snapBeat(A, gC.anchorB + (Bof(mp.x) - gC.grabB));
+            int bar = int(b / P.barBeats()) + 1;
+            ImGui::SetTooltip("%s · mes. %d · %.2f", fmtValue(target, Vof(mp.y)).c_str(), bar, std::fmod(b, P.barBeats()) + 1);
+        } else if ((gC.drag == 2 || gC.drag == 3) && moved) ImGui::SetTooltip("Influence (Alt : poignées indépendantes)");
+    }
+    if (mine && ImGui::IsItemDeactivated()) {
+        gC.drag = 0;
+        gC.orig.clear();
+        A.doc.endCoalesce();
+    }
+    // clic ailleurs dans la même fenêtre : la sélection se vide
+    if (mine && !hovered && !itemActive && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsWindowHovered() &&
+        !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+        gC.keys.clear();
+    if (hovered && !gC.drag) {
+        if (hitKey >= 0 && lane) {
+            const auto& k = lane->keys[size_t(hitKey)];
+            const char* mn = k.mode == autom::Mode::Hold ? "maintien" : k.mode == autom::Mode::Linear ? "linéaire" : "Bézier";
+            if (hitHandle) ImGui::SetTooltip("Poignée d'influence — glisser (Alt : indépendante)");
+            else ImGui::SetTooltip("%s · %s\nCtrl+clic : linéaire/Bézier · Ctrl+Alt+clic : maintien · clic droit : menu", fmtValue(target, k.v).c_str(), mn);
+        } else if (hitSeg >= 0) ImGui::SetTooltip("Tension du segment — glisser vers le haut / le bas");
+        else if (io.KeyCtrl) ImGui::SetTooltip("Ajouter : %s", fmtValue(target, Vof(mp.y)).c_str());
+    }
+
+    // ---- clavier (After Effects)
+    const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput;
+    if (focused && (hovered || (mine && !gC.keys.empty()))) {
+        if (lane && ImGui::IsKeyPressed(ImGuiKey_J, false) && !io.KeyCtrl) { double b = autom::prevKey(*lane, ph); if (b >= 0) audio().seek(b); }
+        if (lane && ImGui::IsKeyPressed(ImGuiKey_K, false) && !io.KeyCtrl) { double b = autom::nextKey(*lane, ph); if (b >= 0) audio().seek(b); }
+        if (lane && io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) {
+            gC.owner = me;
+            gC.keys.clear();
+            for (size_t i = 0; i < lane->keys.size(); ++i) gC.keys.push_back(int(i));
+        }
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V, false) && !gClip.empty()) pasteAt(A, tid, target, ph);
+    }
+    if (focused && mine && !gC.keys.empty() && lane) {
+        gC.hotFrame = ImGui::GetFrameCount();
+        if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
+            if (io.KeyCtrl && io.KeyShift) easeSel(A, tid, target, false, true);
+            else if (io.KeyShift) easeSel(A, tid, target, true, false);
+            else easeSel(A, tid, target, true, true);
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) deleteSel(A, tid, target);
+        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C, false)) { copySel(*lane); A.notify("Clés copiées"); }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) gC.keys.clear();
+    }
+}
+
 }  // namespace
+
+bool curveKeysHot() {
+    int f = ImGui::GetFrameCount();
+    return (gC.hotFrame >= f - 1 && !gC.keys.empty()) || gC.hoverFrame >= f - 1;
+}
+
+// Couloir d'automation sous une piste (Pistes) : en-tête (réglage, chronomètre, navigateur de clés, valeur)
+void App::autoLaneHeader(const std::string& tid, ImVec2 a, ImVec2 b) {
+    float s = theme().scale;
+    Track* T = doc.P.track(tid);
+    if (!T) return;
+    std::string& target = autoLanes_[tid];
+    auto targets = targetsFor(*T);
+    if (std::none_of(targets.begin(), targets.end(), [&](auto& x) { return x.id == target; })) target = "vol";
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImU32 tc = hexColor(effectiveTrackColor(doc.P, *T));
+    dl->AddRectFilled(a, b, col::rgb(30, 30, 33));
+    dl->AddRectFilled(a, ImVec2(a.x + 5 * s, b.y), (tc & 0x00ffffff) | 0x90000000u);
+    dl->AddLine(ImVec2(a.x, b.y - 1), ImVec2(b.x, b.y - 1), col::rgb(0, 0, 0, 120));
+    ImGui::PushID(("al" + tid).c_str());
+    ImGui::PushFont(theme().f.small);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(5 * s, 2 * s));
+    auto L = lanesOf(*T);
+    ImGui::SetCursorScreenPos(ImVec2(a.x + 12 * s, a.y + 6 * s));
+    ImGui::SetNextItemWidth(b.x - a.x - 44 * s);
+    auto lab = [&](const std::string& id) {
+        for (auto& x : targets)
+            if (x.id == id) return x.label;
+        return id;
+    };
+    if (ImGui::BeginCombo("##alt", lab(target).c_str(), ImGuiComboFlags_HeightLarge)) {
+        std::string grp;
+        for (auto& x : targets) {
+            if (x.group != grp) { grp = x.group; ImGui::SeparatorText(grp.c_str()); }
+            autom::Lane* ex = findLane(L, x.id);
+            std::string l = std::string(ex ? "● " : "   ") + x.label + "##" + x.id;
+            if (ImGui::Selectable(l.c_str(), x.id == target)) target = x.id;
+        }
+        ImGui::EndCombo();
+    }
+    tooltip(labelOf(*T, target).c_str());
+    ImGui::SameLine(0, 4 * s);
+    if (ImGui::Button(ICON_X "##alx")) { autoLanes_.erase(tid); ImGui::PopStyleVar(); ImGui::PopFont(); ImGui::PopID(); return; }
+    tooltip("Masquer le couloir d'automation");
+    ImGui::SetCursorScreenPos(ImVec2(a.x + 12 * s, a.y + 34 * s));
+    keyNav(*this, *T, target);
+    ImGui::SameLine(0, 6 * s);
+    autom::Lane* l = findLane(L, target);
+    float v = l && l->on ? autom::eval(*l, audio().position(), staticNorm(*T, target)) : staticNorm(*T, target);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(l ? col::ink : col::ink3), "%s", fmtValue(target, v).c_str());
+    ImGui::PopStyleVar();
+    ImGui::PopFont();
+    ImGui::PopID();
+}
+
+// Couloir d'automation : courbe éditable alignée sur la grille des pistes
+void App::autoLaneCurve(const std::string& tid, ImVec2 a, ImVec2 b, float x0, float ppb) {
+    float s = theme().scale;
+    Track* T = doc.P.track(tid);
+    auto it = autoLanes_.find(tid);
+    if (!T || it == autoLanes_.end()) return;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    float vx0 = std::max(a.x, dl->GetClipRectMin().x), vx1 = std::min(b.x, dl->GetClipRectMax().x);
+    dl->AddRectFilled(ImVec2(vx0, a.y), ImVec2(vx1, b.y), col::rgb(26, 26, 29, 235));
+    dl->AddLine(ImVec2(vx0, b.y - 1), ImVec2(vx1, b.y - 1), col::rgb(0, 0, 0, 120));
+    CurveGeom g;
+    g.a = a;
+    g.b = b;
+    g.x0 = x0;
+    g.ppb = ppb;
+    g.y0 = a.y + 7 * s;
+    g.y1 = b.y - 7 * s;
+    g.compact = true;
+    for (float q : {0.f, 0.5f, 1.f}) {
+        float y = g.y1 - q * (g.y1 - g.y0);
+        dl->AddLine(ImVec2(vx0, y), ImVec2(vx1, y), col::rgb(255, 255, 255, q == 0.5f ? 16 : 10));
+    }
+    std::string target = it->second;
+    curveEdit(*this, tid, target, g);
+}
 
 void App::automationPanel() {
     float s = theme().scale;
@@ -211,17 +818,16 @@ void App::automationPanel() {
     Track& T = *P.track(gA.track);
     std::string tid = T.id;
     auto targets = targetsFor(T);
-    if (std::none_of(targets.begin(), targets.end(), [](auto& x) { return x.id == gA.target; })) { gA.target = "vol"; gA.sel = -1; }
+    if (std::none_of(targets.begin(), targets.end(), [](auto& x) { return x.id == gA.target; })) { gA.target = "vol"; }
     auto L = lanesOf(T);
     autom::Lane* lane = findLane(L, gA.target);
-    if (!lane || gA.sel >= int(lane->keys.size())) gA.sel = lane && gA.sel < int(lane->keys.size()) ? gA.sel : -1;
     float def = staticNorm(T, gA.target);
 
     // ------------------------------------------------ barre d'outils
     ImGui::SetNextItemWidth(150 * s);
     if (ImGui::BeginCombo("##atrack", T.name.c_str())) {
         for (auto& t : P.tracks)
-            if (ImGui::Selectable(t.name.c_str(), t.id == tid)) { doc.selTrack = t.id; gA.track = t.id; gA.sel = -1; }
+            if (ImGui::Selectable(t.name.c_str(), t.id == tid)) { doc.selTrack = t.id; gA.track = t.id; }
         ImGui::EndCombo();
     }
     ImGui::SameLine();
@@ -232,7 +838,7 @@ void App::automationPanel() {
             if (x.group != grp) { grp = x.group; ImGui::SeparatorText(grp.c_str()); }
             autom::Lane* ex = findLane(L, x.id);
             std::string lab = std::string(ex ? "● " : "   ") + x.label + "##" + x.id;
-            if (ImGui::Selectable(lab.c_str(), x.id == gA.target)) { gA.target = x.id; gA.sel = -1; }
+            if (ImGui::Selectable(lab.c_str(), x.id == gA.target)) gA.target = x.id;
             if (ex && ImGui::IsItemHovered()) ImGui::SetTooltip("%zu clé(s)%s", ex->keys.size(), ex->on ? "" : " — courbe désactivée");
         }
         ImGui::EndCombo();
@@ -244,7 +850,6 @@ void App::automationPanel() {
         ImGui::SameLine();
         if (ImGui::Button(ICON_TRASH " Effacer")) {
             editLanes(*this, tid, "Effacer la courbe", false, [&](auto& M) { if (auto* l = findLane(M, gA.target)) l->keys.clear(); });
-            gA.sel = -1;
         }
         ImGui::SameLine();
     }
@@ -254,49 +859,66 @@ void App::automationPanel() {
     ImGui::SameLine();
     if (ImGui::Button(ICON_ZOOM_IN "##azi")) gA.zoom = std::min(240.f, gA.zoom * 1.25f);
 
-    // clé sélectionnée : interpolation, position, valeur
-    if (lane && gA.sel >= 0) {
-        autom::Key k = lane->keys[size_t(gA.sel)];
-        static const char* modes[] = {"Bézier", "Linéaire", "Palier"};
-        int m = int(k.mode);
+    ImGui::SameLine();
+    keyNav(*this, T, gA.target);
+    // clés sélectionnées : interpolation, Easy Ease, position, valeur
+    const std::string me = ownerOf(tid, gA.target);
+    int one = gC.owner == me && gC.keys.size() == 1 && lane && gC.keys[0] < int(lane->keys.size()) ? gC.keys[0] : -1;
+    if (lane && gC.owner == me && !gC.keys.empty()) {
         ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("Clé %d :", gA.sel + 1);
+        if (one >= 0) ImGui::TextDisabled("Clé %d :", one + 1);
+        else ImGui::TextDisabled("%zu clés :", gC.keys.size());
         ImGui::SameLine();
-        if (skeuo::segmented("amode", modes, 3, &m))
-            editLanes(*this, tid, "Interpolation", false, [&](auto& M) { if (auto* l = findLane(M, gA.target)) l->keys[size_t(gA.sel)].mode = autom::Mode(m); });
-        ImGui::SameLine();
-        if (ImGui::Button("Lisser"))
-            editLanes(*this, tid, "Lisser la clé", false, [&](auto& M) { if (auto* l = findLane(M, gA.target)) autom::smoothHandles(*l, size_t(gA.sel)); });
-        ImGui::SameLine();
-        float pb = float(k.b);
-        double lo = gA.sel > 0 ? lane->keys[size_t(gA.sel - 1)].b + 1e-3 : 0, hi = gA.sel + 1 < int(lane->keys.size()) ? lane->keys[size_t(gA.sel + 1)].b - 1e-3 : 1e6;
-        ImGui::SetNextItemWidth(110 * s);
-        int bar = int(k.b / P.barBeats()) + 1;
-        double inBar = std::fmod(k.b, P.barBeats()) + 1;
-        char fmt[48];
-        std::snprintf(fmt, sizeof fmt, "Mes. %d · %.2f", bar, inBar);
-        if (ImGui::DragFloat("##apos", &pb, 0.05f, float(lo), float(hi), fmt))
-            editLanes(*this, tid, "akpos", true, [&](auto& M) { if (auto* l = findLane(M, gA.target)) l->keys[size_t(gA.sel)].b = std::clamp<double>(pb, lo, hi); });
-        ImGui::SameLine();
-        float rv = autom::toReal(gA.target, k.v);
-        auto rg = autom::rangeOf(gA.target);
-        ImGui::SetNextItemWidth(110 * s);
-        std::string vf = fmtValue(gA.target, k.v);
-        if (ImGui::DragFloat("##aval", &rv, (rg.hi - rg.lo) / 400, rg.lo, rg.hi, vf.c_str(), rg.log ? ImGuiSliderFlags_Logarithmic : 0))
-            editLanes(*this, tid, "akval", true, [&](auto& M) { if (auto* l = findLane(M, gA.target)) l->keys[size_t(gA.sel)].v = autom::toNorm(gA.target, rv); });
-        ImGui::SameLine();
-        if (ImGui::Button(ICON_PLAY " Écouter")) {
-            audio().seek(std::max(0.0, k.b - P.barBeats()));
-            audio().play();
+        if (one >= 0) {
+            autom::Key k = lane->keys[size_t(one)];
+            static const char* modes[] = {"Bézier", "Linéaire", "Maintien"};
+            int m = int(k.mode);
+            if (skeuo::segmented("amode", modes, 3, &m))
+                editSel(*this, tid, gA.target, "Interpolation", [&](autom::Lane& l, std::vector<int>&) { l.keys[size_t(one)].mode = autom::Mode(m); });
+            ImGui::SameLine();
         }
+        if (ImGui::Button("Easy Ease")) easeSel(*this, tid, gA.target, true, true);
+        tooltip("F9 — vitesse nulle aux clés (influence 33 %)");
         ImGui::SameLine();
-        if (ImGui::Button(ICON_X " Supprimer")) {
-            int idx = gA.sel;
-            editLanes(*this, tid, "Supprimer la clé", false, [&](auto& M) { if (auto* l = findLane(M, gA.target)) l->keys.erase(l->keys.begin() + idx); });
-            gA.sel = -1;
+        if (ImGui::Button("Entrant")) easeSel(*this, tid, gA.target, true, false);
+        tooltip("Easy Ease entrant (Maj+F9)");
+        ImGui::SameLine();
+        if (ImGui::Button("Sortant")) easeSel(*this, tid, gA.target, false, true);
+        tooltip("Easy Ease sortant (Ctrl+Maj+F9)");
+        ImGui::SameLine();
+        if (ImGui::Button("Auto-Bézier"))
+            editSel(*this, tid, gA.target, "Auto-Bézier", [](autom::Lane& l, std::vector<int>& sel) {
+                for (int i : sel) { l.keys[size_t(i)].mode = autom::Mode::Bezier; autom::autoBezier(l, size_t(i)); }
+            });
+        ImGui::SameLine();
+        if (one >= 0) {
+            autom::Key k = lane->keys[size_t(one)];
+            float pb = float(k.b);
+            double lo = one > 0 ? lane->keys[size_t(one - 1)].b + 1e-3 : 0, hi = one + 1 < int(lane->keys.size()) ? lane->keys[size_t(one + 1)].b - 1e-3 : 1e6;
+            ImGui::SetNextItemWidth(110 * s);
+            char fmt[48];
+            std::snprintf(fmt, sizeof fmt, "Mes. %d · %.2f", int(k.b / P.barBeats()) + 1, std::fmod(k.b, P.barBeats()) + 1);
+            if (ImGui::DragFloat("##apos", &pb, 0.05f, float(lo), float(hi), fmt))
+                editLanes(*this, tid, "akpos", true, [&](auto& M) { if (auto* l = findLane(M, gA.target)) l->keys[size_t(one)].b = std::clamp<double>(pb, lo, hi); });
+            ImGui::SameLine();
+            float rv = autom::toReal(gA.target, k.v);
+            auto rg = autom::rangeOf(gA.target);
+            ImGui::SetNextItemWidth(110 * s);
+            std::string vf;
+            for (char c : fmtValue(gA.target, k.v)) { vf += c; if (c == '%') vf += '%'; }   // format ImGui : « % » → « %% »
+            if (ImGui::DragFloat("##aval", &rv, (rg.hi - rg.lo) / 400, rg.lo, rg.hi, vf.c_str(), rg.log ? ImGuiSliderFlags_Logarithmic : 0))
+                editLanes(*this, tid, "akval", true, [&](auto& M) { if (auto* l = findLane(M, gA.target)) l->keys[size_t(one)].v = autom::toNorm(gA.target, rv); });
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_PLAY " Écouter")) {
+                audio().seek(std::max(0.0, k.b - P.barBeats()));
+                audio().play();
+            }
+            ImGui::SameLine();
         }
+        if (ImGui::Button(ICON_X " Supprimer")) deleteSel(*this, tid, gA.target);
     } else {
-        ImGui::TextDisabled("Double-clic : ajouter une clé · glisser : déplacer (Maj : libre) · poignées : courbure (Alt : indépendantes) · clic droit : supprimer");
+        ImGui::TextDisabled("Clic : sélection (Maj : +) · glisser le vide : rectangle · Ctrl+clic clé : linéaire/Bézier · F9 : Easy Ease · "
+                            "double-clic / clic droit : point · rond : tension · J/K : clés");
     }
     if (!ImGui::IsAnyItemActive()) doc.endCoalesce();
 
@@ -321,8 +943,6 @@ void App::automationPanel() {
     auto X = [&](double b) { return o.x + float(b) * ppb; };
     auto Y = [&](float v) { return y1 - v * (y1 - y0); };
     auto Bof = [&](float x) { return std::max(0.0, double(x - o.x) / ppb); };
-    auto Vof = [&](float y) { return std::clamp((y1 - y) / (y1 - y0), 0.f, 1.f); };
-    ImU32 tc = hexColor(effectiveTrackColor(P, T));
     float vx0 = o.x + ImGui::GetScrollX(), vx1 = vx0 + canvasW;
     // fond, grille des mesures, graduations de valeur
     dl->AddRectFilled(ImVec2(vx0, o.y), ImVec2(vx1, o.y + H), col::rgb(24, 24, 27));
@@ -350,142 +970,23 @@ void App::automationPanel() {
         for (float x = vx0; x <= vx1; x += 4 * s) pts.push_back(ImVec2(x, Y(autom::eval(l, Bof(x), 0.5f))));
         dl->AddPolyline(pts.data(), int(pts.size()), col::rgb(255, 255, 255, 30), 0, 1 * s);
     }
-    // courbe éditée : remplissage + trait
-    bool active = lane && lane->on;
-    ImU32 lineC = active ? mixColor(tc, IM_COL32_WHITE, 0.25f) : col::ink3;
-    {
-        std::vector<ImVec2> pts;
-        for (float x = vx0; x <= vx1 + 2 * s; x += 2 * s) pts.push_back(ImVec2(x, Y(lane ? autom::eval(*lane, Bof(x), def) : def)));
-        for (size_t i = 0; i + 1 < pts.size(); ++i) {
-            ImU32 fc = (tc & 0x00ffffff) | (active ? 0x30000000u : 0x14000000u);
-            dl->AddQuadFilled(pts[i], pts[i + 1], ImVec2(pts[i + 1].x, y1), ImVec2(pts[i].x, y1), fc);
-        }
-        dl->AddPolyline(pts.data(), int(pts.size()), lineC, 0, (lane ? 2.f : 1.f) * s);
-        if (!lane) dl->AddText(ImVec2(vx0 + 60 * s, Y(def) - 18 * s), col::ink3, ("Valeur fixe de la piste : " + fmtValue(gA.target, def)).c_str());
-    }
+    if (!lane) dl->AddText(ImVec2(vx0 + 60 * s, Y(def) - 18 * s), col::ink3, ("Valeur fixe de la piste : " + fmtValue(gA.target, def)).c_str());
     // boucle et tête de lecture
     if (P.loopOn) {
         dl->AddRectFilled(ImVec2(X(P.loopS), o.y), ImVec2(X(P.loopE), o.y + ruler), col::rgb(10, 132, 255, 70));
     }
     double ph = audio().position();
     dl->AddLine(ImVec2(X(ph), o.y), ImVec2(X(ph), o.y + H), col::rgb(255, 69, 58), 1.5f * s);
-    if (lane && audio().playing()) {
-        float v = autom::eval(*lane, ph, def);
-        dl->AddCircleFilled(ImVec2(X(ph), Y(v)), 4 * s, col::rgb(255, 69, 58));
-    }
 
-    // clés et poignées
-    ImGui::SetCursorScreenPos(o);
-    ImGui::InvisibleButton("##acv", ImVec2(std::max(W, canvasW), H), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
-    bool hovered = ImGui::IsItemHovered();
-    ImVec2 mp = ImGui::GetIO().MousePos;
-    float hr = 6 * s;
-    auto inHandle = [&](const autom::Key& k) { return ImVec2(X(k.b + k.ix), Y(k.v + k.iy)); };
-    auto outHandle = [&](const autom::Key& k) { return ImVec2(X(k.b + k.ox), Y(k.v + k.oy)); };
-    auto near2 = [&](ImVec2 p) { float dx = p.x - mp.x, dy = p.y - mp.y; return dx * dx + dy * dy <= hr * hr * 2.2f; };
-    int hitKey = -1, hitHandle = 0;
-    if (lane) {
-        for (size_t i = 0; i < lane->keys.size(); ++i) {
-            const auto& k = lane->keys[i];
-            bool sel = int(i) == gA.sel;
-            if (sel) {
-                if (i > 0 && lane->keys[i - 1].mode == autom::Mode::Bezier) {
-                    ImVec2 h = inHandle(k);
-                    dl->AddLine(ImVec2(X(k.b), Y(k.v)), h, col::ink2, 1 * s);
-                    dl->AddCircleFilled(h, hr * 0.7f, col::ink);
-                    if (hovered && near2(h)) { hitKey = int(i); hitHandle = 2; }
-                }
-                if (i + 1 < lane->keys.size() && k.mode == autom::Mode::Bezier) {
-                    ImVec2 h = outHandle(k);
-                    dl->AddLine(ImVec2(X(k.b), Y(k.v)), h, col::ink2, 1 * s);
-                    dl->AddCircleFilled(h, hr * 0.7f, col::ink);
-                    if (hovered && near2(h)) { hitKey = int(i); hitHandle = 3; }
-                }
-            }
-            ImVec2 c(X(k.b), Y(k.v));
-            ImVec2 dia[4] = {ImVec2(c.x, c.y - hr), ImVec2(c.x + hr, c.y), ImVec2(c.x, c.y + hr), ImVec2(c.x - hr, c.y)};
-            dl->AddConvexPolyFilled(dia, 4, sel ? col::accent : lineC);
-            dl->AddPolyline(dia, 4, IM_COL32(0, 0, 0, 160), ImDrawFlags_Closed, 1 * s);
-            if (hovered && hitHandle == 0 && near2(c)) hitKey = int(i);
-        }
-    }
-    auto snapB = [&](double b) {
-        if (!gA.snap || ImGui::GetIO().KeyShift || ed.snap <= 0) return b;
-        return std::round(b / ed.snap) * ed.snap;
-    };
-    std::string target = gA.target;
-    // ajout : double-clic ou Ctrl+clic sur le vide
-    if (hovered && hitKey < 0 &&
-        (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) || (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::GetIO().KeyCtrl))) {
-        double b = snapB(Bof(mp.x));
-        float v = Vof(mp.y);
-        int newSel = 0;
-        editLanes(*this, tid, "Ajouter une clé", false, [&](auto& M) {
-            autom::Lane* l = findLane(M, target);
-            if (!l) { M.push_back({target, true, {}}); l = &M.back(); }
-            for (auto& k : l->keys)
-                if (std::fabs(k.b - b) < 1e-6) { k.v = v; return; }
-            autom::Key k;
-            k.b = b;
-            k.v = v;
-            l->keys.push_back(k);
-            l->sort();
-            for (size_t i = 0; i < l->keys.size(); ++i)
-                if (l->keys[i].b == b) { newSel = int(i); autom::smoothHandles(*l, i); }
-        });
-        gA.sel = newSel;
-        gA.drag = 0;
-    } else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        gA.sel = hitKey;
-        gA.drag = hitKey >= 0 ? (hitHandle ? hitHandle : 1) : 0;
-    }
-    if (hovered && hitKey >= 0 && hitHandle == 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-        int idx = hitKey;
-        editLanes(*this, tid, "Supprimer la clé", false, [&](auto& M) { if (auto* l = findLane(M, target)) l->keys.erase(l->keys.begin() + idx); });
-        gA.sel = -1;
-    }
-    if (gA.drag && lane && gA.sel >= 0 && gA.sel < int(lane->keys.size()) && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2)) {
-            int i = gA.sel, mode = gA.drag;
-            bool alt = ImGui::GetIO().KeyAlt;
-            double mb = Bof(mp.x);
-            float mv = Vof(mp.y);
-            float rawV = (y1 - mp.y) / (y1 - y0);
-            editLanes(*this, tid, "akdrag" + tid + target, true, [&](auto& M) {
-                autom::Lane* l = findLane(M, target);
-                if (!l || i >= int(l->keys.size())) return;
-                autom::Key& k = l->keys[size_t(i)];
-                if (mode == 1) {
-                    double lo = i > 0 ? l->keys[size_t(i - 1)].b + 1e-3 : 0, hi = i + 1 < int(l->keys.size()) ? l->keys[size_t(i + 1)].b - 1e-3 : 1e9;
-                    k.b = std::clamp(snapB(mb), lo, hi);
-                    k.v = mv;
-                } else if (mode == 3) {
-                    k.ox = float(std::max(0.0, mb - k.b));
-                    k.oy = rawV - k.v;
-                    if (!alt && k.ox > 1e-4f) k.iy = k.oy / k.ox * k.ix;   // tangente continue
-                } else {
-                    k.ix = float(std::min(0.0, mb - k.b));
-                    k.iy = rawV - k.v;
-                    if (!alt && k.ix < -1e-4f) k.oy = k.iy / k.ix * k.ox;
-                }
-            });
-        }
-        float tv = gA.drag == 1 ? Vof(mp.y) : lane->keys[size_t(gA.sel)].v;
-        ImGui::SetTooltip("%s", fmtValue(target, tv).c_str());
-    } else if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        gA.drag = 0;
-    }
-    if (hovered && !gA.drag) {
-        float v = lane ? autom::eval(*lane, Bof(mp.x), def) : def;
-        if (hitKey >= 0) ImGui::SetTooltip("%s (%s)", fmtValue(target, lane->keys[size_t(hitKey)].v).c_str(), hitHandle ? "poignée" : "clé");
-        else if (ImGui::GetIO().KeyCtrl) ImGui::SetTooltip("Ajouter : %s", fmtValue(target, Vof(mp.y)).c_str());
-        else (void)v;
-    }
-    if (ImGui::IsWindowFocused() && gA.sel >= 0 && lane && (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
-        int idx = gA.sel;
-        editLanes(*this, tid, "Supprimer la clé", false, [&](auto& M) { if (auto* l = findLane(M, target)) l->keys.erase(l->keys.begin() + idx); });
-        gA.sel = -1;
-    }
+    // courbe, clés, poignées, tensions : éditeur partagé avec les couloirs des pistes
+    CurveGeom g;
+    g.a = o;
+    g.b = ImVec2(o.x + std::max(W, canvasW), o.y + H);
+    g.x0 = o.x;
+    g.ppb = ppb;
+    g.y0 = y0;
+    g.y1 = y1;
+    curveEdit(*this, tid, gA.target, g);
     ImGui::EndChild();
 
     ImGui::SameLine(0, 12 * s);
@@ -495,7 +996,7 @@ void App::automationPanel() {
     ImGui::TextDisabled("Courbes de la piste :");
     for (auto& l : L) {
         std::string lab = std::string(l.target == gA.target ? "▶ " : "") + labelOf(T, l.target) + " (" + std::to_string(l.keys.size()) + ")";
-        if (ImGui::Selectable(lab.c_str(), l.target == gA.target)) { gA.target = l.target; gA.sel = -1; }
+        if (ImGui::Selectable(lab.c_str(), l.target == gA.target)) gA.target = l.target;
     }
     if (L.empty()) ImGui::TextDisabled("aucune");
     ImGui::EndChild();
@@ -527,7 +1028,9 @@ void automationTestAction(App& A, const std::string& spec) {
     });
     gA.track = A.doc.selTrack;
     gA.target = target;
-    gA.sel = keys.empty() ? -1 : 1 % int(keys.size());
+    gC.owner = ownerOf(A.doc.selTrack, target);
+    gC.keys.clear();
+    if (!keys.empty()) gC.keys.push_back(1 % int(keys.size()));
     A.panels.show(P_Automation);
 }
 

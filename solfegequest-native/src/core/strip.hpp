@@ -27,6 +27,17 @@ struct Params {
                cut < 0.99f || lowcut > 0.001f || comp > 0.001f;
     }
     bool sends() const { return rev > 0.001f || del > 0.001f || amb > 0.001f; }
+    // Réglage n° k dans l'ordre des cibles d'automation (autom::kStripIds) :
+    // bright, trem, rot, drive, res, cut, lowcut, comp, rev, del, amb.
+    static constexpr float Params::* kFields[11] = {&Params::bright, &Params::trem, &Params::rot, &Params::drive, &Params::res, &Params::cut,
+                                                    &Params::lowcut, &Params::comp, &Params::rev, &Params::del, &Params::amb};
+    float* field(int k) { return k >= 0 && k < 11 ? &(this->*kFields[k]) : nullptr; }
+    // Valeur au repos d'un réglage (avant l'automation) ; la brillance absente vaut son défaut.
+    float value(int k) const {
+        if (k < 0 || k >= 11) return 0;
+        if (k == 0 && bright < 0) return brightDef;
+        return this->*kFields[k];
+    }
 };
 
 struct Biquad {

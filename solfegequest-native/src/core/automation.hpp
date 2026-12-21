@@ -108,10 +108,21 @@ inline float toNorm(const std::string& target, float x) {
 }
 
 // Cible décodée pour le fil audio (sans chaîne de caractères).
-struct Target { enum Kind : unsigned char { Vol, Pan, EqLow, EqMid, EqHigh, EqFreq, Fx, Amp, None } kind = None; int unit = 0, knob = 0; };
+// Moteur sonore (tranche de la 1.6, strip::Params) : réglages d'instrument « p.* » et de mixage « mix.* ».
+// L'ordre suit strip::K.
+inline constexpr const char* kStripIds[] = {"p.bright", "p.trem", "p.rot", "p.drive", "p.res", "mix.cut", "mix.lowcut", "mix.comp", "mix.rev", "mix.del", "mix.amb"};
+inline constexpr int kStripCount = int(sizeof kStripIds / sizeof kStripIds[0]);
+inline int stripIndex(const std::string& s) {
+    for (int i = 0; i < kStripCount; ++i)
+        if (s == kStripIds[i]) return i;
+    return -1;
+}
+
+struct Target { enum Kind : unsigned char { Vol, Pan, EqLow, EqMid, EqHigh, EqFreq, Fx, Amp, Strip, None } kind = None; int unit = 0, knob = 0; };
 inline Target parseTarget(const std::string& s) {
     Target t;
-    if (s == "vol") t.kind = Target::Vol;
+    if (int si = stripIndex(s); si >= 0) { t.kind = Target::Strip; t.knob = si; }
+    else if (s == "vol") t.kind = Target::Vol;
     else if (s == "pan") t.kind = Target::Pan;
     else if (s == "eq.low") t.kind = Target::EqLow;
     else if (s == "eq.mid") t.kind = Target::EqMid;
@@ -125,6 +136,157 @@ inline Target parseTarget(const std::string& s) {
         if (std::sscanf(s.c_str() + 4, "%d", &k) == 1 && k >= 0 && k < 9) { t.kind = Target::Amp; t.knob = k; }
     }
     return t;
+}
+
+// ---------------------------------------------------------------- opérations façon After Effects / FL Studio
+// Pente « auto-Bézier » (After Effects) : tangente parallèle à la corde des voisines, plate aux extrémités.
+inline void autoBezier(Lane& l, size_t i) {
+    auto& K = l.keys;
+    if (i >= K.size()) return;
+    Key& k = K[i];
+    double prev = i > 0 ? k.b - K[i - 1].b : 0, next = i + 1 < K.size() ? K[i + 1].b - k.b : 0;
+    double m = 0;
+    if (i > 0 && i + 1 < K.size() && K[i + 1].b - K[i - 1].b > 1e-9) m = (K[i + 1].v - K[i - 1].v) / (K[i + 1].b - K[i - 1].b);
+    k.ix = -float(std::max(0.0, prev) / 3);
+    k.ox = float(std::max(0.0, next) / 3);
+    k.iy = float(m * k.ix);
+    k.oy = float(m * k.ox);
+}
+
+// Poignées d'un segment qui reproduisent une droite (pour garder « linéaire » l'autre extrémité).
+inline void straightOut(Lane& l, size_t i) {
+    if (i + 1 >= l.keys.size()) return;
+    Key& a = l.keys[i];
+    const Key& c = l.keys[i + 1];
+    a.ox = float((c.b - a.b) / 3);
+    a.oy = (c.v - a.v) / 3;
+}
+inline void straightIn(Lane& l, size_t i) {
+    if (i == 0 || i >= l.keys.size()) return;
+    Key& c = l.keys[i];
+    const Key& a = l.keys[i - 1];
+    c.ix = -float((c.b - a.b) / 3);
+    c.iy = -(c.v - a.v) / 3;
+}
+
+// Easy Ease (F9), Easy Ease entrant (Maj+F9), sortant (Ctrl+Maj+F9) : vitesse nulle, influence 33 %.
+inline void easeKey(Lane& l, size_t i, bool in, bool out) {
+    auto& K = l.keys;
+    if (i >= K.size()) return;
+    if (in && i > 0) {
+        Key& p = K[i - 1];
+        if (p.mode != Mode::Bezier) { p.mode = Mode::Bezier; straightOut(l, i - 1); }
+        K[i].ix = -float((K[i].b - p.b) / 3);
+        K[i].iy = 0;
+    }
+    if (out && i + 1 < K.size()) {
+        Key& k = K[i];
+        if (k.mode != Mode::Bezier) { k.mode = Mode::Bezier; straightIn(l, i + 1); }
+        k.ox = float((K[i + 1].b - k.b) / 3);
+        k.oy = 0;
+    }
+}
+
+// Ctrl+clic sur une clé (After Effects) : linéaire ↔ auto-Bézier, en entrée comme en sortie.
+inline void toggleLinear(Lane& l, size_t i) {
+    auto& K = l.keys;
+    if (i >= K.size()) return;
+    const bool last = i + 1 == K.size();
+    bool lin = last ? (i > 0 && K[i - 1].mode == Mode::Linear) : K[i].mode == Mode::Linear;
+    if (lin) {
+        K[i].mode = Mode::Bezier;
+        autoBezier(l, i);
+        if (i > 0 && K[i - 1].mode != Mode::Bezier) { K[i - 1].mode = Mode::Bezier; straightOut(l, i - 1); }
+        if (i + 1 < K.size()) straightIn(l, i + 1);
+    } else {
+        K[i].mode = Mode::Linear;
+        if (last && i > 0) K[i - 1].mode = Mode::Linear;
+        else if (i > 0 && K[i - 1].mode == Mode::Bezier) straightIn(l, i);
+    }
+}
+
+// Ctrl+Alt+clic (After Effects : clé maintenue) : palier ↔ linéaire.
+inline void toggleHold(Lane& l, size_t i) {
+    if (i >= l.keys.size()) return;
+    l.keys[i].mode = l.keys[i].mode == Mode::Hold ? Mode::Linear : Mode::Hold;
+}
+
+// Tension d'un segment (rond au milieu de la courbe, façon FL Studio) : −1 départ rapide, 0 droite, +1 départ lent.
+inline float segmentTension(const Lane& l, size_t i) {
+    if (i + 1 >= l.keys.size() || l.keys[i].mode != Mode::Bezier) return 0;
+    float dv = l.keys[i + 1].v - l.keys[i].v;
+    if (std::fabs(dv) < 1e-5f) return 0;
+    float u = l.keys[i].oy / (dv * 2 / 3);
+    return std::clamp(1 - 2 * u, -1.f, 1.f);
+}
+inline void setSegmentTension(Lane& l, size_t i, float t) {
+    if (i + 1 >= l.keys.size()) return;
+    Key& a = l.keys[i];
+    Key& c = l.keys[i + 1];
+    t = std::clamp(t, -1.f, 1.f);
+    float span = float(c.b - a.b), dv = c.v - a.v, u = (1 - t) / 2;
+    a.mode = Mode::Bezier;
+    a.ox = span / 3;
+    c.ix = -span / 3;
+    a.oy = dv * u * 2 / 3;
+    c.iy = -dv * (1 - u) * 2 / 3;
+}
+
+// Ajoute (ou remplace) une clé ; renvoie son indice.
+inline size_t addKey(Lane& l, double b, float v) {
+    for (size_t i = 0; i < l.keys.size(); ++i)
+        if (std::fabs(l.keys[i].b - b) < 1e-6) { l.keys[i].v = v; return i; }
+    Key k;
+    k.b = std::max(0.0, b);
+    k.v = std::clamp(v, 0.f, 1.f);
+    l.keys.push_back(k);
+    l.sort();
+    for (size_t i = 0; i < l.keys.size(); ++i)
+        if (l.keys[i].b == k.b) { smoothHandles(l, i); return i; }
+    return 0;
+}
+inline int keyAt(const Lane& l, double b, double tol = 1e-3) {
+    for (size_t i = 0; i < l.keys.size(); ++i)
+        if (std::fabs(l.keys[i].b - b) <= tol) return int(i);
+    return -1;
+}
+// Clé précédente / suivante (J / K dans After Effects)
+inline double prevKey(const Lane& l, double b) {
+    double r = -1;
+    for (auto& k : l.keys)
+        if (k.b < b - 1e-6) r = k.b;
+    return r;
+}
+inline double nextKey(const Lane& l, double b) {
+    for (auto& k : l.keys)
+        if (k.b > b + 1e-6) return k.b;
+    return -1;
+}
+
+// Déplacement d'une sélection de clés (depuis l'état au début du glisser) ; met à jour les indices sélectionnés.
+inline void moveKeys(Lane& l, const std::vector<Key>& orig, std::vector<int>& sel, double db, float dv) {
+    std::vector<std::pair<Key, bool>> t;
+    t.reserve(orig.size());
+    for (size_t i = 0; i < orig.size(); ++i) {
+        bool s = std::find(sel.begin(), sel.end(), int(i)) != sel.end();
+        Key k = orig[i];
+        if (s) { k.b = std::max(0.0, k.b + db); k.v = std::clamp(k.v + dv, 0.f, 1.f); }
+        t.push_back({k, s});
+    }
+    std::stable_sort(t.begin(), t.end(), [](auto& a, auto& b) { return a.first.b < b.first.b; });
+    l.keys.clear();
+    sel.clear();
+    for (size_t i = 0; i < t.size(); ++i) {
+        l.keys.push_back(t[i].first);
+        if (t[i].second) sel.push_back(int(i));
+    }
+    // poignées bornées à l'intervalle voisin
+    for (size_t i = 0; i < l.keys.size(); ++i) {
+        Key& k = l.keys[i];
+        double prev = i > 0 ? k.b - l.keys[i - 1].b : 1e9, next = i + 1 < l.keys.size() ? l.keys[i + 1].b - k.b : 1e9;
+        if (-k.ix > prev) { float r = float(prev / -k.ix); k.ix *= r; k.iy *= r; }
+        if (k.ox > next) { float r = float(next / k.ox); k.ox *= r; k.oy *= r; }
+    }
 }
 
 // ---------------------------------------------------------------- JSON

@@ -1,6 +1,7 @@
 // Application : écrans (Accueil, Éducation, Studio, Composition), barre du haut, raccourcis.
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
 
 #include "panels.hpp"
@@ -103,6 +104,9 @@ public:
     void browserPanel();
     void chordsPanel();
     void automationPanel();                   // automation_ui.cpp
+    void autoLaneHeader(const std::string& tid, ImVec2 a, ImVec2 b);
+    void autoLaneCurve(const std::string& tid, ImVec2 a, ImVec2 b, float x0, float ppb);
+    std::map<std::string, std::string> autoLanes_;   // couloirs d'automation ouverts dans Pistes : piste → réglage
     void drummerPanel();                      // drummer_ui.cpp
     void drumStepSeq(Track& t, Region& r);
     void mkDrummer();
@@ -141,6 +145,7 @@ public:
 
 App& app();
 void automationTestAction(App& a, const std::string& spec);
+bool curveKeysHot();   // une courbe d'automation a la main sur le clavier (F9, Suppr, Ctrl+C/V…)
 void scoreTestAction(App& a, const std::string& spec);
 void scoreTextTestAction(App& a, const std::string& text);     // « text=do4(noire) ré\\n… »
 std::string rhythmLabelFr(double beats);        // « 8 8 4/do4 mi sol/0/0 »   // banc d'essai : « vol:0,0.2|8,0.9 »

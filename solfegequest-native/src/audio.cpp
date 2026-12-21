@@ -154,7 +154,7 @@ struct Snapshot {
     struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; std::shared_ptr<fx::ChainDesc> fx; uint64_t fxHash = 0;
                 std::shared_ptr<const audio::bank::MappedSoundBank> bank;
                 // bus : la piste est rendue dans son propre tampon (effets, égaliseur ou automation)
-                bool bus = false, fader = false, eqOn = false;
+                bool bus = false, fader = false, eqOn = false, stripAuto = false;
                 float vol = 0.78f, pan = 0;
                 autom::EqParams eq;
                 std::vector<Lane> lanes;
@@ -955,6 +955,7 @@ void Audio::update(const Project& p) {
                 if (tg.kind == autom::Target::None) continue;
                 if (tg.kind == autom::Target::Vol || tg.kind == autom::Target::Pan) tr.fader = true;
                 if (tg.kind >= autom::Target::EqLow && tg.kind <= autom::Target::EqFreq) tr.eqOn = true;
+                if (tg.kind == autom::Target::Strip) tr.stripAuto = true;
                 tr.lanes.push_back({tg, std::move(l)});
             }
         tr.eqOn = tr.eqOn || tr.eq.on;
@@ -1003,7 +1004,7 @@ void Audio::update(const Project& p) {
             }
         }
         if (tr.fader) tr.gl = tr.gr = 1;   // gain et panoramique appliqués après les effets (fader automatisé)
-        tr.bus = tr.fx || tr.eqOn || tr.fader || tr.sp.active() || tr.sp.sends();
+        tr.bus = tr.fx || tr.eqOn || tr.fader || tr.sp.active() || tr.sp.sends() || tr.stripAuto;
         s->tracks.push_back(tr);
         for (auto& r : t.regions)
             if (r.extra.contains("wav") && r.extra["wav"].is_string())
@@ -1466,7 +1467,7 @@ void Audio::render(float* out, uint32_t frames) {
     double here = pos_.load();
     for (int t = 0; t < nTr; ++t) {
         const auto& tr = s->tracks[size_t(t)];
-        if (!tr.bus) continue;
+        if (!tr.bus) { sendLv_[size_t(t)] = {0, 0, 0}; continue; }
         float* b = tbuf(t);
         double b0 = nseg ? segs[0].p0 : here;
         auto valueAt = [&](autom::Target::Kind k, double beat, float def) {
@@ -1474,7 +1475,16 @@ void Audio::render(float* out, uint32_t frames) {
                 if (l.tgt.kind == k) return autom::eval(l.lane, beat, def);
             return def;
         };
-        if (tr.sp.active()) (*strips_)[size_t(t)].process(tr.sp, b, frames, float(kRate));
+        // moteur sonore : réglages de la tranche suivant leurs courbes (valeur au début du bloc)
+        strip::Params sp = tr.sp;
+        if (tr.stripAuto)
+            for (auto& l : tr.lanes)
+                if (l.tgt.kind == autom::Target::Strip)
+                    if (float* f = sp.field(l.tgt.knob)) {
+                        *f = autom::eval(l.lane, b0, tr.sp.value(l.tgt.knob));
+                        if (l.tgt.knob == 0 && tr.sp.bright < 0) sp.brightDef = 0.5f;
+                    }
+        if (sp.active()) (*strips_)[size_t(t)].process(sp, b, frames, float(kRate));
         if (tr.eqOn) {
             float lo = autom::toReal("eq.low", valueAt(autom::Target::EqLow, b0, autom::toNorm("eq.low", tr.eq.low)));
             float mi = autom::toReal("eq.mid", valueAt(autom::Target::EqMid, b0, autom::toNorm("eq.mid", tr.eq.mid)));
@@ -1533,12 +1543,22 @@ void Audio::render(float* out, uint32_t frames) {
         }
         tl[t] = tr.fader ? pk : std::max(tl[t], pk);
         // envois (après le fader, comme la 1.6)
-        if (tr.sp.sends()) {
-            for (uint32_t i = 0; i < frames * 2; ++i) {
-                sendR_[i] += b[i] * tr.sp.rev;
-                sendD_[i] += b[i] * tr.sp.del;
-                sendA_[i] += b[i] * tr.sp.amb;
+        // envois en rampe depuis le bloc précédent (courbes d'automation sans saut audible)
+        auto& lv = sendLv_[size_t(t)];
+        if (sp.sends() || lv[0] + lv[1] + lv[2] > 1e-4f) {
+            const float to[3] = {sp.rev, sp.del, sp.amb};
+            const float inv = frames ? 1.f / float(frames) : 0.f;
+            for (uint32_t i = 0; i < frames; ++i) {
+                float f = float(i + 1) * inv;
+                float r = lv[0] + (to[0] - lv[0]) * f, d = lv[1] + (to[1] - lv[1]) * f, a = lv[2] + (to[2] - lv[2]) * f;
+                for (int c = 0; c < 2; ++c) {
+                    float x = b[2 * i + c];
+                    sendR_[2 * i + c] += x * r;
+                    sendD_[2 * i + c] += x * d;
+                    sendA_[2 * i + c] += x * a;
+                }
             }
+            lv = {to[0], to[1], to[2]};
             anySend = true;
         }
     }

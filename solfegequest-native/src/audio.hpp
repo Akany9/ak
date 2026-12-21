@@ -194,6 +194,7 @@ private:
     std::vector<float> tbuf_;          // tampons stéréo par piste (pistes avec effets)
     std::vector<float> sendR_, sendD_, sendA_;   // bus d'envoi (réverbération, écho, ambiance)
     std::unique_ptr<std::array<strip::Strip, 64>> strips_;
+    std::array<std::array<float, 3>, kMaxTracks> sendLv_{};   // niveaux d'envoi du bloc précédent (rampe)
     std::unique_ptr<strip::Reverb<4>> rev_;
     std::unique_ptr<strip::Reverb<1>> amb_;
     std::unique_ptr<strip::Echo> echo_;

@@ -175,7 +175,10 @@ void App::playlistPanel() {
     if (iconButton("follow", ICON_TARGET, "Suivre la tête de lecture", ed.follow)) ed.follow = !ed.follow;
     panels.headerButtons(P_Playlist);
 
-    const float headW = 200 * s, rowH = 66 * s, rulerH = 24 * s;
+    const float headW = 200 * s, rowH = 66 * s, rulerH = 24 * s, laneH = 64 * s;
+    // hauteur de chaque piste : la ligne des régions + le couloir d'automation s'il est ouvert
+    std::vector<float> ty(P.tracks.size() + 1, 0.f);
+    for (size_t i = 0; i < P.tracks.size(); ++i) ty[i + 1] = ty[i] + rowH + (autoLanes_.count(P.tracks[i].id) ? laneH : 0);
     const float ppb = ed.zoom * s;
     const double bb = P.barBeats();
     const double totalBeats = std::max(P.endBeat() + bb * 16, bb * 32);
@@ -195,7 +198,7 @@ void App::playlistPanel() {
         for (size_t i = 0; i < P.tracks.size(); ++i) {
             Track& t = P.tracks[i];
             ImGui::PushID(t.id.c_str());
-            ImVec2 a(o.x, o.y + rulerH + i * rowH), b(o.x + headW, a.y + rowH);
+            ImVec2 a(o.x, o.y + rulerH + ty[i]), b(o.x + headW, a.y + rowH);
             bool sel = doc.selTrack == t.id;
             ImU32 tc = trackColor(t);
             dl->AddRectFilled(a, b, sel ? mixColor(col::rgb(38, 38, 40), tc, 0.32f) : col::rgb(38, 38, 40));
@@ -221,7 +224,11 @@ void App::playlistPanel() {
                 }
                 if (ImGui::MenuItem("Dupliquer la piste")) toDup = t.id;
                 if (hasRegionClip_ && ImGui::MenuItem("Coller la région (tête de lecture)", "Ctrl+V")) pasteRegion();
-                if (ImGui::MenuItem("Automatisation")) panels.show(P_Automation);
+                if (ImGui::MenuItem("Couloir d'automation (keyframes)", nullptr, autoLanes_.count(t.id) > 0)) {
+                    if (autoLanes_.count(t.id)) autoLanes_.erase(t.id);
+                    else autoLanes_[t.id] = "vol";
+                }
+                if (ImGui::MenuItem("Panneau Automation")) panels.show(P_Automation);
                 if (ImGui::MenuItem("Réglages (Smart Controls)")) panels.show(P_Smart);
                 trackMidiMenu(*this, t.id);
                 ImGui::Separator();
@@ -248,7 +255,7 @@ void App::playlistPanel() {
                 }
             } else {
                 ImFont* bf = theme().f.bold;
-                ImGui::PushClipRect(ImVec2(nx, a.y), ImVec2(b.x - 68 * s, b.y), true);
+                ImGui::PushClipRect(ImVec2(nx, a.y), ImVec2(b.x - 92 * s, b.y), true);
                 dl->AddText(bf, bf->FontSize, ImVec2(nx, std::round(y + (30 * s - bf->FontSize) / 2)), col::ink, t.name.c_str());
                 ImGui::PopClipRect();
                 int mch = 0;
@@ -268,7 +275,7 @@ void App::playlistPanel() {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * s, 1 * s));
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4 * s);
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3 * s, 0));
-            ImGui::SetCursorScreenPos(ImVec2(b.x - 60 * s, y + 7 * s));
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 88 * s, y + 7 * s));
             auto tbtn = [&](const char* label, bool on, const char* tip, ImU32 onCol) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(on ? onCol : IM_COL32(0, 0, 0, 0)));
                 ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(on ? (onCol == col::rec ? IM_COL32_WHITE : col::rgb(28, 28, 30)) : col::ink3));
@@ -283,6 +290,15 @@ void App::playlistPanel() {
             if (tbtn("M", t.mute, "Muet", col::rgb(229, 229, 234))) doc.edit("Muet", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->mute = !tr->mute; });
             if (tbtn("S", t.solo, "Solo", col::rgb(229, 229, 234))) doc.edit("Solo", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->solo = !tr->solo; });
             if (tbtn("R", t.arm, "Armer pour l'enregistrement", col::rec)) doc.edit("Armer", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->arm = !tr->arm; });
+            if (tbtn(ICON_ACTIVITY, autoLanes_.count(tid) > 0, "Automation : keyframes et courbes de Bézier du moteur sonore de la piste", col::accent)) {
+                if (autoLanes_.count(tid)) autoLanes_.erase(tid);
+                else {
+                    std::string first = "vol";
+                    if (t.extra.contains("auto") && t.extra["auto"].is_array() && !t.extra["auto"].empty() && t.extra["auto"][0].is_object())
+                        first = t.extra["auto"][0].value("target", std::string("vol"));
+                    autoLanes_[tid] = first;
+                }
+            }
             ImGui::PopStyleVar(3);
             ImGui::PopFont();
             // volume (curseur fin)
@@ -304,9 +320,10 @@ void App::playlistPanel() {
                 dl->AddCircleFilled(ImVec2(vx + vw * vv, vy + 1 * s), 8 * s, IM_COL32(0, 0, 0, 70));
                 dl->AddCircleFilled(ImVec2(vx + vw * vv, vy), 8 * s, IM_COL32_WHITE);
             }
+            if (autoLanes_.count(t.id)) autoLaneHeader(t.id, ImVec2(a.x, b.y), ImVec2(b.x, b.y + laneH));
             ImGui::PopID();
         }
-        ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + rulerH + P.tracks.size() * rowH));
+        ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + rulerH + ty.back()));
         ImGui::Dummy(ImVec2(headW, rowH * 3));
         if (!toDup.empty()) {
             std::string nid = newId('t');
@@ -334,7 +351,7 @@ void App::playlistPanel() {
     ImGui::SameLine(0, 0);
 
     // ---- pistes (régions)
-    ImGui::SetNextWindowContentSize(ImVec2(float(totalBeats) * ppb, rulerH + P.tracks.size() * rowH + rowH * 3));
+    ImGui::SetNextWindowContentSize(ImVec2(float(totalBeats) * ppb, rulerH + ty.back() + rowH * 3));
     ImGui::BeginChild("##lanes", ImVec2(0, avail.y), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
     scrollY = ImGui::GetScrollY();
     dl = ImGui::GetWindowDrawList();
@@ -343,7 +360,7 @@ void App::playlistPanel() {
     float viewX0 = ImGui::GetScrollX(), viewX1 = viewX0 + ws.x;
     // fond des pistes + grille
     for (size_t i = 0; i < P.tracks.size(); ++i) {
-        float y0 = o.y + rulerH + i * rowH;
+        float y0 = o.y + rulerH + ty[i];
         dl->AddRectFilled(ImVec2(wp.x, y0), ImVec2(wp.x + ws.x, y0 + rowH), doc.selTrack == P.tracks[i].id ? col::rgb(44, 44, 46) : col::rgb(38, 38, 40));
         dl->AddLine(ImVec2(wp.x, y0 + rowH - 1), ImVec2(wp.x + ws.x, y0 + rowH - 1), col::rgb(0, 0, 0, 120));
     }
@@ -359,7 +376,7 @@ void App::playlistPanel() {
     Hit hit;
     for (size_t i = 0; i < P.tracks.size(); ++i) {
         Track& t = P.tracks[i];
-        float y0 = o.y + rulerH + i * rowH + 3 * s, y1 = y0 + rowH - 6 * s;
+        float y0 = o.y + rulerH + ty[i] + 3 * s, y1 = y0 + rowH - 6 * s;
         for (auto& r : t.regions) {
             float x0 = o.x + float(r.s) * ppb, x1 = o.x + float(r.s + r.len) * ppb;
             if (x1 < wp.x || x0 > wp.x + ws.x) continue;
@@ -416,13 +433,26 @@ void App::playlistPanel() {
             }
         }
     }
+    // couloirs d'automation (avant la zone d'interaction : ils reçoivent la souris en priorité)
+    for (size_t i = 0; i < P.tracks.size(); ++i)
+        if (autoLanes_.count(P.tracks[i].id)) {
+            float ly = o.y + rulerH + ty[i] + rowH;
+            autoLaneCurve(P.tracks[i].id, ImVec2(o.x, ly), ImVec2(o.x + std::max(float(totalBeats) * ppb, ws.x), ly + laneH), o.x, ppb);
+        }
     // zone d'interaction
     ImGui::SetCursorScreenPos(ImVec2(o.x, o.y));
-    ImGui::InvisibleButton("##lanesbtn", ImVec2(std::max(1.f, float(totalBeats) * ppb), std::max(1.f, rulerH + P.tracks.size() * rowH + rowH * 3)),
+    ImGui::InvisibleButton("##lanesbtn", ImVec2(std::max(1.f, float(totalBeats) * ppb), std::max(1.f, rulerH + ty.back() + rowH * 3)),
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     bool hovered = ImGui::IsItemHovered();
     double mBeat = (mp.x - o.x) / ppb;
-    int mTrack = int(std::floor((mp.y - o.y - rulerH) / rowH));
+    int mTrack = int(P.tracks.size());
+    bool mInLane = false;
+    {
+        float rel = mp.y - o.y - rulerH;
+        if (rel < 0) mTrack = -1;
+        for (size_t i = 0; i < P.tracks.size(); ++i)
+            if (rel >= ty[i] && rel < ty[i + 1]) { mTrack = int(i); mInLane = rel - ty[i] >= rowH; break; }
+    }
     bool inRuler = mp.y < wp.y + rulerH;
     static struct { int type = 0; std::string rid; double grab = 0, s0 = 0, len0 = 0; int t0 = 0; } drag;
     if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -485,7 +515,7 @@ void App::playlistPanel() {
     }
     if (hovered && hit.edge) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     // double-clic sur une piste vide : nouvelle région de 4 mesures
-    if (hovered && !inRuler && hit.rid.empty() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && mTrack >= 0 && mTrack < int(P.tracks.size())) {
+    if (hovered && !inRuler && !mInLane && hit.rid.empty() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && mTrack >= 0 && mTrack < int(P.tracks.size())) {
         std::string tid = P.tracks[size_t(mTrack)].id, rid = newId('r');
         double st = snapDown(mBeat, bb);
         doc.edit("Nouvelle région", [&](Project& Q) {
@@ -566,12 +596,13 @@ void App::playlistPanel() {
         }
         ImGui::EndPopup();
     }
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyCtrl &&
+    const bool curveHot = curveKeysHot();   // les touches vont aux clés d'automation sélectionnées
+    if (!curveHot && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyCtrl &&
         ImGui::IsKeyPressed(ImGuiKey_V, false))
         pasteRegion();
     regionRenamePopup();
     // touches (quand le panneau a le focus)
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !doc.selRegion.empty()) {
+    if (!curveHot && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !doc.selRegion.empty()) {
         std::string rid = doc.selRegion;
         if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) {
             doc.edit("Supprimer la région", [&](Project& Q) {

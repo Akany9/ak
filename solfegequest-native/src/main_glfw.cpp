@@ -110,6 +110,8 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "bounce") sq::openBounceImport();
         if (k == "imp") sq::importTestAction(a, v);
         if (k == "auto") sq::automationTestAction(a, v);
+        if (k == "autolane" && !a.doc.selTrack.empty()) a.autoLanes_[a.doc.selTrack] = v;
+        if (k == "autolanes") for (auto& t : a.doc.P.tracks) a.autoLanes_[t.id] = v;
         if (k == "score") sq::scoreTestAction(a, v);
         if (k == "text") sq::scoreTextTestAction(a, v);
         if (k == "banktest") {  // banktest=<dossier> : banque à partir de WAV générés, vérification bit à bit, piste 4

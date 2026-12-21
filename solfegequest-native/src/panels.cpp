@@ -208,11 +208,15 @@ void Panels::toggleBar() {
     ImGui::PopStyleVar();
 }
 
+bool curveKeysHot();
+
 void Panels::shortcuts() {
     ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput) return;
+    const bool curveHot = curveKeysHot();   // F9 / Maj+F9 : Easy Ease sur les clés sélectionnées
     for (int i = 0; i < P_Count; ++i)
-        if (ImGui::IsKeyPressed(p[i].fkey, false) && io.KeyShift == p[i].shift && !io.KeyCtrl && !io.KeyAlt) toggle(PanelId(i));
+        if (curveHot && p[i].fkey == ImGuiKey_F9) continue;
+        else if (ImGui::IsKeyPressed(p[i].fkey, false) && io.KeyShift == p[i].shift && !io.KeyCtrl && !io.KeyAlt) toggle(PanelId(i));
 }
 
 json Panels::save() const {

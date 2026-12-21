@@ -96,6 +96,74 @@ int main() {
         for (size_t i = 24000; i < 48000; ++i) pk = std::max(pk, std::fabs(buf[2 * i]));
         CHECK(near(20 * std::log10(pk), -9, 0.5), "sinus 1 kHz : %f dB", 20 * std::log10(pk));
     }
+    // 6. cibles du moteur sonore (tranche de la 1.6)
+    {
+        Target a = parseTarget("mix.rev"), b = parseTarget("p.drive"), c = parseTarget("fx.1.2"), d = parseTarget("mix.nope");
+        CHECK(a.kind == Target::Strip && a.knob == 8, "mix.rev");
+        CHECK(b.kind == Target::Strip && b.knob == 3, "p.drive");
+        CHECK(c.kind == Target::Fx && c.unit == 1 && c.knob == 2, "fx.1.2 toujours reconnu");
+        CHECK(d.kind == Target::None, "cible inconnue");
+        CHECK(kStripCount == 11, "11 réglages de tranche");
+    }
+    // 7. Easy Ease (F9) : vitesse nulle aux clés, symétrie
+    {
+        Lane l{"mix.rev", true, {{0, 0.f, Mode::Linear}, {4, 1.f, Mode::Linear}, {8, 0.f, Mode::Linear}}};
+        easeKey(l, 1, true, true);
+        CHECK(l.keys[0].mode == Mode::Bezier && l.keys[1].mode == Mode::Bezier, "segments passés en Bézier");
+        CHECK(near(l.keys[1].iy, 0) && near(l.keys[1].oy, 0), "tangente plate");
+        CHECK(near(eval(l, 4, 0), 1), "valeur à la clé");
+        CHECK(eval(l, 3.9, 0) > 0.99f, "vitesse nulle à l'approche : %f", eval(l, 3.9, 0));
+        CHECK(eval(l, 2, 0) > 0.55f && eval(l, 2, 0) < 0.7f, "arrivée amortie au-dessus de la droite : %f", eval(l, 2, 0));
+        // ease in seul : la sortie reste linéaire
+        Lane m{"vol", true, {{0, 0.f, Mode::Linear}, {4, 1.f, Mode::Linear}, {8, 0.f, Mode::Linear}}};
+        easeKey(m, 1, true, false);
+        CHECK(m.keys[1].mode == Mode::Linear, "sortie inchangée");
+        CHECK(near(eval(m, 6, 0), 0.5), "sortie linéaire : %f", eval(m, 6, 0));
+    }
+    // 8. Ctrl+clic : linéaire ↔ auto-Bézier ; Ctrl+Alt : palier
+    {
+        Lane l{"vol", true, {{0, 0.f, Mode::Linear}, {4, 0.5f, Mode::Linear}, {8, 1.f, Mode::Linear}}};
+        toggleLinear(l, 1);
+        CHECK(l.keys[1].mode == Mode::Bezier, "→ Bézier");
+        CHECK(near(l.keys[1].oy / l.keys[1].ox, 0.125, 1e-4), "pente auto = corde des voisines");
+        CHECK(near(eval(l, 2, 0), 0.25, 1e-3) && near(eval(l, 6, 0), 0.75, 1e-3), "colinéaire : reste une droite (%f, %f)", eval(l, 2, 0), eval(l, 6, 0));
+        toggleLinear(l, 1);
+        CHECK(l.keys[1].mode == Mode::Linear, "→ linéaire");
+        toggleHold(l, 0);
+        CHECK(l.keys[0].mode == Mode::Hold && near(eval(l, 3, 0), 0), "palier");
+        toggleHold(l, 0);
+        CHECK(l.keys[0].mode == Mode::Linear, "palier → linéaire");
+    }
+    // 9. tension FL : 0 = droite, +1 départ lent, −1 départ rapide
+    {
+        Lane l{"vol", true, {{0, 0.f}, {4, 1.f}}};
+        setSegmentTension(l, 0, 0);
+        CHECK(near(eval(l, 1, 0), 0.25, 1e-3), "tension 0 = droite : %f", eval(l, 1, 0));
+        CHECK(near(segmentTension(l, 0), 0), "relecture 0");
+        setSegmentTension(l, 0, 1);
+        CHECK(eval(l, 1, 0) < 0.15f, "départ lent : %f", eval(l, 1, 0));
+        CHECK(near(segmentTension(l, 0), 1), "relecture +1");
+        setSegmentTension(l, 0, -1);
+        CHECK(eval(l, 1, 0) > 0.35f, "départ rapide : %f", eval(l, 1, 0));
+    }
+    // 10. clés : ajout, navigation J/K, déplacement d'une sélection
+    {
+        Lane l{"vol", true, {}};
+        addKey(l, 4, 0.5f);
+        addKey(l, 0, 0.1f);
+        size_t i = addKey(l, 8, 0.9f);
+        CHECK(l.keys.size() == 3 && i == 2, "3 clés triées");
+        CHECK(addKey(l, 4, 0.6f) == 1 && l.keys.size() == 3 && near(l.keys[1].v, 0.6), "remplacement");
+        CHECK(near(prevKey(l, 4), 0) && near(nextKey(l, 4), 8) && nextKey(l, 8) < 0 && prevKey(l, 0) < 0, "J / K");
+        CHECK(keyAt(l, 8.0005) == 2 && keyAt(l, 7) < 0, "clé à la tête de lecture");
+        std::vector<Key> orig = l.keys;
+        std::vector<int> sel = {0, 1};
+        moveKeys(l, orig, sel, 6, 0.1f);   // 0→6, 4→10 : la clé 8 passe entre les deux
+        CHECK(l.keys.size() == 3 && near(l.keys[0].b, 6) && near(l.keys[1].b, 8) && near(l.keys[2].b, 10), "réordonné");
+        CHECK(sel.size() == 2 && sel[0] == 0 && sel[1] == 2, "sélection suivie");
+        CHECK(near(l.keys[2].v, 0.7), "valeur déplacée");
+        for (auto& k : l.keys) CHECK(k.ox >= 0 && k.ix <= 0, "poignées valides");
+    }
     if (fails) { std::fprintf(stderr, "%d échec(s)\n", fails); return 1; }
     std::puts("automation : OK");
     return 0;

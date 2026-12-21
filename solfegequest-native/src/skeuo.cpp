@@ -164,7 +164,7 @@ void glossTile(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 top, ImU32 bottom, floa
 
 void iconTile(ImDrawList* dl, ImVec2 a, float size, const char* icon, ImU32 base, ImU32 fg, float rounding, bool pressed) {
     const float s = theme().scale;
-    if (rounding < 0) rounding = size * 0.24f;
+    if (rounding < 0) rounding = size * 0.225f;   // superellipse approchée (iOS)
     ImVec2 b(a.x + size, a.y + size);
     // couleur de base opaque (les fonds translucides sont posés sur un gris anthracite)
     ImVec4 bc = ImGui::ColorConvertU32ToFloat4(base);
@@ -194,16 +194,42 @@ void iconTile(ImDrawList* dl, ImVec2 a, float size, const char* icon, ImU32 base
             v.col = (v.col & 0x00FFFFFF) | (ImU32(a0 + (a1 - a0) * t) << 24);
         }
     }
-    // lumière de rebord en bas (rétro-éclairage), liseré clair en haut, bord sombre
-    dl->AddLine(ImVec2(a.x + rounding * 0.7f, b.y - 1.5f * s), ImVec2(b.x - rounding * 0.7f, b.y - 1.5f * s), (shade(0.35f) & 0x00FFFFFF) | 0x50000000, 1.f);
-    dl->AddLine(ImVec2(a.x + rounding * 0.7f, a.y + 1), ImVec2(b.x - rounding * 0.7f, a.y + 1), IM_COL32(255, 255, 255, 120), 1.f);
-    dl->AddRect(a, b, IM_COL32(0, 0, 0, 120), rounding, 0, 1.f);
-    // glyphe gravé : ombre noire décalée vers le bas, puis le tracé
+    // lueur intérieure en bas (la lumière traverse le verre et ressort par le bas, iOS 27 / verre liquide)
+    {
+        float gy = a.y + size * 0.62f;
+        int v2 = dl->VtxBuffer.Size;
+        dl->AddRectFilled(ImVec2(a.x + 1, gy), ImVec2(b.x - 1, b.y - 1), shade(0.45f), std::max(0.f, rounding - 1), ImDrawFlags_RoundCornersBottom);
+        const float h = std::max(1.f, b.y - gy);
+        for (int i = v2; i < dl->VtxBuffer.Size; ++i) {
+            ImDrawVert& v = dl->VtxBuffer[i];
+            float t = std::clamp((v.pos.y - gy) / h, 0.f, 1.f);
+            v.col = (v.col & 0x00FFFFFF) | (ImU32(70 * t * t) << 24);
+        }
+    }
+    // rebord spéculaire : liseré clair, intense en haut à gauche (source de lumière), effacé en bas à droite
+    {
+        const float lw = std::max(1.f, size * 0.022f);
+        int v3 = dl->VtxBuffer.Size;
+        dl->AddRect(ImVec2(a.x + lw * 0.5f, a.y + lw * 0.5f), ImVec2(b.x - lw * 0.5f, b.y - lw * 0.5f), IM_COL32_WHITE, rounding, 0, lw);
+        for (int i = v3; i < dl->VtxBuffer.Size; ++i) {
+            ImDrawVert& v = dl->VtxBuffer[i];
+            float u = ((v.pos.x - a.x) + (v.pos.y - a.y)) / (2 * size);   // 0 en haut à gauche, 1 en bas à droite
+            float al = u < 0.5f ? 190 * (1 - u * 2) + 30 : 30 + 60 * std::max(0.f, (u - 0.85f) / 0.15f);
+            v.col = (v.col & 0x00FFFFFF) | (ImU32(std::clamp(al, 0.f, 255.f) * (pressed ? 0.5f : 1.f)) << 24);
+        }
+    }
+    dl->AddRect(ImVec2(a.x - 0.5f, a.y - 0.5f), ImVec2(b.x + 0.5f, b.y + 0.5f), IM_COL32(0, 0, 0, 100), rounding + 0.5f, 0, 1.f);
+    // glyphe en relief : ombre douce décalée vers le bas, puis tracé en dégradé (blanc pur → légèrement teinté)
     if (icon && *icon) {
         ImVec2 ct(a.x + size / 2, a.y + size / 2 + (pressed ? 1 * s : 0));
         float gs = size * 0.56f;
-        svg::drawCentered(dl, icon, ImVec2(ct.x, ct.y + std::clamp(size * 0.035f, 1.f, 3.f * s)), gs, IM_COL32(0, 0, 0, 110), 1.f);
+        float off = std::clamp(size * 0.035f, 1.f, 3.f * s);
+        svg::drawCentered(dl, icon, ImVec2(ct.x, ct.y + off), gs, IM_COL32(0, 0, 0, 90), 1.f);
+        int v4 = dl->VtxBuffer.Size;
         svg::drawCentered(dl, icon, ct, gs, fg, 1.f);
+        if (fg == IM_COL32_WHITE)
+            ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v4, dl->VtxBuffer.Size, ImVec2(ct.x, ct.y - gs / 2), ImVec2(ct.x, ct.y + gs / 2),
+                                                          IM_COL32_WHITE, ImGui::ColorConvertFloat4ToU32(ImVec4(0.86f + 0.14f * c.x, 0.86f + 0.14f * c.y, 0.86f + 0.14f * c.z, 1)));
     }
 }
 

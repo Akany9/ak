@@ -1,6 +1,7 @@
 # Rendu 3D (Blender / Cycles) des icônes d'instruments de SolfegeQuest.
 # Modèles 100 % procéduraux (primitives, tours, extrusions) : aucun modèle ni texture externe.
-# Usage : python inst_icons.py <dossier_sortie> [taille] [échantillons] [nom...]
+# Usage : python inst_icons.py [--cutout] <dossier_sortie> [taille] [échantillons] [nom...]
+#   --cutout : PNG sans fond (instrument entier, transparence) pour l'intégration ailleurs
 #   (module « bpy » de PyPI ou : blender -b -P inst_icons.py -- <dossier_sortie> ...)
 # Puis : python pack_atlas.py <dossier_sortie> ../../assets/instart.bin
 import math
@@ -47,10 +48,17 @@ def reset():
     mr.inputs["From Min"].default_value = -1
     mr.inputs["From Max"].default_value = 1
     nt.links.new(tc.outputs["Generated"], sep.inputs[0])
-    nt.links.new(tc.outputs["Normal"] if False else tc.outputs["Generated"], sep.inputs[0])
     nt.links.new(sep.outputs["Z"], ramp.inputs[0])
-    nt.links.new(ramp.outputs[0], bg.inputs["Color"])
+    # rayons caméra : fond de studio sombre (l'image est opaque) ; reflets : dégradé lumineux
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.inputs["B"].default_value = (0.012, 0.012, 0.014, 1)
+    nt.links.new(ramp.outputs[0], mix.inputs["A"])
+    nt.links.new(lp.outputs["Is Camera Ray"], mix.inputs["Factor"])
+    nt.links.new(mix.outputs["Result"], bg.inputs["Color"])
     bg.inputs["Strength"].default_value = 0.4
+    sc.render.film_transparent = False
     return sc
 
 
@@ -73,18 +81,21 @@ def studio(accent=(1.0, 0.55, 0.2)):
 
 
 def shadow_floor(z=0.0):
-    bpy.ops.mesh.primitive_plane_add(size=30, location=(0, 0, z))
+    """sol de studio : surface sombre satinée (visible, l'icône est entièrement remplie)"""
+    bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, z))
     p = bpy.context.active_object
-    p.is_shadow_catcher = True
     p.name = "floor"
+    p.data.materials.append(mat("floormat", (0.035, 0.034, 0.036), rough=0.32))
     return p
 
 
-def world_points():
-    """sommets réels (maillage évalué : modificateurs et biseaux de courbes compris)"""
+def world_points(focus=None):
+    """sommets réels (maillage évalué : modificateurs et biseaux de courbes compris) ; focus = préfixes de noms"""
     dg = bpy.context.evaluated_depsgraph_get()
     pts = []
     for o in bpy.context.scene.objects:
+        if focus and not any(o.name.startswith(f) for f in focus):
+            continue
         if o.type in ("MESH", "CURVE") and o.name != "floor":
             oe = o.evaluated_get(dg)
             me = oe.to_mesh()
@@ -94,9 +105,11 @@ def world_points():
     return pts
 
 
-def fit_camera(az=28, el=24, lens=70, margin=1.10):
+def fit_camera(az=28, el=24, lens=70, margin=1.10, focus=None, zoom=1.0, dx=0.0, dy=0.0, persp=False):
+    """cadrage : zoom < 1 resserre sur la partie « focus » pour que l'instrument remplisse l'icône ; dx, dy décalent
+    le centre (fractions du cadre)"""
     sc = bpy.context.scene
-    pts = world_points()
+    pts = world_points(focus) or world_points()
     a, e = math.radians(az), math.radians(el)
     d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))   # de la cible vers la caméra
     fwd = -d
@@ -106,8 +119,11 @@ def fit_camera(az=28, el=24, lens=70, margin=1.10):
     ys = [p.dot(up) for p in pts]
     zs = [p.dot(fwd) for p in pts]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    ext = max(max(xs) - min(xs), max(ys) - min(ys)) * margin
-    depth = max(zs) - min(zs)
+    ext = max(max(xs) - min(xs), max(ys) - min(ys)) * margin * zoom
+    cx += dx * ext
+    cy += dy * ext
+    allz = [p.dot(fwd) for p in world_points()]
+    depth = max(allz) - min(allz)
     centre = right * cx + up * cy + fwd * ((min(zs) + max(zs)) / 2)
     cd = bpy.data.cameras.new("cam")
     cd.lens = lens
@@ -116,8 +132,22 @@ def fit_camera(az=28, el=24, lens=70, margin=1.10):
     dist = (ext / 2) / math.tan(fov / 2) + depth / 2
     cam = bpy.data.objects.new("cam", cd)
     sc.collection.objects.link(cam)
+    dist = max(dist, depth + ext)   # la caméra reste devant tout l'instrument
     cam.location = centre + d * dist
+    cd.lens = 18 / ((ext / 2) / dist)
     cam.rotation_euler = fwd.to_track_quat("-Z", "Y").to_euler()
+    if persp:   # ajustement exact en perspective : tous les sommets dans le cadre, centré par décalage optique
+        us, vs = [], []
+        for p in world_points():
+            r = p - cam.location
+            z = r.dot(fwd)
+            us.append(r.dot(right) / z)
+            vs.append(r.dot(up) / z)
+        uc, vc = (min(us) + max(us)) / 2, (min(vs) + max(vs)) / 2
+        h = max(max(us) - min(us), max(vs) - min(vs)) / 2 * margin
+        cd.lens = 18 / h
+        cd.shift_x = cd.lens * uc / 36
+        cd.shift_y = cd.lens * vc / 36
     sc.camera = cam
     cd.clip_end = dist * 4
 
@@ -140,8 +170,8 @@ def mat(name, color, metal=0.0, rough=0.4, coat=0.0, emit=None, estr=0.0, spec=0
     return m
 
 
-def wood(name, c0, c1, scale=14.0, coat=0.6, rough=0.35):
-    """bois verni : veines (texture d'ondes déformée par du bruit)"""
+def wood_proc(name, c0, c1, scale=14.0, coat=0.6, rough=0.35):
+    """bois verni procédural (repli sans textures) : veines (texture d'ondes déformée par du bruit)"""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -167,6 +197,93 @@ def wood(name, c0, c1, scale=14.0, coat=0.6, rough=0.35):
     b.inputs["Roughness"].default_value = rough
     b.inputs["Coat Weight"].default_value = coat
     b.inputs["Coat Roughness"].default_value = 0.05
+    return m
+
+
+# ---- bois réels : textures photographiques CC0 (Poly Haven) projetées en boîte et recolorées vers la teinte voulue
+TEX_DIR = os.environ.get("SQ_WOOD_TEX", os.path.join(os.path.dirname(os.path.abspath(__file__)), "textures"))
+_TEX_MEAN = {}
+
+
+def _tex(tid, suf, noncolor=False):
+    path = os.path.join(TEX_DIR, "%s_%s.jpg" % (tid, suf))
+    if not os.path.exists(path):
+        return None
+    img = bpy.data.images.load(path, check_existing=True)
+    if noncolor:
+        img.colorspace_settings.name = "Non-Color"
+    return img
+
+
+def _mean(img):
+    if img.name not in _TEX_MEAN:
+        px = img.pixels[:]
+        n = len(px) // 4
+        step = max(1, n // 20000)
+        acc = [0.0, 0.0, 0.0]
+        cnt = 0
+        for k in range(0, n, step):
+            for c in range(3):
+                acc[c] += px[4 * k + c]
+            cnt += 1
+        _TEX_MEAN[img.name] = [a / cnt for a in acc]
+    return _TEX_MEAN[img.name]
+
+
+def wood(name, c0, c1, scale=14.0, coat=0.6, rough=0.35):
+    """bois verni ; c0/c1 = teintes sombre/claire voulues. Avec les textures CC0 : grain photographique réel
+    (choisi selon la clarté), recoloré vers la teinte moyenne voulue ; sinon : veines procédurales."""
+    lum = 0.3 * c1[0] + 0.6 * c1[1] + 0.1 * c1[2]
+    tid = "lacquered_cherry_wood" if lum < 0.16 else ("oak_veneer_01" if lum < 0.5 else "cherry_veneer")
+    diff = _tex(tid, "diff")
+    if diff is None:
+        return wood_proc(name, c0, c1, scale, coat, rough)
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    k = scale / 14.0 * 1.6
+    mp.inputs["Scale"].default_value = (k, k * 0.35, k)    # grain allongé dans le sens du fil (axe Y)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+
+    def img_node(img):
+        n = nt.nodes.new("ShaderNodeTexImage")
+        n.image = img
+        n.projection = "BOX"
+        n.projection_blend = 0.25
+        nt.links.new(mp.outputs["Vector"], n.inputs["Vector"])
+        return n
+    dn = img_node(diff)
+    mean = _mean(diff)
+    want = [(a + 2 * bb) / 3 for a, bb in zip(c0, c1)]
+    tint = nt.nodes.new("ShaderNodeMix")
+    tint.data_type = "RGBA"
+    tint.blend_type = "MULTIPLY"
+    tint.inputs["Factor"].default_value = 1.0
+    tint.inputs["B"].default_value = (*[min(4.0, w / max(1e-3, mm)) for w, mm in zip(want, mean)], 1)
+    nt.links.new(dn.outputs["Color"], tint.inputs["A"])
+    nt.links.new(tint.outputs["Result"], b.inputs["Base Color"])
+    rimg = _tex(tid, "rough", True)
+    if rimg:
+        rn = img_node(rimg)
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.inputs["To Min"].default_value = rough * 0.6
+        mr.inputs["To Max"].default_value = min(1.0, rough * 1.4)
+        nt.links.new(rn.outputs["Color"], mr.inputs["Value"])
+        nt.links.new(mr.outputs["Result"], b.inputs["Roughness"])
+    else:
+        b.inputs["Roughness"].default_value = rough
+    nimg = _tex(tid, "nor", True)
+    if nimg:
+        nn = img_node(nimg)
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nm.inputs["Strength"].default_value = 0.6
+        nt.links.new(nn.outputs["Color"], nm.inputs["Color"])
+        nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    b.inputs["Coat Weight"].default_value = coat
+    b.inputs["Coat Roughness"].default_value = 0.04
     return m
 
 
@@ -434,19 +551,6 @@ def m_upright():
         box((x, -0.35, 0.33), (0.08, 0.08, 0.66), M["lacq"])
     for dx in (-0.05, 0.05):
         box((dx, -0.05, 0.05), (0.03, 0.12, 0.015), M["gold"], bev=0.004)
-
-
-def m_epiano():
-    box((0, 0.2, 0.2), (1.9, 0.75, 0.4), M["tolex"], bev=0.04)
-    box((0, 0.42, 0.42), (1.9, 0.3, 0.06), M["plastic"], bev=0.02)
-    box((0, 0.26, 0.42), (1.9, 0.03, 0.05), M["chrome"], bev=0.005)
-    keyboard(-0.85, -0.16, 0.37, 1.7, 22, depth=0.4)
-    for i in range(4):
-        knob((-0.75 + i * 0.16, 0.45, 0.47), r=0.045, h=0.04)
-    box((0.6, 0.45, 0.46), (0.4, 0.06, 0.02), M["white"], bev=0.005)
-    for x in (-0.8, 0.8):
-        lathe("leg", [(0.03, 0), (0.03, -0.6), (0.0001, -0.6)], M["chrome"], c=(x, 0.2, 0.0)).location.z = 0.0
-        cyl((x, 0.2, -0.3), 0.03, 0.6, M["chrome"])
 
 
 def m_organ():
@@ -731,7 +835,7 @@ def m_guitar(kind):
     base = dread_outline() if kind == 0 else strat_outline()
     ol = [(x * L, y * L) for x, y in base]
     if kind == 0:
-        top = mat("spruce", (0.86, 0.66, 0.40), rough=0.25, coat=0.9)
+        top = wood("spruce", (0.78, 0.58, 0.34), (0.92, 0.74, 0.48), coat=0.9, rough=0.25)
         wall("sides", ol, 0.0, thick - 0.012, 0.025, M["wood"])
         slab("back", ol, 0.0, 0.02, M["wood"], bev=0.004)
         slab("top", ol, thick - 0.02, thick, top, bev=0.006)
@@ -820,61 +924,6 @@ def m_guitar(kind):
         tube("str", [(xb, bridge_y, thick + 0.04), (xs, nut_y, zf + 0.022)], 0.0025 + (0.002 if kind == 2 else 0.0006 * (ns - 1 - i)), M["string"], res=1)
     parent_all(rot=(90, -32, 12))
 
-# ---- violon / violoncelle (contour à coins, échancrures en C, voûte, filet, ouïes, volute)
-
-
-def violin_outline():
-    # demi-contour d'un violon (356 mm : bas 208, C 112, haut 168), coins marqués aux indices 5 et 9
-    half = [(0.0, 0.0), (0.14, 0.012), (0.24, 0.05), (0.288, 0.13), (0.29, 0.24), (0.262, 0.33), (0.272, 0.365), (0.19, 0.40),
-            (0.158, 0.49), (0.18, 0.585), (0.236, 0.615), (0.226, 0.655), (0.236, 0.74), (0.21, 0.86), (0.12, 0.96), (0.0, 0.985)]
-    full = [(x, y) for x, y in half] + [(-x, y) for x, y in half[::-1][1:-1]]
-    n = len(half)
-    keep = (6, 10, 2 * n - 2 - 6, 2 * n - 2 - 10)
-    return ccw(chaikin(full, 3, keep=keep))
-
-
-def m_violin(cello=False):
-    L = 1.6
-    var = wood("varnish", (0.28, 0.08, 0.02), (0.55, 0.20, 0.05), scale=20, coat=1.0, rough=0.25) if not cello else \
-        wood("varnishc", (0.20, 0.05, 0.015), (0.42, 0.13, 0.03), scale=20, coat=1.0, rough=0.25)
-    ol = [(x * L, y * L) for x, y in violin_outline()]
-    wall("ribs", offset(ol, 0.015), 0.0, 0.14, 0.012, var)
-    slab("back", ol, -0.02, 0.0, var, bev=0.008)
-    topm = slab("top", ol, 0.14, 0.17, var, bev=0.012)
-    # voûte : la table bombée (déplacement vertical vers le centre)
-    cy = 0.5 * L
-    slab("arch", [(x * 0.74, cy + (y - cy) * 0.86) for x, y in ol], 0.165, 0.2, var, bev=0.03)   # voûte (table bombée)
-    outline_tube("purfling", offset(ol, 0.03), 0.172, 0.004, M["ebony"])
-    for sgn in (-1, 1):   # ouïes en f
-        f = bez_pts((sgn * 0.17, 0.42 * L, 0.0), (sgn * 0.22, 0.48 * L, 0.0), (sgn * 0.12, 0.58 * L, 0.0), (sgn * 0.17, 0.66 * L, 0.0), 14)
-        tube("f", [(x, y, 0.2 - 0.02 * abs(abs(x) - 0.17) * 10) for x, y, _ in f], 0.008, M["dark"], res=2)
-        sph((f[0][0], f[0][1], 0.19), 0.016, M["dark"])
-        sph((f[-1][0], f[-1][1], 0.19), 0.016, M["dark"])
-    # chevalet, cordier, mentonnière, touche, manche, chevillier, volute
-    br = box((0, 0.5 * L, 0.26), (0.24, 0.012, 0.12), mat("maple", (0.85, 0.7, 0.45), rough=0.5), bev=0.004)
-    tp = ccw([(0.04, 0.06), (0.075, 0.30), (-0.075, 0.30), (-0.04, 0.06)])
-    slab("tail", tp, 0.24, 0.26, M["ebony"], bev=0.008)
-    nut_y = L * 0.985 + (0.6 if not cello else 0.52)
-    fbq = ccw([(0.065, 0.66 * L), (0.04, nut_y), (-0.04, nut_y), (-0.065, 0.66 * L)])
-    slab("fb", fbq, 0.27, 0.30, M["ebony"], bev=0.008)
-    nk = ccw([(0.04, L * 0.95), (0.032, nut_y), (-0.032, nut_y), (-0.04, L * 0.95)])
-    slab("neck", nk, 0.17, 0.27, var, bev=0.02)
-    box((0, nut_y + 0.17, 0.24), (0.07, 0.34, 0.09), var, bev=0.02)        # chevillier
-    for i in range(4):
-        sgn = -1 if i % 2 else 1
-        y = nut_y + 0.06 + i * 0.07
-        cyl((sgn * 0.07, y, 0.24), 0.012, 0.12, M["ebony"], rot=(0, 90, 0))
-        sph((sgn * 0.14, y, 0.24), 0.028, M["ebony"], scale=(0.5, 1, 1.3))
-    spiral = [(0.0, nut_y + 0.34 + 0.06 * math.sin(a) * (1 - a / 14), 0.24 + 0.06 * math.cos(a) * (1 - a / 14)) for a in [i * 0.2 for i in range(60)]]
-    tube("scroll", spiral, 0.034, var, taper=lambda t: 1.0 - 0.65 * t)
-    for i in range(4):
-        x = -0.033 + i * 0.022
-        tube("s", [(x * 0.8, 0.28, 0.262), (x * 1.2, 0.5 * L, 0.325), (x * 0.7, nut_y, 0.305), (x * 0.5, nut_y + 0.1, 0.27)], 0.0028, M["string"], res=1)
-    if cello:
-        cyl((0, -0.3, -0.0), 0.016, 0.6, M["chrome"], rot=(90, 0, 0))
-        parent_all(rot=(90, -12, 10))
-    else:
-        parent_all(rot=(90, -32, 12))
 
 
 # ---- saxophone alto, à l'échelle (1 unité = 30 cm) : hauteur ≈ 72 cm, corps 471 mm, pavillon Ø 120 mm,
@@ -1182,6 +1231,211 @@ def m_mic():
     parent_all(rot=(0, 0, 20))
 
 
+# ---- violon et violoncelle d'après un plan de luthier (cotes en millimètres)
+#   violon 4/4 : caisse 356, bouts 168 / 112 / 208, éclisses 30, voûtes 15,5, diapason 195, manche 130, volute 108
+#   violoncelle 4/4 : caisse 750, bouts 342 / 238 / 432, éclisses 120, voûtes 25, diapason 400, manche 280
+VIOLIN_HALF = [  # demi-contour (x = demi-largeur, y depuis le talon) ; coins aux indices 9 (bas) et 16 (haut)
+    (0, 0), (40, 2), (70, 12), (90, 30), (102, 55), (104, 80), (101, 104), (93, 122), (85, 133), (84, 141),
+    (68, 148), (59, 163), (56, 188), (58, 210), (64, 221), (72, 226), (77, 232),
+    (78, 242), (83, 258), (84, 274), (81, 292), (73, 313), (58, 332), (36, 347), (0, 356)]
+CELLO_SCALE = (342 / 168 + 238 / 112 + 432 / 208) / 3, 750 / 356
+
+
+def vc_outline(cello):
+    h = VIOLIN_HALF
+    if cello:
+        sx, sy = CELLO_SCALE
+        h = [(x * sx, y * sy) for x, y in h]
+    full = [(x, y) for x, y in h] + [(-x, y) for x, y in h[::-1][1:-1]]
+    n = len(h)
+    keep = (9, 16, 2 * n - 2 - 9, 2 * n - 2 - 16)
+    return ccw(chaikin(full, 3, keep=keep))
+
+
+def arch_plate(name, ol, L, z0, edge, A, m, up=True, rings=18):
+    """plaque voûtée : chaque point du contour est relié à l'axe (0, y) ; hauteur = voûte transversale (avec gorge
+    près du bord) × voûte longitudinale ; up=False pour le fond (voûte vers le bas)"""
+    def f(t):   # profil transversal : bombé au centre, gorge (creux) vers 88 %, remonte au bord
+        dome = math.cos(min(1.0, t) * math.pi / 2) ** 1.4
+        channel = -0.05 * math.exp(-((t - 0.88) / 0.05) ** 2)
+        return max(-0.04, dome + channel)
+
+    def g(y):
+        u = min(1.0, max(0.0, y / L))
+        return math.sin(math.pi * u) ** 0.45
+    sgn = 1 if up else -1
+    verts, faces = [], []
+    n = len(ol)
+    for x, y in ol:
+        for k in range(rings + 1):
+            t = k / rings
+            px, py = x * t, y
+            h = A * f(t) * g(py)
+            verts.append((px, py, z0 + sgn * (edge + h)))
+    for i in range(n):
+        j = (i + 1) % n
+        for k in range(rings):
+            a, b = i * (rings + 1) + k, j * (rings + 1) + k
+            faces.append((a, b, b + 1, a + 1) if up else (a, a + 1, b + 1, b))
+    o = mesh_from(name, verts, faces, m)
+    return o
+
+
+def surf_z(x, y, ol_half_w, L, z0, edge, A):
+    """hauteur de la table au point (x, y) (approximation avec la demi-largeur locale)"""
+    w = max(1e-3, ol_half_w(y))
+    t = min(1.0, abs(x) / w)
+    dome = math.cos(t * math.pi / 2) ** 1.4
+    return z0 + edge + A * dome * math.sin(math.pi * min(1, max(0, y / L))) ** 0.45
+
+
+def m_violin(cello=False):
+    S = 0.005   # mm → unités de la scène
+    if cello:
+        L, rib, A, stop, neck_l, fb_l, br_h, br_w = 750, 120, 25, 400, 280, 580, 90, 92
+        var = wood("varnishc", (0.12, 0.03, 0.008), (0.32, 0.09, 0.02), scale=30, coat=1.0, rough=0.22)
+    else:
+        L, rib, A, stop, neck_l, fb_l, br_h, br_w = 356, 30, 15.5, 195, 130, 270, 33, 41
+        var = wood("varnish", (0.16, 0.045, 0.01), (0.40, 0.13, 0.03), scale=30, coat=1.0, rough=0.22)
+    ol = vc_outline(cello)
+    half = VIOLIN_HALF if not cello else [(x * CELLO_SCALE[0], y * CELLO_SCALE[1]) for x, y in VIOLIN_HALF]
+    hw = lambda y: interp([(yy, xx) for xx, yy in half], y)
+    edge = 3.5 if not cello else 4.5
+    # éclisses (retrait de 2,5 mm : débord des tables), fond et table voûtés, filet
+    wall("ribs", [(x * S, y * S) for x, y in offset(ol, 2.5 if not cello else 3.5)], 0, rib * S, 1.2 * S, var)
+    back = arch_plate("back", [(x * S, y * S) for x, y in ol], L * S, 0.0, edge * S, A * 0.95 * S, var, up=False)
+    top = arch_plate("top", [(x * S, y * S) for x, y in ol], L * S, rib * S, edge * S, A * S,
+                     wood("spruce_v", (0.16, 0.045, 0.01), (0.40, 0.13, 0.03), scale=60, coat=1.0, rough=0.2))
+    for o in (back, top):
+        o.modifiers.new("ws", "WEIGHTED_NORMAL")
+    for z0, sg in ((rib * S, 1), (0.0, -1)):   # tranches des tables (débord arrondi)
+        slab("edge", [(x * S, y * S) for x, y in ol], z0 - (0 if sg > 0 else edge * S), z0 + (edge * S if sg > 0 else 0), var, bev=1.4 * S)
+    pur = [(x * S, y * S, rib * S + edge * S + 0.4 * S) for x, y in offset(ol, 4.0 if not cello else 6.0)]
+    tube("purfling", pur + [pur[0]], 0.8 * S, M["ebony"], res=1)
+    # ouïes en S : œil haut, œil bas, crans au niveau du chevalet
+    ybr = L - stop
+    zs = lambda x, y: surf_z(x, y, hw, L, rib, edge, A) + 0.3
+    k = 1 if not cello else CELLO_SCALE[0]
+    for sg in (-1, 1):
+        p = bez_pts((sg * 40 * k, ybr + 40 * (L / 356), 0), (sg * 35 * k, ybr + 15 * (L / 356), 0),
+                    (sg * 58 * k, ybr - 5 * (L / 356), 0), (sg * 52 * k, ybr - 32 * (L / 356), 0), 20)
+        tube("fhole", [(x * S, y * S, zs(x, y) * S) for x, y, _ in p], 1.6 * S * k, M["dark"],
+             taper=lambda t: 0.5 + 0.8 * math.sin(t * math.pi), res=2)
+        for (x, y, _), r in ((p[0], 3.2), (p[-1], 4.2)):
+            cyl((x * S, y * S, zs(x, y) * S), r * S * k, 0.6 * S, M["dark"])
+        for d in (-4, 4):   # crans
+            box(((p[10][0] + d * k) * S, p[10][1] * S, zs(p[10][0], p[10][1]) * S), (2.5 * S * k, 0.6 * S, 0.5 * S), M["dark"], bev=0)
+    # chevalet (érable) : pieds sur la table, sommet arrondi, cœur ajouré
+    zt = surf_z(0, ybr, hw, L, rib, edge, A)
+    bo = [(-br_w / 2, 0), (-br_w * 0.3, 0), (-br_w * 0.26, br_h * 0.12), (br_w * 0.26, br_h * 0.12), (br_w * 0.3, 0), (br_w / 2, 0),
+          (br_w * 0.42, br_h * 0.45), (br_w * 0.46, br_h * 0.7)] + \
+         [(br_w * 0.43 * math.cos(a), br_h * 0.82 + br_h * 0.18 * math.sin(a)) for a in [i * math.pi / 10 for i in range(1, 10)]] + \
+         [(-br_w * 0.46, br_h * 0.7), (-br_w * 0.42, br_h * 0.45)]
+    bridge = slab("bridge", [(x * S, z * S) for x, z in ccw(bo)], -1.2 * S, 1.2 * S, mat("maple", (0.86, 0.70, 0.46), rough=0.5), bev=0.4 * S)
+    bridge.rotation_euler = (math.radians(90), 0, 0)
+    bridge.location = (0, ybr * S, (zt - 4 * A / 15.5 * 0.2) * S)
+    cyl((0, (ybr - 1.3) * S, (zt + br_h * 0.55) * S), br_w * 0.06 * S, 0.5 * S, M["dark"], rot=(90, 0, 0))
+    # cordier (ébène) avec tendeur, sillet de talon, bouton
+    tp_l, tp_w = (110, 40) if not cello else (220, 70)
+    ztp = rib + edge + A * 0.75 + (6 if not cello else 14)
+    slab("tail", [(x * S, y * S) for x, y in ccw([(tp_w * 0.25, 8), (tp_w / 2, tp_l), (-tp_w / 2, tp_l), (-tp_w * 0.25, 8)])],
+         ztp * S, (ztp + (4 if not cello else 8)) * S, M["ebony"], bev=1.2 * S)
+    tube("gut", [(0, 8 * S, ztp * S), (0, -2 * S, (rib * 0.5) * S)], 1.2 * S, M["dark"])
+    box((0, 1 * S, (rib + edge) * S), (tp_w * 0.6 * S, 4 * S, 6 * S), M["ebony"], bev=1 * S)
+    if not cello:   # mentonnière à gauche du cordier
+        cr = [(30 * math.cos(a) - 48, 30 + 22 * math.sin(a)) for a in [i * 2 * math.pi / 32 for i in range(32)]]
+        slab("chin", [(x * S, y * S) for x, y in ccw(cr)], (rib + edge + 7) * S, (rib + edge + 16) * S, M["ebony"], bev=3.5 * S)
+    else:   # pique
+        cyl((0, -120 * S, rib / 2 * S), 5 * S, 260 * S, M["chrome"], rot=(90, 0, 0))
+        lathe("endbtn", [(0.0001, 0), (14 * S, 0), (12 * S, 20 * S), (0.0001, 20 * S)], M["ebony"], c=(0, 0, rib / 2 * S), rot=(90, 0, 0))
+    # manche, talon, touche (déborde sur la table), sillet, chevillier, chevilles, volute
+    z_fb = rib + edge + A + (8 if not cello else 18)
+    nut_y = L + neck_l
+    fb0 = nut_y - fb_l
+    fw0, fw1 = (24, 42) if not cello else (32, 72)
+    slab("neck", [(x * S, y * S) for x, y in ccw([(fw1 / 2 - 2, L - 5), (fw0 / 2 - 1, nut_y), (-fw0 / 2 + 1, nut_y), (-fw1 / 2 + 2, L - 5)])],
+         (rib + edge) * S, (z_fb - 1) * S, var, bev=6 * S)
+    slab("fb", [(x * S, y * S) for x, y in ccw([(fw1 / 2, fb0), (fw0 / 2, nut_y), (-fw0 / 2, nut_y), (-fw1 / 2, fb0)])],
+         z_fb * S, (z_fb + (5 if not cello else 9)) * S, M["ebony"], bev=1.5 * S)
+    box((0, nut_y * S, (z_fb + 6) * S), (fw0 * S, 5 * S, 3 * S), M["ebony"], bev=1 * S)
+    pb_l = 70 if not cello else 150
+    pw = fw0 * 0.95
+    box((0, (nut_y + pb_l / 2) * S, (z_fb - 6) * S), (pw * S, pb_l * S, (pw * 1.1) * S), var, bev=4 * S)
+    box((0, (nut_y + pb_l / 2) * S, (z_fb - 4) * S), (pw * 0.5 * S, pb_l * 0.85 * S, (pw * 1.2) * S), M["dark"], bev=1 * S)
+    for i in range(4):
+        sg = -1 if i % 2 else 1
+        y = nut_y + pb_l * (0.18 + 0.2 * i)
+        cyl((sg * pw * 0.9 * S, y * S, (z_fb - 6) * S), (3 if not cello else 6) * S, pw * 1.2 * S, M["ebony"], rot=(0, 90, 0))
+        sph((sg * pw * 1.6 * S, y * S, (z_fb - 6) * S), (9 if not cello else 18) * S, M["ebony"], scale=(0.35, 1, 1.25))
+    sr = (19 if not cello else 40)
+    yc, zc = nut_y + pb_l + sr * 0.9, z_fb - 6
+    spiral = [(0, (yc + sr * math.sin(a) * (1 - a / 16)) * S, (zc + sr * math.cos(a) * (1 - a / 16)) * S) for a in [i * 0.15 for i in range(90)]]
+    tube("scroll", spiral, pw * 0.5 * S, var, taper=lambda t: 1.0 - 0.6 * t, res=6)
+    # cordes : du cordier au chevillier en passant sur le chevalet et le sillet
+    for i in range(4):
+        u = (i - 1.5) / 1.5
+        gauge = [0.8, 0.65, 0.55, 0.4][i] * (1 if not cello else 2.0)
+        tube("str", [(u * tp_w * 0.3 * S, tp_l * S, (ztp + 4) * S), (u * br_w * 0.3 * S, ybr * S, (zt + br_h * 0.98 - abs(u) * 2) * S),
+                     (u * fw0 * 0.35 * S, nut_y * S, (z_fb + 8) * S), (u * pw * 0.2 * S, (nut_y + 20 + i * 12) * S, (z_fb - 4) * S)],
+             gauge * S, M["string"], res=1)
+    if cello:
+        parent_all(rot=(90, -10, 10))
+    else:
+        parent_all(rot=(90, -30, 12))
+
+
+def m_epiano():
+    """piano électrique de scène 73 touches (≈ 105 × 56 × 23 cm ; 1 unité = 50 cm) : caisse en vinyle noir grainé,
+    coins chromés, capot noir incliné, réglette d'aluminium brossé avec feutre rouge, 2 boutons (volume, basses),
+    4 pieds chromés vissés et pédale de sustain"""
+    U = 1 / 0.5
+    W, D, H = 1.05 * U, 0.56 * U, 0.23 * U
+    leg_h = 0.62 * U
+    z0 = leg_h
+    tolex = mat("tolex", (0.018, 0.018, 0.02), rough=0.65)
+    tn = tolex.node_tree
+    bump = tn.nodes.new("ShaderNodeBump")
+    noise = tn.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 400
+    noise.inputs["Detail"].default_value = 2
+    bump.inputs["Strength"].default_value = 0.25
+    tn.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    tn.links.new(bump.outputs["Normal"], tn.nodes["Principled BSDF"].inputs["Normal"])
+    felt = mat("felt_red", (0.55, 0.02, 0.03), rough=0.95)
+    # caisse basse (bac du clavier) et capot (couvercle de la harpe) incliné vers l'arrière
+    box((0, 0, z0 + 0.11 * U / 2 + 0.0), (W, D, 0.11 * U), tolex, bev=0.03)
+    lid_y0 = -D / 2 + 0.2 * U
+    lid = [(-W / 2, lid_y0), (W / 2, lid_y0), (W / 2, D / 2), (-W / 2, D / 2)]
+    o = slab("lid", ccw(lid), 0, 0.12 * U, tolex, bev=0.035)
+    o.location = (0, 0, z0 + 0.11 * U)
+    for sx in (-1, 1):   # coins chromés
+        for sy in (-1, 1):
+            sph((sx * (W / 2 - 0.02), sy * (D / 2 - 0.02), z0 + 0.22 * U), 0.05, M["chrome"], scale=(1, 1, 0.6))
+            sph((sx * (W / 2 - 0.02), sy * (D / 2 - 0.02), z0 + 0.02), 0.05, M["chrome"], scale=(1, 1, 0.6))
+    # réglette (aluminium brossé) avec feutre rouge et boutons à gauche
+    rail_y = lid_y0 - 0.025 * U
+    box((0, rail_y, z0 + 0.15 * U), (W - 0.04, 0.05 * U, 0.06 * U), M["brushed"], bev=0.008)
+    box((0, rail_y - 0.03 * U, z0 + 0.125 * U), (W - 0.1, 0.012 * U, 0.03 * U), felt, bev=0.002)
+    for i in range(2):
+        x = -W / 2 + 0.06 * U + i * 0.06 * U
+        lathe("knob", [(0.0001, 0.035 * U), (0.018 * U, 0.035 * U), (0.02 * U, 0.0), (0.0001, 0.0)], M["plastic"],
+              c=(x, rail_y, z0 + 0.18 * U))
+    # clavier 73 touches (mi grave → mi aigu : 43 blanches), joues en vinyle
+    kw = W - 0.09 * U
+    keyboard(-kw / 2, -D / 2 + 0.01, z0 + 0.12 * U, kw, 43, depth=0.15 * U, start=2)
+    for sx in (-1, 1):
+        box((sx * (W / 2 - 0.022 * U), -D / 2 + 0.1 * U, z0 + 0.14 * U), (0.04 * U, 0.2 * U, 0.06 * U), tolex, bev=0.02)
+    # pieds chromés vissés (coniques), pédale de sustain et tige
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            lathe("leg", [(0.0001, 0.0), (0.011 * U, 0.0), (0.012 * U, 0.02 * U), (0.016 * U, leg_h), (0.0001, leg_h)], M["chrome"],
+                  c=(sx * (W / 2 - 0.08 * U), sy * (D / 2 - 0.08 * U), 0))
+            cyl((sx * (W / 2 - 0.08 * U), sy * (D / 2 - 0.08 * U), 0.008), 0.022 * U, 0.016, M["plastic"])
+    box((0.05 * U, -D / 2 + 0.05 * U, 0.03 * U), (0.12 * U, 0.26 * U, 0.04 * U), M["plastic"], bev=0.02)
+    box((0.05 * U, -D / 2 + 0.0 * U, 0.06 * U), (0.08 * U, 0.14 * U, 0.012 * U), M["chrome"], bev=0.01).rotation_euler = (math.radians(-12), 0, 0)
+    tube("rod", [(0.05 * U, -D / 2 + 0.15 * U, 0.05 * U), (0.05 * U, -0.02 * U, z0)], 0.006 * U, M["chrome"])
+
+
 BUILDERS = {
     "grand": m_grand, "upright": m_upright, "epiano": m_epiano, "organ": m_organ, "synth": m_synth,
     "drummachine": lambda: m_drummachine(False), "sampler": lambda: m_drummachine(True),
@@ -1190,12 +1444,42 @@ BUILDERS = {
     "violin": lambda: m_violin(False), "cello": lambda: m_violin(True), "harp": m_harp, "sax": m_sax, "flute": m_flute,
     "trumpet": m_trumpet, "accordion": m_accordion, "mic": m_mic,
 }
-VIEW = {"grand": (48, 32), "synth": (20, 34), "drummachine": (15, 48), "sampler": (15, 48), "snare": (20, 26), "kalimba": (12, 42),
-        "steelpan": (15, 40), "acoustic": (0, 8), "electric": (0, 8), "bass": (0, 8), "violin": (0, 8), "cello": (0, 8),
-        "harp": (25, 14), "sax": (25, 12), "flute": (0, 10), "trumpet": (20, 22), "accordion": (25, 18), "mic": (22, 16)}
+# cadrage « icône » : (azimut, élévation, parties ciblées, zoom, décalage x, décalage y) — l'instrument remplit le carré
+HERO = {
+    "grand": (30, 30, None, 0.84, 0.0, 0.0),
+    "upright": (0, 14, None, 0.86, 0.0, 0.08),
+    "epiano": (22, 30, ["lid", "knob"], 1.0, 0.0, -0.12),
+    "organ": (0, 18, None, 0.80, 0.0, 0.08),
+    "synth": (0, 52, None, 0.60, -0.08, 0.03),
+    "drummachine": (0, 70, None, 0.94, 0.0, 0.0),
+    "sampler": (0, 70, None, 0.94, 0.0, 0.0),
+    "snare": (0, 44, None, 0.92, 0.0, 0.04),
+    "bongos": (0, 32, None, 0.86, 0.0, 0.05),
+    "mallets": (0, 50, None, 0.78, 0.0, 0.04),
+    "kalimba": (0, 64, None, 0.90, 0.0, 0.0),
+    "steelpan": (0, 50, None, 0.94, 0.0, 0.04),
+    "acoustic": (0, 6, ["top"], 0.78, 0.04, 0.12),
+    "electric": (0, 6, ["body"], 0.86, 0.04, 0.1),
+    "bass": (0, 6, ["body"], 0.86, 0.04, 0.1),
+    "violin": (0, 6, ["top", "edge"], 0.92, 0.0, 0.08),
+    "cello": (0, 6, ["top", "edge"], 0.95, 0.0, 0.06),
+    "harp": (20, 12, None, 0.82, 0.04, 0.04),
+    "sax": (22, 10, ["bell", "body"], 0.86, 0.04, -0.02),
+    "flute": (0, 16, None, 0.52, 0.06, 0.0),
+    "trumpet": (15, 22, None, 0.72, 0.08, 0.02),
+    "accordion": (20, 16, None, 0.95, 0.0, 0.02),
+    "mic": (20, 12, ["grille", "body"], 0.78, 0.0, 0.18),
+}
 
 
-def render(name, out, size, samples):
+# détourages (PNG sans fond, instrument entier) : angle de vue trois-quarts (azimut, élévation)
+CUTOUT = {"grand": (35, 28), "upright": (25, 14), "epiano": (25, 26), "organ": (25, 18), "synth": (20, 34), "drummachine": (15, 48),
+          "sampler": (15, 48), "snare": (20, 28), "bongos": (20, 24), "mallets": (20, 40), "kalimba": (12, 45), "steelpan": (15, 40),
+          "acoustic": (0, 8), "electric": (0, 8), "bass": (0, 8), "violin": (0, 8), "cello": (0, 8), "harp": (20, 12), "sax": (25, 12),
+          "flute": (20, 30), "trumpet": (20, 22), "accordion": (25, 18), "mic": (20, 14)}
+
+
+def render(name, out, size, samples, cutout=False):
     sc = reset()
     sc.render.resolution_x = sc.render.resolution_y = size
     sc.cycles.samples = samples
@@ -1204,10 +1488,15 @@ def render(name, out, size, samples):
     if not bpy.data.objects.get("root"):
         parent_all()
     ground_to_floor()
-    shadow_floor(0)
     studio()
-    az, el = VIEW.get(name, (25, 26))
-    fit_camera(az, el)
+    if cutout:   # PNG sans fond : ni sol ni ombre, transparence réelle, instrument entier avec une petite marge
+        sc.render.film_transparent = True
+        az, el = CUTOUT.get(name, (20, 24))
+        fit_camera(az, el, lens=70, margin=1.06, persp=True)
+    else:
+        shadow_floor(0)
+        az, el, focus, zoom, dx, dy = HERO.get(name, (20, 26, None, 0.8, 0.0, 0.0))
+        fit_camera(az, el, lens=70, margin=1.0, focus=focus, zoom=zoom, dx=dx, dy=dy)
     sc.render.filepath = os.path.join(out, name + ".png")
     bpy.ops.render.render(write_still=True)
 
@@ -1215,13 +1504,15 @@ def render(name, out, size, samples):
 def main():
     argv = sys.argv
     argv = argv[argv.index("--") + 1:] if "--" in argv else argv[1:]
+    cutout = "--cutout" in argv
+    argv = [a for a in argv if a != "--cutout"]
     out = argv[0] if argv else "out"
     size = int(argv[1]) if len(argv) > 1 else 256
     samples = int(argv[2]) if len(argv) > 2 else 64
     names = argv[3:] or ORDER
     os.makedirs(out, exist_ok=True)
     for n in names:
-        render(n, out, size, samples)
+        render(n, out, size, samples, cutout)
         print("rendu :", n, flush=True)
 
 

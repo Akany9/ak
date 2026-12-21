@@ -554,7 +554,7 @@ Atlas& atlas() {
 }
 
 // dessine le rendu 3D (si disponible) ; zoom > 1 pour rogner les marges sur les petites tuiles
-bool drawRender(ImDrawList* dl, Kind k, ImVec2 a, float size, float zoom) {
+bool drawRender(ImDrawList* dl, Kind k, ImVec2 a, float size, float zoom, float rounding = 0) {
     Atlas& A = atlas();
     if (!A.tex[0] || int(k) >= A.count) return false;
     int lv = size * 1.5f >= float(A.cell[0]) || !A.tex[1] ? 0 : (size * 1.5f >= float(A.cell[1]) || !A.tex[2] ? 1 : 2);
@@ -562,7 +562,7 @@ bool drawRender(ImDrawList* dl, Kind k, ImVec2 a, float size, float zoom) {
     float cw = float(A.cell[lv]) / float(A.w[lv]), ch = float(A.cell[lv]) / float(A.h[lv]);
     float inset = (1 - 1 / zoom) / 2;
     ImVec2 uv0((float(cx) + inset) * cw, (float(cy) + inset) * ch), uv1((float(cx) + 1 - inset) * cw, (float(cy) + 1 - inset) * ch);
-    dl->AddImage(A.tex[lv], a, ImVec2(a.x + size, a.y + size), uv0, uv1);
+    dl->AddImageRounded(A.tex[lv], a, ImVec2(a.x + size, a.y + size), uv0, uv1, IM_COL32_WHITE, rounding);
     return true;
 }
 
@@ -645,7 +645,18 @@ void tile(ImDrawList* dl, Kind k, ImVec2 a, float size, ImU32 tint, float roundi
     // ombre portée
     for (int i = 3; i >= 1; --i)
         dl->AddRectFilled(ImVec2(a.x - i * 0.5f, a.y + i * 1.0f), ImVec2(b.x + i * 0.5f, b.y + i * 1.4f), IM_COL32(0, 0, 0, 36), rounding + i);
-    // verre sombre : dégradé diagonal, lueur de la couleur de la piste en bas à gauche
+    // icône remplie par l'instrument (rendu 3D cadré bord à bord, coins arrondis), reflet vitré en haut
+    if (drawRender(dl, k, a, size, 1.0f, rounding)) {
+        int vg = dl->VtxBuffer.Size;
+        dl->AddRectFilled(a, ImVec2(b.x, a.y + size * 0.5f), IM_COL32_WHITE, rounding, ImDrawFlags_RoundCornersTop);
+        for (int i = vg; i < dl->VtxBuffer.Size; ++i) {
+            ImDrawVert& v = dl->VtxBuffer[i];
+            float t = std::clamp((v.pos.y - a.y) / (size * 0.5f), 0.f, 1.f);
+            v.col = (v.col & 0x00FFFFFF) | (ImU32(34 * (1 - t) * (1 - t)) << 24);
+        }
+        (void)tint;
+    } else {
+    // repli : verre sombre (dégradé diagonal, lueur de la couleur de la piste) et dessin vectoriel
     int v0 = dl->VtxBuffer.Size;
     dl->AddRectFilled(a, b, IM_COL32_WHITE, rounding);
     ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, b, rgb(52, 52, 58), rgb(16, 16, 18));
@@ -669,15 +680,12 @@ void tile(ImDrawList* dl, Kind k, ImVec2 a, float size, ImU32 tint, float roundi
             v.col = (v.col & 0x00FFFFFF) | (ImU32(150 * std::sin(std::clamp(u, 0.f, 1.f) * kPi)) << 24);
         }
     }
-    // illustration (marge de 6 %)
     dl->PushClipRect(a, b, true);
-    // rendu 3D Blender si l'atlas est présent, sinon dessin vectoriel
-    if (!drawRender(dl, k, a, size, size < 48 ? 1.22f : 1.04f)) {
-        // petites tuiles : le dessin déborde légèrement (rogné par le coin arrondi) pour rester lisible
-        const float m = size < 48 ? -0.07f : 0.06f;
-        drawArt(dl, k, ImVec2(a.x + size * m, a.y + size * (m - (size < 48 ? 0.03f : 0))), size * (1 - 2 * m));
-    }
+    // petites tuiles : le dessin déborde légèrement (rogné par le coin arrondi) pour rester lisible
+    const float m = size < 48 ? -0.07f : 0.06f;
+    drawArt(dl, k, ImVec2(a.x + size * m, a.y + size * (m - (size < 48 ? 0.03f : 0))), size * (1 - 2 * m));
     dl->PopClipRect();
+    }
     // rebord spéculaire (haut gauche) et bord sombre
     {
         const float lw = std::max(1.f, size * 0.018f);

@@ -2163,6 +2163,121 @@ void App::chordsPanel() {
     ImGui::TextDisabled("Touchez un accord pour l'entendre ; il est ajouté sur une mesure de la piste sélectionnée, puis la tête de lecture avance.");
     ImGui::PopTextWrapPos();
 
+    // ---- glissements d'accords : conduite des voix de la progression choisie (à droite)
+    if (!catalog().progs.empty()) {
+        static bool vlOn = true;
+        const Progression& pr = catalog().progs[size_t(std::clamp(acProg, 0, int(catalog().progs.size()) - 1))];
+        const bool pm = pr.mode == "min";
+        std::vector<accomp::Chord> cs;
+        for (int d : pr.degrees) {
+            accomp::ChordOpt co;
+            co.sev = pr.sev || chSev;
+            co.domV = pr.domV;
+            co.dom = pr.dom && (d == 0 || d == 3 || d == 4);
+            cs.push_back(accomp::chordAt(P.keyRoot, pm, d, co));
+        }
+        std::vector<std::vector<int>> vs;
+        if (vlOn) vs = accomp::voiceLeadAll(cs, 62);
+        else
+            for (auto& c : cs) {   // position fondamentale, sans conduite
+                std::vector<int> v;
+                for (int x : c.rel) v.push_back(48 + c.rootPc + x + (c.rootPc < 5 ? 12 : 0));
+                vs.push_back(v);
+            }
+        int total = 0;
+        for (size_t i = 1; i < vs.size(); ++i) total += accomp::leadCost(vs[i - 1], vs[i]);
+        ImGui::Spacing();
+        ImGui::PushFont(theme().f.bold);
+        ImGui::TextUnformatted("Glissements d'accords");
+        ImGui::PopFont();
+        ImGui::SameLine();
+        ImGui::TextDisabled("— %s · %s", pr.name.c_str(), pr.sub.c_str());
+        static const char* vm[] = {"Conduite des voix", "Position fondamentale"};
+        int vi = vlOn ? 0 : 1;
+        if (skeuo::segmented("vlmode", vm, 2, &vi)) vlOn = vi == 0;
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("Mouvement total : %d demi-tons", total);
+        // canevas : blocs d'accords, voix en traits, glissements en courbes de Bézier
+        float W = ImGui::GetContentRegionAvail().x, H = 150 * s;
+        ImVec2 a = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(W, H));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(a, ImVec2(a.x + W, a.y + H), col::rgb(22, 22, 25), 8 * s);
+        int lo = 127, hi = 0;
+        for (auto& v : vs) for (int n : v) { lo = std::min(lo, n); hi = std::max(hi, n); }
+        lo -= 2;
+        hi += 2;
+        const float top = a.y + 22 * s, bot = a.y + H - 10 * s;
+        auto Yn = [&](int n) { return bot - float(n - lo) / float(std::max(1, hi - lo)) * (bot - top); };
+        const size_t N = vs.size();
+        const float cw = W / float(std::max<size_t>(1, N)), blk = cw * 0.52f;
+        double ph = audio().seqPlaying() ? audio().seqBeat() / bw : -1;
+        for (size_t i = 0; i < N; ++i) {
+            float x0 = a.x + cw * float(i) + (cw - blk) / 2, x1 = x0 + blk;
+            bool now = ph >= double(i) && ph < double(i + 1);
+            dl->AddRectFilled(ImVec2(x0 - 4 * s, top - 6 * s), ImVec2(x1 + 4 * s, bot + 6 * s), now ? col::rgb(10, 132, 255, 60) : col::rgb(255, 255, 255, 10), 6 * s);
+            ImVec2 ts = ImGui::CalcTextSize(cs[i].name.c_str());
+            dl->AddText(ImVec2(std::round((x0 + x1 - ts.x) / 2), a.y + 3 * s), now ? col::accent : col::ink, cs[i].name.c_str());
+            for (size_t k = 0; k < vs[i].size(); ++k) {
+                float y = Yn(vs[i][k]);
+                dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), k == 0 ? col::orange : col::accentHi, 3 * s);
+            }
+            if (i + 1 < N) {
+                float nx0 = a.x + cw * float(i + 1) + (cw - blk) / 2;
+                for (auto [p, q] : accomp::leadLinks(vs[i], vs[i + 1])) {
+                    int d = vs[i + 1][size_t(q)] - vs[i][size_t(p)];
+                    ImVec2 A(x1, Yn(vs[i][size_t(p)])), B(nx0, Yn(vs[i + 1][size_t(q)]));
+                    float mx = (A.x + B.x) / 2;
+                    ImU32 c = d == 0 ? col::rgb(255, 255, 255, 70) : std::abs(d) <= 2 ? col::rgb(10, 132, 255, 200) : col::rgb(255, 159, 10, 200);
+                    dl->AddBezierCubic(A, ImVec2(mx, A.y), ImVec2(mx, B.y), B, c, (d == 0 ? 1.2f : 2.f) * s);
+                }
+            }
+        }
+        if (ImGui::IsItemHovered()) {
+            float mx = ImGui::GetIO().MousePos.x - a.x;
+            size_t i = std::min(N - 1, size_t(std::max(0.f, mx / cw)));
+            std::string t = cs[i].name + " :";
+            for (int n : vs[i]) t += " " + pitchName(n);
+            if (i > 0) t += "\nmouvement depuis l'accord précédent : " + std::to_string(accomp::leadCost(vs[i - 1], vs[i])) + " demi-ton(s)";
+            ImGui::SetTooltip("%s\nBleu : pas conjoint · orange : saut · gris : note commune", t.c_str());
+        }
+        Track* T = P.track(doc.selTrack);
+        const Instrument* in = T ? catalog().inst(T->inst) : nullptr;
+        const bool okT = T && T->kind != "audio" && !(in && in->drum);
+        if (ImGui::Button(audio().seqPlaying() ? ICON_STOP "  Arrêter##vl" : ICON_PLAY "  Écouter##vl")) {
+            if (audio().seqPlaying()) audio().stopSeq();
+            else {
+                std::vector<Audio::SeqEv> evs;
+                for (size_t i = 0; i < N; ++i)
+                    for (int n : vs[i]) evs.push_back({double(i) * bw, bw * 0.95, n, 80, 0});
+                audio().playSeq(evs, P.bpm, double(N) * bw, okT ? T->inst : "grand");
+            }
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!okT);
+        if (ImGui::Button(ICON_PLUS "  Insérer dans la piste##vl")) {
+            const double g = std::floor(audio().position() / bw + 1e-6) * bw;
+            const std::string tid = T->id, nrid = newId('r'), nm = pr.name;
+            doc.edit("Insérer la progression", [&](Project& Q) {
+                Track* tt = Q.track(tid);
+                if (!tt) return;
+                Region nr;
+                nr.id = nrid;
+                nr.name = nm;
+                nr.s = g;
+                nr.len = nr.ll = double(N) * bw;
+                for (size_t i = 0; i < N; ++i)
+                    for (size_t k = 0; k < vs[i].size(); ++k) nr.notes.push_back({double(i) * bw, bw * 0.94, vs[i][k], 84 - int(k) * 3});
+                tt->regions.push_back(nr);
+            });
+            doc.selRegion = nrid;
+            notify("Progression insérée (" + std::to_string(N) + " mesures)");
+        }
+        ImGui::EndDisabled();
+        if (!okT) tooltip("Sélectionnez une piste d'instrument");
+    }
+
     // ---- accompagnement automatique
     ImGui::TableNextColumn();
     ImGui::PushFont(theme().f.bold);

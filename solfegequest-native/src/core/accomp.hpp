@@ -4,6 +4,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -78,6 +79,77 @@ inline std::vector<int> voiceChord(const Chord& A, int V = 60) {
         double e = std::fabs(Q - V);
         if (e < best) { best = e; out = B; }
     }
+    return out;
+}
+
+// ---------------------------------------------------------------- conduite des voix (glissements d'accords)
+// Mouvement entre deux accords : chaque note va vers la note la plus proche de l'autre accord (dans les deux sens).
+inline int leadCost(const std::vector<int>& a, const std::vector<int>& b) {
+    if (a.empty() || b.empty()) return 0;
+    if (a.size() == b.size()) {   // voix appariées dans l'ordre (de la basse à l'aigu)
+        int c = 0;
+        for (size_t i = 0; i < a.size(); ++i) c += std::abs(a[i] - b[i]);
+        return c;
+    }
+    int c = 0;
+    for (int x : b) { int m = 1 << 20; for (int y : a) m = std::min(m, std::abs(x - y)); c += m; }
+    for (int y : a) { int m = 1 << 20; for (int x : b) m = std::min(m, std::abs(x - y)); c += m; }
+    return c / 2;
+}
+
+// Liaisons voix → voix pour l'affichage : (indice dans a, indice dans b)
+inline std::vector<std::pair<int, int>> leadLinks(const std::vector<int>& a, const std::vector<int>& b) {
+    std::vector<std::pair<int, int>> l;
+    if (a.size() == b.size()) {
+        for (size_t i = 0; i < a.size(); ++i) l.push_back({int(i), int(i)});
+        return l;
+    }
+    for (size_t j = 0; j < b.size(); ++j) {
+        int bi = 0;
+        for (size_t i = 1; i < a.size(); ++i)
+            if (std::abs(a[i] - b[j]) < std::abs(a[size_t(bi)] - b[j])) bi = int(i);
+        l.push_back({bi, int(j)});
+    }
+    return l;
+}
+
+// Renversement (position serrée, entre lo et hi) le plus proche du voicing précédent.
+inline std::vector<int> voiceLead(const std::vector<int>& prev, const Chord& C, int lo = 48, int hi = 81) {
+    const int E = int(C.pcs.size());
+    std::vector<int> best;
+    int bestCost = 1 << 30;
+    double center = 0;
+    for (int x : prev) center += x;
+    center = prev.empty() ? (lo + hi) / 2.0 : center / double(prev.size());
+    for (int inv = 0; inv < E; ++inv)
+        for (int base = lo; base < lo + 12; ++base) {
+            if (pcOf(base) != C.pcs[size_t(inv)]) continue;
+            for (int oct = 0; base + oct <= hi; oct += 12) {
+                std::vector<int> v;
+                int last = -1;
+                for (int i = 0; i < E; ++i) {
+                    int n = i == 0 ? base + oct : last + 1;
+                    while (pcOf(n) != C.pcs[size_t((inv + i) % E)]) ++n;
+                    v.push_back(n);
+                    last = n;
+                }
+                if (v.back() > hi) continue;
+                int c = prev.empty() ? 0 : leadCost(prev, v);
+                double mean = 0;
+                for (int x : v) mean += x;
+                mean /= E;
+                // à mouvement égal : le plus proche du registre courant
+                int score = c * 100 + int(std::fabs(mean - center) * 4);
+                if (score < bestCost) { bestCost = score; best = v; }
+            }
+        }
+    return best.empty() ? voiceChord(C, int(center)) : best;
+}
+
+// Suite d'accords enchaînés : le premier autour de `center`, les suivants par conduite des voix.
+inline std::vector<std::vector<int>> voiceLeadAll(const std::vector<Chord>& cs, int center = 62) {
+    std::vector<std::vector<int>> out;
+    for (size_t i = 0; i < cs.size(); ++i) out.push_back(i == 0 ? voiceChord(cs[i], center) : voiceLead(out.back(), cs[i]));
     return out;
 }
 

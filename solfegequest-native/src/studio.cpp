@@ -182,6 +182,98 @@ void App::studioPedals() {
     ImGui::TextDisabled("Astuce : ouvrez le clavier numérique pour jouer à travers les effets.");
     ImGui::Dummy(ImVec2(1, 8 * s));
 
+    // ---- chaîne du signal : instrument → pédales → ampli → égaliseur → compresseur → volume
+    {
+        ImDrawList* cdl = ImGui::GetWindowDrawList();
+        ImGui::PushFont(theme().f.bold);
+        ImGui::TextUnformatted("Chaîne du signal");
+        ImGui::PopFont();
+        struct Node { std::string n; bool on; };
+        std::vector<Node> nodes;
+        const Instrument* in = catalog().inst(t->inst);
+        nodes.push_back({in ? in->name : t->inst, true});
+        for (auto& pd : fxj["pedals"])
+            if (const fx::Def* d = fx::pedalDef(pd.value("type", ""))) nodes.push_back({d->name, pd.value("on", true)});
+        if (fxj["amp"].value("on", false))
+            if (const fx::Def* d = fx::ampDef(fxj["amp"].value("type", "british"))) nodes.push_back({d->name, true});
+        nodes.push_back({"Égaliseur", true});
+        nodes.push_back({"Compresseur", fxj.value("comp", 0.0) > 0.001});
+        nodes.push_back({"Volume", true});
+        ImVec2 c = ImGui::GetCursorScreenPos();
+        float x = c.x, h = 28 * s, W0 = ImGui::GetContentRegionAvail().x;
+        for (size_t k = 0; k < nodes.size(); ++k) {
+            ImVec2 ts = labelSize(nodes[k].n.c_str());
+            float w = ts.x + 22 * s;
+            if (x + w > c.x + W0 && x > c.x) { x = c.x; c.y += h + 8 * s; }
+            ImU32 bg = nodes[k].on ? col::rgb(255, 255, 255, 22) : col::rgb(255, 255, 255, 6);
+            cdl->AddRectFilled(ImVec2(x, c.y), ImVec2(x + w, c.y + h), bg, h / 2);
+            cdl->AddRect(ImVec2(x, c.y), ImVec2(x + w, c.y + h), nodes[k].on ? col::rgb(255, 255, 255, 60) : col::rgb(255, 255, 255, 25), h / 2);
+            drawLabel(cdl, ImVec2(x + w / 2, c.y + h / 2), nodes[k].on ? col::ink : col::ink3, nodes[k].n.c_str());
+            x += w;
+            if (k + 1 < nodes.size()) {   // flèche
+                float ax = x + 6 * s, ay = c.y + h / 2;
+                cdl->AddLine(ImVec2(ax, ay), ImVec2(ax + 12 * s, ay), col::ink3, 1.5f * s);
+                cdl->AddTriangleFilled(ImVec2(ax + 14 * s, ay), ImVec2(ax + 9 * s, ay - 4 * s), ImVec2(ax + 9 * s, ay + 4 * s), col::ink3);
+                x += 24 * s;
+            }
+        }
+        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, c.y + h + 10 * s));
+        ImGui::Dummy(ImVec2(1, 1));
+    }
+    // ---- chaînes prêtes à jouer (préréglages : ampli + pédales)
+    {
+        struct PPed { const char* type; const char* k1; float v1; const char* k2; float v2; };
+        struct Chain { const char* n; const char* icon; const char* amp; float gain; PPed peds[3]; int np; };
+        static const Chain kChains[] = {
+            {"Clair cristallin", ICON_SPARK, "clean", 0.3f, {{"chorus", "mix", 0.4f, nullptr, 0}}, 1},
+            {"Crunch rock", ICON_ZAP, "british", 0.55f, {{"drive", "drive", 0.5f, nullptr, 0}}, 1},
+            {"Solo hurlant", ICON_ACTIVITY, "stack", 0.7f, {{"drive", "drive", 0.7f, nullptr, 0}, {"delay", "mix", 0.3f, nullptr, 0}}, 2},
+            {"Funk wah", ICON_HEADPHONES, "clean", 0.35f, {{"comp", nullptr, 0, nullptr, 0}, {"wah", "auto", 0.6f, nullptr, 0}}, 2},
+            {"Psychédélique", ICON_COMPASS, "british", 0.4f, {{"fuzz", nullptr, 0, nullptr, 0}, {"phaser", nullptr, 0, nullptr, 0}, {"reverb", "mix", 0.4f, nullptr, 0}}, 3},
+            {"Basse ronde", ICON_BARS, "bass", -1, {{"comp", "amount", 0.6f, nullptr, 0}}, 1},
+            {"Ambiance éthérée", ICON_WIND, nullptr, 0, {{"delay", "mix", 0.45f, "fb", 0.5f}, {"reverb", "mix", 0.55f, "size", 0.8f}}, 2},
+            {"Sans effet", ICON_X, nullptr, 0, {}, 0},
+        };
+        ImGui::PushFont(theme().f.bold);
+        ImGui::TextUnformatted("Chaînes prêtes à jouer");
+        ImGui::PopFont();
+        float tw = 150 * s, th = 54 * s, gp = 8 * s, W1 = ImGui::GetContentRegionAvail().x;
+        int per = std::max(1, int((W1 + gp) / (tw + gp)));
+        for (int k = 0; k < int(std::size(kChains)); ++k) {
+            const Chain& ch = kChains[k];
+            if (k % per) ImGui::SameLine(0, gp);
+            ImGui::PushID(k);
+            ImVec2 p0 = ImGui::GetCursorScreenPos();
+            bool hit = ImGui::InvisibleButton("chain", ImVec2(tw, th));
+            bool hv = ImGui::IsItemHovered();
+            ImDrawList* cdl = ImGui::GetWindowDrawList();
+            cdl->AddRectFilled(p0, ImVec2(p0.x + tw, p0.y + th), hv ? col::rgb(255, 255, 255, 30) : col::rgb(255, 255, 255, 14), 12 * s);
+            cdl->AddRect(p0, ImVec2(p0.x + tw, p0.y + th), hv ? col::accent : col::rgb(255, 255, 255, 40), 12 * s);
+            cdl->AddText(theme().f.ui, theme().f.ui->FontSize, ImVec2(p0.x + 12 * s, p0.y + 8 * s), col::accentHi, ch.icon);
+            cdl->AddText(theme().f.ui, theme().f.ui->FontSize, ImVec2(p0.x + 12 * s, p0.y + th - theme().f.ui->FontSize - 8 * s), col::ink, ch.n);
+            if (hv) ImGui::SetTooltip("Remplace les pédales et l'ampli de la piste, puis joue un accord");
+            if (hit) {
+                json nf = fxj;
+                nf["pedals"] = json::array();
+                for (int q = 0; q < ch.np; ++q) {
+                    json pd = {{"type", ch.peds[q].type}, {"on", true}, {"p", json::object()}};
+                    if (ch.peds[q].k1) pd["p"][ch.peds[q].k1] = ch.peds[q].v1;
+                    if (ch.peds[q].k2) pd["p"][ch.peds[q].k2] = ch.peds[q].v2;
+                    nf["pedals"].push_back(pd);
+                }
+                if (ch.amp) {
+                    nf["amp"] = {{"on", true}, {"type", ch.amp}, {"p", json::object()}};
+                    if (ch.gain >= 0) nf["amp"]["p"]["gain"] = ch.gain;
+                } else nf["amp"]["on"] = false;
+                commit(std::string("Chaîne d'effets : ") + ch.n, nf, false);
+                for (int m : {48, 55, 60, 64, 67}) audio().audition(t->inst, m, 96, 1.6, ti);
+                notify(std::string("Chaîne « ") + ch.n + " » appliquée.");
+            }
+            ImGui::PopID();
+        }
+        ImGui::Dummy(ImVec2(1, 10 * s));
+    }
+
     // ---- pédalier : pédales de la chaîne, dans l'ordre du signal
     ImGui::PushFont(theme().f.bold);
     ImGui::TextUnformatted("Pédalier");
@@ -549,36 +641,46 @@ const Preset kPresets[] = {
 
 void App::studioDrums() {
     float s = S();
-    static int grid[kRowsN][kSteps] = {};
-    static int steps = 16, bpm = 100, bars = 4, kit = 0;
-    static bool init = false, playing = false;
+    // 4 motifs (A–D) de 16 pas (12 pour la valse) ; chaque case garde une vélocité (0 = vide)
+    struct Pat { int v[kRowsN][kSteps] = {}; int steps = 16; };
+    static Pat pats[4];
+    static int cur = 0, bpm = 100, bars = 4, kit = 0, brush = 104;
+    static float swing = 0;
+    static bool init = false, playing = false, recPads = false;
     static int seqId = -1;
     static const char* kits[] = {"kit-acoustic", "kit-jazz", "kit-e909", "kit-e808", "kit-lofi", "kit-trap"};
     static const char* kitN[] = {"Acoustique", "Jazz", "909", "808", "Lo-fi", "Trap"};
-    auto loadPreset = [&](const Preset& p) {
-        std::memset(grid, 0, sizeof grid);
-        steps = int(std::strlen(p.rows[0]));
+    auto loadPreset = [&](const Preset& pr, Pat& pt) {
+        pt = Pat{};
+        pt.steps = int(std::strlen(pr.rows[0]));
         for (int r = 0; r < kRowsN; ++r)
-            for (int c = 0; c < steps && p.rows[r][c]; ++c) grid[r][c] = p.rows[r][c] == 'X' ? 2 : p.rows[r][c] == 'x' ? 1 : 0;
-        bpm = p.bpm;
+            for (int c = 0; c < pt.steps && pr.rows[r][c]; ++c) pt.v[r][c] = pr.rows[r][c] == 'X' ? 118 : pr.rows[r][c] == 'x' ? 86 : 0;
     };
-    if (!init) { init = true; loadPreset(kPresets[0]); bpm = int(doc.P.bpm); }
-    double stepLen = steps == 12 ? 0.25 : 0.25;   // doubles croches (12 pas = mesure à 3 temps)
-    double barLen = steps * stepLen;
+    if (!init) {
+        init = true;
+        static const int start[4] = {0, 1, 2, 3};   // A Rock, B Pop, C Funk, D Hip-hop
+        for (int i = 0; i < 4; ++i) loadPreset(kPresets[start[i]], pats[i]);
+        bpm = int(doc.P.bpm);
+    }
+    Pat& G = pats[cur];
+    const int steps = G.steps;
+    const double stepLen = 0.25, barLen = steps * stepLen;
+    auto stepTime = [&](int c) { return c * stepLen + (swing > 0 && (c % 2) ? swing * 0.0833 : 0.0); };
     auto build = [&](int nb) {
         std::vector<Audio::SeqEv> evs;
         for (int b = 0; b < nb; ++b)
             for (int r = 0; r < kRowsN; ++r)
                 for (int c = 0; c < steps; ++c)
-                    if (grid[r][c]) {
+                    if (G.v[r][c]) {
                         Audio::SeqEv e;
-                        e.b = b * barLen + c * stepLen;
+                        e.b = b * barLen + stepTime(c);
                         e.d = stepLen;
                         e.m = kRows[r].midi;
-                        e.v = grid[r][c] == 2 ? 118 : 86;
+                        e.v = G.v[r][c];
                         e.kind = 3;
                         evs.push_back(e);
                     }
+        std::sort(evs.begin(), evs.end(), [](auto& x, auto& y) { return x.b < y.b; });
         return evs;
     };
     auto restart = [&]() {
@@ -586,34 +688,93 @@ void App::studioDrums() {
         seqId = audio().seqId();
         playing = true;
     };
-    if (playing && (!audio().seqPlaying() || audio().seqId() != seqId)) playing = false;
-    // barre de commandes
-    if (skeuo::glossButton("play", playing ? ICON_STOP "  Arrêter" : ICON_PLAY "  Écouter", playing, ImVec2(120 * s, 30 * s))) {
-        if (playing) { audio().stopSeq(); playing = false; }
+    if (playing && (!audio().seqPlaying() || audio().seqId() != seqId)) { playing = false; recPads = false; }
+    // ---- barre de commandes
+    bool ch = false;
+    if (skeuo::glossButton("play", playing ? ICON_STOP "  Arrêter" : ICON_PLAY "  Lecture", playing, ImVec2(116 * s, 30 * s))) {
+        if (playing) { audio().stopSeq(); playing = false; recPads = false; }
         else restart();
     }
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(150 * s);
-    bool ch = ImGui::SliderInt("##bpm", &bpm, 50, 200, "%d bpm");
+    if (skeuo::glossButton("rec", ICON_RECORD "  REC pads", recPads, ImVec2(116 * s, 30 * s), false, "Enregistrer les pads pendant la lecture")) {
+        recPads = !recPads;
+        if (recPads && !playing) restart();
+    }
+    ImGui::SameLine(0, 14 * s);
+    {
+        static const char* ab[] = {"A", "B", "C", "D"};
+        int c0 = cur;
+        if (skeuo::segmented("pat", ab, 4, &cur) && cur != c0) ch = true;
+        tooltip("Motif (4 emplacements, gardés pendant la session)");
+    }
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(130 * s);
+    ImGui::SetNextItemWidth(120 * s);
+    ch |= ImGui::SliderInt("##bpm", &bpm, 50, 200, "%d bpm");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(110 * s);
     ch |= ImGui::Combo("##kit", &kit, kitN, 6);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(170 * s);
-    if (ImGui::BeginCombo("##preset", "Motifs…")) {
-        for (auto& p : kPresets)
-            if (ImGui::Selectable(p.name)) { loadPreset(p); ch = true; }
+    ImGui::SetNextItemWidth(110 * s);
+    {
+        float sw = swing * 100;
+        if (ImGui::SliderFloat("##swing", &sw, 0, 100, "Swing %.0f %%")) { swing = sw / 100; ch = true; }
+        tooltip("Retarde les doubles croches paires (groove « shuffle »)");
+    }
+    // 2e rangée : pinceau, motifs, aléatoire, effacer
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("Pinceau");
+    ImGui::SameLine();
+    {
+        static const char* br[] = {"Douce", "Normale", "Forte"};
+        int bi = brush < 80 ? 0 : brush > 115 ? 2 : 1;
+        if (skeuo::segmented("brush", br, 3, &bi)) brush = bi == 0 ? 56 : bi == 2 ? 127 : 104;
+        tooltip("Force des coups posés à la souris");
+    }
+    ImGui::SameLine(0, 14 * s);
+    ImGui::SetNextItemWidth(150 * s);
+    if (ImGui::BeginCombo("##preset", "Styles…")) {
+        for (auto& pr : kPresets)
+            if (ImGui::Selectable(pr.name)) { loadPreset(pr, G); bpm = pr.bpm; ch = true; }
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    if (skeuo::glossButton("clear", "Effacer", false, ImVec2(90 * s, 30 * s))) { std::memset(grid, 0, sizeof grid); ch = true; }
-    // grille
-    ImGui::Dummy(ImVec2(1, 8 * s));
+    if (skeuo::glossButton("rnd", ICON_SPARK "  Aléatoire", false, ImVec2(110 * s, 28 * s), false, "Motif au hasard (grosse caisse, caisse claire sur 2 et 4, charleston…)")) {
+        drummer::Rng rnd(uint32_t(ImGui::GetFrameCount()) * 2654435761u + 7);
+        Pat np;
+        np.steps = 16;
+        auto row = [&](int midi, double off, double on) {
+            for (int r = 0; r < kRowsN; ++r)
+                if (kRows[r].midi == midi)
+                    for (int c = 0; c < 16; ++c)
+                        if (rnd() < (c % 4 == 0 ? on : off)) np.v[r][c] = c % 4 == 0 ? 108 : 78;
+        };
+        row(36, 0.1, 0.8);
+        row(38, 0.06, 0.12);
+        for (int r = 0; r < kRowsN; ++r) if (kRows[r].midi == 38) np.v[r][4] = np.v[r][12] = 104;
+        row(42, 0.5, 0.9);
+        row(46, 0.06, 0.05);
+        if (rnd() < 0.6) row(37, 0.12, 0);
+        G = np;
+        ch = true;
+    }
+    ImGui::SameLine();
+    if (skeuo::glossButton("clear", "Effacer", false, ImVec2(90 * s, 28 * s))) { std::memset(G.v, 0, sizeof G.v); ch = true; }
+    ImGui::SameLine();
+    if (skeuo::glossButton("copy", ICON_COPY "  Copier vers…", false, ImVec2(130 * s, 28 * s))) ImGui::OpenPopup("##patcopy");
+    if (ImGui::BeginPopup("##patcopy")) {
+        for (int i = 0; i < 4; ++i)
+            if (i != cur && ImGui::MenuItem((std::string("Motif ") + "ABCD"[i]).c_str())) pats[i] = G;
+        ImGui::EndPopup();
+    }
+    // ---- grille
+    ImGui::Dummy(ImVec2(1, 6 * s));
     float W = ImGui::GetContentRegionAvail().x;
-    float lw = 150 * s, cw = std::min(46 * s, (W - lw) / steps - 4 * s), chh = 34 * s;
+    float lw = 150 * s, cw = std::min(46 * s, (W - lw) / steps - 4 * s), chh = 30 * s;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     double beat = playing ? std::fmod(std::max(0.0, audio().seqBeat()), barLen) : -1;
-    int curStep = beat >= 0 ? int(beat / stepLen) : -1;
+    int curStep = beat >= 0 ? std::min(steps - 1, int(beat / stepLen)) : -1;
+    static int paint = -1;   // glisser : -1 rien, 0 effacer, 1 poser
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) paint = -1;
     for (int r = 0; r < kRowsN; ++r) {
         ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushID(r);
@@ -623,50 +784,106 @@ void App::studioDrums() {
             ImVec2 a(p.x + lw + c * (cw + 4 * s) + (c / 4) * 4 * s, p.y);
             ImGui::SetCursorScreenPos(a);
             ImGui::PushID(c);
-            if (ImGui::InvisibleButton("st", ImVec2(cw, chh))) {
-                grid[r][c] = (grid[r][c] + 1) % 3;
-                if (grid[r][c]) audio().audition(kits[kit], kRows[r].midi, grid[r][c] == 2 ? 118 : 86, 0.5);
-                ch = true;
+            ImGui::InvisibleButton("st", ImVec2(cw, chh));
+            bool hov = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+            if (ImGui::IsItemActivated()) paint = G.v[r][c] && std::abs(G.v[r][c] - brush) < 8 ? 0 : 1;
+            if (hov && paint >= 0 && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                int nv = paint ? brush : 0;
+                if (G.v[r][c] != nv) {
+                    G.v[r][c] = nv;
+                    if (nv) audio().audition(kits[kit], kRows[r].midi, nv, 0.5);
+                    ch = true;
+                }
             }
-            bool hov = ImGui::IsItemHovered();
             ImGui::PopID();
-            int v = grid[r][c];
-            ImU32 bg = v == 2 ? col::accentHi : v == 1 ? col::accent : (c / 4) % 2 ? col::rgb(52, 52, 56) : col::rgb(62, 62, 66);
-            if (hov && !v) bg = col::rgb(80, 80, 86);
+            int v = G.v[r][c];
+            ImU32 bg = (c / 4) % 2 ? col::rgb(255, 255, 255, 14) : col::rgb(255, 255, 255, 28);
+            if (hov && !v) bg = col::rgb(255, 255, 255, 50);
             dl->AddRectFilled(a, ImVec2(a.x + cw, a.y + chh), bg, 6 * s);
+            dl->AddRect(a, ImVec2(a.x + cw, a.y + chh), col::rgb(255, 255, 255, 18), 6 * s);
+            if (v) {   // intensité = vélocité
+                float k = v / 127.f;
+                dl->AddRectFilled(ImVec2(a.x, a.y + chh * (1 - k)), ImVec2(a.x + cw, a.y + chh), col::accent, 6 * s);
+                dl->AddRectFilled(a, ImVec2(a.x + cw, a.y + chh), mixColor(col::accent, col::accentHi, k), 6 * s);
+                dl->AddRectFilled(ImVec2(a.x + 3 * s, a.y + 3 * s), ImVec2(a.x + cw - 3 * s, a.y + 5 * s), col::rgb(255, 255, 255, int(60 + 120 * k)), 2 * s);
+            }
             if (c == curStep) dl->AddRect(a, ImVec2(a.x + cw, a.y + chh), IM_COL32_WHITE, 6 * s, 0, 2.f);
         }
         ImGui::PopID();
         ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + chh + 5 * s));
     }
-    ImGui::Dummy(ImVec2(W, 4 * s));
-    ImGui::TextDisabled("Clic : coup · second clic : coup accentué · troisième clic : effacer. Cliquez sur un nom pour entendre le son.");
+    ImGui::Dummy(ImVec2(W, 2 * s));
+    ImGui::TextDisabled("Clic : poser au pinceau · reclic : effacer · glisser : peindre. Cliquez sur un nom pour entendre le son.");
+    // ---- pads (clavier : 1 2 3 / Q W E / A S D)
+    ImGui::Dummy(ImVec2(1, 6 * s));
+    ImGui::PushFont(theme().f.bold);
+    ImGui::TextUnformatted("Pads");
+    ImGui::PopFont();
+    // pads dans l'ordre du clavier : 1 grosse caisse, 2 caisse claire, 3 charleston fermé, Q ouvert, W clap, E/A toms, S crash, D ride
+    static const ImGuiKey padKeys[kRowsN] = {ImGuiKey_1, ImGuiKey_2, ImGuiKey_3, ImGuiKey_Q, ImGuiKey_W, ImGuiKey_E, ImGuiKey_A, ImGuiKey_S, ImGuiKey_D};
+    static const char* padLab[kRowsN] = {"1", "2", "3", "Q", "W", "E", "A", "S", "D"};
+    static const int padRow[kRowsN] = {8, 7, 3, 2, 6, 4, 5, 0, 1};
+    static float flash[kRowsN] = {};
+    auto hitPad = [&](int r, int vel) {
+        audio().audition(kits[kit], kRows[r].midi, vel, 0.5);
+        flash[r] = 1;
+        if (recPads && playing) {
+            double bt = std::fmod(std::max(0.0, audio().seqBeat()), barLen);
+            int c = int(std::lround(bt / stepLen)) % steps;
+            G.v[r][c] = vel;
+            ch = true;
+        }
+    };
+    float pw = std::min(110 * s, (W - 8 * s * 8) / 9), phh = 64 * s;
+    for (int k = 0; k < kRowsN; ++k) {
+        const int r = padRow[k];
+        if (k) ImGui::SameLine(0, 8 * s);
+        ImGui::PushID(100 + r);
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("pad", ImVec2(pw, phh));
+        if (ImGui::IsItemActivated()) {
+            float fy = std::clamp((ImGui::GetIO().MousePos.y - p.y) / phh, 0.f, 1.f);
+            hitPad(r, int(127 * (0.55f + 0.45f * fy)));   // plus bas = plus fort
+        }
+        float f = flash[r];
+        ImU32 top = mixColor(col::rgb(70, 70, 78), col::accentHi, f), bot = mixColor(col::rgb(40, 40, 46), col::accent, f);
+        gradientRect(dl, p, ImVec2(p.x + pw, p.y + phh), top, bot, 10 * s);
+        dl->AddRect(p, ImVec2(p.x + pw, p.y + phh), ImGui::IsItemHovered() ? col::rgb(255, 255, 255, 120) : col::rgb(255, 255, 255, 40), 10 * s);
+        dl->AddText(theme().f.bold, theme().f.bold->FontSize, ImVec2(p.x + 8 * s, p.y + 6 * s), col::ink, padLab[k]);
+        dl->AddText(theme().f.tiny, theme().f.tiny->FontSize, ImVec2(p.x + 8 * s, p.y + phh - 18 * s), col::ink2, kRows[r].name);
+        flash[r] = std::max(0.f, f - ImGui::GetIO().DeltaTime * 6);
+        ImGui::PopID();
+    }
+    if (!ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+        for (int r = 0; r < kRowsN; ++r)
+            if (ImGui::IsKeyPressed(padKeys[r], false)) hitPad(padRow[r], 108);
     if (ch && playing) restart();
-    // ajout au projet
+    // ---- ajout au projet
     ImGui::Dummy(ImVec2(1, 8 * s));
     ImGui::SetNextItemWidth(120 * s);
     ImGui::SliderInt("##bars", &bars, 1, 16, "%d mesures");
     ImGui::SameLine();
-    if (skeuo::glossButton("add", ICON_PLUS "  Ajouter au projet (nouvelle piste)", true, ImVec2(300 * s, 30 * s))) {
+    if (skeuo::glossButton("add", ICON_PLUS "  Envoyer au projet (nouvelle piste)", true, ImVec2(300 * s, 30 * s))) {
         auto evs = build(bars);
+        if (evs.empty()) { notify("Le motif est vide."); return; }
         std::string kitId = kits[kit];
-        double start = 0;
-        doc.edit("Boîte à rythmes", [&](Project& P) {
+        std::string tname = std::string("Boîte à rythmes ") + "ABCD"[cur] + " · " + kitN[kit];
+        doc.edit("Boîte à rythmes → projet", [&](Project& P) {
             Track t;
             t.id = newId('t');
-            t.name = std::string("Batterie · ") + kitN[kit];
+            t.name = tname;
             t.inst = kitId;
             Region r;
             r.id = newId('r');
-            r.name = "Motif";
-            r.s = start;
+            r.name = std::string("Motif ") + "ABCD"[cur];
+            r.s = 0;
             r.len = bars * barLen;
             r.ll = r.len;
-            for (auto& e : evs) r.notes.push_back({e.b, e.d, e.m, e.v});
+            for (auto& e : evs) r.notes.push_back({e.b, 0.22, e.m, e.v});
             t.regions.push_back(r);
             P.tracks.push_back(t);
         });
-        notify("Motif ajouté au projet : nouvelle piste de batterie.");
+        notify("Motif envoyé dans le projet : nouvelle piste de batterie.");
     }
 }
 

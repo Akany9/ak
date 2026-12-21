@@ -506,7 +506,7 @@ const StudioItem kStudio[] = {
     {nullptr, ICON_MIC, "Enregistrement", "Micro & prises"},
     {nullptr, ICON_DRUM, "Boîte à rythmes", "Motifs & pads"},
     {"MIXAGE", ICON_MIXER, "Console", "Volume et panoramique"},
-    {"OUTILS", ICON_TUNER, "Accordeur", "Chromatique"},
+    {"OUTILS", ICON_TUNER, "Accordeur", "Chromatique, guitare, basse…"},
     {nullptr, ICON_SCORE, "Lecteur MIDI", "Fichiers .mid, déchiffrage"},
 };
 
@@ -653,12 +653,12 @@ void App::studioScreen() {
             studioRecord();
             break;
         case 3:
-            pageHeader("Boîte à rythmes", "Programmez un motif de 16 pas, écoutez-le en boucle, puis ajoutez-le au projet.", 0);
+            pageHeader("Boîte à rythmes", "Quatre motifs A–D, swing, pads au clavier (1 2 3 / Q W E / A S D) et REC pads, puis envoi au projet.", 0);
             ImGui::Dummy(ImVec2(1, 8 * s));
             studioDrums();
             break;
         case 5:
-            pageHeader("Accordeur", "Jouez une note devant le micro : la note détectée et l'écart en cents s'affichent.", 0);
+            pageHeader("Accordeur", "Choisissez un accordage, jouez une corde devant le micro : la note, l’écart en cents et le sens à corriger s’affichent.", 0);
             ImGui::Dummy(ImVec2(1, 8 * s));
             edu::toolWidget(*this, "tuner");
             break;

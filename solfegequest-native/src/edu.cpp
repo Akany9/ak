@@ -1368,9 +1368,44 @@ double detectPitch(const std::vector<float>& x, double rate, float* clarity) {
     return rate / t;
 }
 
+// Accordages (1.6) : chromatique ou cordes d'un instrument (hauteurs MIDI, grave → aigu sauf ukulélé rentrant)
+struct Tuning { const char* n; int nb; int m[6]; };
+static const Tuning kTunings[] = {{"Chromatique", 0, {}},
+                                  {"Guitare", 6, {40, 45, 50, 55, 59, 64}},
+                                  {"Guitare Ré grave", 6, {38, 45, 50, 55, 59, 64}},
+                                  {"Basse", 4, {28, 33, 38, 43}},
+                                  {"Ukulélé", 4, {67, 60, 64, 69}},
+                                  {"Violon", 4, {55, 62, 69, 76}}};
+
+static std::string noteFR(int m) {
+    return std::string(nota::kFR[nota::stepOf(nota::spell(m).d)]) + nota::accSym(nota::spell(m).a) + std::to_string(m / 12 - 1);
+}
+
 void tunerTool() {
     float s = S();
     Audio& au = audio();
+    static int tun = 0;
+    static float a4 = 440;
+    {   // accordage + La de référence
+        static const char* names[std::size(kTunings)];
+        for (size_t i = 0; i < std::size(kTunings); ++i) names[i] = kTunings[i].n;
+        skeuo::segmented("tunings", names, int(std::size(kTunings)), &tun);
+        ImGui::SameLine(0, 14 * s);
+        ImGui::SetNextItemWidth(150 * s);
+        ImGui::SliderFloat("##a4", &a4, 415, 466, "La = %.0f Hz");
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) a4 = 440;
+        tooltip("Diapason (double-clic : 440 Hz)");
+    }
+    const Tuning& T = kTunings[tun];
+    if (T.nb) {   // cordes : un bouton par corde (joue la note de référence)
+        for (int i = 0; i < T.nb; ++i) {
+            if (i) ImGui::SameLine();
+            ImGui::PushID(i);
+            if (skeuo::glossButton("str", noteFR(T.m[i]).c_str(), false, ImVec2(62 * s, 30 * s), false, "Écouter la corde")) tone(T.m[i], 2);
+            ImGui::PopID();
+        }
+    }
+    ImGui::Dummy(ImVec2(1, 4 * s));
     if (!au.micOn()) {
         richText("L’accordeur écoute le <b>micro</b> de l’ordinateur et affiche la note jouée et l’écart en <b>cents</b>.", ImGui::GetContentRegionAvail().x, col::ink2);
         if (skeuo::glossButton("micon", ICON_MIC "  Activer le micro", true, ImVec2(190 * s, 32 * s))) au.micStart();
@@ -1386,10 +1421,16 @@ void tunerTool() {
     if (f > 0 && c > 0.6f) { hz = f; clar = c; }
     else clar *= 0.95f;
     if (hz > 0) shown = shown > 0 ? shown + (hz - shown) * 0.35 : hz;
-    double midi = shown > 0 ? 69 + 12 * std::log2(shown / 440.0) : 0;
+    double midi = shown > 0 ? 69 + 12 * std::log2(shown / double(a4)) : 0;
     int nearest = int(std::lround(midi));
+    if (T.nb && shown > 0) {   // corde la plus proche
+        int best = T.m[0];
+        for (int i = 1; i < T.nb; ++i) if (std::fabs(T.m[i] - midi) < std::fabs(best - midi)) best = T.m[i];
+        nearest = best;
+    }
     double cents = (midi - nearest) * 100;
     float W = std::min(ImGui::GetContentRegionAvail().x, 520 * s);
+    const char* hint = !T.nb || shown <= 0 ? nullptr : cents < -5 ? "Trop bas : tendez la corde" : cents > 5 ? "Trop haut : détendez la corde" : "Juste !";
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float h = 220 * s;
@@ -1408,12 +1449,12 @@ void tunerTool() {
         dl->AddLine(pv, ImVec2(pv.x + std::cos(a) * (R - 4 * s), pv.y + std::sin(a) * (R - 4 * s)), good ? col::accent : col::orange, 3 * s);
     }
     dl->AddCircleFilled(pv, 6 * s, col::ink);
-    std::string nm = shown > 0 ? std::string(nota::kFR[nota::stepOf(nota::spell(nearest).d)]) + nota::accSym(nota::spell(nearest).a) + std::to_string(nearest / 12 - 1) : "—";
+    std::string nm = shown > 0 ? noteFR(nearest) : "—";
     ImFont* hf = theme().f.hero;
     ImVec2 ts = hf->CalcTextSizeA(hf->FontSize, FLT_MAX, 0, nm.c_str());
     dl->AddText(hf, hf->FontSize, ImVec2(pv.x - ts.x / 2, p.y + h * 0.36f), good ? col::accent : col::ink, nm.c_str());
-    char info[64];
-    if (shown > 0) std::snprintf(info, sizeof info, "%.1f Hz · %+d cents", shown, int(std::lround(cents)));
+    char info[128];
+    if (shown > 0) std::snprintf(info, sizeof info, "%.1f Hz · %+d cents%s%s", shown, int(std::clamp(std::lround(cents), -999L, 999L)), hint ? " · " : "", hint ? hint : "");
     else std::snprintf(info, sizeof info, "Jouez une note…");
     ImFont* sf = theme().f.small;
     ImVec2 is = sf->CalcTextSizeA(sf->FontSize, FLT_MAX, 0, info);
@@ -1427,7 +1468,7 @@ void tunerTool() {
     ImGui::Dummy(ImVec2(W, 10 * s));
     if (skeuo::glossButton("micoff", ICON_MIC "  Couper le micro", false, ImVec2(170 * s, 28 * s))) au.micStop();
     ImGui::SameLine();
-    if (skeuo::glossButton("ref", "La 440 Hz", false, ImVec2(110 * s, 28 * s))) tone(69, 2);
+    if (skeuo::glossButton("ref", "La de référence", false, ImVec2(140 * s, 28 * s))) tone(69, 2);
 }
 
 }  // namespace

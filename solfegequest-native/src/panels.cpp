@@ -20,6 +20,7 @@ Panels::Panels() {
     p[P_Chords] = {"chords", ICON_CHORDS "  Accords###chords", "Accords", ICON_CHORDS, "F6", ImGuiKey_F6, false, true, true};
     p[P_Automation] = {"automation", ICON_ACTIVITY "  Automation###automation", "Automation", ICON_ACTIVITY, "Maj+F9", ImGuiKey_F9, true, false, false};
     p[P_ScoreText] = {"scoreText", ICON_PENCIL "  Texte de partition###scoreText", "Texte de partition", ICON_PENCIL, "Maj+F6", ImGuiKey_F6, true, false, false};
+    p[P_Smart] = {"smart", ICON_SLIDERS "  Smart Controls###smart", "Smart Controls", ICON_SLIDERS, "Maj+F8", ImGuiKey_F8, true, false, false};
     p[P_Drummer] = {"drummer", ICON_DRUM "  Batteur###drummer", "Batteur", ICON_DRUM, "Maj+F5", ImGuiKey_F5, true, false, false};
 }
 
@@ -88,6 +89,7 @@ void Panels::buildDefault(unsigned id) {
     ImGui::DockBuilderDockWindow(p[P_Automation].window, bottom);
     ImGui::DockBuilderDockWindow(p[P_ScoreText].window, bottom);
     ImGui::DockBuilderDockWindow(p[P_Drummer].window, bottom);
+    ImGui::DockBuilderDockWindow(p[P_Smart].window, bottom);
     ImGui::DockBuilderFinish(id);
     nodeLeft_ = left;
     nodeCenter_ = center;

@@ -8,10 +8,17 @@
 
 namespace sq {
 
+struct InstCtl { std::string key, label; float def = 0.5f; };   // réglage d'instrument (Smart Controls)
+
 struct Instrument {
     std::string id, name, cat, pack;
     bool drum = false;
+    std::vector<InstCtl> ctl;
 };
+
+struct Patch { std::string cat, name, inst; json p, fx; };   // son prêt à jouer (PATCHES de la 1.6)
+struct PatchCat { const char* id; const char* name; const char* icon; };
+const std::vector<PatchCat>& patchCats();
 
 struct Loop {
     std::string id, name, cat, inst, mode;
@@ -40,6 +47,7 @@ struct Catalog {
     std::vector<std::string> categories;  // ordre d'affichage
     std::vector<Loop> loops;
     std::vector<Progression> progs;
+    std::vector<Patch> patches;
     std::vector<Chapter> chapters;
     std::vector<GlossEntry> gloss;
     int totalLessons() const;

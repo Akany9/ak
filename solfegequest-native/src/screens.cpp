@@ -492,6 +492,8 @@ void App::compScreen() {
     panels.end();
     if (panels.begin(P_Drummer)) drummerPanel();
     panels.end();
+    if (panels.begin(P_Smart)) smartPanel();
+    panels.end();
 }
 
 // ================================================================== Studio

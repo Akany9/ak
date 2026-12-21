@@ -70,10 +70,23 @@ void Catalog::load() {
         i.cat = j.value("cat", "Autres");
         i.drum = j.value("drum", false);
         if (j.contains("pack") && j["pack"].is_string()) i.pack = j["pack"];
+        if (j.contains("ctl") && j["ctl"].is_array())
+            for (auto& c : j["ctl"])
+                if (c.is_array() && c.size() >= 3 && c[0].is_string()) i.ctl.push_back({c[0].get<std::string>(), c[1].get<std::string>(), c[2].get<float>()});
         if (i.id == "sampler" || i.id == "sf2") continue;  // nécessitent un fichier externe
         instruments.push_back(i);
         if (std::find(categories.begin(), categories.end(), i.cat) == categories.end()) categories.push_back(i.cat);
     }
+    if (d.contains("patches"))
+        for (auto& j : d["patches"]) {
+            Patch pt;
+            pt.cat = j.value("c", "");
+            pt.name = j.value("n", "");
+            pt.inst = j.value("inst", "");
+            pt.p = j.contains("p") ? j["p"] : json::object();
+            pt.fx = j.contains("fx") ? j["fx"] : json::object();
+            if (inst(pt.inst)) patches.push_back(pt);
+        }
     for (auto& j : d["loops"]) {
         Loop l;
         l.id = j.value("id", "");
@@ -110,6 +123,13 @@ void Catalog::load() {
             if (g.is_array() && g.size() >= 3)
                 gloss.push_back({g[0].get<std::string>(), g[1].get<std::string>(), g[2].get<std::string>(), g.size() > 3 && g[3].is_string() ? g[3].get<std::string>() : ""});
     demo = d["demo"];
+}
+
+const std::vector<PatchCat>& patchCats() {
+    static const std::vector<PatchCat> v = {{"piano", "Pianos & claviers", "piano"}, {"cordes", "Cordes", "feather"}, {"guitare", "Guitares", "guitar"},
+                                            {"basse", "Basses", "bars"},           {"synthe", "Synthés", "cpu"},  {"vents", "Vents", "wind"},
+                                            {"monde", "Monde & percussions", "globe"}, {"voix", "Voix & chœurs", "mic"}, {"batt", "Batteries", "drum"}};
+    return v;
 }
 
 }  // namespace sq

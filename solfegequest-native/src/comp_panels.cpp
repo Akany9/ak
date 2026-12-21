@@ -222,6 +222,7 @@ void App::playlistPanel() {
                 if (ImGui::MenuItem("Dupliquer la piste")) toDup = t.id;
                 if (hasRegionClip_ && ImGui::MenuItem("Coller la région (tête de lecture)", "Ctrl+V")) pasteRegion();
                 if (ImGui::MenuItem("Automatisation")) panels.show(P_Automation);
+                if (ImGui::MenuItem("Réglages (Smart Controls)")) panels.show(P_Smart);
                 trackMidiMenu(*this, t.id);
                 ImGui::Separator();
                 if (ImGui::MenuItem("Supprimer la piste")) toDelete = t.id;
@@ -1789,6 +1790,9 @@ void App::browserPanel() {
     Catalog& cat = catalog();
     static char q[64] = "";
     int& tab = gBrowserTab;
+    if (pillButton(ICON_SLIDERS "  Sons", tab == 2)) tab = 2;
+    tooltip("Sons prêts à jouer de la 1.6 (réglages d'instrument et effets)");
+    ImGui::SameLine(0, 2);
     if (pillButton(ICON_PIANO "  Instruments", tab == 0)) tab = 0;
     ImGui::SameLine(0, 2);
     if (pillButton(ICON_LOOP "  Boucles", tab == 1)) tab = 1;
@@ -1823,7 +1827,9 @@ void App::browserPanel() {
         if (pill(l2, loopSub == 2, "Boucles importées (WAV, MIDI, .sqloop)")) loopSub = 2;
     }
     ImGui::BeginChild("##blist");
-    if (tab == 0) {
+    if (tab == 2) {
+        patchList(q);
+    } else if (tab == 0) {
         for (auto& c : cat.categories) {
             bool any = false;
             for (auto& i : cat.instruments) any = any || (i.cat == c && match(i.name));

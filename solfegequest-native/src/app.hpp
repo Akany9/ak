@@ -106,6 +106,9 @@ public:
     void drummerPanel();                      // drummer_ui.cpp
     void drumStepSeq(Track& t, Region& r);
     void mkDrummer();
+    void smartPanel();                        // smart_ui.cpp
+    void patchList(const char* query);
+    void usePatch(const struct Patch& pt, bool newTrack);
     void splitAtPlayhead(const std::string& rid);
     void pasteRegion();
     void regionRenamePopup();

@@ -16,6 +16,7 @@
 #include "core/smf_sequencer.hpp"
 #include "core/triple_buffer.hpp"
 #include "project.hpp"
+#include "core/strip.hpp"
 
 namespace audio::engine { class PolyphonicSampler; }
 
@@ -191,6 +192,12 @@ private:
     std::array<uint64_t, kMaxTracks> chainHash_{};
     std::array<autom::Eq3, kMaxTracks> eqs_{};    // égaliseur 3 bandes par piste
     std::vector<float> tbuf_;          // tampons stéréo par piste (pistes avec effets)
+    std::vector<float> sendR_, sendD_, sendA_;   // bus d'envoi (réverbération, écho, ambiance)
+    std::unique_ptr<std::array<strip::Strip, 64>> strips_;
+    std::unique_ptr<strip::Reverb<4>> rev_;
+    std::unique_ptr<strip::Reverb<1>> amb_;
+    std::unique_ptr<strip::Echo> echo_;
+    int fxTail_ = 0;                   // queue des retours après le dernier envoi
     static constexpr uint32_t kMaxFrames = 8192;
 
     struct BankRt;                       // échantillonneurs par piste (voice_engine.hpp)

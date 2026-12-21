@@ -28,6 +28,7 @@
 #include "banks.hpp"
 #include "catalog.hpp"
 #include "core/midi_theory_analyzer.hpp"
+#include "core/strip.hpp"
 #include "util.hpp"
 
 namespace sq {
@@ -158,7 +159,10 @@ struct Snapshot {
                 autom::EqParams eq;
                 std::vector<Lane> lanes;
                 // lecteur MIDI natif : canal 0–15 (−1 = moteur interne), programme (−1 = aucun), volume/pan CC
-                int midiCh = -1, midiProg = -1; uint8_t cc7 = 100, cc10 = 64; };
+                int midiCh = -1, midiProg = -1; uint8_t cc7 = 100, cc10 = 64;
+                // sons de la 1.6 : réglages d'instrument (track.p) et de mixage (track.fx)
+                strip::Params sp;
+                float relScale = 1, atkScale = 1; };
     // région audio : srcBpm = tempo d'origine (la boucle suit le tempo du projet, comme un vinyle accéléré) ;
     // ll > 0 : la région répète ses ll premières noires
     struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; double srcBpm = 0, ll = 0; };
@@ -707,6 +711,13 @@ bool Audio::init() {
     brt_ = std::make_unique<BankRt>();
     frt_ = std::make_unique<FileRt>();
     tbuf_.assign(size_t(kMaxTracks) * kMaxFrames * 2, 0.f);
+    sendR_.assign(size_t(kMaxFrames) * 2, 0.f);
+    sendD_.assign(size_t(kMaxFrames) * 2, 0.f);
+    sendA_.assign(size_t(kMaxFrames) * 2, 0.f);
+    strips_ = std::make_unique<std::array<strip::Strip, kMaxTracks>>();
+    rev_ = std::make_unique<strip::Reverb<4>>();
+    amb_ = std::make_unique<strip::Reverb<1>>();
+    echo_ = std::make_unique<strip::Echo>();
     for (auto& c : chains_) c = std::make_unique<fx::Chain>();
     auto* dev = new ma_device;
     ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
@@ -947,8 +958,52 @@ void Audio::update(const Project& p) {
                 tr.lanes.push_back({tg, std::move(l)});
             }
         tr.eqOn = tr.eqOn || tr.eq.on;
+        // sons de la 1.6 : track.p (instrument) et track.fx (mixage)
+        {
+            const Instrument* ins = catalog().inst(t.inst);
+            const json* pj = t.extra.contains("p") && t.extra["p"].is_object() ? &t.extra["p"] : nullptr;
+            auto pv = [&](const char* k, float& out, float def) {
+                out = pj && pj->contains(k) && (*pj)[k].is_number() ? (*pj)[k].get<float>() : def;
+            };
+            if (ins)
+                for (auto& c : ins->ctl) {
+                    float v;
+                    pv(c.key.c_str(), v, c.def);
+                    if (c.key == "bright") { tr.sp.bright = v; tr.sp.brightDef = c.def; }
+                    else if (c.key == "trem") tr.sp.trem = v;
+                    else if (c.key == "rot") tr.sp.rot = v;
+                    else if (c.key == "drive") tr.sp.drive = v;
+                    else if (c.key == "res") tr.sp.res = v;
+                    else if (c.key == "rel") tr.relScale = std::pow(4.f, (v - c.def) / 0.5f);
+                    else if (c.key == "atk") tr.atkScale = std::pow(6.f, (v - c.def) / 0.5f);
+                    else if (c.key == "cut" && v < c.def - 0.01f) tr.sp.cut = std::min(tr.sp.cut, 0.35f + 0.65f * v);
+                }
+            if (t.extra.contains("fx") && t.extra["fx"].is_object()) {
+                const json& f = t.extra["fx"];
+                auto num = [&](const char* k, float def) { return f.contains(k) && f[k].is_number() ? std::clamp(f[k].get<float>(), 0.f, 1.f) : def; };
+                tr.sp.rev = num("rev", 0);
+                tr.sp.del = num("del", 0);
+                tr.sp.amb = num("amb", 0);
+                tr.sp.comp = num("comp", 0);
+                tr.sp.cut = std::min(tr.sp.cut, num("cut", 1));
+                if (f.contains("eq") && f["eq"].is_object()) {
+                    const json& e = f["eq"];
+                    tr.sp.lowcut = e.contains("lowcut") && e["lowcut"].is_number() ? e["lowcut"].get<float>() : 0;
+                    // égaliseur au format de la 1.6 (−1…1, ×14 dB) quand la piste n'a pas d'égaliseur natif
+                    if (!t.extra.contains("eq") && !tr.eq.on) {
+                        auto ev = [&](const char* k, float d) { return e.contains(k) && e[k].is_number() ? e[k].get<float>() : d; };
+                        tr.eq.low = ev("low", 0) * 14;
+                        tr.eq.mid = ev("mid", 0) * 14;
+                        tr.eq.high = ev("high", 0) * 14;
+                        tr.eq.freq = 300 * std::pow(20.f, ev("midf", 0.5f));
+                        tr.eq.on = std::fabs(tr.eq.low) + std::fabs(tr.eq.mid) + std::fabs(tr.eq.high) > 0.05f;
+                        tr.eqOn = tr.eqOn || tr.eq.on;
+                    }
+                }
+            }
+        }
         if (tr.fader) tr.gl = tr.gr = 1;   // gain et panoramique appliqués après les effets (fader automatisé)
-        tr.bus = tr.fx || tr.eqOn || tr.fader;
+        tr.bus = tr.fx || tr.eqOn || tr.fader || tr.sp.active() || tr.sp.sends();
         s->tracks.push_back(tr);
         for (auto& r : t.regions)
             if (r.extra.contains("wav") && r.extra["wav"].is_string())
@@ -1068,7 +1123,13 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
             if (v.released && v.env < best) { best = v.env; slot = &v; }
         if (!slot) slot = &(*voices_)[0];
     }
-    (void)s;
+    float relScale = 1, atkScale = 1;
+    if (track >= 0 && track < int(s.tracks.size())) { relScale = s.tracks[size_t(track)].relScale; atkScale = s.tracks[size_t(track)].atkScale; }
+    // Pédale / relâche / attaque de la piste (1.6) : temps multipliés (coefficients exponentiels)
+    auto tune = [&](Voice& vv) {
+        if (relScale != 1 && vv.rel < 1) vv.rel = std::pow(vv.rel, 1.f / relScale);
+        if (atkScale != 1 && vv.att < 1) vv.att = vv.att / atkScale;
+    };
     Voice v;
     v.live = liveTag;
     v.track = track;
@@ -1092,6 +1153,7 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
         v.hold = int64_t(v.len);  // la batterie sonne jusqu'au bout
         v.live = -1;
         v.rel = 0.9990f;
+        tune(v);
         *slot = v;
         return;
     }
@@ -1108,6 +1170,7 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
             v.loopB = std::min(double(v.len - 2), double(z->b) * kRate);
         }
         v.rel = in->cat == "Clavier" || in->cat == "Guitare" || in->cat == "Basse" ? 0.9993f : 0.9996f;
+        tune(v);
         *slot = v;
         return;
     }
@@ -1127,6 +1190,7 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
         default: v.dec = 1; break;
     }
     v.cut = v.syn == Syn::Saw ? 0.18f : v.syn == Syn::Square ? 0.22f : v.syn == Syn::Pad ? 0.07f : 0.12f;
+    tune(v);
     *slot = v;
 }
 
@@ -1394,7 +1458,11 @@ void Audio::render(float* out, uint32_t frames) {
             tl[r.track] = std::max(tl[r.track], peak * std::max(tr.gl, tr.gr));
         }
     }
-    // bus de piste : égaliseur → chaîne d'effets → fader (automation évaluée sur les courbes de Bézier)
+    bool anySend = false;
+    std::fill(sendR_.begin(), sendR_.begin() + frames * 2, 0.f);
+    std::fill(sendD_.begin(), sendD_.begin() + frames * 2, 0.f);
+    std::fill(sendA_.begin(), sendA_.begin() + frames * 2, 0.f);
+    // bus de piste : tranche (sons de la 1.6) → égaliseur → chaîne d'effets → fader (automation évaluée sur les courbes de Bézier)
     double here = pos_.load();
     for (int t = 0; t < nTr; ++t) {
         const auto& tr = s->tracks[size_t(t)];
@@ -1406,6 +1474,7 @@ void Audio::render(float* out, uint32_t frames) {
                 if (l.tgt.kind == k) return autom::eval(l.lane, beat, def);
             return def;
         };
+        if (tr.sp.active()) (*strips_)[size_t(t)].process(tr.sp, b, frames, float(kRate));
         if (tr.eqOn) {
             float lo = autom::toReal("eq.low", valueAt(autom::Target::EqLow, b0, autom::toNorm("eq.low", tr.eq.low)));
             float mi = autom::toReal("eq.mid", valueAt(autom::Target::EqMid, b0, autom::toNorm("eq.mid", tr.eq.mid)));
@@ -1463,6 +1532,22 @@ void Audio::render(float* out, uint32_t frames) {
             pk = std::max(pk, std::fabs(b[i]));
         }
         tl[t] = tr.fader ? pk : std::max(tl[t], pk);
+        // envois (après le fader, comme la 1.6)
+        if (tr.sp.sends()) {
+            for (uint32_t i = 0; i < frames * 2; ++i) {
+                sendR_[i] += b[i] * tr.sp.rev;
+                sendD_[i] += b[i] * tr.sp.del;
+                sendA_[i] += b[i] * tr.sp.amb;
+            }
+            anySend = true;
+        }
+    }
+    // retours des bus d'envoi partagés : réverbération, écho (croche pointée), ambiance
+    if (anySend || fxTail_ > 0) {
+        fxTail_ = anySend ? int(kRate) * 6 : fxTail_ - int(frames);
+        rev_->process(sendR_.data(), out, frames, 0.86f, 0.28f);
+        amb_->process(sendA_.data(), out, frames, 0.62f, 0.45f);
+        echo_->process(sendD_.data(), out, frames, float(0.75 * 60.0 / (s ? s->bpm : 110)), float(kRate));
     }
 
     // écoute d'une boucle audio de la bibliothèque

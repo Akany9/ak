@@ -12,6 +12,7 @@
 #include "catalog.hpp"
 #include "core/accomp.hpp"
 #include "core/automation.hpp"
+#include "core/glide.hpp"
 #include "core/rhythm_input.hpp"
 #include "icons.hpp"
 #include "skeuo.hpp"
@@ -696,15 +697,24 @@ void App::regionRenamePopup() {
 }
 
 // ======================================================================== Piano roll
+// Demi-tons d'un glissement : entier s'il l'est, sinon au centième
+static std::string semiStr(float v) {
+    char b[24];
+    if (std::fabs(v - std::round(v)) < 1e-3f) std::snprintf(b, sizeof b, "%d", int(std::lround(std::fabs(v))));
+    else std::snprintf(b, sizeof b, "%.2f", double(std::fabs(v)));
+    return b;
+}
+
 void App::pianoRollPanel() {
     float s = theme().scale;
     Project& P = doc.P;
     Track* t = nullptr;
     Region* r = doc.selRegion.empty() ? nullptr : P.region(doc.selRegion, &t);
 
-    const char* tools[] = {ICON_PENCIL, ICON_POINTER, ICON_ERASER};
-    const char* toolTips[] = {"Crayon : cliquer pour poser une note", "Sélection : déplacer, redimensionner", "Gomme : cliquer pour effacer"};
-    for (int i = 0; i < 3; ++i) {
+    const char* tools[] = {ICON_PENCIL, ICON_POINTER, ICON_ERASER, ICON_TRENDING};
+    const char* toolTips[] = {"Crayon : cliquer pour poser une note", "Sélection : déplacer, redimensionner", "Gomme : cliquer pour effacer",
+                              "Glissement : tirer depuis une note vers la hauteur d'arrivée (Alt : au centième, Maj : début du glissement)"};
+    for (int i = 0; i < 4; ++i) {
         ImGui::PushID(i);
         if (iconButton("tool", tools[i], toolTips[i], ed.prTool == i)) ed.prTool = i;
         ImGui::PopID();
@@ -755,6 +765,55 @@ void App::pianoRollPanel() {
             for (int i : ed.prSel) if (i >= 0 && i < int(x.notes.size())) v.push_back(i);
             if (v.empty()) for (int i = 0; i < int(x.notes.size()); ++i) v.push_back(i);
             return v;
+        };
+        // Menu « Glissement » : préréglages (portamento, montées, chutes), courbe, début, écart
+        auto glideMenu = [&](const std::string& rgid, auto&& tgts) {
+            Region* rx = P.region(rgid);
+            if (!rx) { ImGui::EndPopup(); return; }
+            auto tg = tgts(*rx);
+            ImGui::TextDisabled("%s", ed.prSel.empty() ? "Toute la région" : (std::to_string(tg.size()) + " note(s) sélectionnée(s)").c_str());
+            auto apply = [&](const char* label, auto&& fn) {
+                doc.edit(label, [&](Project& Q) {
+                    if (Region* x = Q.region(rgid))
+                        for (int i : tgts(*x)) fn(*x, i);
+                });
+            };
+            if (ImGui::MenuItem(ICON_TRENDING "  Vers la note suivante (portamento)", "G")) {
+                int n = 0;
+                apply("Glissement vers la note suivante", [&](Region& x, int i) { n += glide::toNext(x.notes, i) ? 1 : 0; });
+                if (!n) notify("Aucune note suivante à rejoindre.");
+            }
+            struct Pre { const char* n; float gl, gs; uint8_t gc; };
+            static const Pre pres[] = {{"Montée d'un demi-ton", 1, 0.5f, 0}, {"Montée d'un ton (bend)", 2, 0.45f, 2}, {"Montée d'une octave", 12, 0.3f, 0},
+                                       {"Chute d'un demi-ton", -1, 0.5f, 0}, {"Chute d'un ton", -2, 0.5f, 3}, {"Chute (fall) d'une quinte", -7, 0.6f, 3},
+                                       {"Chute d'une octave (dive)", -12, 0.2f, 1}, {"Attaque glissée (scoop)", 0, 0, 0}};
+            for (auto& pr : pres) {
+                if (pr.gl == 0) {   // scoop : la note part un demi-ton dessous… on la décale et on remonte d'un demi-ton
+                    if (ImGui::MenuItem(pr.n)) apply("Attaque glissée", [&](Region& x, int i) { Note& q = x.notes[size_t(i)]; q.m -= 1; q.gl = 1; q.gs = 0; q.gc = glide::Fast; });
+                    continue;
+                }
+                if (ImGui::MenuItem(pr.n)) apply("Glissement", [&](Region& x, int i) { Note& q = x.notes[size_t(i)]; q.gl = pr.gl; q.gs = pr.gs; q.gc = pr.gc; });
+            }
+            if (ImGui::MenuItem(ICON_X "  Retirer les glissements", "Maj+G")) apply("Retirer les glissements", [&](Region& x, int i) { x.notes[size_t(i)].gl = 0; });
+            ImGui::Separator();
+            if (!tg.empty()) {
+                Note n0 = rx->notes[size_t(tg[0])];
+                float gl = n0.gl, gs = n0.gs * 100;
+                int gc = n0.gc;
+                ImGui::SetNextItemWidth(200 * theme().scale);
+                if (ImGui::Combo("Courbe", &gc, glide::kCurveNames, glide::kCurveCount))
+                    apply("Courbe du glissement", [&](Region& x, int i) { x.notes[size_t(i)].gc = uint8_t(gc); });
+                ImGui::SetNextItemWidth(200 * theme().scale);
+                if (ImGui::DragFloat("Écart (demi-tons)", &gl, 0.05f, -24, 24, "%+.2f"))
+                    doc.editCoalesced("glide-gl", [&](Project& Q) { if (Region* x = Q.region(rgid)) for (int i : tgts(*x)) x->notes[size_t(i)].gl = std::clamp(gl, -24.f, 24.f); });
+                if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+                ImGui::SetNextItemWidth(200 * theme().scale);
+                if (ImGui::SliderFloat("Début", &gs, 0, 95, "%.0f %% de la note"))
+                    doc.editCoalesced("glide-gs", [&](Project& Q) { if (Region* x = Q.region(rgid)) for (int i : tgts(*x)) x->notes[size_t(i)].gs = gs / 100; });
+                if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+            }
+            ImGui::TextDisabled("Outil Glissement : tirer depuis une note.\nPoignée au bout de la courbe : déplacer l'arrivée.");
+            ImGui::EndPopup();
         };
         auto shift = [&](int semis) {
             doc.edit(semis % 12 ? "Transposer" : "Octave", [&](Project& Q) {
@@ -825,6 +884,12 @@ void App::pianoRollPanel() {
             ed.prSel = nsel;
         }
         tooltip("Dupliquer la sélection juste après elle");
+        if (!drumT) {
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_TRENDING " Glissement")) ImGui::OpenPopup("##glide");
+            tooltip("Glissements de hauteur (bend, portamento) des notes sélectionnées, sinon de toute la région");
+            if (ImGui::BeginPopup("##glide")) glideMenu(rid, targets);
+        }
         ImGui::SameLine();
         if (ImGui::Button(ICON_TRASH " Supprimer") && !ed.prSel.empty()) {
             std::vector<int> del = ed.prSel;
@@ -1006,6 +1071,39 @@ void App::pianoRollPanel() {
             hitEdge = mp.x > x1 - 6 * s;
         }
     }
+    // glissements : courbe depuis le début du glissement jusqu'à la hauteur d'arrivée, poignée ronde au bout
+    int hitGlide = -1, hitGlideStart = -1;
+    for (size_t i = 0; i < r->notes.size(); ++i) {
+        const Note& n = r->notes[i];
+        bool sel = std::find(ed.prSel.begin(), ed.prSel.end(), int(i)) != ed.prSel.end();
+        if (n.gl == 0 && !(sel && ed.prTool == 3)) continue;
+        float x0 = o.x + float(n.t) * ppb, x1 = std::max(x0 + 3, o.x + float(n.t + n.d) * ppb - 1);
+        float yc = o.y + (hi - n.m) * rowH + rowH / 2;
+        ImVec2 hp(x1, yc - n.gl * rowH);
+        if (n.gl != 0) {
+            ImVec2 pts[33];
+            for (int k = 0; k <= 32; ++k) {
+                double x = n.gs + (1 - n.gs) * k / 32.0;
+                pts[k] = ImVec2(x0 + float(x) * (x1 - x0), yc - float(glide::offsetAt(x, n.gl, n.gs, n.gc)) * rowH);
+            }
+            ImU32 c = sel ? col::rgb(255, 214, 10) : col::rgb(255, 214, 10, 190);
+            dl->AddPolyline(pts, 33, col::rgb(0, 0, 0, 120), 0, 4.f * s);
+            dl->AddPolyline(pts, 33, c, 0, 2.f * s);
+            dl->AddCircleFilled(pts[0], 2.5f * s, c);
+            // hauteur d'arrivée : fantôme de note
+            dl->AddRect(ImVec2(x1 - 10 * s, hp.y - rowH / 2 + 1), ImVec2(x1 + 2 * s, hp.y + rowH / 2 - 1), col::rgb(255, 214, 10, 110), 3 * s);
+        }
+        if (n.gl != 0) {   // point où la ligne commence à glisser : le tirer allonge ou raccourcit le glissement
+            ImVec2 sp(x0 + n.gs * (x1 - x0), yc);
+            bool hs = std::hypot(mp.x - sp.x, mp.y - sp.y) < 5 * s;
+            dl->AddCircleFilled(sp, (hs ? 4.5f : 3.f) * s, col::rgb(255, 255, 255));
+            if (hs) hitGlideStart = int(i);
+        }
+        bool hv = std::hypot(mp.x - hp.x, mp.y - hp.y) < 6 * s;
+        dl->AddCircleFilled(hp, (hv ? 5.f : 4.f) * s, n.gl != 0 ? col::rgb(255, 214, 10) : col::rgb(255, 214, 10, 120));
+        dl->AddCircle(hp, (hv ? 5.f : 4.f) * s, col::rgb(0, 0, 0, 160), 0, 1.f);
+        if (hv && (ed.prTool == 1 || ed.prTool == 3 || n.gl != 0)) hitGlide = int(i);
+    }
     ImGui::SetCursorScreenPos(o);
     ImGui::InvisibleButton("##prbtn", ImVec2(std::max(1.f, float(r->len) * ppb + 120 * s), (hi - lo + 1) * rowH),
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
@@ -1013,14 +1111,31 @@ void App::pianoRollPanel() {
     double mBeat = (mp.x - o.x) / ppb;
     int mPitch = hi - int(std::floor((mp.y - o.y) / rowH));
     std::string rid = r->id, inst = t->inst;
-    static struct { int type = 0; int note = -1; double grab = 0, t0 = 0, d0 = 0; int m0 = 0; } drag;
+    static struct { int type = 0; int note = -1; double grab = 0, t0 = 0, d0 = 0; int m0 = 0; float gy = 0; } drag;
     auto delNote = [&](int idx) {
         doc.edit("Effacer la note", [&](Project& Q) { if (Region* x = Q.region(rid)) if (idx >= 0 && idx < int(x->notes.size())) x->notes.erase(x->notes.begin() + idx); });
         ed.prSel.clear();
     };
     if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         drag.type = 0;
-        if (hitNote >= 0) {
+        if (hitGlideStart >= 0 && ed.prTool != 2) {   // début du glissement
+            const Note& n = r->notes[size_t(hitGlideStart)];
+            ed.prSel = {hitGlideStart};
+            drag = {6, hitGlideStart, mBeat, n.t, n.d, n.m, n.gl};
+        } else if (hitGlide >= 0 && ed.prTool != 2) {   // poignée d'arrivée d'un glissement
+            const Note& n = r->notes[size_t(hitGlide)];
+            if (std::find(ed.prSel.begin(), ed.prSel.end(), hitGlide) == ed.prSel.end()) ed.prSel = {hitGlide};
+            drag = {5, hitGlide, mBeat, n.t, n.d, n.m, n.gl};
+        } else if (hitNote >= 0 && (ed.prTool == 3 || ImGui::GetIO().KeyAlt) && ed.prTool != 2) {   // tirer un glissement
+            const Note& n = r->notes[size_t(hitNote)];
+            if (!ImGui::GetIO().KeyShift) ed.prSel.clear();
+            ed.prSel.push_back(hitNote);
+            float gs0 = n.gl != 0 ? n.gs : float(std::clamp((mBeat - n.t) / std::max(1e-6, n.d), 0.0, 0.9));
+            std::string rgid = rid;
+            int idx = hitNote;
+            doc.editCoalesced("pr-glide", [&](Project& Q) { if (Region* x = Q.region(rgid)) x->notes[size_t(idx)].gs = gs0; });
+            drag = {5, hitNote, mBeat, n.t, n.d, n.m, 0};
+        } else if (hitNote >= 0) {
             if (ed.prTool == 2) delNote(hitNote);
             else {
                 if (!ImGui::GetIO().KeyShift) ed.prSel.clear();
@@ -1061,12 +1176,89 @@ void App::pianoRollPanel() {
             }
         }
     }
+    if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left) && drag.type == 5 && drag.note >= 0) {
+        Region* rr = P.region(rid);
+        if (rr && drag.note < int(rr->notes.size())) {
+            int idx = drag.note;
+            const Note& n = rr->notes[size_t(idx)];
+            // hauteur d'arrivée : demi-ton sous la souris (Alt : au centième, glissement continu)
+            float yc = o.y + (hi - n.m) * rowH + rowH / 2;
+            float semi = (yc - mp.y) / rowH;
+            float gl = ImGui::GetIO().KeyAlt ? std::round(semi * 100) / 100 : std::round(semi);
+            gl = std::clamp(gl, -24.f, 24.f);
+            float gs = n.gs;
+            if (ImGui::GetIO().KeyShift) gs = float(std::clamp((mBeat - n.t) / std::max(1e-6, n.d), 0.0, 0.95));
+            if (std::fabs(gl - n.gl) > 1e-4f || std::fabs(gs - n.gs) > 1e-4f) {
+                if (std::lround(gl) != std::lround(n.gl)) audio().audition(inst, std::clamp(n.m + int(std::lround(gl)), 0, 127), 70, 0.15, -1);
+                doc.editCoalesced("pr-glide", [&](Project& Q) { if (Region* x = Q.region(rid)) { x->notes[size_t(idx)].gl = gl; x->notes[size_t(idx)].gs = gs; } });
+            }
+            std::string tip = std::string("Glissement ") + (gl >= 0 ? "+" : "-") + semiStr(gl) + " demi-ton(s) → " + pitchName(std::clamp(n.m + int(std::lround(gl)), 0, 127)) +
+                              "\nDébut à " + std::to_string(int(std::lround(gs * 100))) + " % de la note (Maj : déplacer le début, Alt : au centième)";
+            ImGui::SetTooltip("%s", tip.c_str());
+        }
+    }
+    if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left) && drag.type == 6 && drag.note >= 0) {
+        Region* rr = P.region(rid);
+        if (rr && drag.note < int(rr->notes.size())) {
+            int idx = drag.note;
+            const Note& n = rr->notes[size_t(idx)];
+            float gs = float(std::clamp((mBeat - n.t) / std::max(1e-6, n.d), 0.0, 0.95));
+            if (!ImGui::GetIO().KeyShift) gs = std::round(gs * 20) / 20;   // pas de 5 % (Maj : libre)
+            if (std::fabs(gs - n.gs) > 1e-4f)
+                doc.editCoalesced("pr-glide", [&](Project& Q) { if (Region* x = Q.region(rid)) x->notes[size_t(idx)].gs = gs; });
+            ImGui::SetTooltip("Le glissement commence à %d %% de la note (%s)", int(std::lround(gs * 100)), gs < 0.3f ? "long" : gs > 0.7f ? "court" : "moyen");
+        }
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    }
     if (ImGui::IsItemDeactivated()) {
         drag = {};
         doc.endCoalesce();
     }
-    if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hitNote >= 0) delNote(hitNote);
-    if (hov && hitEdge && ed.prTool != 2) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    if (hov && hitGlideStart >= 0 && drag.type == 0) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        ImGui::SetTooltip("Début du glissement : tirer pour l'allonger ou le raccourcir");
+    }
+    if (hov && hitGlide >= 0 && drag.type == 0) {
+        const Note& n = r->notes[size_t(hitGlide)];
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+        if (n.gl != 0) ImGui::SetTooltip("Glissement %s%s demi-ton(s) · %s\nTirer : hauteur d'arrivée · double-clic : retirer", n.gl > 0 ? "+" : "-", semiStr(n.gl).c_str(), glide::kCurveNames[n.gc % glide::kCurveCount]);
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && n.gl != 0) {
+            int idx = hitGlide;
+            doc.edit("Retirer le glissement", [&](Project& Q) { if (Region* x = Q.region(rid)) x->notes[size_t(idx)].gl = 0; });
+        }
+    }
+    if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hitGlide >= 0) {
+        ed.prSel = {hitGlide};
+        ImGui::OpenPopup("##glidectx");
+    } else if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hitNote >= 0) delNote(hitNote);
+    if (ImGui::BeginPopup("##glidectx")) {
+        int idx = ed.prSel.empty() ? -1 : ed.prSel[0];
+        Region* rr = P.region(rid);
+        if (rr && idx >= 0 && idx < int(rr->notes.size())) {
+            Note& n = rr->notes[size_t(idx)];
+            for (int c = 0; c < glide::kCurveCount; ++c)
+                if (ImGui::MenuItem(glide::kCurveNames[c], nullptr, n.gc == c))
+                    doc.edit("Courbe du glissement", [&](Project& Q) { if (Region* x = Q.region(rid)) x->notes[size_t(idx)].gc = uint8_t(c); });
+            ImGui::Separator();
+            if (ImGui::MenuItem("Vers la note suivante"))
+                doc.edit("Glissement vers la note suivante", [&](Project& Q) { if (Region* x = Q.region(rid)) glide::toNext(x->notes, idx); });
+            if (ImGui::MenuItem("Retirer le glissement"))
+                doc.edit("Retirer le glissement", [&](Project& Q) { if (Region* x = Q.region(rid)) x->notes[size_t(idx)].gl = 0; });
+        }
+        ImGui::EndPopup();
+    }
+    // G : portamento vers la note suivante ; Maj+G : retirer
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ed.prSel.empty() && !ImGui::GetIO().WantTextInput &&
+        ImGui::IsKeyPressed(ImGuiKey_G, false) && !ImGui::GetIO().KeyCtrl) {
+        std::vector<int> selc = ed.prSel;
+        bool rm = ImGui::GetIO().KeyShift;
+        doc.edit(rm ? "Retirer les glissements" : "Glissement vers la note suivante", [&](Project& Q) {
+            if (Region* x = Q.region(rid))
+                for (int k : selc)
+                    if (k >= 0 && k < int(x->notes.size())) { if (rm) x->notes[size_t(k)].gl = 0; else glide::toNext(x->notes, k); }
+        });
+    }
+    if (hov && hitEdge && hitGlide < 0 && ed.prTool != 2 && ed.prTool != 3) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
 
     // aperçu de la note à poser (crayon)
     if (hov && hitNote < 0 && ed.prTool == 0 && drag.type == 0 && mPitch >= lo && mPitch <= hi && mBeat >= 0) {

@@ -33,7 +33,7 @@ struct EditState {
     double scoreCaret = -1;   // curseur de saisie (noires, relatif à la région)
     std::string scoreCaretRegion;
     int scoreLastPitch = 67;
-    int prTool = 0;           // 0 crayon, 1 sélection, 2 gomme
+    int prTool = 0;           // 0 crayon, 1 sélection, 2 gomme, 3 glissement
     bool follow = true;       // suivre la tête de lecture
     std::vector<int> prSel;   // notes sélectionnées (indices dans la région)
     bool prScale = false;     // verrouiller les notes dans la gamme du projet

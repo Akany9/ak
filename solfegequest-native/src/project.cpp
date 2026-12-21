@@ -126,7 +126,11 @@ json toJson(const Project& p) {
             jr["ll"] = r.ll;
             jr["loop"] = r.loop;
             json ns = json::array();
-            for (auto& n : r.notes) ns.push_back({{"t", n.t}, {"d", n.d}, {"m", n.m}, {"v", n.v}});
+            for (auto& n : r.notes) {
+                json jn = {{"t", n.t}, {"d", n.d}, {"m", n.m}, {"v", n.v}};
+                if (n.gl != 0) { jn["gl"] = n.gl; jn["gs"] = n.gs; jn["gc"] = n.gc; }
+                ns.push_back(jn);
+            }
             jr["notes"] = ns;
             rg.push_back(jr);
         }
@@ -185,7 +189,13 @@ Project fromJson(const json& j) {
                     r.loop = get<bool>(jr, "loop", false);
                     if (jr.contains("notes"))
                         for (auto& jn : jr["notes"])
-                            r.notes.push_back({get<double>(jn, "t", 0), get<double>(jn, "d", 1), get<int>(jn, "m", 60), get<int>(jn, "v", 92)});
+                        {
+                            Note n{get<double>(jn, "t", 0), get<double>(jn, "d", 1), get<int>(jn, "m", 60), get<int>(jn, "v", 92)};
+                            n.gl = std::clamp(get<float>(jn, "gl", 0.f), -24.f, 24.f);
+                            n.gs = std::clamp(get<float>(jn, "gs", 0.5f), 0.f, 0.95f);
+                            n.gc = uint8_t(std::clamp(get<int>(jn, "gc", 0), 0, 4));
+                            r.notes.push_back(n);
+                        }
                     t.regions.push_back(std::move(r));
                 }
             p.tracks.push_back(std::move(t));

@@ -13,6 +13,7 @@
 #endif
 
 #include "audio.hpp"
+#include "core/glide.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -149,7 +150,7 @@ static SampleBank& bank() {
 
 // ======================================================================== instantané du projet
 struct Snapshot {
-    struct Ev { double b, d; int m, v, track; };
+    struct Ev { double b, d; int m, v, track; float gl = 0, gs = 0.5f; uint8_t gc = 0; };
     struct Lane { autom::Target tgt; autom::Lane lane; };
     struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; std::shared_ptr<fx::ChainDesc> fx; uint64_t fxHash = 0;
                 std::shared_ptr<const audio::bank::MappedSoundBank> bank;
@@ -194,6 +195,11 @@ struct Audio::Voice {
     Syn syn = Syn::Sine;
     double ph = 0, ph2 = 0, freq = 440, t = 0;
     float lp = 0, cut = 1;
+    // glissement (core/glide.hpp) : rapport recalculé toutes les 32 trames depuis la hauteur de départ
+    float gl = 0, gs = 0.5f;
+    uint8_t gc = 0;
+    int64_t age = 0, gTot = 1;
+    double step0 = 1, freq0 = 440;
 };
 
 static Syn synthFor(const std::string& id) {
@@ -1034,7 +1040,7 @@ void Audio::update(const Project& p) {
                     double st = off + n.t;
                     if (n.t >= inner - 1e-9 || st >= r.len - 1e-9) continue;
                     double d = std::min(n.d, r.len - st);
-                    s->evs.push_back({r.s + st, d, n.m, n.v, int(ti)});
+                    s->evs.push_back({r.s + st, d, n.m, n.v, int(ti), n.gl, n.gs, n.gc});
                 }
                 if (!r.loop) break;
             }
@@ -1179,7 +1185,7 @@ void Audio::click(bool accent, uint32_t delay) {
 }
 
 void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int midi, int vel, double durBeats,
-                      double durSeconds, uint32_t delay, float bpm, int liveTag) {
+                      double durSeconds, uint32_t delay, float bpm, int liveTag, float gl, float gs, uint8_t gc) {
     if (banks::isBank(inst)) return;   // banque absente : silence plutôt qu'un son de remplacement
     Voice* slot = nullptr;
     for (auto& v : *voices_)
@@ -1203,6 +1209,10 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
     v.delay = delay;
     double sec = durSeconds > 0 ? durSeconds : durBeats * 60.0 / bpm;
     v.hold = int64_t(sec * kRate);
+    v.gl = gl;
+    v.gs = gs;
+    v.gc = gc;
+    v.gTot = std::max<int64_t>(1, v.hold);
     float vel01 = std::clamp(vel / 127.f, 0.05f, 1.f);
     const Instrument* in = catalog().inst(inst);
     if (in && in->drum) {
@@ -1214,6 +1224,7 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
         v.pcm = z->pcm.data();
         v.len = z->pcm.size();
         v.step = pitch;
+        v.gl = 0;   // pas de glissement sur la batterie
         v.gain = 0.9f * vel01;
         v.env = 1;
         v.hold = int64_t(v.len);  // la batterie sonne jusqu'au bout
@@ -1236,6 +1247,7 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
             v.loopB = std::min(double(v.len - 2), double(z->b) * kRate);
         }
         v.rel = in->cat == "Clavier" || in->cat == "Guitare" || in->cat == "Basse" ? 0.9993f : 0.9996f;
+        v.step0 = v.step;
         tune(v);
         *slot = v;
         return;
@@ -1256,6 +1268,7 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
         default: v.dec = 1; break;
     }
     v.cut = v.syn == Syn::Saw ? 0.18f : v.syn == Syn::Square ? 0.22f : v.syn == Syn::Pad ? 0.07f : 0.12f;
+    v.freq0 = v.freq;
     tune(v);
     *slot = v;
 }
@@ -1380,7 +1393,7 @@ void Audio::render(float* out, uint32_t frames) {
                     continue;
                 }
                 if (trk.bank) bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
-                else startNote(*s, it->track, trk.inst, it->m, it->v, it->d, 0, d, bpm);
+                else startNote(*s, it->track, trk.inst, it->m, it->v, it->d, 0, d, bpm, -1, it->gl, it->gs, it->gc);
             }
             if (metronome) {
                 double b0 = std::ceil(pos - 1e-9);
@@ -1420,6 +1433,11 @@ void Audio::render(float* out, uint32_t frames) {
         float peak = 0;
         for (uint32_t i = 0; i < frames; ++i) {
             if (v.delay > 0) { --v.delay; continue; }
+            if (v.gl != 0 && (v.age++ & 31) == 0) {   // glissement de hauteur (sans allocation)
+                double r = glide::ratioAt(double(v.age) / double(v.gTot), v.gl, v.gs, v.gc);
+                if (v.kind == VKind::Sample) v.step = v.step0 * r;
+                else if (v.kind == VKind::Synth) v.freq = v.freq0 * r;
+            }
             float x = 0;
             if (v.kind == VKind::Sample) {
                 size_t ip = size_t(v.pos);

@@ -15,6 +15,7 @@
 #include "../third_party/imgui/backends/imgui_impl_opengl3.h"
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
+#include "core/glide.hpp"
 #include "importers.hpp"
 #include "midi_out.hpp"
 #include "midi_file_ui.hpp"
@@ -63,6 +64,12 @@ static void runTest(const std::string& script, ImVec2* hover) {
                 a.doc.selTrack = a.doc.P.tracks[size_t(ti)].id;
                 a.doc.selRegion = a.doc.P.tracks[size_t(ti)].regions[0].id;
             }
+        }
+        if (k == "glide") {  // glide=1 : portamento sur les notes de la région sélectionnée (une sur deux), chute sinon
+            if (Region* r = a.doc.P.region(a.doc.selRegion))
+                for (int i = 0; i < int(r->notes.size()); i += 2)
+                    if (!sq::glide::toNext(r->notes, i, 0.55f)) { r->notes[size_t(i)].gl = -3; r->notes[size_t(i)].gc = 3; }
+            a.doc.touch();
         }
         if (k == "color") {  // color=indexPiste:#rrggbb
             auto c = v.find(':');

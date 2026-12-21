@@ -1,0 +1,50 @@
+// Glissements de notes : formes de courbe, écart dans le temps, portamento vers la note suivante.
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+#include "glide.hpp"
+
+using namespace sq::glide;
+
+static int fails = 0;
+#define CHECK(c, ...)                                   \
+    do {                                                \
+        if (!(c)) {                                     \
+            std::fprintf(stderr, "[ECHEC] " __VA_ARGS__); \
+            std::fputc('\n', stderr);                   \
+            ++fails;                                    \
+        }                                               \
+    } while (0)
+
+struct N { double t, d; int m; float gl = 0, gs = 0.5f; };
+
+int main() {
+    // 1. formes : bornes 0 → 1, monotones
+    for (int c = 0; c < kCurveCount; ++c) {
+        CHECK(shape(0, uint8_t(c)) == 0 && std::fabs(shape(1, uint8_t(c)) - 1) < 1e-12, "bornes de la courbe %d", c);
+        double prev = 0;
+        for (int k = 1; k <= 100; ++k) {
+            double v = shape(k / 100.0, uint8_t(c));
+            CHECK(v + 1e-12 >= prev, "courbe %d non monotone", c);
+            prev = v;
+        }
+    }
+    CHECK(shape(0.25, Fast) > 0.25 && shape(0.25, Slow) < 0.25, "rapide / lente");
+    // 2. écart : nul avant le début, plein à la fin
+    CHECK(offsetAt(0.4, 2, 0.5f, Linear) == 0, "avant le début");
+    CHECK(std::fabs(offsetAt(0.75, 2, 0.5f, Linear) - 1) < 1e-9, "à mi-chemin");
+    CHECK(std::fabs(offsetAt(1, -12, 0.5f, Smooth) + 12) < 1e-9, "arrivée");
+    CHECK(std::fabs(ratioAt(1, 12, 0, Linear) - 2) < 1e-9, "octave = rapport 2");
+    CHECK(ratioAt(0.3, 0, 0, Linear) == 1, "sans glissement");
+    // 3. portamento : vers la note qui suit, la plus proche en hauteur à égalité
+    std::vector<N> ns = {{0, 1, 60}, {1, 1, 67}, {1, 1, 62}, {2, 1, 55}, {8, 1, 40}};
+    CHECK(nextIdx(ns, 0) == 2, "suivante la plus proche (%d)", nextIdx(ns, 0));
+    CHECK(toNext(ns, 0) && ns[0].gl == 2, "écart vers Ré");
+    CHECK(nextIdx(ns, 2) == 3, "Ré → Sol grave");
+    CHECK(!toNext(ns, 3), "trop loin : pas de suivante");
+    CHECK(nextIdx(ns, 4) == -1, "dernière note");
+    if (fails) { std::fprintf(stderr, "%d échec(s)\n", fails); return 1; }
+    std::puts("glide : OK");
+    return 0;
+}

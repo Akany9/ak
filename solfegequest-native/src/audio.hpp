@@ -167,7 +167,7 @@ public:
 private:
     struct Voice;
     void startNote(const Snapshot& s, int track, const std::string& inst, int midi, int vel, double durBeats,
-                   double durSeconds, uint32_t delay, float bpm, int liveTag = -1);
+                   double durSeconds, uint32_t delay, float bpm, int liveTag = -1, float gl = 0, float gs = 0.5f, uint8_t gc = 0);
     void click(bool accent, uint32_t delay);
 
     std::shared_ptr<const Snapshot> snap_;

@@ -18,6 +18,9 @@ struct Note {
     double d = 1;   // durée (en noires)
     int m = 60;     // hauteur MIDI
     int v = 92;     // vélocité 1–127
+    float gl = 0;   // glissement : écart d'arrivée en demi-tons (0 = aucun), voir core/glide.hpp
+    float gs = 0.5f;  // début du glissement (fraction de la durée)
+    uint8_t gc = 0;   // forme de la courbe (glide::Curve)
 };
 
 struct Region {

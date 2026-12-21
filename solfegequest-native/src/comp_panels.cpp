@@ -149,6 +149,9 @@ void App::playlistPanel() {
     if (ImGui::Button(ICON_PLUS "  Piste")) addTrack("grand", "Piano");
     tooltip("Nouvelle piste (instrument : piano)");
     ImGui::SameLine();
+    if (ImGui::Button(ICON_DRUM "  Batteur")) mkDrummer();
+    tooltip("Nouvelle piste Batteur : un batteur virtuel joue un motif réglable (style, intensité, remplissages)");
+    ImGui::SameLine();
     if (iconButton("zo", ICON_ZOOM_OUT, "Dézoomer")) ed.zoom = std::max(6.f, ed.zoom / 1.25f);
     ImGui::SameLine();
     if (iconButton("zi", ICON_ZOOM_IN, "Zoomer")) ed.zoom = std::min(160.f, ed.zoom * 1.25f);
@@ -360,14 +363,15 @@ void App::playlistPanel() {
                 }
             }
             // contenu miniature
-            if (!r.notes.empty()) {
+            const std::vector<Note> rnotes = regionNotes(P, r);
+            if (!rnotes.empty()) {
                 int lo = 127, hi = 0;
-                for (auto& n : r.notes) { lo = std::min(lo, n.m); hi = std::max(hi, n.m); }
+                for (auto& n : rnotes) { lo = std::min(lo, n.m); hi = std::max(hi, n.m); }
                 float range = float(std::max(hi - lo, 6));
                 double inner = r.loop && r.ll > 0.01 ? r.ll : r.len;
                 ImGui::PushClipRect(ImVec2(x0 + 2, y0 + 14 * s), ImVec2(x1 - 2, y1 - 2), true);
                 for (double off = 0; off < r.len - 1e-9; off += inner) {
-                    for (auto& n : r.notes) {
+                    for (auto& n : rnotes) {
                         if (n.t >= inner || off + n.t >= r.len) continue;
                         float nx0 = o.x + float(r.s + off + n.t) * ppb, nx1 = std::max(nx0 + 2, o.x + float(r.s + off + n.t + n.d) * ppb - 1);
                         float ny = y1 - 4 * s - (float(n.m - lo) / range) * (y1 - y0 - 20 * s);
@@ -381,7 +385,8 @@ void App::playlistPanel() {
             ImGui::PushClipRect(ImVec2(x0, y0), ImVec2(x1 - 4, y1), true);
             {
                 ImFont* bf = theme().f.small;
-                std::string nm = r.name.empty() ? t.name : r.name;
+                std::string nm = r.name.empty() ? (isDrummer(r) ? std::string("Batteur") : t.name) : r.name;
+                if (isDrummer(r)) nm = std::string(ICON_DRUM " ") + nm;
                 dl->AddText(bf, bf->FontSize * 0.92f, ImVec2(x0 + 6 * s, y0 + 2 * s), IM_COL32_WHITE, nm.c_str());
             }
             ImGui::PopClipRect();
@@ -475,6 +480,14 @@ void App::playlistPanel() {
         doc.selTrack = tid;
         panels.show(P_PianoRoll);
     }
+    // double-clic sur une région : l'éditeur adapté (Batteur, séquenceur de batterie ou piano roll)
+    if (hovered && !inRuler && !hit.rid.empty() && !hit.edge && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        Track* ow = nullptr;
+        if (Region* r = P.region(hit.rid, &ow)) {
+            const Instrument* in = catalog().inst(ow->inst);
+            panels.show(isDrummer(*r) || (in && in->drum) ? P_Drummer : P_PianoRoll);
+        }
+    }
     // menu contextuel d'une région
     static std::string menuRid;
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !hit.rid.empty()) {
@@ -487,6 +500,7 @@ void App::playlistPanel() {
         if (!r) ImGui::CloseCurrentPopup();
         else {
             std::string rid = menuRid;
+            if (isDrummer(*r) && ImGui::MenuItem("Ouvrir dans le Batteur")) panels.show(P_Drummer);
             if (ImGui::MenuItem("Ouvrir dans le piano roll")) panels.show(P_PianoRoll);
             if (ImGui::MenuItem("Ouvrir en partition")) panels.show(P_Score);
             if (ImGui::MenuItem("Boucler la région", nullptr, r->loop))
@@ -499,6 +513,8 @@ void App::playlistPanel() {
                 });
                 doc.selRegion = nid;
             }
+            if (isDrummer(*r) && ImGui::MenuItem("Convertir en notes MIDI"))
+                doc.edit("Convertir en notes MIDI", [&](Project& Q) { if (Region* x = Q.region(rid)) flattenDrummer(Q, *x); });
             ImGui::Separator();
             if (ImGui::MenuItem("Supprimer (Suppr)")) {
                 doc.edit("Supprimer la région", [&](Project& Q) {

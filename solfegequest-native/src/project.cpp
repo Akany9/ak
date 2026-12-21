@@ -352,4 +352,59 @@ bool Doc::loadAutosave(const std::string& file) {
     }
 }
 
+// ---------------------------------------------------------------- Batteur virtuel
+bool isDrummer(const Region& r) { return r.extra.contains("drummer") && r.extra["drummer"].is_object(); }
+
+drummer::Params drummerParams(const Region& r) {
+    drummer::Params q;
+    if (!isDrummer(r)) return q;
+    const json& d = r.extra["drummer"];
+    auto num = [&](const char* k, double def) { return d.contains(k) && d[k].is_number() ? d[k].get<double>() : def; };
+    if (d.contains("style") && d["style"].is_string()) q.style = d["style"].get<std::string>();
+    q.c = num("c", 0.5);
+    q.l = num("l", 0.6);
+    q.fills = num("fills", 0.5);
+    q.swing = d.contains("swing") && d["swing"].is_number() ? d["swing"].get<double>() : -1;
+    q.seed = int(num("seed", 0));
+    if (d.contains("parts") && d["parts"].is_object()) {
+        const json& p = d["parts"];
+        auto on = [&](const char* k) { return !(p.contains(k) && p[k].is_number() && p[k].get<double>() == 0) && !(p.contains(k) && p[k].is_boolean() && !p[k].get<bool>()); };
+        q.kick = on("kick"); q.snare = on("snare"); q.hat = on("hat"); q.toms = on("toms"); q.perc = on("perc");
+    }
+    return q;
+}
+
+void setDrummerParams(Region& r, const drummer::Params& q) {
+    json d = json::object();
+    d["style"] = q.style;
+    d["c"] = std::round(q.c * 1000) / 1000;
+    d["l"] = std::round(q.l * 1000) / 1000;
+    d["fills"] = std::round(q.fills * 1000) / 1000;
+    if (q.swing >= 0) d["swing"] = std::round(q.swing * 1000) / 1000;
+    if (q.seed) d["seed"] = q.seed;
+    if (!(q.kick && q.snare && q.hat && q.toms && q.perc))
+        d["parts"] = {{"kick", q.kick ? 1 : 0}, {"snare", q.snare ? 1 : 0}, {"hat", q.hat ? 1 : 0}, {"toms", q.toms ? 1 : 0}, {"perc", q.perc ? 1 : 0}};
+    r.extra["drummer"] = d;
+}
+
+std::vector<Note> regionNotes(const Project& P, const Region& r) {
+    if (!isDrummer(r)) return r.notes;
+    // cache par fil (comme _dcache de la 1.6) : la miniature est redessinée à chaque image
+    thread_local std::map<std::string, std::vector<Note>> cache;
+    std::string key = r.extra["drummer"].dump() + "|" + std::to_string(r.len) + "|" + std::to_string(P.tsNum) + "/" + std::to_string(P.tsDen) + "|" + r.id;
+    if (auto it = cache.find(key); it != cache.end()) return it->second;
+    std::vector<Note> v;
+    for (auto& h : drummer::generate(drummerParams(r), r.len, P.tsNum, P.tsDen, r.id)) v.push_back({h.t, h.d, h.m, h.v});
+    if (cache.size() > 64) cache.clear();
+    cache[key] = v;
+    return v;
+}
+
+void flattenDrummer(const Project& P, Region& r) {
+    if (!isDrummer(r)) return;
+    r.notes = regionNotes(P, r);
+    r.extra.erase("drummer");
+    if (r.name.empty()) r.name = "Batterie";
+}
+
 }  // namespace sq

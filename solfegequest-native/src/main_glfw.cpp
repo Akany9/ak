@@ -48,6 +48,13 @@ static void runTest(const std::string& script, ImVec2* hover) {
             if (k == "hide") a.panels.p[i].visible = false;
             if (k == "float") a.panels.p[i].wantFloat = true;
         }
+        if (k == "drummer") a.mkDrummer();   // nouvelle piste Batteur
+        if (k == "drumstyle") {             // style de la région sélectionnée
+            if (Region* r = a.doc.P.region(a.doc.selRegion)) {
+                auto q = drummerParams(*r); q.style = v; q.c = 0.8; q.l = 0.8;
+                a.doc.edit("Style", [&](Project& P) { if (Region* x = P.region(a.doc.selRegion)) setDrummerParams(*x, q); });
+            }
+        }
         if (k == "hideall") for (auto& p : a.panels.p) p.visible = false;
         if (k == "reset") a.panels.resetLayout();
         if (k == "select") {  // select=indexPiste

@@ -102,6 +102,9 @@ public:
     void browserPanel();
     void chordsPanel();
     void automationPanel();                   // automation_ui.cpp
+    void drummerPanel();                      // drummer_ui.cpp
+    void drumStepSeq(Track& t, Region& r);
+    void mkDrummer();
     void scoreTextPanel();                    // score_text_ui.cpp
     void trackColorPopup();
     void pianoWindow();                       // piano.cpp

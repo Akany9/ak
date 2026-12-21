@@ -490,6 +490,8 @@ void App::compScreen() {
     panels.end();
     if (panels.begin(P_ScoreText)) scoreTextPanel();
     panels.end();
+    if (panels.begin(P_Drummer)) drummerPanel();
+    panels.end();
 }
 
 // ================================================================== Studio

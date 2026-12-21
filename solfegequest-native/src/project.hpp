@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../third_party/json.hpp"
+#include "core/drummer.hpp"
 
 namespace sq {
 
@@ -59,6 +60,15 @@ struct Project {
     Track* track(const std::string& id);
     Region* region(const std::string& id, Track** owner = nullptr);
 };
+
+// Batteur virtuel : région dont les notes sont générées (champ « drummer » de la 1.6).
+bool isDrummer(const Region& r);
+drummer::Params drummerParams(const Region& r);
+void setDrummerParams(Region& r, const drummer::Params& q);
+// Notes jouées par une région (générées pour une région Batteur, sinon r.notes).
+std::vector<Note> regionNotes(const Project& P, const Region& r);
+// « Convertir en notes MIDI » : fige le motif du Batteur dans la région.
+void flattenDrummer(const Project& P, Region& r);
 
 json toJson(const Project& p);
 Project fromJson(const json& j);

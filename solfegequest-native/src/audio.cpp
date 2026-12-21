@@ -962,8 +962,9 @@ void Audio::update(const Project& p) {
         for (auto& r : t.regions) {
             end = std::max(end, r.s + r.len);
             double inner = r.loop && r.ll > 0.01 ? r.ll : r.len;
+            const std::vector<Note> rn = regionNotes(p, r);
             for (double off = 0; off < r.len - 1e-9; off += inner) {
-                for (auto& n : r.notes) {
+                for (auto& n : rn) {
                     double st = off + n.t;
                     if (n.t >= inner - 1e-9 || st >= r.len - 1e-9) continue;
                     double d = std::min(n.d, r.len - st);

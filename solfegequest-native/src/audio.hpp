@@ -30,8 +30,26 @@ public:
     static constexpr int kRate = 44100;
     static constexpr int kMaxTracks = 64;
 
+    Audio() = default;
+    ~Audio();
+    Audio(const Audio&) = delete;
+    Audio& operator=(const Audio&) = delete;
     bool init();
     void shutdown();
+
+    // ---------------------------------------------------------------- rendu hors temps réel (export)
+    // Instance audio séparée, sans périphérique, rendue sur le fil appelant (le fil temps réel continue).
+    // tail : 0 couper à la fin, 1 laisser résonner (jusqu'au silence, maxi tailMax s), 2 reboucler le reste
+    // (la résonance est ajoutée au début : boucle parfaite). solo ≥ 0 : seule cette piste (pistes séparées).
+    struct RenderJob {
+        double start = 0, end = 0;
+        int tail = 1;
+        double tailMax = 8;
+        int solo = -1;
+        std::atomic<float>* progress = nullptr;
+        const std::atomic<bool>* cancel = nullptr;
+    };
+    static std::vector<float> renderProject(const Project& p, const RenderJob& job);   // stéréo entrelacé, 44,1 kHz
     bool ok() const { return ok_; }
     std::string backendName() const { return backend_; }
 
@@ -208,6 +226,9 @@ private:
     void renderBanks(const Snapshot* s, float* out, uint32_t frames, float* tl, float* (*tbuf)(void*, int), void* ctx);
 
     std::vector<Voice>* voices_ = nullptr;
+    std::shared_ptr<const Snapshot> cachedSnap_;   // instantané lu par le fil audio (propre à l'instance)
+    unsigned rr_ = 0;                              // alternance des échantillons de batterie
+    bool allocate();
     std::array<std::atomic<float>, 2> master_{};
     std::array<std::atomic<float>, kMaxTracks> trackLv_{};
     void* device_ = nullptr;

@@ -728,25 +728,37 @@ bool curveKeysHot() {
     return (gC.hotFrame >= f - 1 && !gC.keys.empty()) || gC.hoverFrame >= f - 1;
 }
 
+// U (After Effects) : ouvre un couloir par réglage animé de la piste (le volume s'il n'y en a aucun), ou les referme.
+void App::toggleAutoLanes(const std::string& tid) {
+    if (autoLanes_.erase(tid)) return;
+    const Track* T = doc.P.track(tid);
+    if (!T) return;
+    std::vector<std::string> v;
+    for (auto& l : lanesOf(*T)) v.push_back(l.target);
+    if (v.empty()) v.push_back("vol");
+    autoLanes_[tid] = v;
+}
+
 // Couloir d'automation sous une piste (Pistes) : en-tête (réglage, chronomètre, navigateur de clés, valeur)
-void App::autoLaneHeader(const std::string& tid, ImVec2 a, ImVec2 b) {
+void App::autoLaneHeader(const std::string& tid, size_t idx, ImVec2 a, ImVec2 b) {
     float s = theme().scale;
     Track* T = doc.P.track(tid);
-    if (!T) return;
-    std::string& target = autoLanes_[tid];
+    auto al = autoLanes_.find(tid);
+    if (!T || al == autoLanes_.end() || idx >= al->second.size()) return;
+    std::string target = al->second[idx];
     auto targets = targetsFor(*T);
-    if (std::none_of(targets.begin(), targets.end(), [&](auto& x) { return x.id == target; })) target = "vol";
+    if (std::none_of(targets.begin(), targets.end(), [&](auto& x) { return x.id == target; })) target = al->second[idx] = "vol";
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImU32 tc = hexColor(effectiveTrackColor(doc.P, *T));
     dl->AddRectFilled(a, b, col::rgb(30, 30, 33));
     dl->AddRectFilled(a, ImVec2(a.x + 5 * s, b.y), (tc & 0x00ffffff) | 0x90000000u);
     dl->AddLine(ImVec2(a.x, b.y - 1), ImVec2(b.x, b.y - 1), col::rgb(0, 0, 0, 120));
-    ImGui::PushID(("al" + tid).c_str());
+    ImGui::PushID(("al" + tid + std::to_string(idx)).c_str());
     ImGui::PushFont(theme().f.small);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(5 * s, 2 * s));
     auto L = lanesOf(*T);
     ImGui::SetCursorScreenPos(ImVec2(a.x + 12 * s, a.y + 6 * s));
-    ImGui::SetNextItemWidth(b.x - a.x - 44 * s);
+    ImGui::SetNextItemWidth(b.x - a.x - 66 * s);
     auto lab = [&](const std::string& id) {
         for (auto& x : targets)
             if (x.id == id) return x.label;
@@ -758,14 +770,27 @@ void App::autoLaneHeader(const std::string& tid, ImVec2 a, ImVec2 b) {
             if (x.group != grp) { grp = x.group; ImGui::SeparatorText(grp.c_str()); }
             autom::Lane* ex = findLane(L, x.id);
             std::string l = std::string(ex ? "● " : "   ") + x.label + "##" + x.id;
-            if (ImGui::Selectable(l.c_str(), x.id == target)) target = x.id;
+            if (ImGui::Selectable(l.c_str(), x.id == target)) al->second[idx] = x.id;
         }
         ImGui::EndCombo();
     }
     tooltip(labelOf(*T, target).c_str());
-    ImGui::SameLine(0, 4 * s);
-    if (ImGui::Button(ICON_X "##alx")) { autoLanes_.erase(tid); ImGui::PopStyleVar(); ImGui::PopFont(); ImGui::PopID(); return; }
-    tooltip("Masquer le couloir d'automation");
+    ImGui::SameLine(0, 3 * s);
+    bool close = false;
+    if (ImGui::Button(ICON_PLUS "##ala")) {
+        // un couloir de plus : le premier réglage animé non affiché, sinon le suivant de la liste
+        std::string add;
+        for (auto& l : L)
+            if (std::find(al->second.begin(), al->second.end(), l.target) == al->second.end()) { add = l.target; break; }
+        if (add.empty())
+            for (auto& x : targets)
+                if (std::find(al->second.begin(), al->second.end(), x.id) == al->second.end()) { add = x.id; break; }
+        if (!add.empty()) al->second.insert(al->second.begin() + long(idx) + 1, add);
+    }
+    tooltip("Ajouter un couloir (autre réglage)");
+    ImGui::SameLine(0, 3 * s);
+    if (ImGui::Button(ICON_X "##alx")) close = true;
+    tooltip("Masquer ce couloir");
     ImGui::SetCursorScreenPos(ImVec2(a.x + 12 * s, a.y + 34 * s));
     keyNav(*this, *T, target);
     ImGui::SameLine(0, 6 * s);
@@ -776,14 +801,18 @@ void App::autoLaneHeader(const std::string& tid, ImVec2 a, ImVec2 b) {
     ImGui::PopStyleVar();
     ImGui::PopFont();
     ImGui::PopID();
+    if (close) {
+        al->second.erase(al->second.begin() + long(idx));
+        if (al->second.empty()) autoLanes_.erase(al);
+    }
 }
 
 // Couloir d'automation : courbe éditable alignée sur la grille des pistes
-void App::autoLaneCurve(const std::string& tid, ImVec2 a, ImVec2 b, float x0, float ppb) {
+void App::autoLaneCurve(const std::string& tid, size_t idx, ImVec2 a, ImVec2 b, float x0, float ppb) {
     float s = theme().scale;
     Track* T = doc.P.track(tid);
     auto it = autoLanes_.find(tid);
-    if (!T || it == autoLanes_.end()) return;
+    if (!T || it == autoLanes_.end() || idx >= it->second.size()) return;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float vx0 = std::max(a.x, dl->GetClipRectMin().x), vx1 = std::min(b.x, dl->GetClipRectMax().x);
     dl->AddRectFilled(ImVec2(vx0, a.y), ImVec2(vx1, b.y), col::rgb(26, 26, 29, 235));
@@ -800,7 +829,7 @@ void App::autoLaneCurve(const std::string& tid, ImVec2 a, ImVec2 b, float x0, fl
         float y = g.y1 - q * (g.y1 - g.y0);
         dl->AddLine(ImVec2(vx0, y), ImVec2(vx1, y), col::rgb(255, 255, 255, q == 0.5f ? 16 : 10));
     }
-    std::string target = it->second;
+    std::string target = it->second[idx];
     curveEdit(*this, tid, target, g);
 }
 

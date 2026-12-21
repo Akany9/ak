@@ -104,9 +104,10 @@ public:
     void browserPanel();
     void chordsPanel();
     void automationPanel();                   // automation_ui.cpp
-    void autoLaneHeader(const std::string& tid, ImVec2 a, ImVec2 b);
-    void autoLaneCurve(const std::string& tid, ImVec2 a, ImVec2 b, float x0, float ppb);
-    std::map<std::string, std::string> autoLanes_;   // couloirs d'automation ouverts dans Pistes : piste → réglage
+    void autoLaneHeader(const std::string& tid, size_t idx, ImVec2 a, ImVec2 b);
+    void autoLaneCurve(const std::string& tid, size_t idx, ImVec2 a, ImVec2 b, float x0, float ppb);
+    void toggleAutoLanes(const std::string& tid);   // U (After Effects) : toutes les courbes animées de la piste
+    std::map<std::string, std::vector<std::string>> autoLanes_;   // couloirs ouverts dans Pistes : piste → réglages
     void drummerPanel();                      // drummer_ui.cpp
     void drumStepSeq(Track& t, Region& r);
     void mkDrummer();

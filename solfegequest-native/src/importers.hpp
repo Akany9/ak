@@ -15,6 +15,11 @@ void openOmr(const std::string& path);                 // omr.cpp
 void omrWindow(App& a);                                // omr.cpp
 void importWindows(App& a);                            // à appeler à chaque cadre
 void importMenuButton(App& a);                         // bouton « Importer » de la barre de transport
+// Export (export_ui.cpp) : fenêtre de rendu WAV / FLAC / MIDI (Ctrl+R)
+void openExport();
+void exportWindow(App& a);
+void exportShutdown();
+void exportTestAction(App& a, const std::string& key, const std::string& value);
 void importTestAction(App& a, const std::string& what);  // banc d'essai : « omr-analyze », « omr-import », « midi-import », « audio-import »
 void omrTestAction(App& a, int what);
 int catalogInstIndex(const std::string& id);                   // index dans catalog().instruments

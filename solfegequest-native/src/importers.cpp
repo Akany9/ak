@@ -144,6 +144,7 @@ void beginModal(const char* title, bool* open, ImVec2 size) {
     ImGui::SetNextWindowSize(ImVec2(size.x * s, size.y * s), ImGuiCond_Appearing);
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x / 2, vp->WorkPos.y + vp->WorkSize.y / 2), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowBgAlpha(0.97f);   // fenêtre de dialogue lisible au-dessus des panneaux (thème « verre »)
     ImGui::Begin(title, open, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
 }
 }  // namespace
@@ -609,6 +610,9 @@ void importMenuButton(App& a) {
         ImGui::EndDisabled();
         ImGui::EndPopup();
     }
+    ImGui::SameLine(0, 4 * s);
+    if (skeuo::glossButton("exportbtn", ICON_SHARE "  Exporter", false, ImVec2(110 * s, bh), false, "Exporter : rendu WAV / FLAC, pistes séparées, MIDI (Ctrl+R)"))
+        openExport();
 }
 
 }  // namespace sq

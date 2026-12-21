@@ -178,7 +178,10 @@ void App::playlistPanel() {
     const float headW = 200 * s, rowH = 66 * s, rulerH = 24 * s, laneH = 64 * s;
     // hauteur de chaque piste : la ligne des régions + le couloir d'automation s'il est ouvert
     std::vector<float> ty(P.tracks.size() + 1, 0.f);
-    for (size_t i = 0; i < P.tracks.size(); ++i) ty[i + 1] = ty[i] + rowH + (autoLanes_.count(P.tracks[i].id) ? laneH : 0);
+    for (size_t i = 0; i < P.tracks.size(); ++i) {
+        auto it = autoLanes_.find(P.tracks[i].id);
+        ty[i + 1] = ty[i] + rowH + (it != autoLanes_.end() ? laneH * float(it->second.size()) : 0);
+    }
     const float ppb = ed.zoom * s;
     const double bb = P.barBeats();
     const double totalBeats = std::max(P.endBeat() + bb * 16, bb * 32);
@@ -224,9 +227,8 @@ void App::playlistPanel() {
                 }
                 if (ImGui::MenuItem("Dupliquer la piste")) toDup = t.id;
                 if (hasRegionClip_ && ImGui::MenuItem("Coller la région (tête de lecture)", "Ctrl+V")) pasteRegion();
-                if (ImGui::MenuItem("Couloir d'automation (keyframes)", nullptr, autoLanes_.count(t.id) > 0)) {
-                    if (autoLanes_.count(t.id)) autoLanes_.erase(t.id);
-                    else autoLanes_[t.id] = "vol";
+                if (ImGui::MenuItem("Couloirs d'automation (keyframes)", "U", autoLanes_.count(t.id) > 0)) {
+                    toggleAutoLanes(t.id);
                 }
                 if (ImGui::MenuItem("Panneau Automation")) panels.show(P_Automation);
                 if (ImGui::MenuItem("Réglages (Smart Controls)")) panels.show(P_Smart);
@@ -290,14 +292,8 @@ void App::playlistPanel() {
             if (tbtn("M", t.mute, "Muet", col::rgb(229, 229, 234))) doc.edit("Muet", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->mute = !tr->mute; });
             if (tbtn("S", t.solo, "Solo", col::rgb(229, 229, 234))) doc.edit("Solo", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->solo = !tr->solo; });
             if (tbtn("R", t.arm, "Armer pour l'enregistrement", col::rec)) doc.edit("Armer", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->arm = !tr->arm; });
-            if (tbtn(ICON_ACTIVITY, autoLanes_.count(tid) > 0, "Automation : keyframes et courbes de Bézier du moteur sonore de la piste", col::accent)) {
-                if (autoLanes_.count(tid)) autoLanes_.erase(tid);
-                else {
-                    std::string first = "vol";
-                    if (t.extra.contains("auto") && t.extra["auto"].is_array() && !t.extra["auto"].empty() && t.extra["auto"][0].is_object())
-                        first = t.extra["auto"][0].value("target", std::string("vol"));
-                    autoLanes_[tid] = first;
-                }
+            if (tbtn(ICON_ACTIVITY, autoLanes_.count(tid) > 0, "Automation (U) : keyframes et courbes de Bézier du moteur sonore de la piste", col::accent)) {
+                toggleAutoLanes(tid);
             }
             ImGui::PopStyleVar(3);
             ImGui::PopFont();
@@ -320,7 +316,8 @@ void App::playlistPanel() {
                 dl->AddCircleFilled(ImVec2(vx + vw * vv, vy + 1 * s), 8 * s, IM_COL32(0, 0, 0, 70));
                 dl->AddCircleFilled(ImVec2(vx + vw * vv, vy), 8 * s, IM_COL32_WHITE);
             }
-            if (autoLanes_.count(t.id)) autoLaneHeader(t.id, ImVec2(a.x, b.y), ImVec2(b.x, b.y + laneH));
+            for (size_t k = 0; autoLanes_.count(t.id) && k < autoLanes_[t.id].size(); ++k)   // (un couloir peut se fermer ici)
+                    autoLaneHeader(t.id, k, ImVec2(a.x, b.y + laneH * float(k)), ImVec2(b.x, b.y + laneH * float(k + 1)));
             ImGui::PopID();
         }
         ImGui::SetCursorScreenPos(ImVec2(o.x, o.y + rulerH + ty.back()));
@@ -435,10 +432,11 @@ void App::playlistPanel() {
     }
     // couloirs d'automation (avant la zone d'interaction : ils reçoivent la souris en priorité)
     for (size_t i = 0; i < P.tracks.size(); ++i)
-        if (autoLanes_.count(P.tracks[i].id)) {
-            float ly = o.y + rulerH + ty[i] + rowH;
-            autoLaneCurve(P.tracks[i].id, ImVec2(o.x, ly), ImVec2(o.x + std::max(float(totalBeats) * ppb, ws.x), ly + laneH), o.x, ppb);
-        }
+        if (auto al = autoLanes_.find(P.tracks[i].id); al != autoLanes_.end())
+            for (size_t k = 0; k < al->second.size(); ++k) {
+                float ly = o.y + rulerH + ty[i] + rowH + laneH * float(k);
+                autoLaneCurve(P.tracks[i].id, k, ImVec2(o.x, ly), ImVec2(o.x + std::max(float(totalBeats) * ppb, ws.x), ly + laneH), o.x, ppb);
+            }
     // zone d'interaction
     ImGui::SetCursorScreenPos(ImVec2(o.x, o.y));
     ImGui::InvisibleButton("##lanesbtn", ImVec2(std::max(1.f, float(totalBeats) * ppb), std::max(1.f, rulerH + ty.back() + rowH * 3)),
@@ -602,6 +600,9 @@ void App::playlistPanel() {
         pasteRegion();
     regionRenamePopup();
     // touches (quand le panneau a le focus)
+    if (!curveHot && doc.selRegion.empty() && !doc.selTrack.empty() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+        !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_U, false))
+        toggleAutoLanes(doc.selTrack);   // U : courbes animées de la piste (After Effects)
     if (!curveHot && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !doc.selRegion.empty()) {
         std::string rid = doc.selRegion;
         if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) {
@@ -613,6 +614,10 @@ void App::playlistPanel() {
         if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C, false))
             if (Region* r = P.region(rid)) { regionClip_ = *r; hasRegionClip_ = true; notify("Région copiée"); }
         if (!ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) splitAtPlayhead(rid);
+        if (!ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_U, false)) {
+            Track* ow = nullptr;
+            if (P.region(rid, &ow) && ow) toggleAutoLanes(ow->id);
+        }
         if (!ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Q, false))
             doc.edit("Quantifier", [&](Project& Q) { if (Region* x = Q.region(rid)) quantizeRegion(*x, 0.25); });
         if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false)) {

@@ -704,7 +704,12 @@ void Audio::renderFile(const Snapshot* s, float* out, uint32_t frames, float bpm
     fileTelem_.publish();
 }
 
-bool Audio::init() {
+Audio::~Audio() {
+    shutdown();
+    delete voices_;
+}
+
+bool Audio::allocate() {
     bank().index();
     catalog();
     voices_ = new std::vector<Voice>(160);
@@ -719,6 +724,11 @@ bool Audio::init() {
     amb_ = std::make_unique<strip::Reverb<1>>();
     echo_ = std::make_unique<strip::Echo>();
     for (auto& c : chains_) c = std::make_unique<fx::Chain>();
+    return true;
+}
+
+bool Audio::init() {
+    allocate();
     auto* dev = new ma_device;
     ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
     cfg.playback.format = ma_format_f32;
@@ -1036,6 +1046,62 @@ void Audio::update(const Project& p) {
     snap_ = std::move(s);
 }
 
+std::vector<float> Audio::renderProject(const Project& src, const RenderJob& job) {
+    std::vector<float> out;
+    if (job.end <= job.start) return out;
+    Project p = src;
+    p.loopOn = false;
+    if (job.solo >= 0)
+        for (size_t i = 0; i < p.tracks.size(); ++i) { p.tracks[i].solo = int(i) == job.solo; p.tracks[i].mute = p.tracks[i].mute && int(i) != job.solo; }
+    // échantillons nécessaires chargés avant le rendu (sinon notes muettes)
+    {
+        std::vector<std::string> packs = {"drums"};
+        for (auto& t : p.tracks)
+            if (const Instrument* in = catalog().inst(t.inst); in && !in->pack.empty()) packs.push_back(in->pack);
+        for (int it = 0; it < 1500; ++it) {
+            bool all = true;
+            for (auto& k : packs) all = bank().want(k) && all;
+            if (all) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+    Audio a;
+    a.allocate();
+    a.ok_ = true;
+    a.update(p);
+    a.seekTo_ = job.start;
+    a.playing_ = true;
+    const double spb = 60.0 / std::max(20.0, p.bpm) * kRate;
+    const size_t mainN = size_t((job.end - job.start) * spb);
+    const size_t tailN = job.tail ? size_t(job.tailMax * kRate) : 0;
+    out.reserve((mainN + tailN) * 2);
+    std::vector<float> blk(512 * 2);
+    size_t done = 0, quiet = 0;
+    while (done < mainN + tailN) {
+        if (job.cancel && job.cancel->load()) return {};
+        uint32_t n = uint32_t(std::min<size_t>(512, (done < mainN ? mainN : mainN + tailN) - done));
+        if (done == mainN) a.playing_ = false;   // fin : plus de nouvelles notes, la résonance continue
+        a.render(blk.data(), n);
+        out.insert(out.end(), blk.begin(), blk.begin() + n * 2);
+        done += n;
+        if (done > mainN) {
+            float pk = 0;
+            for (uint32_t i = 0; i < n * 2; ++i) pk = std::max(pk, std::fabs(blk[i]));
+            quiet = pk < 1e-4f ? quiet + n : 0;
+            if (quiet > size_t(kRate) / 2) break;   // ½ s de silence : fin de la résonance
+        }
+        if (job.progress) job.progress->store(float(done) / float(mainN + tailN / 4 + 1));
+    }
+    if (job.tail == 2 && out.size() > mainN * 2) {
+        // reboucler : la résonance s'ajoute au début, la durée reste celle de la boucle
+        size_t extra = out.size() / 2 - mainN;
+        for (size_t i = 0; i < extra * 2 && i < mainN * 2; ++i) out[i] += out[mainN * 2 + i];
+        out.resize(mainN * 2);
+    }
+    if (job.progress) job.progress->store(1.f);
+    return out;
+}
+
 void Audio::play() {
     if (!ok_) return;
     playing_ = true;
@@ -1139,11 +1205,10 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
     v.hold = int64_t(sec * kRate);
     float vel01 = std::clamp(vel / 127.f, 0.05f, 1.f);
     const Instrument* in = catalog().inst(inst);
-    static unsigned rr = 0;
     if (in && in->drum) {
         float pitch;
         const char* name = drumName(midi, inst, &pitch);
-        const Zone* z = bank().drum(name, vel, rr++);
+        const Zone* z = bank().drum(name, vel, rr_++);
         if (!z) return;
         v.kind = VKind::Sample;
         v.pcm = z->pcm.data();
@@ -1201,12 +1266,11 @@ void Audio::render(float* out, uint32_t frames) {
         return;
     }
     std::memset(out, 0, sizeof(float) * frames * 2);
-    static std::shared_ptr<const Snapshot> cached;
     {
         std::unique_lock<std::mutex> l(snapMu_, std::try_to_lock);
-        if (l.owns_lock()) cached = snap_;
+        if (l.owns_lock()) cachedSnap_ = snap_;
     }
-    const Snapshot* s = cached.get();
+    const Snapshot* s = cachedSnap_.get();
     float bpm = s ? float(s->bpm) : 110.f;
     refNs_.store(int64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));
     refFrame_.store(frameCount_);

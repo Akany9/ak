@@ -2037,8 +2037,12 @@ void App::mixerPanel(bool large) {
         ImGui::PushID(idx);
         ImVec2 a(x, origin.y), b(x + stripW, origin.y + sh);
         // tranche de la 1.6 : carte sombre, piste sélectionnée entourée de la couleur d'accent
-        dl->AddRectFilled(a, b, col::rgb(30, 30, 33), 12 * s);
-        dl->AddRect(a, b, sel ? col::accent : col::rgb(255, 255, 255, 20), 12 * s, 0, sel ? 2 * s : 1.f);
+        // + verre (Logic Pro / liquid glass) : teinte de la couleur de piste en dégradé, bande de couleur en haut (FL Studio)
+        ImU32 tint = colored ? color : col::rgb(110, 110, 116);
+        gradientRect(dl, a, b, mixColor(col::rgb(30, 30, 33), tint, 0.16f), col::rgb(24, 24, 27), 12 * s);
+        dl->AddRectFilled(ImVec2(a.x + 10 * s, a.y + 3 * s), ImVec2(b.x - 10 * s, a.y + 6 * s), tint, 2 * s);
+        dl->AddLine(ImVec2(a.x + 12 * s, a.y + 1), ImVec2(b.x - 12 * s, a.y + 1), IM_COL32(255, 255, 255, 50));
+        dl->AddRect(a, b, sel ? col::accent : col::rgb(255, 255, 255, 26), 12 * s, 0, sel ? 2 * s : 1.f);
         // icône (couleur de la piste), nom, sous-titre
         {
             float is = 28 * s;

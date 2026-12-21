@@ -176,7 +176,7 @@ void App::playlistPanel() {
     if (iconButton("follow", ICON_TARGET, "Suivre la tête de lecture", ed.follow)) ed.follow = !ed.follow;
     panels.headerButtons(P_Playlist);
 
-    const float headW = 200 * s, rowH = 66 * s, rulerH = 24 * s, laneH = 64 * s;
+    const float headW = 236 * s, rowH = 66 * s, rulerH = 24 * s, laneH = 64 * s;
     // hauteur de chaque piste : la ligne des régions + le couloir d'automation s'il est ouvert
     std::vector<float> ty(P.tracks.size() + 1, 0.f);
     for (size_t i = 0; i < P.tracks.size(); ++i) {
@@ -205,7 +205,9 @@ void App::playlistPanel() {
             ImVec2 a(o.x, o.y + rulerH + ty[i]), b(o.x + headW, a.y + rowH);
             bool sel = doc.selTrack == t.id;
             ImU32 tc = trackColor(t);
-            dl->AddRectFilled(a, b, sel ? mixColor(col::rgb(38, 38, 40), tc, 0.32f) : col::rgb(38, 38, 40));
+            // en-tête de piste façon Logic Pro : verre dégradé, teinte de la piste si choisie, reflet en haut
+            gradientRect(dl, a, b, sel ? mixColor(col::rgb(52, 52, 56), tc, 0.30f) : col::rgb(44, 44, 47), sel ? mixColor(col::rgb(34, 34, 37), tc, 0.18f) : col::rgb(34, 34, 36));
+            dl->AddLine(ImVec2(a.x, a.y), ImVec2(b.x, a.y), IM_COL32(255, 255, 255, sel ? 40 : 18));
             dl->AddLine(ImVec2(a.x, b.y - 1), ImVec2(b.x, b.y - 1), col::rgb(0, 0, 0, 120));
             dl->AddRectFilled(a, ImVec2(a.x + 5 * s, b.y), tc);   // barre de couleur (cliquer : changer la couleur)
             // barre de couleur cliquable (à gauche), puis zone cliquable (sélection, menu contextuel)
@@ -290,8 +292,8 @@ void App::playlistPanel() {
                 return r;
             };
             std::string tid = t.id;
-            if (tbtn("M", t.mute, "Muet", col::rgb(229, 229, 234))) doc.edit("Muet", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->mute = !tr->mute; });
-            if (tbtn("S", t.solo, "Solo", col::rgb(229, 229, 234))) doc.edit("Solo", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->solo = !tr->solo; });
+            if (tbtn("M", t.mute, "Muet", col::rgb(100, 170, 255))) doc.edit("Muet", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->mute = !tr->mute; });
+            if (tbtn("S", t.solo, "Solo", col::rgb(255, 204, 0))) doc.edit("Solo", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->solo = !tr->solo; });
             if (tbtn("R", t.arm, "Armer pour l'enregistrement", col::rec)) doc.edit("Armer", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->arm = !tr->arm; });
             if (tbtn(ICON_ACTIVITY, autoLanes_.count(tid) > 0, "Automation (U) : keyframes et courbes de Bézier du moteur sonore de la piste", col::accent)) {
                 toggleAutoLanes(tid);
@@ -640,12 +642,25 @@ void App::playlistPanel() {
         }
     }
     // règle (collée en haut) + boucle + tête de lecture
-    dl->AddRectFilled(wp, ImVec2(wp.x + ws.x, wp.y + rulerH), col::rgb(30, 30, 33));
+    // règle façon Logic Pro : verre dégradé, graduations de temps, cycle (boucle) en bande jaune
+    gradientRect(dl, wp, ImVec2(wp.x + ws.x, wp.y + rulerH), col::rgb(48, 48, 52), col::rgb(30, 30, 33));
     dl->AddLine(ImVec2(wp.x, wp.y + rulerH - 1), ImVec2(wp.x + ws.x, wp.y + rulerH - 1), col::sep);
-    if (P.loopOn) dl->AddRectFilled(ImVec2(o.x + float(P.loopS) * ppb, wp.y + 3 * s), ImVec2(o.x + float(P.loopE) * ppb, wp.y + 9 * s), col::rgb(10, 132, 255, 160), 3 * s);
+    if (P.loopOn) {
+        float lx0 = o.x + float(P.loopS) * ppb, lx1 = o.x + float(P.loopE) * ppb;
+        dl->AddRectFilled(ImVec2(lx0, wp.y + rulerH), ImVec2(lx1, wp.y + ws.y), col::rgb(255, 204, 0, 10));
+        gradientRect(dl, ImVec2(lx0, wp.y + 2 * s), ImVec2(lx1, wp.y + 10 * s), col::rgb(255, 214, 60), col::rgb(214, 160, 0), 3 * s);
+        dl->AddLine(ImVec2(lx0, wp.y + rulerH), ImVec2(lx0, wp.y + ws.y), col::rgb(255, 204, 0, 60));
+        dl->AddLine(ImVec2(lx1, wp.y + rulerH), ImVec2(lx1, wp.y + ws.y), col::rgb(255, 204, 0, 60));
+    }
+    if (ppb >= 18 * s)   // graduations des temps
+        for (double b = std::floor(viewX0 / ppb); b * ppb < viewX1; b += 1) {
+            if (std::fmod(b, bb) < 1e-6) continue;
+            float x = o.x + float(b) * ppb;
+            dl->AddLine(ImVec2(x, wp.y + rulerH * 0.75f), ImVec2(x, wp.y + rulerH), col::rgb(255, 255, 255, 50));
+        }
     for (double b = snapDown(viewX0 / ppb, bb); b * ppb < viewX1; b += bb) {
         float x = o.x + float(b) * ppb;
-        dl->AddLine(ImVec2(x, wp.y + rulerH * 0.55f), ImVec2(x, wp.y + rulerH), col::ink3);
+        dl->AddLine(ImVec2(x, wp.y + rulerH * 0.45f), ImVec2(x, wp.y + rulerH), col::ink3);
         char lab[16];
         std::snprintf(lab, sizeof lab, "%d", int(std::lround(b / bb)) + 1);
         smallText(dl, ImVec2(x + 4 * s, wp.y + 5 * s), col::ink2, lab);
@@ -1066,8 +1081,13 @@ void App::pianoRollPanel() {
         float x0 = o.x + float(n.t) * ppb, x1 = std::max(x0 + 3, o.x + float(n.t + n.d) * ppb - 1);
         float y = o.y + (hi - n.m) * rowH;
         bool sel = std::find(ed.prSel.begin(), ed.prSel.end(), int(i)) != ed.prSel.end();
-        dl->AddRectFilled(ImVec2(x0, y + 1), ImVec2(x1, y + rowH - 1), sel ? col::accentHi : noteCol, 3 * s);
-        dl->AddRect(ImVec2(x0, y + 1), ImVec2(x1, y + rowH - 1), col::rgb(255, 255, 255, 50), 3 * s);
+        {   // note façon FL Studio : teinte selon la vélocité (douce = plus sombre), verre (reflet en haut, liseré)
+            float vk = 0.45f + 0.55f * std::clamp(n.v / 127.f, 0.f, 1.f);
+            ImU32 base = sel ? col::accentHi : mixColor(IM_COL32(20, 20, 22, 255), noteCol, vk);
+            gradientRect(dl, ImVec2(x0, y + 1), ImVec2(x1, y + rowH - 1), mixColor(base, IM_COL32_WHITE, 0.18f), base, 3 * s);
+            if (x1 - x0 > 6 * s) dl->AddLine(ImVec2(x0 + 3 * s, y + 2), ImVec2(x1 - 3 * s, y + 2), IM_COL32(255, 255, 255, 70));
+            dl->AddRect(ImVec2(x0, y + 1), ImVec2(x1, y + rowH - 1), sel ? IM_COL32(255, 255, 255, 160) : IM_COL32(0, 0, 0, 110), 3 * s);
+        }
         {   // nom de la note dans la note (1.6), si la place le permet
             ImFont* tf = theme().f.tiny;
             std::string nm = pitchName(n.m);

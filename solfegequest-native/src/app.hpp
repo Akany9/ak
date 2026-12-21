@@ -37,6 +37,7 @@ struct EditState {
     bool follow = true;       // suivre la tête de lecture
     std::vector<int> prSel;   // notes sélectionnées (indices dans la région)
     bool prScale = false;     // verrouiller les notes dans la gamme du projet
+    std::string prLane = "vel";   // couloir sous le piano roll : « vel » (vélocité), « » (masqué) ou une cible d'automation
     std::string renameTrack;  // piste en cours de renommage
     char renameBuf[64] = {};
 };
@@ -106,7 +107,12 @@ public:
     void automationPanel();                   // automation_ui.cpp
     void autoLaneHeader(const std::string& tid, size_t idx, ImVec2 a, ImVec2 b);
     void autoLaneCurve(const std::string& tid, size_t idx, ImVec2 a, ImVec2 b, float x0, float ppb);
-    void toggleAutoLanes(const std::string& tid);   // U (After Effects) : toutes les courbes animées de la piste
+    void toggleAutoLanes(const std::string& tid);
+    void pianoRollLane(Track& T, Region& R, float keyW, float laneH, float ppb, float scrollX);   // comp_panels.cpp
+    // courbe d'expression (cible d'automation de la piste) dessinée dans une zone quelconque (piano roll…)
+    void exprCurve(const std::string& tid, const std::string& target, ImVec2 a, ImVec2 b, float x0, float ppb);
+    bool autoTargetCombo(const char* id, const std::string& tid, std::string* target, float width);
+    void autoKeyNav(const std::string& tid, const std::string& target);   // U (After Effects) : toutes les courbes animées de la piste
     std::map<std::string, std::vector<std::string>> autoLanes_;   // couloirs ouverts dans Pistes : piste → réglages
     void drummerPanel();                      // drummer_ui.cpp
     void drumStepSeq(Track& t, Region& r);

@@ -111,6 +111,7 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "imp") sq::importTestAction(a, v);
         if (k == "auto") sq::automationTestAction(a, v);
         if (k == "export" || k == "exportopt") sq::exportTestAction(a, k, v);
+        if (k == "prlane") a.ed.prLane = v;
         if (k == "autolane" && !a.doc.selTrack.empty()) a.autoLanes_[a.doc.selTrack].push_back(v);
         if (k == "autolanes") for (auto& t : a.doc.P.tracks) a.autoLanes_[t.id].push_back(v);
         if (k == "score") sq::scoreTestAction(a, v);

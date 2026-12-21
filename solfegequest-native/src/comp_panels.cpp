@@ -857,6 +857,23 @@ void App::pianoRollPanel() {
         ImGui::SameLine();
         if (ImGui::Button("+##len")) setLen(bb);
         tooltip("+1 mesure");
+        // couloir sous la grille : vélocité ou courbe d'expression (keyframes de la piste)
+        ImGui::SameLine(0, 14 * s);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("Couloir");
+        ImGui::SameLine();
+        static std::string lastExpr = "vol";
+        if (ed.prLane != "vel" && !ed.prLane.empty()) lastExpr = ed.prLane;
+        static const char* lanes[] = {"Vélocité", "Expression", "Masqué"};
+        int li = ed.prLane == "vel" ? 0 : ed.prLane.empty() ? 2 : 1;
+        if (skeuo::segmented("prlane", lanes, 3, &li)) ed.prLane = li == 0 ? "vel" : li == 2 ? "" : lastExpr;
+        if (li == 1 && t) {
+            ImGui::SameLine();
+            std::string tg = ed.prLane;
+            if (autoTargetCombo("##prexpr", t->id, &tg, 170 * s)) ed.prLane = tg;
+            ImGui::SameLine();
+            autoKeyNav(t->id, ed.prLane);
+        }
     }
 
     if (!r) {
@@ -883,6 +900,9 @@ void App::pianoRollPanel() {
     const float ppb = ed.prZoom * s;
     const double inner = r->loop && r->ll > 0.01 ? r->ll : r->len;
     ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float laneH = ed.prLane.empty() ? 0.f : std::min(110 * s, avail.y * 0.3f);
+    const float gridH = avail.y - laneH;
+    static float gridScrollX = 0;
     static float scrollY = -1;
     static std::string lastRegion;
     if (lastRegion != r->id) {
@@ -896,7 +916,7 @@ void App::pianoRollPanel() {
 
     // clavier
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-    ImGui::BeginChild("##keys", ImVec2(keyW, avail.y), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::BeginChild("##keys", ImVec2(keyW, gridH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar();
     ImGui::SetScrollY(scrollY);
     {
@@ -938,9 +958,10 @@ void App::pianoRollPanel() {
     ImGui::SameLine(0, 0);
 
     ImGui::SetNextWindowContentSize(ImVec2(float(r->len) * ppb + 120 * s, (hi - lo + 1) * rowH));
-    ImGui::BeginChild("##prgrid", ImVec2(0, avail.y), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::BeginChild("##prgrid", ImVec2(0, gridH), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
     if (scrollY >= 0 && ImGui::IsWindowAppearing()) ImGui::SetScrollY(scrollY);
     scrollY = ImGui::GetScrollY();
+    gridScrollX = ImGui::GetScrollX();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
     ImVec2 o(wp.x - ImGui::GetScrollX(), wp.y - ImGui::GetScrollY());
@@ -1074,6 +1095,98 @@ void App::pianoRollPanel() {
     // tête de lecture
     double pos = audio().position() - r->s;
     if (pos >= 0 && pos <= r->len) {
+        float x = o.x + float(pos) * ppb;
+        dl->AddLine(ImVec2(x, wp.y), ImVec2(x, wp.y + ws.y), IM_COL32_WHITE, 1.5f * s);
+    }
+    ImGui::EndChild();
+    if (laneH > 0) pianoRollLane(*t, *r, keyW, laneH, ppb, gridScrollX);
+}
+
+// Couloir sous le piano roll : vélocités (barres à peindre, comme dans les séquenceurs) ou courbe d'expression
+// (keyframes et courbes de Bézier de la piste, mêmes clics qu'ailleurs).
+void App::pianoRollLane(Track& T, Region& R, float keyW, float laneH, float ppb, float scrollX) {
+    float s = theme().scale;
+    const bool vel = ed.prLane == "vel";
+    const std::string rid = R.id, tid = T.id;
+    // étiquette à gauche (sous le clavier)
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
+    ImGui::BeginChild("##prlanehd", ImVec2(keyW, laneH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
+    {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImVec2 p = ImGui::GetWindowPos();
+        dl->AddRectFilled(p, ImVec2(p.x + keyW, p.y + laneH), col::rgb(30, 30, 33));
+        ImFont* tf = theme().f.tiny;
+        const char* l1 = vel ? "Vélo-" : "Expres-";
+        const char* l2 = vel ? "cité" : "sion";
+        dl->AddText(tf, tf->FontSize, ImVec2(p.x + 6 * s, p.y + 8 * s), col::ink2, l1);
+        dl->AddText(tf, tf->FontSize, ImVec2(p.x + 6 * s, p.y + 8 * s + tf->FontSize), col::ink2, l2);
+        if (vel) dl->AddText(tf, tf->FontSize, ImVec2(p.x + 6 * s, p.y + laneH - 6 * s - tf->FontSize), col::ink3, "1–127");
+    }
+    ImGui::EndChild();
+    ImGui::SameLine(0, 0);
+    ImGui::SetNextWindowContentSize(ImVec2(float(R.len) * ppb + 120 * s, laneH));
+    ImGui::BeginChild("##prlane", ImVec2(0, laneH), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::SetScrollX(scrollX);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+    ImVec2 o(wp.x - scrollX, wp.y);
+    dl->AddRectFilled(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), col::rgb(24, 24, 27));
+    dl->AddLine(wp, ImVec2(wp.x + ws.x, wp.y), col::rgb(0, 0, 0, 160), 2 * s);
+    const double bb = doc.P.barBeats();
+    for (double b = 0; b <= R.len + 1e-9; b += 1) {
+        float x = o.x + float(b) * ppb;
+        if (x < wp.x - 2 || x > wp.x + ws.x + 2) continue;
+        dl->AddLine(ImVec2(x, wp.y), ImVec2(x, wp.y + ws.y), std::fmod(b, bb) < 1e-6 ? col::rgb(255, 255, 255, 30) : col::rgb(255, 255, 255, 10));
+    }
+    const ImVec2 a(o.x, wp.y), b(o.x + float(R.len) * ppb + 120 * s, wp.y + laneH);
+    if (!vel) {
+        exprCurve(tid, ed.prLane, a, b, o.x - float(R.s) * ppb, ppb);
+    } else {
+        const float y0 = wp.y + 8 * s, y1 = wp.y + laneH - 6 * s;
+        auto Yv = [&](int v) { return y1 - float(v - 1) / 126.f * (y1 - y0); };
+        for (int g : {1, 64, 127}) dl->AddLine(ImVec2(wp.x, Yv(g)), ImVec2(wp.x + ws.x, Yv(g)), col::rgb(255, 255, 255, g == 64 ? 18 : 10));
+        ImU32 tc = hexColor(effectiveTrackColor(doc.P, T));
+        auto isSel = [&](int i) { return std::find(ed.prSel.begin(), ed.prSel.end(), i) != ed.prSel.end(); };
+        for (size_t i = 0; i < R.notes.size(); ++i) {
+            const Note& n = R.notes[i];
+            float x = o.x + float(n.t) * ppb + 1 * s;
+            if (x < wp.x - 8 || x > wp.x + ws.x + 8) continue;
+            bool sl = isSel(int(i));
+            ImU32 c = sl ? col::accentHi : mixColor(tc, IM_COL32_WHITE, 0.2f);
+            float yt = Yv(n.v);
+            dl->AddRectFilled(ImVec2(x - 1.5f * s, yt), ImVec2(x + 1.5f * s, y1), (c & 0x00ffffff) | 0xB0000000u);
+            dl->AddCircleFilled(ImVec2(x, yt), 3.5f * s, c);
+            dl->AddCircle(ImVec2(x, yt), 3.5f * s, IM_COL32(0, 0, 0, 140), 0, 1 * s);
+        }
+        ImGui::SetCursorScreenPos(a);
+        ImGui::InvisibleButton("##velbtn", ImVec2(std::max(1.f, b.x - a.x), laneH));
+        static float lastX = 0;
+        ImVec2 mp = ImGui::GetIO().MousePos;
+        if (ImGui::IsItemActivated()) lastX = mp.x;
+        if (ImGui::IsItemActive()) {
+            // peindre : toutes les notes balayées depuis le cadre précédent (les notes sélectionnées seulement, s'il y en a)
+            float xa = std::min(lastX, mp.x) - 4 * s, xb = std::max(lastX, mp.x) + 4 * s;
+            int v = std::clamp(int(std::lround(1 + (y1 - mp.y) / (y1 - y0) * 126)), 1, 127);
+            std::vector<int> hit;
+            for (size_t i = 0; i < R.notes.size(); ++i) {
+                float x = o.x + float(R.notes[i].t) * ppb + 1 * s;
+                if (x >= xa && x <= xb && (ed.prSel.empty() || isSel(int(i))) && R.notes[i].v != v) hit.push_back(int(i));
+            }
+            if (!hit.empty())
+                doc.editCoalesced("vel" + rid, [&](Project& Q) {
+                    if (Region* x = Q.region(rid))
+                        for (int i : hit) if (i < int(x->notes.size())) x->notes[size_t(i)].v = v;
+                });
+            ImGui::SetTooltip("Vélocité %d", v);
+            lastX = mp.x;
+        }
+        if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+        if (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ImGui::SetTooltip("Glisser : peindre les vélocités%s", ed.prSel.empty() ? "" : " (notes sélectionnées)");
+    }
+    // tête de lecture
+    double pos = audio().position() - R.s;
+    if (pos >= 0 && pos <= R.len) {
         float x = o.x + float(pos) * ppb;
         dl->AddLine(ImVec2(x, wp.y), ImVec2(x, wp.y + ws.y), IM_COL32_WHITE, 1.5f * s);
     }

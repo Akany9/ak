@@ -807,6 +807,53 @@ void App::autoLaneHeader(const std::string& tid, size_t idx, ImVec2 a, ImVec2 b)
     }
 }
 
+// Courbe d'expression dans une zone quelconque (sous le piano roll : x0 = abscisse de la noire 0 du projet)
+void App::exprCurve(const std::string& tid, const std::string& target, ImVec2 a, ImVec2 b, float x0, float ppb) {
+    float s = theme().scale;
+    if (!doc.P.track(tid)) return;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    float vx0 = std::max(a.x, dl->GetClipRectMin().x), vx1 = std::min(b.x, dl->GetClipRectMax().x);
+    CurveGeom g;
+    g.a = a;
+    g.b = b;
+    g.x0 = x0;
+    g.ppb = ppb;
+    g.y0 = a.y + 7 * s;
+    g.y1 = b.y - 7 * s;
+    g.compact = true;
+    for (float q : {0.f, 0.25f, 0.5f, 0.75f, 1.f}) {
+        float y = g.y1 - q * (g.y1 - g.y0);
+        dl->AddLine(ImVec2(vx0, y), ImVec2(vx1, y), col::rgb(255, 255, 255, q == 0.5f ? 18 : 9));
+    }
+    curveEdit(*this, tid, target, g);
+}
+
+bool App::autoTargetCombo(const char* id, const std::string& tid, std::string* target, float width) {
+    const Track* T = doc.P.track(tid);
+    if (!T) return false;
+    auto targets = targetsFor(*T);
+    auto L = lanesOf(*T);
+    bool changed = false;
+    ImGui::SetNextItemWidth(width);
+    std::string cur = *target;
+    for (auto& x : targets)
+        if (x.id == *target) cur = x.label;
+    if (ImGui::BeginCombo(id, cur.c_str(), ImGuiComboFlags_HeightLarge)) {
+        std::string grp;
+        for (auto& x : targets) {
+            if (x.group != grp) { grp = x.group; ImGui::SeparatorText(grp.c_str()); }
+            std::string l = std::string(findLane(L, x.id) ? "● " : "   ") + x.label + "##" + x.id;
+            if (ImGui::Selectable(l.c_str(), x.id == *target)) { *target = x.id; changed = true; }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+void App::autoKeyNav(const std::string& tid, const std::string& target) {
+    if (const Track* T = doc.P.track(tid)) keyNav(*this, *T, target);
+}
+
 // Couloir d'automation : courbe éditable alignée sur la grille des pistes
 void App::autoLaneCurve(const std::string& tid, size_t idx, ImVec2 a, ImVec2 b, float x0, float ppb) {
     float s = theme().scale;

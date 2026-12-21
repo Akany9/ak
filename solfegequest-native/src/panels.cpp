@@ -162,6 +162,7 @@ bool Panels::begin(PanelId id, ImGuiWindowFlags extra) {
     }
     if (s.wantFocus) ImGui::SetNextWindowFocus();
     s.wantFocus = false;
+    if (s.floating) ImGui::SetNextWindowBgAlpha(0.96f);   // panneau détaché : lisible au-dessus des autres (thème « verre »)
     bool draw = ImGui::Begin(s.window, &s.visible, ImGuiWindowFlags_NoCollapse | extra);
     s.floating = !ImGui::IsWindowDocked();
     s.focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);

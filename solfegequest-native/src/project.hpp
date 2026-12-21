@@ -70,6 +70,11 @@ std::vector<Note> regionNotes(const Project& P, const Region& r);
 // « Convertir en notes MIDI » : fige le motif du Batteur dans la région.
 void flattenDrummer(const Project& P, Region& r);
 
+// Opérations sur les régions (menu de région de la 1.6)
+bool splitRegion(Project& P, const std::string& rid, double beat, const std::string& newRid);  // « Diviser à la tête de lecture »
+void quantizeRegion(Region& r, double grid);   // début et durée arrondis à la grille
+void transposeRegion(Region& r, int semis);    // sans effet sur une région Batteur
+
 json toJson(const Project& p);
 Project fromJson(const json& j);
 std::string newId(char prefix);

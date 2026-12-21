@@ -137,8 +137,11 @@ void sheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float alpha) {
 }
 
 void glass(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float shadow) {
-    // 1.6 : pas de verre, panneau plat
-    surface(dl, a, b, rounding, col::panel, col::panel, shadow);
+    if (!glassEnabled()) { surface(dl, a, b, rounding, col::panel, col::panel, shadow); return; }
+    // verre liquide (.glass de la 1.6 HTML) : ombre portée douce, fond translucide, reflets
+    if (shadow > 0) dropShadow(dl, a, b, rounding, 18 * theme().scale * shadow, 0.35f);
+    dl->AddRectFilled(a, b, glassFill(), rounding);
+    glassSheen(dl, a, b, rounding);
 }
 
 void surface(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 top, ImU32 bottom, float shadow) {

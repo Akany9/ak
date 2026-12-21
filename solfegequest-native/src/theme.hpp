@@ -48,6 +48,13 @@ struct Theme {
 
 Theme& theme();
 
+// Thème « verre liquide » (glass.cpp) ; SQ_FLAT=1 revient aux panneaux plats
+bool glassEnabled();
+ImU32 glassFill();                         // remplissage translucide de l'écran courant (--glass)
+void glassBackdrop(int mode);              // fond animé de l'écran (0 accueil, 1 éducation, 2 studio, 3 composition)
+void glassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding);
+void glassDecorate();                      // avant ImGui::Render
+
 // Dessin
 void gradientRect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 top, ImU32 bottom, float rounding = 0);
 bool iconButton(const char* id, const char* icon, const char* tip, bool active = false, ImVec2 size = {0, 0});

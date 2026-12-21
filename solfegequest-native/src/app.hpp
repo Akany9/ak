@@ -35,6 +35,7 @@ struct EditState {
     int prTool = 0;           // 0 crayon, 1 sélection, 2 gomme
     bool follow = true;       // suivre la tête de lecture
     std::vector<int> prSel;   // notes sélectionnées (indices dans la région)
+    bool prScale = false;     // verrouiller les notes dans la gamme du projet
     std::string renameTrack;  // piste en cours de renommage
     char renameBuf[64] = {};
 };
@@ -105,6 +106,13 @@ public:
     void drummerPanel();                      // drummer_ui.cpp
     void drumStepSeq(Track& t, Region& r);
     void mkDrummer();
+    void splitAtPlayhead(const std::string& rid);
+    void pasteRegion();
+    void regionRenamePopup();
+    Region regionClip_;
+    bool hasRegionClip_ = false;
+    std::string renameRegion_;
+    char renameRegionBuf_[128] = {};
     void scoreTextPanel();                    // score_text_ui.cpp
     void trackColorPopup();
     void pianoWindow();                       // piano.cpp

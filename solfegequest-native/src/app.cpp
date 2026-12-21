@@ -194,6 +194,25 @@ void App::drawToast() {
 }
 
 void App::frame() {
+    // verre liquide : fond animé de l'écran + panneaux translucides
+    glassBackdrop(int(mode));
+    if (glassEnabled()) {
+        ImVec4* k = ImGui::GetStyle().Colors;
+        k[ImGuiCol_WindowBg] = ImGui::ColorConvertU32ToFloat4(glassFill());
+        ImVec4 pop = ImGui::ColorConvertU32ToFloat4(glassFill());
+        pop.w = 0.94f;
+        k[ImGuiCol_PopupBg] = pop;
+        k[ImGuiCol_Border] = ImVec4(1, 1, 1, 0.16f);
+        k[ImGuiCol_DockingEmptyBg] = ImVec4(0, 0, 0, 0);
+        k[ImGuiCol_FrameBg] = ImVec4(0, 0, 0, 0.32f);
+        k[ImGuiCol_FrameBgHovered] = ImVec4(0, 0, 0, 0.24f);
+        k[ImGuiCol_FrameBgActive] = ImVec4(1, 1, 1, 0.06f);
+        k[ImGuiCol_Tab] = ImVec4(1, 1, 1, 0.04f);
+        k[ImGuiCol_TabDimmed] = ImVec4(1, 1, 1, 0.03f);
+        k[ImGuiCol_Button] = ImVec4(1, 1, 1, 0.10f);
+        k[ImGuiCol_ButtonHovered] = ImVec4(1, 1, 1, 0.17f);
+        k[ImGuiCol_ButtonActive] = ImVec4(1, 1, 1, 0.24f);
+    }
     shortcuts();
     syncAudio();
 
@@ -208,6 +227,7 @@ void App::frame() {
     importWindows(*this);
     loopWindows(*this);
     drawToast();
+    glassDecorate();
 
     // sauvegardes automatiques (projet + espace de travail)
     double now = ImGui::GetTime();

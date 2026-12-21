@@ -407,4 +407,66 @@ void flattenDrummer(const Project& P, Region& r) {
     if (r.name.empty()) r.name = "Batterie";
 }
 
+bool splitRegion(Project& P, const std::string& rid, double beat, const std::string& newRid) {
+    Track* T = nullptr;
+    Region* M = P.region(rid, &T);
+    if (!M || beat <= M->s + 0.01 || beat >= M->s + M->len - 0.01) return false;
+    const double Q = beat - M->s;
+    Region o = *M;
+    o.id = newRid;
+    if (M->extra.contains("wav")) {
+        double off = M->extra.contains("off") && M->extra["off"].is_number() ? M->extra["off"].get<double>() : 0;
+        o.extra["off"] = off + Q * 60 / std::max(1.0, P.bpm);
+        o.s = beat;
+        o.len = M->len - Q;
+        M->len = Q;
+        o.loop = M->loop = false;
+        o.ll = o.len;
+        M->ll = M->len;
+    } else {
+        std::vector<Note> e = regionNotes(P, *M);
+        const double inner = M->ll > 0.01 ? M->ll : M->len;
+        if (M->loop) {
+            std::vector<Note> D;
+            for (int a = 0; a * inner < M->len; ++a)
+                for (auto t : e)
+                    if (t.t < inner && a * inner + t.t < M->len) { t.t += a * inner; D.push_back(t); }
+            e = D;
+        }
+        M->extra.erase("drummer");
+        o.extra.erase("drummer");
+        M->loop = o.loop = false;
+        std::vector<Note> I, C;
+        for (auto D : e) {
+            if (D.t < Q) {
+                Note a = D;
+                a.d = std::min(D.d, Q - D.t);
+                I.push_back(a);
+                if (D.t + D.d > Q + 0.01) { Note b = D; b.t = 0; b.d = D.t + D.d - Q; C.push_back(b); }
+            } else { D.t -= Q; C.push_back(D); }
+        }
+        M->notes = I;
+        o.notes = C;
+        o.s = beat;
+        o.len = M->len - Q;
+        M->len = Q;
+        M->ll = M->len;
+        o.ll = o.len;
+    }
+    T->regions.push_back(o);
+    return true;
+}
+
+void quantizeRegion(Region& r, double g) {
+    for (auto& n : r.notes) {
+        n.t = std::max(0.0, std::round(n.t / g) * g);
+        n.d = std::max(g, std::round(n.d / g) * g);
+    }
+}
+
+void transposeRegion(Region& r, int semis) {
+    if (isDrummer(r)) return;
+    for (auto& n : r.notes) n.m = std::clamp(n.m + semis, 0, 127);
+}
+
 }  // namespace sq

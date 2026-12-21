@@ -94,6 +94,9 @@ void Catalog::load() {
             p.sub = j["raw"].value("sub", "");
             if (j["raw"].contains("deg"))
                 for (auto& x : j["raw"]["deg"]) p.degrees.push_back(x.get<int>());
+            p.sev = j["raw"].value("sev", false);
+            p.domV = j["raw"].value("domV", false);
+            p.dom = j["raw"].value("dom", false);
         }
         if (!p.degrees.empty()) progs.push_back(p);
     }

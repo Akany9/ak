@@ -22,6 +22,7 @@ struct Loop {
 struct Progression {
     std::string id, name, sub, mode;
     std::vector<int> degrees;  // degrés de la gamme (0 = I)
+    bool sev = false, domV = false, dom = false;   // septièmes, V majeur (mineur harmonique), blues (7ᵉ de dominante)
 };
 
 struct Lesson { std::string id, name; int minutes = 0; };

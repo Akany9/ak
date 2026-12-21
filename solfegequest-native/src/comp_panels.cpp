@@ -10,6 +10,7 @@
 #include "importers.hpp"
 #include "audio.hpp"
 #include "catalog.hpp"
+#include "core/accomp.hpp"
 #include "core/automation.hpp"
 #include "core/rhythm_input.hpp"
 #include "icons.hpp"
@@ -63,10 +64,25 @@ bool isBlack(int m) {
     return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
 }
 
+int pcOfKey(int r) { return ((r % 12) + 12) % 12; }
+
 double snapDown(double b, double g) { return std::floor(b / g + 1e-6) * g; }
 
 struct SnapOpt { double v; const char* n; };
-const SnapOpt kSnaps[] = {{1.0 / 8, "1/32"}, {0.25, "1/16"}, {0.5, "1/8"}, {1, "1/4 (temps)"}, {2, "1/2"}, {4, "Mesure"}};
+const SnapOpt kSnaps[] = {{1.0 / 8, "1/32"}, {1.0 / 6, "1/16 triolet"}, {0.25, "1/16"}, {1.0 / 3, "1/8 triolet"}, {0.5, "1/8"},
+                          {2.0 / 3, "1/4 triolet"}, {1, "1/4 (temps)"}, {2, "1/2"}, {4, "Mesure"}};
+
+// Verrou de gamme (1.6) : ramène une hauteur à la note de la gamme du projet la plus proche (vers le bas en cas d'égalité)
+int lockToScale(const Project& P, int m) {
+    static const int maj[] = {0, 2, 4, 5, 7, 9, 11}, mnr[] = {0, 2, 3, 5, 7, 8, 10};
+    const int* iv = P.keyMode == "min" ? mnr : maj;
+    auto in = [&](int x) { int pc = ((x - P.keyRoot) % 12 + 12) % 12; for (int k = 0; k < 7; ++k) if (iv[k] == pc) return true; return false; };
+    for (int d = 0; d < 6; ++d) {
+        if (in(m - d)) return m - d;
+        if (in(m + d)) return m + d;
+    }
+    return m;
+}
 
 void smallText(ImDrawList* dl, ImVec2 p, ImU32 c, const char* t, float wrap = 0) {
     ImFont* f = theme().f.small;
@@ -204,6 +220,8 @@ void App::playlistPanel() {
                     std::snprintf(ed.renameBuf, sizeof ed.renameBuf, "%s", t.name.c_str());
                 }
                 if (ImGui::MenuItem("Dupliquer la piste")) toDup = t.id;
+                if (hasRegionClip_ && ImGui::MenuItem("Coller la région (tête de lecture)", "Ctrl+V")) pasteRegion();
+                if (ImGui::MenuItem("Automatisation")) panels.show(P_Automation);
                 trackMidiMenu(*this, t.id);
                 ImGui::Separator();
                 if (ImGui::MenuItem("Supprimer la piste")) toDelete = t.id;
@@ -500,12 +518,17 @@ void App::playlistPanel() {
         if (!r) ImGui::CloseCurrentPopup();
         else {
             std::string rid = menuRid;
-            if (isDrummer(*r) && ImGui::MenuItem("Ouvrir dans le Batteur")) panels.show(P_Drummer);
-            if (ImGui::MenuItem("Ouvrir dans le piano roll")) panels.show(P_PianoRoll);
-            if (ImGui::MenuItem("Ouvrir en partition")) panels.show(P_Score);
-            if (ImGui::MenuItem("Boucler la région", nullptr, r->loop))
-                doc.edit("Boucle de région", [&](Project& Q) { if (Region* x = Q.region(rid)) { x->loop = !x->loop; if (x->loop && x->ll <= 0) x->ll = x->len; } });
-            if (ImGui::MenuItem("Dupliquer (Ctrl+D)")) {
+            const bool isAudio = r->extra.contains("wav");
+            if (ImGui::MenuItem(ICON_PENCIL "  Ouvrir dans l'éditeur")) {
+                const Instrument* in = nullptr;
+                Track* ow = nullptr;
+                P.region(rid, &ow);
+                if (ow) in = catalog().inst(ow->inst);
+                panels.show(isDrummer(*r) || (in && in->drum) ? P_Drummer : P_PianoRoll);
+            }
+            if (!isAudio && ImGui::MenuItem(ICON_SCORE "  Ouvrir en partition")) panels.show(P_Score);
+            if (ImGui::MenuItem(ICON_COPY "  Copier", "Ctrl+C")) { regionClip_ = *r; hasRegionClip_ = true; notify("Région copiée"); }
+            if (ImGui::MenuItem(ICON_COPY "  Dupliquer", "Ctrl+D")) {
                 std::string nid = newId('r');
                 doc.edit("Dupliquer la région", [&](Project& Q) {
                     Track* ow;
@@ -513,10 +536,27 @@ void App::playlistPanel() {
                 });
                 doc.selRegion = nid;
             }
-            if (isDrummer(*r) && ImGui::MenuItem("Convertir en notes MIDI"))
+            if (ImGui::MenuItem(ICON_ERASER "  Diviser à la tête de lecture", "S")) splitAtPlayhead(rid);
+            if (isDrummer(*r) && ImGui::MenuItem(ICON_MUSIC "  Convertir en notes MIDI"))
                 doc.edit("Convertir en notes MIDI", [&](Project& Q) { if (Region* x = Q.region(rid)) flattenDrummer(Q, *x); });
+            if (!isAudio) {
+                if (ImGui::MenuItem(r->loop ? ICON_REPEAT "  Désactiver la boucle" : ICON_REPEAT "  Boucler la région"))
+                    doc.edit("Boucle", [&](Project& Q) { if (Region* x = Q.region(rid)) { x->loop = !x->loop; if (x->ll <= 0.01) x->ll = x->len; } });
+                if (ImGui::MenuItem(ICON_GRID "  Quantifier (1/16)", "Q"))
+                    doc.edit("Quantifier", [&](Project& Q) { if (Region* x = Q.region(rid)) quantizeRegion(*x, 0.25); });
+                if (!isDrummer(*r)) {
+                    if (ImGui::MenuItem(ICON_CHEVRON_UP "  Transposer +1 demi-ton"))
+                        doc.edit("Transposer", [&](Project& Q) { if (Region* x = Q.region(rid)) transposeRegion(*x, 1); });
+                    if (ImGui::MenuItem(ICON_CHEVRON_DOWN "  Transposer −1 demi-ton"))
+                        doc.edit("Transposer", [&](Project& Q) { if (Region* x = Q.region(rid)) transposeRegion(*x, -1); });
+                }
+            }
+            if (ImGui::MenuItem(ICON_PENCIL "  Renommer")) {
+                renameRegion_ = rid;
+                std::snprintf(renameRegionBuf_, sizeof renameRegionBuf_, "%s", r->name.c_str());
+            }
             ImGui::Separator();
-            if (ImGui::MenuItem("Supprimer (Suppr)")) {
+            if (ImGui::MenuItem(ICON_TRASH "  Supprimer", "Suppr")) {
                 doc.edit("Supprimer la région", [&](Project& Q) {
                     for (auto& t : Q.tracks) t.regions.erase(std::remove_if(t.regions.begin(), t.regions.end(), [&](auto& x) { return x.id == rid; }), t.regions.end());
                 });
@@ -525,6 +565,10 @@ void App::playlistPanel() {
         }
         ImGui::EndPopup();
     }
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyCtrl &&
+        ImGui::IsKeyPressed(ImGuiKey_V, false))
+        pasteRegion();
+    regionRenamePopup();
     // touches (quand le panneau a le focus)
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !doc.selRegion.empty()) {
         std::string rid = doc.selRegion;
@@ -534,6 +578,11 @@ void App::playlistPanel() {
             });
             doc.selRegion.clear();
         }
+        if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C, false))
+            if (Region* r = P.region(rid)) { regionClip_ = *r; hasRegionClip_ = true; notify("Région copiée"); }
+        if (!ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) splitAtPlayhead(rid);
+        if (!ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Q, false))
+            doc.edit("Quantifier", [&](Project& Q) { if (Region* x = Q.region(rid)) quantizeRegion(*x, 0.25); });
         if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false)) {
             std::string nid = newId('r');
             doc.edit("Dupliquer la région", [&](Project& Q) {
@@ -560,6 +609,53 @@ void App::playlistPanel() {
     if (ed.follow && au.playing() && (ph > wp.x + ws.x - 40 * s || ph < wp.x)) ImGui::SetScrollX(std::max(0.f, float(au.position()) * ppb - ws.x * 0.2f));
     if (hovered && inRuler) tooltip("Cliquer ou glisser pour déplacer la tête de lecture");
     ImGui::EndChild();
+}
+
+// ======================================================================== opérations de région
+void App::splitAtPlayhead(const std::string& rid) {
+    double beat = audio().position();
+    Region* r = doc.P.region(rid);
+    if (!r) return;
+    if (beat <= r->s + 0.01 || beat >= r->s + r->len - 0.01) {
+        notify("Placez la tête de lecture à l'intérieur de la région");
+        return;
+    }
+    std::string nid = newId('r');
+    doc.edit("Diviser", [&](Project& Q) { splitRegion(Q, rid, beat, nid); });
+    doc.selRegion = nid;
+}
+
+void App::pasteRegion() {
+    Track* t = doc.P.track(doc.selTrack);
+    if (!hasRegionClip_ || !t) return;
+    if ((t->kind == "audio") != regionClip_.extra.contains("wav")) {
+        notify("Type de région incompatible");
+        return;
+    }
+    std::string nid = newId('r'), tid = t->id;
+    double at = audio().position();
+    doc.edit("Coller", [&](Project& Q) {
+        if (Track* tt = Q.track(tid)) { Region c = regionClip_; c.id = nid; c.s = at; tt->regions.push_back(c); }
+    });
+    doc.selRegion = nid;
+}
+
+void App::regionRenamePopup() {
+    if (!renameRegion_.empty() && !ImGui::IsPopupOpen("Renommer la région")) ImGui::OpenPopup("Renommer la région");
+    if (ImGui::BeginPopupModal("Renommer la région", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted("Nom");
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        bool ok = ImGui::InputText("##rrn", renameRegionBuf_, sizeof renameRegionBuf_, ImGuiInputTextFlags_EnterReturnsTrue);
+        ok |= ImGui::Button("Renommer");
+        ImGui::SameLine();
+        bool cancel = ImGui::Button("Annuler") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+        if (ok) {
+            std::string rid = renameRegion_, nn = renameRegionBuf_;
+            doc.edit("Renommer", [&](Project& Q) { if (Region* x = Q.region(rid)) x->name = nn; });
+        }
+        if (ok || cancel) { renameRegion_.clear(); ImGui::CloseCurrentPopup(); }
+        ImGui::EndPopup();
+    }
 }
 
 // ======================================================================== Piano roll
@@ -612,6 +708,119 @@ void App::pianoRollPanel() {
         ImGui::TextDisabled("%s · %s", t->name.c_str(), r->name.empty() ? "Région" : r->name.c_str());
     }
     panels.headerButtons(P_PianoRoll);
+
+    if (r && !isDrummer(*r)) {
+        // 2e rangée d'outils (1.6) : gamme, quantifier, humaniser, transposer, dupliquer, supprimer, longueur
+        const std::string rid = r->id;
+        const bool drumT = t && catalog().inst(t->inst) && catalog().inst(t->inst)->drum;
+        auto targets = [&](const Region& x) {
+            std::vector<int> v;
+            for (int i : ed.prSel) if (i >= 0 && i < int(x.notes.size())) v.push_back(i);
+            if (v.empty()) for (int i = 0; i < int(x.notes.size()); ++i) v.push_back(i);
+            return v;
+        };
+        auto shift = [&](int semis) {
+            doc.edit(semis % 12 ? "Transposer" : "Octave", [&](Project& Q) {
+                if (Region* x = Q.region(rid)) for (int i : targets(*x)) x->notes[size_t(i)].m = std::clamp(x->notes[size_t(i)].m + semis, 0, 127);
+            });
+        };
+        if (!drumT) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("Gamme");
+            ImGui::SameLine();
+            ImGui::Checkbox("##scale", &ed.prScale);
+            tooltip("Verrouiller dans la gamme : les notes posées ou déplacées restent dans la tonalité du projet");
+            ImGui::SameLine(0, 14 * s);
+        }
+        if (ImGui::Button(ICON_GRID " Quantifier"))
+            doc.edit("Quantifier", [&](Project& Q) {
+                if (Region* x = Q.region(rid))
+                    for (int i : targets(*x)) {
+                        Note& n = x->notes[size_t(i)];
+                        n.t = std::max(0.0, std::round(n.t / ed.snap) * ed.snap);
+                        n.d = std::max(ed.snap, std::round(n.d / ed.snap) * ed.snap);
+                    }
+            });
+        tooltip("Aligner sur la grille (la sélection, sinon toute la région)");
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_SPARK " Humaniser")) {
+            uint32_t seed = uint32_t(ImGui::GetFrameCount()) * 2654435761u + 1;
+            doc.edit("Humaniser", [&](Project& Q) {
+                drummer::Rng rnd(seed);
+                if (Region* x = Q.region(rid))
+                    for (int i : targets(*x)) {
+                        Note& n = x->notes[size_t(i)];
+                        n.t = std::max(0.0, n.t + (rnd() - 0.5) * 0.04);
+                        n.v = std::clamp(int(std::lround(n.v + (rnd() - 0.5) * 16)), 1, 127);
+                    }
+            });
+        }
+        tooltip("Varier légèrement timing et vélocité");
+        if (!drumT) {
+            ImGui::SameLine();
+            if (ImGui::Button("-1")) shift(-1);
+            tooltip("Descendre d'un demi-ton");
+            ImGui::SameLine();
+            if (ImGui::Button("+1")) shift(1);
+            tooltip("Monter d'un demi-ton");
+            ImGui::SameLine();
+            if (ImGui::Button("-8va")) shift(-12);
+            tooltip("Descendre d'une octave");
+            ImGui::SameLine();
+            if (ImGui::Button("+8va")) shift(12);
+            tooltip("Monter d'une octave");
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_COPY " Dupliquer")) {
+            std::vector<int> nsel;
+            doc.edit("Dupliquer les notes", [&](Project& Q) {
+                Region* x = Q.region(rid);
+                if (!x) return;
+                auto tg = targets(*x);
+                if (tg.empty()) return;
+                double a = 1e9, b = 0;
+                for (int i : tg) { a = std::min(a, x->notes[size_t(i)].t); b = std::max(b, x->notes[size_t(i)].t + x->notes[size_t(i)].d); }
+                double span = std::max(ed.snap, std::ceil((b - a) / ed.snap - 1e-6) * ed.snap);
+                std::vector<Note> add;
+                for (int i : tg) { Note n = x->notes[size_t(i)]; n.t += span; if (n.t < x->len - 1e-9) add.push_back(n); }
+                for (auto& n : add) { nsel.push_back(int(x->notes.size())); x->notes.push_back(n); }
+            });
+            ed.prSel = nsel;
+        }
+        tooltip("Dupliquer la sélection juste après elle");
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_TRASH " Supprimer") && !ed.prSel.empty()) {
+            std::vector<int> del = ed.prSel;
+            std::sort(del.rbegin(), del.rend());
+            doc.edit("Supprimer les notes", [&](Project& Q) {
+                if (Region* x = Q.region(rid))
+                    for (int i : del) if (i >= 0 && i < int(x->notes.size())) x->notes.erase(x->notes.begin() + i);
+            });
+            ed.prSel.clear();
+        }
+        tooltip("Supprimer la sélection");
+        ImGui::SameLine(0, 14 * s);
+        const double bb = P.barBeats();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("Longueur");
+        ImGui::SameLine();
+        auto setLen = [&](double d) {
+            doc.edit("Longueur de la région", [&](Project& Q) {
+                if (Region* x = Q.region(rid)) {
+                    double nl = std::max(bb, x->len + d);
+                    if (!x->loop || x->ll >= x->len - 1e-6) x->ll = nl;
+                    x->len = nl;
+                }
+            });
+        };
+        if (ImGui::Button("-##len")) setLen(-bb);
+        tooltip("-1 mesure");
+        ImGui::SameLine();
+        ImGui::Text("%d mes.", int(std::lround(r->len / bb)));
+        ImGui::SameLine();
+        if (ImGui::Button("+##len")) setLen(bb);
+        tooltip("+1 mesure");
+    }
 
     if (!r) {
         ImGui::Dummy(ImVec2(1, 30 * s));
@@ -765,7 +974,7 @@ void App::pianoRollPanel() {
         } else if (ed.prTool == 0 && mBeat < r->len && mPitch >= lo && mPitch <= hi) {
             double st = snapDown(mBeat, ed.snap);
             double d = std::min(ed.noteLen, r->len - st);
-            int m = mPitch;
+            int m = ed.prScale ? lockToScale(P, mPitch) : mPitch;
             doc.edit("Ajouter une note", [&](Project& Q) { if (Region* x = Q.region(rid)) x->notes.push_back({st, d, m, 92}); });
             ed.prSel = {int(P.region(rid)->notes.size()) - 1};
             drag = {2, ed.prSel[0], mBeat, st, d, m};  // glisser juste après = allonger
@@ -780,7 +989,7 @@ void App::pianoRollPanel() {
             int idx = drag.note;
             if (drag.type == 1) {
                 double nt = std::clamp(std::round((drag.t0 + mBeat - drag.grab) / ed.snap) * ed.snap, 0.0, std::max(0.0, rr->len - ed.snap));
-                int nm = std::clamp(mPitch, lo, hi);
+                int nm = std::clamp(ed.prScale ? lockToScale(P, mPitch) : mPitch, lo, hi);
                 const Note& n = rr->notes[size_t(idx)];
                 if (std::fabs(n.t - nt) > 1e-9 || n.m != nm) {
                     if (n.m != nm) audio().audition(inst, nm, n.v, 0.25, -1);
@@ -1696,124 +1905,212 @@ void App::browserPanel() {
 
 // ======================================================================== Accords
 void App::chordsPanel() {
-    float s = theme().scale;
+    const float s = theme().scale;
     Project& P = doc.P;
-    static int style = 0, barsPer = 1, octave = 4, sel = 0;
-    static bool withBass = true;
+    static bool chIns = true, chSev = false;
+    static int acProg = 0, acBars = 8;
+    static std::string acStyle = "pop";
     panels.headerButtons(P_Chords);
-    auto& progs = catalog().progs;
-    if (progs.empty()) return;
-    sel = std::clamp(sel, 0, int(progs.size()) - 1);
-    static const int MAJ[] = {0, 2, 4, 5, 7, 9, 11}, MIN[] = {0, 2, 3, 5, 7, 8, 10};
-    const int* scale = P.keyMode == "min" ? MIN : MAJ;
-    static const char* roman[] = {"I", "II", "III", "IV", "V", "VI", "VII"};
-    auto chordOf = [&](int deg, int oct) {
-        std::vector<int> v;
-        for (int k = 0; k < 3; ++k) {
-            int dd = deg + 2 * k;
-            v.push_back(12 * (oct + 1) + P.keyRoot + scale[dd % 7] + 12 * (dd / 7));
-        }
-        return v;
-    };
-    ImGui::TextDisabled("Tonalité du projet : %s %s", pitchName(60 + P.keyRoot).substr(0, pitchName(60 + P.keyRoot).size() - 1).c_str(), P.keyMode == "min" ? "mineur" : "majeur");
-    ImGui::BeginChild("##progs", ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, 0), ImGuiChildFlags_Borders);
-    for (int i = 0; i < int(progs.size()); ++i) {
-        std::string lab = progs[size_t(i)].name + "  ·  " + progs[size_t(i)].sub;
-        if (ImGui::Selectable(lab.c_str(), sel == i)) {
-            sel = i;
-            for (int m : chordOf(progs[size_t(i)].degrees[0], octave)) audio().audition("grand", m, 80, 0.8, -1);
-        }
-    }
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginGroup();
-    const Progression& pr = progs[size_t(sel)];
+    const bool minor = P.keyMode == "min";
+    static const char* romMaj[] = {"I", "ii", "iii", "IV", "V", "vi", "vii°"};
+    static const char* romMin[] = {"i", "ii°", "♭III", "iv", "v", "♭VI", "♭VII"};
+    static const char* noteFr[] = {"Do", "Do♯", "Ré", "Ré♯", "Mi", "Fa", "Fa♯", "Sol", "Sol♯", "La", "La♯", "Si"};
+    const double bw = P.barBeats();
+
+    if (!ImGui::BeginTable("##chords", ImGui::GetContentRegionAvail().x > 700 * s ? 2 : 1, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) return;
+    ImGui::TableSetupColumn("a", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+    if (ImGui::TableGetColumnCount() > 1) ImGui::TableSetupColumn("b", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableNextColumn();
     ImGui::PushFont(theme().f.bold);
-    ImGui::TextUnformatted(pr.name.c_str());
+    ImGui::Text("Accords de %s %s", noteFr[pcOfKey(P.keyRoot)], minor ? "mineur" : "majeur");
     ImGui::PopFont();
-    for (size_t k = 0; k < pr.degrees.size(); ++k) {
-        ImGui::PushID(int(k));
-        int dg = pr.degrees[k];
-        std::string l = std::string(roman[dg % 7]) + "\n" + pitchName(chordOf(dg, octave)[0]).substr(0, pitchName(chordOf(dg, octave)[0]).size() - 1);
-        if (skeuo::glossButton(("ch" + std::to_string(k)).c_str(), l.c_str(), false, ImVec2(52 * s, 44 * s)))
-            for (int m : chordOf(dg, octave)) audio().audition("grand", m, 80, 0.8, -1);
-        tooltip("Écouter l'accord");
-        ImGui::PopID();
-        ImGui::SameLine();
-    }
-    ImGui::NewLine();
-    const char* styles[] = {"Plaqués", "Arpèges", "Pop (rythmé)"};
-    ImGui::SetNextItemWidth(150 * s);
-    ImGui::Combo("##jeu", &style, styles, 3);
-    tooltip("Façon de jouer les accords");
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Durée");
+    ImGui::Checkbox("Insérer à la tête de lecture", &chIns);
     ImGui::SameLine();
-    if (pillButton("1 mesure", barsPer == 1)) barsPer = 1;
-    ImGui::SameLine(0, 2);
-    if (pillButton("2 mesures", barsPer == 2)) barsPer = 2;
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Octave");
+    ImGui::Checkbox("Septièmes", &chSev);
     ImGui::SameLine();
-    for (int o2 = 3; o2 <= 5; ++o2) {
-        ImGui::PushID(o2);
-        if (pillButton(std::to_string(o2).c_str(), octave == o2)) octave = o2;
-        ImGui::PopID();
-        ImGui::SameLine(0, 2);
-    }
-    ImGui::NewLine();
-    ImGui::Checkbox("Ajouter une basse", &withBass);
-    if (skeuo::glossButton("create", ICON_ZAP "  Créer l'accompagnement", true, ImVec2(250 * s, ImGui::GetFrameHeight() + 6 * s), false,
-                           "Crée une piste d'accords (et une basse) à la tête de lecture")) {
-        double bb = P.barBeats(), at = snapDown(audio().position(), bb);
-        std::vector<Note> notes, bass;
-        double t0 = 0;
-        for (int dg : pr.degrees) {
-            auto ch = chordOf(dg, octave);
-            double len = bb * barsPer;
-            if (style == 0) for (int m : ch) notes.push_back({t0, len, m, 78});
-            else if (style == 1) {
-                for (double x = 0; x < len - 1e-9; x += 0.5) notes.push_back({t0 + x, 0.5, ch[size_t(int(x * 2) % 3)] + (int(x * 2) % 6 >= 3 ? 12 : 0), 74});
-            } else {
-                for (double x = 0; x < len - 1e-9; x += 1) for (int m : ch) notes.push_back({t0 + x + (int(x) % 2 ? 0.5 : 0), 0.5, m, int(x) % 2 ? 70 : 82});
-            }
-            bass.push_back({t0, len, ch[0] - 24, 88});
-            t0 += len;
+    if (ImGui::Button(ICON_HASH "  Tonalité")) ImGui::OpenPopup("##key");
+    if (ImGui::BeginPopup("##key")) {
+        for (int r = 0; r < 12; ++r) {
+            if (r % 6) ImGui::SameLine();
+            ImGui::PushID(r);
+            if (pillButton(noteFr[r], P.keyRoot == r)) doc.edit("Tonalité", [&](Project& Q) { Q.keyRoot = r; });
+            ImGui::PopID();
         }
-        std::string tid = newId('t'), rid = newId('r'), tb = newId('t'), rb = newId('r');
-        doc.edit("Créer l'accompagnement", [&](Project& Q) {
-            Track t;
-            t.id = tid;
-            t.name = "Accords · " + pr.name;
-            t.inst = style == 1 ? "harp" : "grand";
-            Region r;
-            r.id = rid;
-            r.name = pr.name;
-            r.s = at;
-            r.len = r.ll = t0;
-            r.notes = notes;
-            t.regions.push_back(r);
-            Q.tracks.push_back(t);
-            if (withBass) {
-                Track b;
-                b.id = tb;
-                b.name = "Basse · " + pr.name;
-                b.inst = "ebass";
-                Region rb2;
-                rb2.id = rb;
-                rb2.name = "Basse";
-                rb2.s = at;
-                rb2.len = rb2.ll = t0;
-                rb2.notes = bass;
-                b.regions.push_back(rb2);
-                Q.tracks.push_back(b);
+        if (pillButton("Majeur", !minor)) doc.edit("Mode", [&](Project& Q) { Q.keyMode = "maj"; });
+        ImGui::SameLine();
+        if (pillButton("Mineur", minor)) doc.edit("Mode", [&](Project& Q) { Q.keyMode = "min"; });
+        ImGui::EndPopup();
+    }
+    ImGui::Spacing();
+    {
+        float w = ImGui::GetContentRegionAvail().x;
+        float pw = std::max(60 * s, (w - 6 * 6 * s) / 7);
+        for (int I = 0; I < 7; ++I) {
+            if (I) ImGui::SameLine(0, 6 * s);
+            accomp::ChordOpt co;
+            co.sev = chSev;
+            accomp::Chord C = accomp::chordAt(P.keyRoot, minor, I, co);
+            ImGui::PushID(I);
+            ImVec2 a = ImGui::GetCursorScreenPos();
+            bool click = ImGui::InvisibleButton("pad", ImVec2(pw, 64 * s));
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            ImU32 bg = I == 0 ? mixColor(col::panel2, col::accent, 0.35f) : I == 4 ? mixColor(col::panel2, col::orange, 0.3f) : col::panel2;
+            if (ImGui::IsItemHovered()) bg = mixColor(bg, IM_COL32_WHITE, 0.08f);
+            if (ImGui::IsItemActive()) bg = mixColor(bg, col::accent, 0.4f);
+            dl->AddRectFilled(a, ImVec2(a.x + pw, a.y + 64 * s), bg, 10 * s);
+            ImFont* bf = theme().f.bold;
+            const char* rn = (minor ? romMin : romMaj)[I];
+            ImVec2 ts = bf->CalcTextSizeA(bf->FontSize, FLT_MAX, 0, rn);
+            dl->AddText(bf, bf->FontSize, ImVec2(a.x + (pw - ts.x) / 2, a.y + 10 * s), col::ink, rn);
+            ImVec2 ns = ImGui::CalcTextSize(C.name.c_str());
+            dl->AddText(ImVec2(a.x + (pw - ns.x) / 2, a.y + 36 * s), col::ink2, C.name.c_str());
+            if (click) {
+                Track* T = P.track(doc.selTrack);
+                const Instrument* in = T ? catalog().inst(T->inst) : nullptr;
+                auto voiced = accomp::voiceChord(C, 60);
+                if (!T || T->kind == "audio" || (in && in->drum)) {
+                    for (size_t k = 0; k < voiced.size(); ++k) audio().audition("grand", voiced[k], 84 - int(k) * 3, 1.4, -1);
+                    notify("Sélectionnez une piste d'instrument");
+                } else {
+                    for (size_t k = 0; k < voiced.size(); ++k) audio().audition(T->inst, voiced[k], 84 - int(k) * 3, 1.4, -1);
+                    if (chIns) {
+                        const double g = std::floor(audio().position() / bw + 1e-6) * bw;
+                        const std::string tid = T->id, nrid = newId('r');
+                        doc.edit("Insérer un accord", [&](Project& Q) {
+                            Track* tt = Q.track(tid);
+                            if (!tt) return;
+                            Region* B = nullptr;
+                            for (auto& rr : tt->regions)
+                                if (!rr.extra.contains("wav") && !isDrummer(rr) && rr.s <= g + 1e-6 && g < rr.s + rr.len - 1e-6) { B = &rr; break; }
+                            if (B) {
+                                if (g + bw > B->s + B->len + 1e-6) { B->len = g + bw - B->s; if (!B->loop) B->ll = B->len; }
+                            } else {
+                                Region nr;
+                                nr.id = nrid;
+                                nr.name = "Accords";
+                                nr.s = g;
+                                nr.len = nr.ll = bw;
+                                tt->regions.push_back(nr);
+                                B = &tt->regions.back();
+                            }
+                            for (size_t k = 0; k < voiced.size(); ++k)
+                                B->notes.push_back({std::round((g - B->s + k * 0.012) * 1000) / 1000, bw * 0.94, voiced[k], 84 - int(k) * 3});
+                        });
+                        audio().seek(g + bw);
+                    }
+                }
+            }
+            tooltip(chIns ? "Écouter et insérer l'accord (une mesure) dans la piste sélectionnée" : "Écouter l'accord");
+            ImGui::PopID();
+        }
+    }
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextDisabled("Touchez un accord pour l'entendre ; il est ajouté sur une mesure de la piste sélectionnée, puis la tête de lecture avance.");
+    ImGui::PopTextWrapPos();
+
+    // ---- accompagnement automatique
+    ImGui::TableNextColumn();
+    ImGui::PushFont(theme().f.bold);
+    ImGui::TextUnformatted("Accompagnement automatique");
+    ImGui::PopFont();
+    auto& progs = catalog().progs;
+    if (progs.empty()) { ImGui::EndTable(); return; }
+    acProg = std::clamp(acProg, 0, int(progs.size()) - 1);
+    ImGui::TextUnformatted("Progression");
+    ImGui::SetNextItemWidth(-1);
+    std::string cur = progs[size_t(acProg)].sub + " — " + progs[size_t(acProg)].name;
+    if (ImGui::BeginCombo("##prog", cur.c_str())) {
+        for (int i = 0; i < int(progs.size()); ++i) {
+            std::string l = progs[size_t(i)].sub + " — " + progs[size_t(i)].name;
+            if (ImGui::Selectable(l.c_str(), i == acProg)) acProg = i;
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::TextUnformatted("Style");
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##acstyle", drummer::style(acStyle).name)) {
+        for (auto& st : drummer::styles())
+            if (ImGui::Selectable(st.name, acStyle == st.id)) acStyle = st.id;
+        ImGui::EndCombo();
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Mesures");
+    for (int n : {4, 8, 16}) {
+        ImGui::SameLine(0, 4 * s);
+        ImGui::PushID(n);
+        if (pillButton(std::to_string(n).c_str(), acBars == n)) acBars = n;
+        ImGui::PopID();
+    }
+    ImGui::Spacing();
+    if (skeuo::glossButton("create", ICON_ZAP "  Créer l'accompagnement", true, ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() + 6 * s), false,
+                           "Crée les pistes batterie, basse, accords et nappe")) {
+        const Progression& pr = progs[size_t(acProg)];
+        const bool pm = pr.mode == "min";
+        std::vector<accomp::Chord> base, M;
+        for (int d : pr.degrees) {
+            accomp::ChordOpt co;
+            co.sev = pr.sev;
+            co.domV = pr.domV;
+            co.dom = pr.dom && (d == 0 || d == 3 || d == 4);
+            base.push_back(accomp::chordAt(P.keyRoot, pm, d, co));
+        }
+        for (int D = 0; D < acBars; ++D) M.push_back(base[size_t(D) % base.size()]);
+        const double e = acBars * bw;
+        const drummer::Style& ds = drummer::style(acStyle);
+        const accomp::StyleMap sm = accomp::styleMap(acStyle);
+        auto toNotes = [](const std::vector<accomp::Ev>& v) { std::vector<Note> o; for (auto& x : v) o.push_back({x.t, x.d, x.m, x.v}); return o; };
+        auto bass = toNotes(accomp::genBass(M, sm.bass, bw));
+        auto comp = toNotes(accomp::genComp(M, sm.comp, bw));
+        auto pad = toNotes(accomp::genPad(M, bw));
+        const std::string style = acStyle, pname = pr.name, mode = pr.mode;
+        std::string firstId;
+        int created = 0;
+        doc.edit("Accompagnement", [&](Project& Q) {
+            Q.keyMode = mode;
+            auto mkT = [&](const std::string& inst, const std::string& name, float vol) -> Track& {
+                Track t;
+                t.id = newId('t');
+                t.inst = inst;
+                t.name = name;
+                t.vol = vol;
+                const Instrument* in = catalog().inst(inst);
+                t.kind = in && in->drum ? "drum" : "inst";
+                Q.tracks.push_back(t);
+                ++created;
+                return Q.tracks.back();
+            };
+            auto mkR = [&](Track& t, const std::string& name, std::vector<Note> notes) {
+                Region r;
+                r.id = newId('r');
+                r.name = name;
+                r.s = 0;
+                r.len = r.ll = e;
+                r.notes = std::move(notes);
+                t.regions.push_back(r);
+                return &t.regions.back();
+            };
+            Track& d = mkT(std::string("kit-") + ds.kit, std::string("Batteur · ") + ds.name, 0.78f);
+            firstId = d.id;
+            Region* dr = mkR(d, ds.name, {});
+            drummer::Params q;
+            q.style = style;
+            setDrummerParams(*dr, q);
+            Track& b = mkT(accomp::bassInst(style), "Basse", 0.78f);
+            mkR(b, "Basse", bass);
+            Track& c = mkT(sm.inst, "Accords", 0.78f);
+            mkR(c, pname, comp);
+            if (style != "metal") {
+                Track& p = mkT("pad", "Nappe", 0.5f);
+                mkR(p, "Nappe", pad);
             }
         });
-        doc.selTrack = tid;
-        doc.selRegion = rid;
-        notify("Accompagnement créé : " + pr.name);
+        doc.selTrack = firstId;
+        doc.selRegion.clear();
+        audio().seek(0);
+        notify(std::to_string(created) + " pistes créées : batterie, basse, accords…");
+        panels.show(P_Mixer);
     }
-    ImGui::EndGroup();
+    ImGui::EndTable();
 }
 
 }  // namespace sq

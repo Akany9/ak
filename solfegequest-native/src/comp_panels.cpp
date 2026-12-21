@@ -244,8 +244,7 @@ void App::playlistPanel() {
             float x = a.x + 14 * s, y = a.y + 9 * s;
             {
                 float is = 30 * s;
-                dl->AddRectFilled(ImVec2(x, y), ImVec2(x + is, y + is), tc, 7 * s);
-                svg::drawCentered(dl, (t.kind == "audio" ? ICON_MIC : catalog().icon(t.inst)), ImVec2(x + is / 2, y + is / 2), 18 * s, IM_COL32_WHITE, 1.f);
+                skeuo::iconTile(dl, ImVec2(x, y), is, t.kind == "audio" ? ICON_MIC : catalog().icon(t.inst), tc, IM_COL32_WHITE, 7 * s);
             }
             float nx = x + 38 * s;
             if (ed.renameTrack == t.id) {
@@ -2067,8 +2066,7 @@ void App::mixerPanel(bool large) {
         {
             float is = 28 * s;
             ImVec2 ia(std::round(a.x + (stripW - is) / 2), a.y + 12 * s);
-            dl->AddRectFilled(ia, ImVec2(ia.x + is, ia.y + is), colored ? color : col::rgb(72, 72, 74), 7 * s);
-            svg::drawCentered(dl, icon, ImVec2(ia.x + is / 2, ia.y + is / 2), 17 * s, IM_COL32_WHITE, 1.f);
+            skeuo::iconTile(dl, ia, is, icon, colored ? color : col::rgb(72, 72, 74), IM_COL32_WHITE, 7 * s);
             ImFont* bf = theme().f.bold;
             ImVec2 tsz = bf->CalcTextSizeA(bf->FontSize * 0.9f, FLT_MAX, 0, name);
             float tx = tsz.x < stripW - 12 * s ? std::round(a.x + (stripW - tsz.x) / 2) : a.x + 6 * s;

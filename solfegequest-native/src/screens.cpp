@@ -66,8 +66,7 @@ void capsLabel(ImDrawList* dl, ImVec2 p, const char* t, ImU32 c = col::ink3) {
 
 // carré d'icône (tuile)
 void iconTile(ImDrawList* dl, ImVec2 a, float size, const char* icon, ImU32 bg, ImU32 fg, float rounding) {
-    dl->AddRectFilled(a, ImVec2(a.x + size, a.y + size), bg, rounding);
-    svg::drawCentered(dl, icon, ImVec2(a.x + size / 2, a.y + size / 2), size * 0.56f, fg, 1.f);
+    skeuo::iconTile(dl, a, size, icon, bg, fg, rounding);   // tuile skeuomorphe (relief, reflet vitré)
 }
 
 // commande d'échelle « − 85 % + » (reprise de la version 2.0)
@@ -926,8 +925,7 @@ void App::homeScreen() {
     ImVec2 s1 = hf->CalcTextSizeA(hf->FontSize, FLT_MAX, 0, t1), s2 = hf->CalcTextSizeA(hf->FontSize, FLT_MAX, 0, t2);
     float logo = 54 * s, tw = logo + 16 * s + s1.x + s2.x;
     float tx = std::round(o.x + (W - tw) / 2), ty = std::round(o.y + std::max(28.f * s, H * 0.12f));
-    dl->AddRectFilled(ImVec2(tx, ty), ImVec2(tx + logo, ty + logo), col::blue, 12 * s);
-    svg::drawCentered(dl, ICON_MUSIC, ImVec2(tx + logo / 2, ty + logo / 2), logo * 0.5f, IM_COL32_WHITE);
+    skeuo::iconTile(dl, ImVec2(tx, ty), logo, ICON_MUSIC, col::blue, IM_COL32_WHITE, 12 * s);
     float tyText = std::round(ty + (logo - s1.y) / 2);
     dl->AddText(hf, hf->FontSize, ImVec2(tx + logo + 16 * s, tyText), IM_COL32_WHITE, t1);
     dl->AddText(hf, hf->FontSize, ImVec2(tx + logo + 16 * s + s1.x, tyText), col::blue, t2);
@@ -967,8 +965,11 @@ void App::homeScreen() {
         float tile = std::min(cardH * 0.48f, 232 * s);
         float midY = a.y + cardH * 0.38f;
         ImVec2 ta(std::round(a.x + cardW * 0.235f - tile / 2), std::round(midY - tile / 2));
-        dl->AddRectFilled(ta, ImVec2(ta.x + tile, ta.y + tile), col::rgb(58, 58, 60), tile * 0.22f);
-        svg::drawCentered(dl, c.icon, ImVec2(ta.x + tile / 2, ta.y + tile / 2), tile * 0.5f, IM_COL32_WHITE);
+        {   // grande tuile skeuomorphe, une couleur par carte (comme les icônes d'application de Logic Pro / FL Studio)
+            static const ImU32 tileCols[] = {col::rgb(10, 132, 255), col::rgb(48, 176, 120), col::rgb(255, 69, 98), col::rgb(255, 149, 0),
+                                             col::rgb(175, 82, 222), col::rgb(90, 200, 250)};
+            skeuo::iconTile(dl, ta, tile, c.icon, tileCols[size_t(i) % std::size(tileCols)], IM_COL32_WHITE, tile * 0.22f);
+        }
         float tx0 = a.x + cardW * 0.44f, tw0 = cardW * 0.5f;
         ImFont* uf = theme().f.ui;
         float dfs = uf->FontSize * 1.2f;

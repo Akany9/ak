@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "../third_party/imgui/imgui_internal.h"
+#include "svgicons.hpp"
 #include "theme.hpp"
 
 namespace sq::skeuo {
@@ -159,6 +160,51 @@ void well(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding) {
 void glossTile(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 top, ImU32 bottom, float rounding) {
     // tuile d'icône plate (1.6)
     gradientRect(dl, a, b, top, bottom, rounding);
+}
+
+void iconTile(ImDrawList* dl, ImVec2 a, float size, const char* icon, ImU32 base, ImU32 fg, float rounding, bool pressed) {
+    const float s = theme().scale;
+    if (rounding < 0) rounding = size * 0.24f;
+    ImVec2 b(a.x + size, a.y + size);
+    // couleur de base opaque (les fonds translucides sont posés sur un gris anthracite)
+    ImVec4 bc = ImGui::ColorConvertU32ToFloat4(base);
+    ImVec4 g0(0.16f, 0.16f, 0.18f, 1);
+    ImVec4 c(g0.x + (bc.x - g0.x) * bc.w, g0.y + (bc.y - g0.y) * bc.w, g0.z + (bc.z - g0.z) * bc.w, 1);
+    auto shade = [&](float k) {   // k > 0 éclaircit, k < 0 assombrit
+        ImVec4 r = k > 0 ? ImVec4(c.x + (1 - c.x) * k, c.y + (1 - c.y) * k, c.z + (1 - c.z) * k, 1) : ImVec4(c.x * (1 + k), c.y * (1 + k), c.z * (1 + k), 1);
+        return ImGui::ColorConvertFloat4ToU32(r);
+    };
+    // ombre portée douce
+    if (!pressed)
+        for (int i = 3; i >= 1; --i)
+            dl->AddRectFilled(ImVec2(a.x - i * 0.5f * s, a.y + i * 0.9f * s), ImVec2(b.x + i * 0.5f * s, b.y + i * 1.3f * s), IM_COL32(0, 0, 0, 34), rounding + i * s);
+    // corps bombé
+    int v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, b, IM_COL32_WHITE, rounding);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(a.x, b.y), pressed ? shade(-0.25f) : shade(0.22f), pressed ? shade(0.05f) : shade(-0.30f));
+    // reflet vitré : moitié haute, blanc translucide qui s'efface vers le milieu
+    float hy = a.y + size * 0.52f;
+    int v1 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(ImVec2(a.x + 1.5f * s, a.y + 1.5f * s), ImVec2(b.x - 1.5f * s, hy), IM_COL32_WHITE, std::max(0.f, rounding - 1.5f * s), ImDrawFlags_RoundCornersTop);
+    {   // alpha dégressif de haut en bas (le dégradé d'ImGui garde l'alpha d'origine : on le calcule ici)
+        const float a0 = pressed ? 16.f : 46.f, a1 = 0.f, h = std::max(1.f, hy - a.y);
+        for (int i = v1; i < dl->VtxBuffer.Size; ++i) {
+            ImDrawVert& v = dl->VtxBuffer[i];
+            float t = std::clamp((v.pos.y - a.y) / h, 0.f, 1.f);
+            v.col = (v.col & 0x00FFFFFF) | (ImU32(a0 + (a1 - a0) * t) << 24);
+        }
+    }
+    // lumière de rebord en bas (rétro-éclairage), liseré clair en haut, bord sombre
+    dl->AddLine(ImVec2(a.x + rounding * 0.7f, b.y - 1.5f * s), ImVec2(b.x - rounding * 0.7f, b.y - 1.5f * s), (shade(0.35f) & 0x00FFFFFF) | 0x50000000, 1.f);
+    dl->AddLine(ImVec2(a.x + rounding * 0.7f, a.y + 1), ImVec2(b.x - rounding * 0.7f, a.y + 1), IM_COL32(255, 255, 255, 120), 1.f);
+    dl->AddRect(a, b, IM_COL32(0, 0, 0, 120), rounding, 0, 1.f);
+    // glyphe gravé : ombre noire décalée vers le bas, puis le tracé
+    if (icon && *icon) {
+        ImVec2 ct(a.x + size / 2, a.y + size / 2 + (pressed ? 1 * s : 0));
+        float gs = size * 0.56f;
+        svg::drawCentered(dl, icon, ImVec2(ct.x, ct.y + std::clamp(size * 0.035f, 1.f, 3.f * s)), gs, IM_COL32(0, 0, 0, 110), 1.f);
+        svg::drawCentered(dl, icon, ct, gs, fg, 1.f);
+    }
 }
 
 void lcd(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding) {

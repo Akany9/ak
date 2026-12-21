@@ -12,7 +12,7 @@ struct Blob {
     std::string_view view() const { return {reinterpret_cast<const char*>(data), size}; }
 };
 
-enum class Asset { Samples, Inter, InterSemiBold, Fraunces, Bravura, Icons, Symbols, Data, Edu };
+enum class Asset { Samples, Inter, InterSemiBold, Fraunces, Bravura, Icons, Symbols, Data, Edu, InstArt };
 Blob asset(Asset a);
 
 }  // namespace sq

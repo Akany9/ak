@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "inst_art.hpp"
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
 #include "audio.hpp"
@@ -181,12 +182,9 @@ void App::smartPanel() {
     {
         ImVec2 a = ImGui::GetCursorScreenPos();
         float is = 40 * s;
-        ImGui::GetWindowDrawList()->AddRectFilled(a, ImVec2(a.x + is, a.y + is), hexColor(effectiveTrackColor(P, *T)), 10 * s);
-        ImGui::PushFont(theme().f.icons);
-        const char* ic = isAudio ? ICON_MIC : catalog().icon(T->inst);
-        ImVec2 isz = ImGui::CalcTextSize(ic);
-        ImGui::GetWindowDrawList()->AddText(ImVec2(a.x + (is - isz.x) / 2, a.y + (is - isz.y) / 2), IM_COL32_WHITE, ic);
-        ImGui::PopFont();
+        float is2 = 56 * s;   // grande tuile illustrée de l'instrument
+        art::tile(ImGui::GetWindowDrawList(), T->inst, a, is2, hexColor(effectiveTrackColor(P, *T)), 13 * s, isAudio);
+        is = is2;
         ImGui::Dummy(ImVec2(is, is));
         ImGui::SameLine(0, 10 * s);
         ImGui::BeginGroup();

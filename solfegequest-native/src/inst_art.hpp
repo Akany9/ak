@@ -1,0 +1,27 @@
+// Icônes d'instruments illustrées (skeuomorphisme moderne) : chaque famille d'instruments est dessinée en
+// vecteurs (Dear ImGui, sans image) sur une tuile de verre sombre : laque, bois, chrome, ivoire, ombres et
+// reflets. Dessins originaux (inspiration : icônes d'applications musicales iOS / Logic Pro, sans reprise).
+#pragma once
+#include <string>
+
+#include "../third_party/imgui/imgui.h"
+
+namespace sq::art {
+
+enum class Kind {
+    Grand, Upright, EPiano, Organ, Synth, DrumMachine, Snare, Bongos, Mallets, Kalimba, SteelPan,
+    Acoustic, Electric, Bass, Violin, Cello, Harp, Sax, Flute, Trumpet, Accordion, Mic, Sampler, Count
+};
+
+Kind kindFor(const std::string& instId, bool audioTrack = false);
+const char* kindName(Kind k);
+
+// Illustration seule dans le carré [a, a + size] (fond transparent)
+void drawArt(ImDrawList* dl, Kind k, ImVec2 a, float size);
+// Tuile complète : verre sombre, ombre portée, lueur de la couleur de la piste, illustration
+void tile(ImDrawList* dl, Kind k, ImVec2 a, float size, ImU32 tint, float rounding = -1);
+inline void tile(ImDrawList* dl, const std::string& instId, ImVec2 a, float size, ImU32 tint, float rounding = -1, bool audio = false) {
+    tile(dl, kindFor(instId, audio), a, size, tint, rounding);
+}
+
+}  // namespace sq::art

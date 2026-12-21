@@ -16,6 +16,7 @@
 #include "core/rhythm_input.hpp"
 #include "icons.hpp"
 #include "skeuo.hpp"
+#include "inst_art.hpp"
 #include "svgicons.hpp"
 #include "theme.hpp"
 #include "util.hpp"
@@ -244,7 +245,7 @@ void App::playlistPanel() {
             float x = a.x + 14 * s, y = a.y + 9 * s;
             {
                 float is = 30 * s;
-                skeuo::iconTile(dl, ImVec2(x, y), is, t.kind == "audio" ? ICON_MIC : catalog().icon(t.inst), tc, IM_COL32_WHITE, 7 * s);
+                art::tile(dl, t.inst, ImVec2(x, y), is, tc, 7 * s, t.kind == "audio");   // illustration de l'instrument
             }
             float nx = x + 38 * s;
             if (ed.renameTrack == t.id) {
@@ -2051,7 +2052,7 @@ void App::mixerPanel(bool large) {
     ImVec2 w2(origin.x + totalW - cheek, origin.y), w3(origin.x + totalW, origin.y + sh);
     (void)w0; (void)w1; (void)w2; (void)w3;
 
-    auto strip = [&](int idx, float x, const char* name, const char* icon, bool colored, ImU32 color, float* vol, float* pan, bool* mute, bool* solo,
+    auto strip = [&](int idx, float x, const char* name, const char* icon, int artKind, bool colored, ImU32 color, float* vol, float* pan, bool* mute, bool* solo,
                      float level, bool sel) {
         ImGui::PushID(idx);
         ImVec2 a(x, origin.y), b(x + stripW, origin.y + sh);
@@ -2064,9 +2065,10 @@ void App::mixerPanel(bool large) {
         dl->AddRect(a, b, sel ? col::accent : col::rgb(255, 255, 255, 26), 12 * s, 0, sel ? 2 * s : 1.f);
         // icône (couleur de la piste), nom, sous-titre
         {
-            float is = 28 * s;
-            ImVec2 ia(std::round(a.x + (stripW - is) / 2), a.y + 12 * s);
-            skeuo::iconTile(dl, ia, is, icon, colored ? color : col::rgb(72, 72, 74), IM_COL32_WHITE, 7 * s);
+            float is = 30 * s;
+            ImVec2 ia(std::round(a.x + (stripW - is) / 2), a.y + 11 * s);
+            if (artKind >= 0) art::tile(dl, art::Kind(artKind), ia, is, colored ? color : col::rgb(72, 72, 74), 7 * s);
+            else skeuo::iconTile(dl, ia, is, icon, colored ? color : col::rgb(72, 72, 74), IM_COL32_WHITE, 7 * s);
             ImFont* bf = theme().f.bold;
             ImVec2 tsz = bf->CalcTextSizeA(bf->FontSize * 0.9f, FLT_MAX, 0, name);
             float tx = tsz.x < stripW - 12 * s ? std::round(a.x + (stripW - tsz.x) / 2) : a.x + 6 * s;
@@ -2127,7 +2129,7 @@ void App::mixerPanel(bool large) {
                 if (l.target == "vol") { autoVol = true; t.vol = autom::eval(l, audio().position(), t.vol); }
                 if (l.target == "pan") { autoPan = true; t.pan = autom::eval(l, audio().position(), 0.5f) * 2 - 1; }
             }
-        bool ch = strip(int(i), x, t.name.c_str(), (t.kind == "audio" ? ICON_MIC : catalog().icon(t.inst)), true, trackColor(t), &t.vol, &t.pan, &t.mute, &t.solo,
+        bool ch = strip(int(i), x, t.name.c_str(), (t.kind == "audio" ? ICON_MIC : catalog().icon(t.inst)), int(art::kindFor(t.inst, t.kind == "audio")), true, trackColor(t), &t.vol, &t.pan, &t.mute, &t.solo,
                         audio().trackLevel(int(i)), doc.selTrack == t.id);
         if (ch) doc.editCoalesced("mix" + tid + std::to_string(int(ImGui::GetActiveID())), [&](Project& Q) {
             if (Track* tr = Q.track(tid)) {
@@ -2146,7 +2148,7 @@ void App::mixerPanel(bool large) {
     }
     x += 10 * s;
     float mv = P.masterVol;
-    if (strip(999, x, "Général", ICON_SPEAKER, false, 0, &mv, nullptr, nullptr, nullptr, std::max(audio().masterLevel(0), audio().masterLevel(1)), false))
+    if (strip(999, x, "Général", ICON_SPEAKER, -1, false, 0, &mv, nullptr, nullptr, nullptr, std::max(audio().masterLevel(0), audio().masterLevel(1)), false))
         doc.editCoalesced("master", [&](Project& Q) { Q.masterVol = mv; });
     if (!ImGui::IsAnyItemActive()) doc.endCoalesce();
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + sh));
@@ -2213,8 +2215,17 @@ void App::browserPanel() {
                 if (i.cat != c || !match(i.name)) continue;
                 ImGui::PushID(i.id.c_str());
                 bool cur = st && st->inst == i.id;
-                std::string lab = std::string(cat.icon(i.id)) + "  " + i.name;
-                if (ImGui::Selectable(lab.c_str(), cur, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::GetContentRegionAvail().x - 30 * s, 0))) {
+                // ligne : tuile illustrée de l'instrument + nom centré verticalement
+                const float rowH = 34 * s;
+                ImVec2 rp = ImGui::GetCursorScreenPos();
+                bool clicked = ImGui::Selectable("##row", cur, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::GetContentRegionAvail().x - 30 * s, rowH));
+                {
+                    ImDrawList* ldl = ImGui::GetWindowDrawList();
+                    art::tile(ldl, i.id, ImVec2(rp.x + 2 * s, rp.y + 2 * s), rowH - 4 * s, col::accent, 7 * s);
+                    float th = ImGui::GetTextLineHeight();
+                    ldl->AddText(ImVec2(rp.x + rowH + 8 * s, rp.y + (rowH - th) / 2), cur ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_Text), i.name.c_str());
+                }
+                if (clicked) {
                     if (st) {
                         std::string tid = st->id, iid = i.id;
                         bool drum = i.drum;
@@ -2225,6 +2236,7 @@ void App::browserPanel() {
                 tooltip(st ? ("Utiliser pour la piste « " + st->name + " »").c_str() : "Écouter");
                 ImGui::SameLine(ImGui::GetContentRegionAvail().x - 22 * s + ImGui::GetCursorPosX() - ImGui::GetCursorPosX());
                 ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - 26 * s);
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (rowH - ImGui::GetFrameHeight()) / 2);
                 if (ImGui::SmallButton(ICON_PLUS)) addTrack(i.id);
                 tooltip("Nouvelle piste avec ce son");
                 ImGui::PopID();

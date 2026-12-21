@@ -16,6 +16,7 @@
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
 #include "core/glide.hpp"
+#include "inst_art.hpp"
 #include "importers.hpp"
 #include "midi_out.hpp"
 #include "midi_file_ui.hpp"
@@ -272,6 +273,20 @@ int main(int argc, char** argv) {
         }
         ImGui::NewFrame();
         a.frame();
+        if (const char* g = std::getenv("SQ_ARTGALLERY")) {   // planche de toutes les icônes d'instruments (vérification visuelle)
+            ImDrawList* fg = ImGui::GetForegroundDrawList();
+            float sz = float(std::atof(g)) > 0 ? float(std::atof(g)) : 150.f, pad = 18;
+            ImVec2 dsz = ImGui::GetIO().DisplaySize;
+            fg->AddRectFilled(ImVec2(0, 0), dsz, IM_COL32(28, 28, 32, 255));
+            int cols = std::max(1, int((dsz.x - pad) / (sz + pad)));
+            for (int k = 0; k < int(sq::art::Kind::Count); ++k) {
+                ImVec2 p(pad + float(k % cols) * (sz + pad), pad + float(k / cols) * (sz + pad + 14));
+                static const ImU32 tints[6] = {IM_COL32(10, 132, 255, 255), IM_COL32(48, 209, 88, 255), IM_COL32(255, 55, 95, 255),
+                                               IM_COL32(255, 159, 10, 255), IM_COL32(191, 90, 242, 255), IM_COL32(100, 210, 255, 255)};
+                sq::art::tile(fg, sq::art::Kind(k), p, sz, tints[k % 6]);
+                fg->AddText(ImVec2(p.x, p.y + sz + 2), IM_COL32(220, 220, 225, 255), sq::art::kindName(sq::art::Kind(k)));
+            }
+        }
         ImGui::Render();
         int dw, dh;
         glfwGetFramebufferSize(win, &dw, &dh);

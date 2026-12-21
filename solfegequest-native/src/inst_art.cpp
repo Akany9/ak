@@ -570,6 +570,7 @@ bool drawRender(ImDrawList* dl, Kind k, ImVec2 a, float size, float zoom, float 
 
 Kind kindFor(const std::string& id, bool audioTrack) {
     if (audioTrack) return Kind::Mic;
+    if (id.rfind("plug:", 0) == 0) return Kind::Synth;   // instrument plug-in (VST3, CLAP)
     static const struct { const char* id; Kind k; } map[] = {
         {"grand", Kind::Grand}, {"harpsichord", Kind::Grand}, {"upright", Kind::Upright}, {"celesta", Kind::Upright},
         {"epiano", Kind::EPiano}, {"organ", Kind::Organ}, {"pipeorg", Kind::Organ}, {"accordion", Kind::Accordion},

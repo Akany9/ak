@@ -76,6 +76,21 @@ void App::pianoPress(int midi, bool on) {
     }
 }
 
+bool App::pianoKey(ImGuiKey k, bool down, bool mods) {
+    if (mods) return false;
+    const KeyMap* map = azerty ? kAzerty : kQwerty;
+    for (int i = 0; i < int(sizeof kQwerty / sizeof kQwerty[0]); ++i)
+        if (map[i].key == k) {
+            pianoPress(12 * (piano.octave + 1) + map[i].semi, down);
+            return true;
+        }
+    if (k == (azerty ? ImGuiKey_W : ImGuiKey_Z)) { if (down) piano.octave = std::max(0, piano.octave - 1); return true; }
+    if (k == ImGuiKey_X) { if (down) piano.octave = std::min(7, piano.octave + 1); return true; }
+    if (k == ImGuiKey_C) { if (down) piano.vel = std::max(20, piano.vel - 12); return true; }
+    if (k == ImGuiKey_V) { if (down) piano.vel = std::min(127, piano.vel + 12); return true; }
+    return false;
+}
+
 void App::pianoWindow() {
     if (!piano.open) {
         for (int m : std::vector<int>(piano.held)) pianoPress(m, false);

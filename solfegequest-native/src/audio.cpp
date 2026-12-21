@@ -30,6 +30,8 @@
 #include "catalog.hpp"
 #include "core/midi_theory_analyzer.hpp"
 #include "core/strip.hpp"
+#include "plugin_host.hpp"
+#include "plugins.hpp"
 #include "util.hpp"
 
 namespace sq {
@@ -154,6 +156,7 @@ struct Snapshot {
     struct Lane { autom::Target tgt; autom::Lane lane; };
     struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; std::shared_ptr<fx::ChainDesc> fx; uint64_t fxHash = 0;
                 std::shared_ptr<const audio::bank::MappedSoundBank> bank;
+                std::shared_ptr<plug::Instance> plug;   // instrument plug-in (CLAP, VST3)
                 // bus : la piste est rendue dans son propre tampon (effets, égaliseur ou automation)
                 bool bus = false, fader = false, eqOn = false, stripAuto = false;
                 float vol = 0.78f, pan = 0;
@@ -267,6 +270,73 @@ struct Audio::BankRt {
     audio::engine::TelemetryTripleBuffer telem;
     std::array<float, Audio::kMaxFrames> L{}, R{};
 };
+
+// ------------------------------------------------------------------ plug-ins (CLAP, VST3)
+struct Audio::PlugRt {
+    struct PEv { int64_t at; uint8_t st, d1, d2; };
+    std::array<PEv, 2048> q{};          // événements en attente (trame relative au bloc courant)
+    size_t n = 0;
+    std::array<plug::Ev, 1024> blk{};   // événements du bloc, triés
+    std::array<float, Audio::kMaxFrames> L{}, R{};
+    plug::Instance* cur = nullptr;
+    bool push(int64_t at, uint8_t st, uint8_t d1, uint8_t d2) {
+        if (n >= q.size()) return false;
+        q[n++] = {at, st, d1, d2};
+        return true;
+    }
+};
+
+void Audio::plugNote(int track, int midi, int vel, uint32_t delay, int64_t holdFrames) {
+    if (!prt_ || track < 0 || track >= kMaxTracks) return;
+    auto& P = (*prt_)[size_t(track)];
+    if (P.n + 2 > P.q.size()) return;
+    uint8_t m = uint8_t(std::clamp(midi, 0, 127)), v = uint8_t(std::clamp(vel, 1, 127));
+    P.push(int64_t(delay), 0x90, m, v);
+    P.push(int64_t(delay) + std::max<int64_t>(1, holdFrames), 0x80, m, 0);
+}
+
+void Audio::plugMidi(int track, uint8_t st, uint8_t d1, uint8_t d2, uint32_t delay) {
+    if (!prt_ || track < 0 || track >= kMaxTracks) return;
+    (*prt_)[size_t(track)].push(int64_t(delay), st, d1, d2);
+}
+
+void Audio::renderPlugins(const Snapshot* s, float* out, uint32_t frames, float* tl) {
+    if (!prt_ || !s) return;
+    int nTr = std::min<int>(int(s->tracks.size()), kMaxTracks);
+    for (int t = 0; t < nTr; ++t) {
+        const auto& tr = s->tracks[size_t(t)];
+        auto& P = (*prt_)[size_t(t)];
+        plug::Instance* inst = tr.plug.get();
+        if (inst != P.cur) {   // autre plug-in sur la piste : notes de l'ancien abandonnées (pas au premier bloc)
+            if (P.cur) P.n = 0;
+            P.cur = inst;
+        }
+        if (!inst) continue;
+        // événements du bloc : triés (note-off avant note-on à la même trame)
+        std::sort(P.q.begin(), P.q.begin() + long(P.n), [](auto& a, auto& b) {
+            return a.at < b.at || (a.at == b.at && (a.st & 0xF0) == 0x80 && (b.st & 0xF0) != 0x80);
+        });
+        uint32_t nb = 0;
+        size_t keep = 0;
+        for (size_t i = 0; i < P.n; ++i) {
+            auto& e = P.q[i];
+            if (e.at < int64_t(frames) && nb < P.blk.size()) P.blk[nb++] = {uint32_t(std::max<int64_t>(0, e.at)), e.st, e.d1, e.d2};
+            else { P.q[keep] = e; P.q[keep].at -= frames; ++keep; }
+        }
+        P.n = keep;
+        inst->process(P.blk.data(), nb, P.L.data(), P.R.data(), frames, offline_);
+        float* dst = tr.bus ? tbuf_.data() + size_t(t) * kMaxFrames * 2 : out;
+        float peak = 0;
+        for (uint32_t i = 0; i < frames; ++i) {
+            float l = P.L[i] * tr.gl, r = P.R[i] * tr.gr;
+            if (!std::isfinite(l) || !std::isfinite(r)) { l = r = 0; }   // plug-in défaillant : pas de NaN dans le mixage
+            dst[2 * i] += l;
+            dst[2 * i + 1] += r;
+            peak = std::max(peak, std::max(std::fabs(l), std::fabs(r)));
+        }
+        tl[t] = std::max(tl[t], peak);
+    }
+}
 
 // ======================================================================== lecteur de fichiers MIDI
 // Canaux 0–15 : morceau ; 16 : entrée de l'élève. Notes du moteur interne étiquetées (Voice::live) pour le
@@ -518,7 +588,11 @@ void Audio::renderFile(const Snapshot* s, float* out, uint32_t frames, float bpm
         const bool audible = (m >> 24) & 1u;   // déjà joué par le piano à l'écran : analyse seulement
         ++F.inCount;
         if (midiExt && midiThru && !audible) pushMidi(frameCount_, st, d1, d2);
-        if (audible) {
+        // piste sélectionnée jouée par un plug-in : tout le flux MIDI lui est confié (notes, pédale, pitch-bend…)
+        int lt = liveTrack.load(std::memory_order_relaxed);
+        bool toPlug = !audible && s && lt >= 0 && lt < int(s->tracks.size()) && lt < kMaxTracks && s->tracks[size_t(lt)].plug;
+        if (toPlug) plugMidi(lt, st, d1, d2, 0);
+        if (audible || toPlug) {
             if (t == 0x90 && d2 > 0) {
                 F.down[FileRt::kIn].set(d1);
                 F.sounding[FileRt::kIn].set(d1);
@@ -721,6 +795,7 @@ bool Audio::allocate() {
     voices_ = new std::vector<Voice>(160);
     brt_ = std::make_unique<BankRt>();
     frt_ = std::make_unique<FileRt>();
+    prt_ = std::make_unique<std::array<PlugRt, kMaxTracks>>();
     tbuf_.assign(size_t(kMaxTracks) * kMaxFrames * 2, 0.f);
     sendR_.assign(size_t(kMaxFrames) * 2, 0.f);
     sendD_.assign(size_t(kMaxFrames) * 2, 0.f);
@@ -956,6 +1031,7 @@ void Audio::update(const Project& p) {
         tr.gl = g * float(std::cos((pan + 1) * kPi / 4));
         tr.gr = g * float(std::sin((pan + 1) * kPi / 4));
         if (banks::isBank(t.inst)) tr.bank = banks::get(banks::bankName(t.inst));
+        if (plug::isPluginKey(t.inst)) tr.plug = plugins::forTrack(t.id);
         if (t.extra.contains("fx")) {
             auto d = std::make_shared<fx::ChainDesc>(fx::fromJson(t.extra["fx"]));
             if (d->active()) { tr.fxHash = d->hash(); tr.fx = std::move(d); }
@@ -1074,7 +1150,24 @@ std::vector<float> Audio::renderProject(const Project& src, const RenderJob& job
     Audio a;
     a.allocate();
     a.ok_ = true;
+    a.offline_ = true;
     a.update(p);
+    // plug-ins : l'export les prend en exclusivité (le temps réel rend du silence pendant ce temps)
+    std::vector<std::shared_ptr<plug::Instance>> held;
+    if (a.snap_)
+        for (auto& t : a.snap_->tracks)
+            if (t.plug && std::find(held.begin(), held.end(), t.plug) == held.end()) { held.push_back(t.plug); t.plug->beginExclusive(); }
+    struct Release {
+        std::vector<std::shared_ptr<plug::Instance>>& h;
+        ~Release() {
+            std::vector<float> l(256), r(256);
+            for (auto& x : h) {   // toutes notes coupées avant de rendre la main
+                plug::Ev off[2] = {{0, 0xB0, 123, 0}, {0, 0xB0, 120, 0}};
+                x->process(off, 2, l.data(), r.data(), 256, true);
+                x->endExclusive();
+            }
+        }
+    } rel{held};
     a.seekTo_ = job.start;
     a.playing_ = true;
     const double spb = 60.0 / std::max(20.0, p.bpm) * kRate;
@@ -1138,6 +1231,11 @@ void Audio::liveOff(int midi) {
     if (pending_.size() < 64) pending_.push_back({"", midi, 0, 0, -1, 2, nullptr});
 }
 
+void Audio::panic() {
+    std::lock_guard<std::mutex> l(pendMu_);
+    if (pending_.size() < 64) pending_.push_back({"", -1, 0, 0, -1, 3, nullptr});
+}
+
 void Audio::playSeq(std::vector<SeqEv> evs, double bpm, double len, const std::string& inst, int countIn, bool loop) {
     auto q = std::make_shared<Seq>();
     std::sort(evs.begin(), evs.end(), [](auto& a, auto& b) { return a.b < b.b; });
@@ -1186,7 +1284,7 @@ void Audio::click(bool accent, uint32_t delay) {
 
 void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int midi, int vel, double durBeats,
                       double durSeconds, uint32_t delay, float bpm, int liveTag, float gl, float gs, uint8_t gc) {
-    if (banks::isBank(inst)) return;   // banque absente : silence plutôt qu'un son de remplacement
+    if (banks::isBank(inst) || plug::isPluginKey(inst)) return;   // banque ou plug-in absent : silence plutôt qu'un son de remplacement
     Voice* slot = nullptr;
     for (auto& v : *voices_)
         if (v.kind == VKind::Off) { slot = &v; break; }
@@ -1294,8 +1392,24 @@ void Audio::render(float* out, uint32_t frames) {
         std::unique_lock<std::mutex> l(pendMu_, std::try_to_lock);
         if (l.owns_lock() && !pending_.empty() && s) {
             for (auto& p : pending_) {
+                if (p.op != 2 && p.track >= 0 && p.track < int(s->tracks.size()) && p.track < kMaxTracks && s->tracks[size_t(p.track)].plug) {
+                    plugNote(p.track, p.midi, p.vel, 0, p.op == 1 ? int64_t(3600) * kRate : int64_t(p.sec * kRate));
+                    continue;
+                }
                 if (p.bank && p.op != 2) {   // banque .sqbank : échantillonneur de la piste (ou d'aperçu)
                     bankNote(p.track, p.bank, p.midi, p.vel, 0, p.op == 1 ? int64_t(3600) * kRate : int64_t(p.sec * kRate));
+                    continue;
+                }
+                if (p.op == 3) {   // panique
+                    for (auto& v : *voices_)
+                        if (v.kind != VKind::Off && v.live >= 0) { v.released = true; v.live = -1; }
+                    for (int t = 0; t < kMaxTracks; ++t) {
+                        auto& P = (*prt_)[size_t(t)];
+                        for (size_t i = 0; i < P.n; ++i)
+                            if ((P.q[i].st & 0xF0) == 0x80) P.q[i].at = 0;
+                        if (P.cur)
+                            for (uint8_t c = 0; c < 16; ++c) { P.push(0, uint8_t(0xB0 | c), 64, 0); P.push(0, uint8_t(0xB0 | c), 123, 0); }
+                    }
                     continue;
                 }
                 if (p.op == 0) startNote(*s, p.track, p.inst, p.midi, p.vel, 0, p.sec, 0, bpm);
@@ -1306,6 +1420,9 @@ void Audio::render(float* out, uint32_t frames) {
                     for (auto& S : brt_->slots)   // notes tenues des banques
                         for (auto& e : S.evs)
                             if (!e.on && e.note == p.midi && e.at > int64_t(kRate) * 60) e.at = 0;
+                    for (auto& P : *prt_)         // notes tenues des plug-ins
+                        for (size_t i = 0; i < P.n; ++i)
+                            if ((P.q[i].st & 0xF0) == 0x80 && P.q[i].d1 == p.midi && P.q[i].at > int64_t(kRate) * 60) P.q[i].at = 0;
                 }
             }
             pending_.clear();
@@ -1392,7 +1509,8 @@ void Audio::render(float* out, uint32_t frames) {
                     pushMidi(f1, uint8_t(0x80 | c), m, 0, tag);
                     continue;
                 }
-                if (trk.bank) bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
+                if (trk.plug) plugNote(it->track, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
+                else if (trk.bank) bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
                 else startNote(*s, it->track, trk.inst, it->m, it->v, it->d, 0, d, bpm, -1, it->gl, it->gs, it->gc);
             }
             if (metronome) {
@@ -1512,6 +1630,8 @@ void Audio::render(float* out, uint32_t frames) {
 
     // banques .sqbank
     renderBanks(s, out, frames, tl, [](void* c, int t) { return static_cast<Audio*>(c)->tbuf_.data() + size_t(t) * kMaxFrames * 2; }, this);
+    // plug-ins
+    renderPlugins(s, out, frames, tl);
 
     // prises audio (régions enregistrées)
     if (s && nseg) {

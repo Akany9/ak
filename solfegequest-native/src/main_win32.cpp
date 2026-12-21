@@ -11,6 +11,8 @@
 #include "../third_party/imgui/backends/imgui_impl_win32.h"
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
+#include "plugin_window.hpp"
+#include "plugins.hpp"
 #include "midi_file_ui.hpp"
 #include "resource_ids.h"
 #include "skeuo.hpp"
@@ -214,6 +216,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     while (!done && !a.quit) {
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (sq::plugwin::filterMessage(&msg)) continue;   // touches des fenêtres de plug-ins → notes
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
             if (msg.message == WM_QUIT) done = true;

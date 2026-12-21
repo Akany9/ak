@@ -130,6 +130,8 @@ static std::string fileDialog(bool save, const char* title, const std::string& s
                      : k == "loop" ? L"Boucles (*.wav, *.mid, *.midi, *.sqloop)\0*.wav;*.mid;*.midi;*.sqloop\0Audio WAV (*.wav)\0*.wav\0MIDI (*.mid, *.midi)\0*.mid;*.midi\0Boucle Solfège Quest (*.sqloop)\0*.sqloop\0Tous les fichiers\0*.*\0"
                      : k == "sqloop" ? L"Boucle Solfège Quest (*.sqloop)\0*.sqloop\0"
                      : k == "sqbank" ? L"Banque de sons Solfège Quest (*.sqbank)\0*.sqbank\0Tous les fichiers\0*.*\0"
+                     : k == "plugin" ? L"Plug-ins (*.vst3, *.clap)\0*.vst3;*.clap\0Tous les fichiers\0*.*\0"
+                     : k == "exe" ? L"Applications (*.exe)\0*.exe\0"
                                      : L"Projet Solfège Quest (*.sqproj)\0*.sqproj\0Tous les fichiers\0*.*\0";
     of.lpstrFile = buf;
     of.nMaxFile = MAX_PATH * 4;
@@ -164,7 +166,8 @@ std::string openFileDialog(const char* title) {
 std::string openFileDialogOf(const char* title, const char* kind) {
     std::string k = kind;
     const char* f = k == "audio" ? "*.wav *.WAV *.ncw *.NCW" : k == "wav" ? "*.wav *.WAV" : k == "midi" ? "*.mid *.midi *.MID *.kar *.rmi"
-                    : k == "score" ? "*.pdf *.PDF *.png *.jpg *.jpeg *.bmp" : k == "loop" ? "*.wav *.WAV *.mid *.midi *.MID *.sqloop" : "*.sqbank";
+                    : k == "score" ? "*.pdf *.PDF *.png *.jpg *.jpeg *.bmp" : k == "loop" ? "*.wav *.WAV *.mid *.midi *.MID *.sqloop"
+                    : k == "plugin" ? "*.vst3 *.clap *.so" : k == "exe" ? "*" : "*.sqbank";
     return runZenity(std::string("--title=\"") + title + "\" --file-filter=\"" + f + "\"");
 }
 std::string saveFileDialogOf(const char* title, const std::string& suggested, const char* kind) {

@@ -17,6 +17,7 @@
 #include "icons.hpp"
 #include "skeuo.hpp"
 #include "inst_art.hpp"
+#include "plugins.hpp"
 #include "svgicons.hpp"
 #include "theme.hpp"
 #include "util.hpp"
@@ -2242,6 +2243,7 @@ void App::browserPanel() {
                 ImGui::PopID();
             }
         }
+        plugins::libraryRows(*this, match);
     } else if (loopSub != 0) {
         loopsList(*this, loopSub == 2, q);
     } else {

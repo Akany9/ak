@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "plugins.hpp"
 #include "midi_out.hpp"
 #include "midi_file_ui.hpp"
 #include "importers.hpp"
@@ -79,9 +80,11 @@ void App::applyModeAccent() {
 void App::shutdown() {
     midiInShutdown();   // plus aucun message vers la file du moteur audio
     midiPlayerStop();
+    plugins::storeStates(doc.P);
     doc.autosave(joinPath(dataDir(), "autosave.json"));
     exportShutdown();
     audio().shutdown();
+    plugins::shutdown();
 }
 
 void App::go(Mode m) {
@@ -138,7 +141,7 @@ void App::saveProject(bool as) {
     if (f.empty()) return;
     doc.P.ui = panels.save();  // la disposition des panneaux voyage avec le projet
     std::string err;
-    if (!doc.saveFile(f, &err)) messageBox("Enregistrement impossible : " + err, true);
+    if (!(plugins::storeStates(doc.P), doc.saveFile(f, &err))) messageBox("Enregistrement impossible : " + err, true);
     else notify("Projet enregistré");
 }
 
@@ -161,7 +164,9 @@ void App::addTrack(const std::string& inst, const std::string& name) {
 
 void App::syncAudio() {
     midiPlayerTick();
+    plugins::idle(*this);
     if (doc.version != audioVersion_) {
+        plugins::sync(doc.P);   // instances des plug-ins avant l'instantané audio
         audio().update(doc.P);
         audioVersion_ = doc.version;
     }
@@ -247,6 +252,7 @@ void App::frame() {
     double now = ImGui::GetTime();
     if (doc.dirty && now - lastAutosave_ > 3) {
         lastAutosave_ = now;
+        plugins::storeStates(doc.P);
         doc.autosave(joinPath(dataDir(), "autosave.json"));
     }
     {

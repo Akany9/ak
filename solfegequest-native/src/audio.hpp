@@ -19,6 +19,7 @@
 #include "core/strip.hpp"
 
 namespace audio::engine { class PolyphonicSampler; }
+namespace sq::plug { class Instance; }
 
 namespace sq {
 
@@ -29,6 +30,7 @@ class Audio {
 public:
     static constexpr int kRate = 44100;
     static constexpr int kMaxTracks = 64;
+    static constexpr uint32_t kMaxBlock = 8192;   // plus grand bloc rendu d'un coup (= kMaxFrames)
 
     Audio() = default;
     ~Audio();
@@ -69,6 +71,7 @@ public:
     // Notes tenues (piano flottant) : jouée jusqu'au relâchement
     void liveOn(const std::string& inst, int midi, int vel, int trackIndex = -1);
     void liveOff(int midi);
+    void panic();   // toutes notes relâchées (voix tenues, plug-ins : CC 123 et pédale relevée)
 
     // Séquence indépendante du projet (écoutes des leçons, exercices, partitions, métronome)
     struct SeqEv { double b = 0, d = 1; int m = 60, v = 90; int kind = 0; };  // kind : 0 note, 1 clic, 2 clic accentué, 3 batterie (m = note GM)
@@ -150,6 +153,7 @@ public:
     midisched::SpscRing<uint32_t, 1024>* midiInRing() { return &midiInRing_; }  // pour MidiInPort::openPort
     void setInputInstrument(const std::string& inst);               // instrument joué par l'entrée de l'élève
     std::atomic<bool> midiThru{false};                               // entrée renvoyée vers la sortie MIDI
+    std::atomic<int> liveTrack{-1};                                  // piste sélectionnée (entrée MIDI → son plug-in)
 
     struct FileTelem {
         uint64_t sample = 0, tick = 0;
@@ -218,6 +222,14 @@ private:
     std::unique_ptr<strip::Echo> echo_;
     int fxTail_ = 0;                   // queue des retours après le dernier envoi
     static constexpr uint32_t kMaxFrames = 8192;
+
+    // plug-ins (CLAP, VST3) par piste : file d'événements datés (tableaux fixes) et tampons de rendu
+    struct PlugRt;
+    std::unique_ptr<std::array<PlugRt, kMaxTracks>> prt_;
+    bool offline_ = false;   // instance de rendu hors temps réel (export)
+    void plugNote(int track, int midi, int vel, uint32_t delay, int64_t holdFrames);
+    void plugMidi(int track, uint8_t st, uint8_t d1, uint8_t d2, uint32_t delay);
+    void renderPlugins(const Snapshot* s, float* out, uint32_t frames, float* tl);
 
     struct BankRt;                       // échantillonneurs par piste (voice_engine.hpp)
     std::unique_ptr<BankRt> brt_;

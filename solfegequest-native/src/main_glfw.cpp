@@ -15,6 +15,7 @@
 #include "../third_party/imgui/backends/imgui_impl_opengl3.h"
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
+#include "plugins.hpp"
 #include "core/glide.hpp"
 #include "inst_art.hpp"
 #include "importers.hpp"
@@ -206,6 +207,7 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "edusel") sq::edu::testSelect(v);
         if (k == "step") { a.piano.step = true; }
         if (k == "note") a.pianoPress(std::atoi(v.c_str()), true);
+        if (k.rfind("plug", 0) == 0) sq::plugins::testAction(a, k, v);
     }
 }
 

@@ -82,6 +82,7 @@ public:
     void openProject();
     void saveProject(bool as);
     void addTrack(const std::string& inst, const std::string& name = "");
+    bool pianoKey(ImGuiKey k, bool down, bool mods);   // touche venue d'une fenêtre de plug-in → note
     void go(Mode m);
     void applyModeAccent();
     int eduTab = 0;        // Éducation : Cours, Exercices, Outils, Partitions, Glossaire

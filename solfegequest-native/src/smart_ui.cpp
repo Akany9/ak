@@ -5,6 +5,8 @@
 #include <cstdio>
 
 #include "inst_art.hpp"
+#include "plugin_host.hpp"
+#include "plugins.hpp"
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
 #include "audio.hpp"
@@ -192,7 +194,7 @@ void App::smartPanel() {
         ImGui::TextUnformatted(T->name.c_str());
         ImGui::PopFont();
         std::string pn = trackPatchName(*T);
-        ImGui::TextDisabled("%s", isAudio ? "Piste audio" : ((pn.empty() ? "" : pn + " · ") + (in ? in->name : T->inst)).c_str());
+        ImGui::TextDisabled("%s", isAudio ? "Piste audio" : ((pn.empty() ? "" : pn + " · ") + (in ? in->name : plugins::displayName(T->inst))).c_str());
         ImGui::EndGroup();
         if (!isAudio) {
             ImGui::SameLine(0, 16 * s);
@@ -228,6 +230,11 @@ void App::smartPanel() {
         tooltip("Pédales d'effets et ampli de cette piste (Studio)");
     }
     ImGui::Spacing();
+    if (plug::isPluginKey(T->inst)) {   // instrument plug-in : interface, réglages publiés, clavier
+        plugins::smartPanel(*this, *T);
+        ImGui::Spacing();
+        ImGui::Separator();
+    }
 
     // valeurs courantes
     json p = T->extra.contains("p") && T->extra["p"].is_object() ? T->extra["p"] : json::object();

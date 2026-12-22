@@ -110,6 +110,13 @@ target_compile_options(test_plugin_host PRIVATE -UNDEBUG)
 add_dependencies(test_plugin_host sq_test_sine_clap sq_test_sine_vst3)
 add_test(NAME plugin_host COMMAND test_plugin_host)
 
+# montage façon Premiere / After Effects (logique pure)
+add_executable(test_montage tests/montage.cpp src/montage.cpp src/project.cpp src/util.cpp)
+target_link_libraries(test_montage PRIVATE sq_audio_engine sq_miniz)
+target_include_directories(test_montage PRIVATE src)
+target_compile_options(test_montage PRIVATE -UNDEBUG)
+add_test(NAME montage COMMAND test_montage)
+
 # sons haute définition inclus (charge utile en fin d'exécutable)
 add_executable(test_hd_payload tests/hd_payload.cpp src/hdsounds.cpp)
 target_link_libraries(test_hd_payload PRIVATE sq_audio_engine)

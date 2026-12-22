@@ -31,6 +31,7 @@
 #include "core/midi_theory_analyzer.hpp"
 #include "core/strip.hpp"
 #include "plugin_host.hpp"
+#include "montage.hpp"
 #include "plugins.hpp"
 #include "util.hpp"
 
@@ -172,7 +173,7 @@ struct Snapshot {
                 };
     // région audio : srcBpm = tempo d'origine (la boucle suit le tempo du projet, comme un vinyle accéléré) ;
     // ll > 0 : la région répète ses ll premières noires
-    struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; double srcBpm = 0, ll = 0; };
+    struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; double srcBpm = 0, ll = 0, ratio = 1; bool lock = true; };
     std::vector<AReg> aregs;
     std::vector<Ev> evs;
     std::vector<Tr> tracks;
@@ -1155,7 +1156,9 @@ void Audio::update(const Project& p) {
             if (r.extra.contains("wav") && r.extra["wav"].is_string())
                 if (auto pcm = clip(r.extra["wav"].get<std::string>())) {
                     double sb = r.extra.contains("bpm") && r.extra["bpm"].is_number() ? r.extra["bpm"].get<double>() : 0;
-                    s->aregs.push_back({r.s, r.len, int(ti), pcm, sb, r.loop && r.ll > 0.01 && r.ll < r.len - 1e-6 ? r.ll : 0});
+                    auto cp = montage::clipPitch(r);   // hauteur du clip : bande magnétique ou temps conservé
+                    s->aregs.push_back({r.s, r.len, int(ti), pcm, sb, r.loop && r.ll > 0.01 && r.ll < r.len - 1e-6 ? r.ll : 0,
+                                        std::pow(2.0, cp.semis / 12.0), cp.lockTempo});
                     end = std::max(end, r.s + r.len);
                 }
         const Instrument* in = catalog().inst(t.inst);
@@ -1164,10 +1167,11 @@ void Audio::update(const Project& p) {
             end = std::max(end, r.s + r.len);
             double inner = r.loop && r.ll > 0.01 ? r.ll : r.len;
             const std::vector<Note> rn = regionNotes(p, r);
+            const int hand = montage::handMode(t);   // clé de Sol / clé de Fa seule (solo par portée)
             for (double off = 0; off < r.len - 1e-9; off += inner) {
                 for (auto& n : rn) {
                     double st = off + n.t;
-                    if (n.t >= inner - 1e-9 || st >= r.len - 1e-9) continue;
+                    if (n.t >= inner - 1e-9 || st >= r.len - 1e-9 || !montage::handPlays(hand, n.m)) continue;
                     double d = std::min(n.d, r.len - st);
                     s->evs.push_back({r.s + st, d, n.m, n.v, int(ti), n.gl, n.gs, n.gc});
                 }
@@ -1728,10 +1732,16 @@ void Audio::render(float* out, uint32_t frames) {
                     double off = b - r.s;
                     if (r.ll > 0) off = std::fmod(off, r.ll);
                     double src = off * 60.0 / (r.srcBpm > 0 ? r.srcBpm : s->bpm) * kRate;
-                    size_t idx = size_t(src);
-                    if (idx >= r.pcm->size()) continue;
-                    float x = (*r.pcm)[idx];
-                    if (r.srcBpm > 0 && idx + 1 < r.pcm->size()) x += ((*r.pcm)[idx + 1] - x) * float(src - double(idx));
+                    float x;
+                    if (r.ratio != 1) {
+                        if ((r.lock ? src : src * r.ratio) >= double(r.pcm->size())) continue;
+                        x = montage::clipSample(*r.pcm, src, r.ratio, r.lock);
+                    } else {
+                        size_t idx = size_t(src);
+                        if (idx >= r.pcm->size()) continue;
+                        x = (*r.pcm)[idx];
+                        if (r.srcBpm > 0 && idx + 1 < r.pcm->size()) x += ((*r.pcm)[idx + 1] - x) * float(src - double(idx));
+                    }
                     dst[2 * (sg.f0 + k)] += x * tr.gl;
                     dst[2 * (sg.f0 + k) + 1] += x * tr.gr;
                     peak = std::max(peak, std::fabs(x));

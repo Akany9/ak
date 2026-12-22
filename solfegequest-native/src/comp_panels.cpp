@@ -19,6 +19,7 @@
 #include "skeuo.hpp"
 #include "inst_art.hpp"
 #include "hdsounds.hpp"
+#include "montage_ui.hpp"
 #include "plugins.hpp"
 #include "svgicons.hpp"
 #include "theme.hpp"
@@ -757,6 +758,7 @@ void App::playlistPanel() {
                 dl->AddText(bf, bf->FontSize, ImVec2(std::round(x0 + 6 * s), std::round(y0 + 1 * s)), IM_COL32_WHITE,
                             ellipsize(bf, nm, std::max(8 * s, x1 - x0 - 12 * s)).c_str());
             }
+            montage_ui::regionBadges(*this, dl, r, ImVec2(x0, y0), ImVec2(std::min(x1, wp.x + ws.x - 8 * s), y1));   // motif lié, hauteur du clip
             ImGui::PopClipRect();
             if (mp.x >= x0 && mp.x <= x1 && mp.y >= y0 && mp.y <= y1) {
                 hit.track = int(i);
@@ -811,7 +813,11 @@ void App::playlistPanel() {
         }
     }
     if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        if (drag.type == 4) au.seek(std::max(0.0, snapDown(mBeat, 0.25)));
+        if (drag.type == 4) {   // tête de lecture : aimantée aux marqueurs, balayage audio des notes traversées
+            double prev = au.position(), nb = montage_ui::magnet(*this, std::max(0.0, snapDown(mBeat, 0.25)), ppb);
+            au.seek(nb);
+            montage_ui::scrub(*this, prev, nb);
+        }
         else if (drag.type == 1 || drag.type == 2) {
             double g = ImGui::GetIO().KeyAlt ? 0.25 : 1.0;  // Alt : placement fin
             std::string rid = drag.rid;
@@ -921,6 +927,8 @@ void App::playlistPanel() {
                         doc.edit("Transposer", [&](Project& Q) { if (Region* x = Q.region(rid)) transposeRegion(*x, -1); });
                 }
             }
+            montage_ui::regionMenuItems(*this, rid);
+            ImGui::Separator();
             if (ImGui::MenuItem(ICON_PENCIL "  Renommer")) {
                 renameRegion_ = rid;
                 std::snprintf(renameRegionBuf_, sizeof renameRegionBuf_, "%s", r->name.c_str());
@@ -946,7 +954,7 @@ void App::playlistPanel() {
         toggleAutoLanes(doc.selTrack);   // U : courbes animées de la piste (After Effects)
     if (!curveHot && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !doc.selRegion.empty()) {
         std::string rid = doc.selRegion;
-        if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace)) {
+        if (!ImGui::GetIO().KeyShift && (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
             doc.edit("Supprimer la région", [&](Project& Q) {
                 for (auto& t : Q.tracks) t.regions.erase(std::remove_if(t.regions.begin(), t.regions.end(), [&](auto& x) { return x.id == rid; }), t.regions.end());
             });
@@ -1011,6 +1019,7 @@ void App::playlistPanel() {
                 }
         }
     }
+    montage_ui::drawRuler(*this, dl, o, ppb, wp.y, rulerH, wp.y + ws.y, 0, "##mkpl");   // marqueurs, points I / O
     float ph = o.x + float(au.position()) * ppb;
     dl->AddLine(ImVec2(ph, wp.y), ImVec2(ph, wp.y + ws.y), IM_COL32_WHITE, 1.5f * s);
     dl->AddTriangleFilled(ImVec2(ph - 5 * s, wp.y), ImVec2(ph + 5 * s, wp.y), ImVec2(ph, wp.y + 7 * s), IM_COL32_WHITE);
@@ -1222,6 +1231,8 @@ void App::pianoRollPanel() {
             });
         }
         tooltip("Varier légèrement timing et vélocité");
+        ImGui::SameLine();
+        montage_ui::expressionsButton(*this, rid);
         if (!drumT) {
             ImGui::SameLine();
             if (ImGui::Button("-1")) shift(-1);
@@ -1309,6 +1320,14 @@ void App::pianoRollPanel() {
             ImGui::SameLine();
             autoKeyNav(t->id, ed.prLane);
         }
+        // 3e rangée : mains (solo par portée) + inspecteur minimaliste de la note sélectionnée
+        if (t && !drumT) {
+            montage_ui::handsControl(*this, t->id);
+            if (Region* rr = P.region(rid)) {
+                ImGui::SameLine(0, 18 * s);
+                montage_ui::noteInspector(*this, *rr, *t);
+            }
+        }
     }
 
     if (!r) {
@@ -1379,6 +1398,7 @@ void App::pianoRollPanel() {
                 dl->AddText(tf, tf->FontSize, ImVec2(x + 3 * s, std::round(ro.y + (prRulerH - tf->FontSize) / 2)), col::ink3, lab);
             }
         }
+        montage_ui::drawRuler(*this, dl, ImVec2(gx, ro.y), ppb, ro.y, prRulerH, ro.y + prRulerH, r->s, "##mkpr");
         double pos = audio().position() - r->s;
         if (pos >= 0 && pos <= r->len) {
             float px = gx + float(pos) * ppb;
@@ -1389,8 +1409,10 @@ void App::pianoRollPanel() {
         ImGui::SetCursorScreenPos(ImVec2(ro.x + keyW, ro.y));
         ImGui::InvisibleButton("##prruler", ImVec2(std::max(1.f, rw - keyW), prRulerH));
         if (ImGui::IsItemActive()) {
-            double bt = (ImGui::GetIO().MousePos.x - gx) / ppb;
-            audio().seek(r->s + std::clamp(snapDown(bt, ed.snap), 0.0, r->len));
+            double bt = (ImGui::GetIO().MousePos.x - gx) / ppb, prev = audio().position();
+            double nb = montage_ui::magnet(*this, r->s + std::clamp(snapDown(bt, ed.snap), 0.0, r->len), ppb);
+            audio().seek(nb);
+            montage_ui::scrub(*this, prev, nb);   // balayage : l'accord traversé sonne
         }
         tooltip("Cliquer ou glisser pour déplacer la tête de lecture");
         ImGui::SetCursorScreenPos(ImVec2(ro.x, ro.y + prRulerH));
@@ -1950,6 +1972,13 @@ void App::scorePanel() {
     (void)bh;
     ImGui::SameLine(0, 22 * s);
     sx::scoreMenu(*this, r ? r->id : std::string(), ed.scoreCaret);
+    if (r) {   // solo par portée : clé de Sol (main droite) ou clé de Fa (main gauche)
+        Track* ow = nullptr;
+        if (doc.P.region(r->id, &ow) && ow) {
+            ImGui::SameLine(0, 14 * s);
+            montage_ui::handsControl(*this, ow->id);
+        }
+    }
     panels.headerButtons(P_Score);
 
     // ------------------------------------------------ motif rythmique + hauteurs

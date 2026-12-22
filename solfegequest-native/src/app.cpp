@@ -1,5 +1,6 @@
 #include "app.hpp"
 #include "score_export.hpp"
+#include "montage_ui.hpp"
 #include "plugins.hpp"
 #include "midi_out.hpp"
 #include "midi_file_ui.hpp"
@@ -167,6 +168,7 @@ void App::syncAudio() {
     midiPlayerTick();
     plugins::idle(*this);
     if (doc.version != audioVersion_) {
+        montage_ui::syncLinked(*this);   // motifs liés : les autres instances suivent la région modifiée
         plugins::sync(doc.P);   // instances des plug-ins avant l'instantané audio
         audio().update(doc.P);
         audioVersion_ = doc.version;
@@ -197,7 +199,10 @@ void App::shortcuts() {
         if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && !ctrl) audio().toggle();
         if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) && !ctrl) audio().seek(0);
     }
-    if (mode == Mode::Comp) panels.shortcuts();
+    if (mode == Mode::Comp) {
+        panels.shortcuts();
+        montage_ui::shortcuts(*this);   // M, I / O, Maj+Suppr, Ctrl+Maj+K, Ctrl+L, Alt+D, Ctrl+Maj+I
+    }
 }
 
 void App::drawToast() {

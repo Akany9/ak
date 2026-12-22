@@ -19,8 +19,8 @@ S_MEAT = 'Meatbass, Karoryfer Samples (CC0)'
 S_VIRT = 'Virtuosity Drums, Karoryfer Samples (CC0)'
 S_FP = 'FreePats project (CC0)'
 
-STR = dict(loop=True, release=320, maxSec=(9, 7), peak=0.62)
-WIND = dict(loop=True, release=180, maxSec=(7, 6), peak=0.62)
+STR = dict(loop=True, release=320, maxSec=(9, 7), even=0.4)
+WIND = dict(loop=True, release=180, maxSec=(7, 6), even=0.65)
 
 INSTRUMENTS = {
     # ---------------------------------------------------------------- claviers
@@ -28,7 +28,7 @@ INSTRUMENTS = {
                   parts=[dict(sfz='SalamanderGrandPiano/Salamander Grand Piano V3.sfz', maxLayers=7)]),
     'upright': dict(name='Piano droit', src=S_VCSL, release=380, maxSec=(12, 4), peak=0.7,
                     parts=[dict(dir=f'{VCSL}/Chordophones/Zithers/Upright Piano, Yamaha/Sustains', glob='*.wav')]),
-    'epiano': dict(name='Piano électrique', src=S_RH, release=320, maxSec=(7, 4), peak=0.68,
+    'epiano': dict(name='Piano électrique', src=S_RH, release=320, maxSec=(7, 4), rms=0.11,
                    parts=[dict(sfz='jlearman.jRhodes3c/jRhodes3c-looped-flac-sfz/_jRhodes-stereo-looped.sfz')]),
     'harpsichord': dict(name='Clavecin', src=S_VCSL, release=260, maxSec=(7, 3), peak=0.62,
                         parts=[dict(dir=f'{VCSL}/Chordophones/Zithers/Harpsichord, French/Sustains', glob='*.wav')]),

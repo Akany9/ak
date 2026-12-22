@@ -325,6 +325,15 @@ def build_instrument(iid, cfg, src_root, out_dir, cache):
         on = int(np.argmax(a > a.max() * 0.05))
         seg = x[on:on + int(0.4 * RATE)]
         return float(np.sqrt(np.mean(seg.astype(np.float64) ** 2)))
+    ev = cfg.get('even', 0)
+    if ev > 0:   # égalisation partielle du niveau d'une note à l'autre, nuance par nuance
+        for v in {z['vhi'] for z in zones}:
+            ids = [i for i, z in enumerate(zones) if z['vhi'] == v]
+            lv = {i: loud(audio[i]) for i in ids}
+            med = float(np.median(list(lv.values())))
+            for i in ids:
+                audio[i] = audio[i] * float(np.clip((med / max(lv[i], 1e-6)) ** ev, 0.25, 4.0))
+        gpeak = max(float(np.max(np.abs(x))) for x in audio)
     top = [loud(x) for z, x in zip(zones, audio) if z['vhi'] == 127] or [loud(x) for x in audio]
     gain = min(cfg.get('rms', 0.15) / max(float(np.median(top)), 1e-6), 0.95 / gpeak)
     target = gpeak * gain

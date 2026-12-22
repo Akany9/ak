@@ -61,7 +61,7 @@ static void expedier(Monde& m) {   // horaire : production → QG ; QG → avant
     for (size_t s = 0; s < m.structures.size(); ++s) {
       Structure& A = m.structures[s]; if ((A.c.role != Role::AvantPoste && A.c.role != Role::Depot) || int(s) == qg || A.etat == 2 || A.c.faction != int(fi) || A.stock[Munitions] > 800 || Q.stock[Munitions] < R.convoiCharge) continue;
       bool enRoute = false; for (auto& c : m.convois) if (c.destination == int(s) && c.etat == 0) enRoute = true; if (enRoute) continue;
-      Convoi c; c.faction = int(fi); c.origine = qg; c.destination = int(s); c.bien = Munitions; c.quantite = R.convoiCharge;
+      Convoi c; c.id = m.prochainConvoi++; c.faction = int(fi); c.origine = qg; c.destination = int(s); c.bien = Munitions; c.quantite = R.convoiCharge;
       c.chemin = m.chemin(m.noeudProche(Q.c.x, Q.c.z), m.noeudProche(A.c.x, A.c.z), int(fi)); if (c.chemin.empty()) continue;
       c.x = m.noeuds[c.chemin[0]].x; c.z = m.noeuds[c.chemin[0]].z; Q.stock[Munitions] -= c.quantite; m.convois.push_back(c);
       m.emettre("{\"type\":\"convoi_part\",\"faction\":" + std::to_string(fi) + ",\"destination\":" + std::to_string(s) + "}");

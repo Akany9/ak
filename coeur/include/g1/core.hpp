@@ -101,7 +101,7 @@ struct Unite {
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };
 struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; };   // signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt
-struct Convoi { int faction, origine, destination; std::vector<int> chemin; int etape = 0; double x = 0, z = 0; float lacet = 0, pv = 300; int bien = Munitions; float quantite = 0; uint8_t etat = 0; };
+struct Convoi { int id = 0, faction = 0, origine = -1, destination = -1; std::vector<int> chemin; int etape = 0; double x = 0, z = 0; float lacet = 0, pv = 300; int bien = Munitions; float quantite = 0; uint8_t etat = 0; };
 struct Groupe { float pop = 0, satisfaction = 0.5f, radicalisation = 0.1f; };   // strate sociale (classe × orientation)
 struct Faction {
   FactionCfg c; double tresor, dette, masse, masseAvant; float inflation = 0.02f, taux = 0.05f, prixIndice = 1;

@@ -1,5 +1,5 @@
 // Simulateur sans rendu (« Headless Server Run », § 8 phase 5) : équilibrage massif par simulation accélérée.
-//   g1_sim <dossier data> <scenario.json> [heures de jeu = 1] [mode 0|1|2 = 0] [--evenements | --ordres | --pont]
+//   g1_sim <dossier data> <scenario.json> [heures de jeu = 1] [mode 0|1|2 = 0] [--evenements | --ordres | --pont | --itineraires]
 // --ordres : un joueur Commandant qui donne un ordre à chacune de ses escouades toutes les 20 s, puis à partir de 3 min leur fait nettoyer le bâtiment ouvert le plus proche.
 // Affiche le bilan par faction, le nombre d'événements par type et la vitesse de simulation.
 #include <chrono>
@@ -18,7 +18,7 @@ static std::string lire(const std::string& p) { std::ifstream f(p, std::ios::bin
 int main(int argc, char** argv) {
   if (argc < 3) { std::fprintf(stderr, "usage : g1_sim <data> <scenario.json> [heures] [mode] [--evenements]\n"); return 2; }
   std::string d = argv[1], sc = argv[2]; if (sc.find('/') == std::string::npos) sc = d + "/scenarios/" + sc;
-  double heures = argc > 3 ? std::atof(argv[3]) : 1; int mode = argc > 4 ? std::atoi(argv[4]) : 0; bool ev = argc > 5 && !std::strcmp(argv[5], "--evenements"), ordres = argc > 5 && !std::strcmp(argv[5], "--ordres"), pont = argc > 5 && !std::strcmp(argv[5], "--pont");
+  double heures = argc > 3 ? std::atof(argv[3]) : 1; int mode = argc > 4 ? std::atoi(argv[4]) : 0; bool ev = argc > 5 && !std::strcmp(argv[5], "--evenements"), ordres = argc > 5 && !std::strcmp(argv[5], "--ordres"), pont = argc > 5 && !std::strcmp(argv[5], "--pont"), itin = argc > 5 && !std::strcmp(argv[5], "--itineraires");
   auto t0 = std::chrono::steady_clock::now();
   if (!g1_load(lire(d + "/materiaux.json").c_str(), lire(d + "/armes.json").c_str(), lire(sc).c_str(), lire(d + "/reglages.json").c_str())) { std::fprintf(stderr, "erreur : %s\n", g1_error()); return 1; }
   if (*g1_script_nom() && !g1_script(lire(d + "/scripts/" + g1_script_nom()).c_str(), g1_script_nom())) { std::fprintf(stderr, "script : %s\n", g1_error()); return 1; }
@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
     if (ordres && ticks < 3600 && ticks % 400 == 40) { static const int SUITE[] = {5, 3, 8, 2, 4, 6, 1, 0}; const int n = g1_escouades_count(); const std::vector<float> e(g1_escouades(), g1_escouades() + n * G1_STRIDE_ESCOUADE);
       for (int k = 0; k < n; ++k) { const float* q = &e[size_t(k * G1_STRIDE_ESCOUADE)]; g1_ordre(int(q[0]), SUITE[(ticks / 400 + k) % 8], k & 1, k % 3 != 2, q[1] + 30, q[3] + 40); } }
     if (pont && ticks == 40 && g1_ponts_count()) { const float* p = g1_ponts() + (g1_ponts_count() - 1) * G1_STRIDE_PONT; g1_frappe(1, p[0], p[1]); }   // le dernier pont est détruit, puis réparé
+    if (itin && ticks % 4000 == 80) { const int n = g1_divisions_count(); for (int k = 0; k < n; ++k) { g1_divisions_count(); const float* q = g1_divisions() + k * G1_STRIDE_DIVISION; const int id = int(q[0]); const float x = q[1], z = q[2], s = (ticks / 4000) % 2 ? 1.f : -1.f; g1_deplacer(id, x + 250 * s, z - 60, 0, 0); g1_deplacer(id, x + 350 * s, z + 260 * s, 1, k % 2); } }   // chaque division, deux étapes, plusieurs fois
     if (pont && ticks == 60 && g1_ponts_count()) { const float* p = g1_ponts(); const float x = p[0] + 200, z = p[1]; for (int k = 0; k < g1_escouades_count(); ++k) g1_ordre(int(g1_escouades()[k * G1_STRIDE_ESCOUADE]), 9, 0, 1, x, z); }   // et un pont provisoire, posé par toutes les escouades
     g1_tick(); ++ticks;
     std::string e = g1_events();

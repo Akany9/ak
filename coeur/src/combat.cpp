@@ -7,6 +7,7 @@
 #include <cmath>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
+#include "g1/divisions.hpp"
 #include "g1/strategie.hpp"
 
 namespace g1 {
@@ -49,8 +50,8 @@ bool Monde::ordonner(int escouade, int type, bool discret, bool avecPoint, doubl
   if (type == 9 && ia) {   // pont provisoire : l'escouade rejoint la rive la plus proche d'elle et le construit
     for (auto& v : ia->escouades()) if (v.id == escouade) { StructureCfg c; const double lx = v.pos.x, lz = v.pos.z, px = avecPoint ? x : lx, pz = avecPoint ? z : lz; const int f = unites[size_t(v.unite)].faction; if (!strat->site(px, pz, lx, lz, c, refus)) break;
         if (!v.commandable) { refus = "cette escouade ne répond pas à vos ordres"; break; } const Provisoire* w = strat->pontProvisoire(f, px, pz, lx, lz, refus); if (!w) break;
-        const wr::ai::Point ou{float(w->x), 0, float(w->z)}; if (ia->ordre(escouade, 1, discret, &ou, refus)) return true; break; } else refus = "cette escouade ne répond pas à vos ordres";
-  } else if (ia && ia->ordre(escouade, type, discret, avecPoint ? &p : nullptr, refus)) return true;
+        const wr::ai::Point ou{float(w->x), 0, float(w->z)}; if (ia->ordre(escouade, 1, discret, &ou, refus)) { if (divisions) divisions->annulerGroupe(escouade); return true; } break; } else refus = "cette escouade ne répond pas à vos ordres";
+  } else if (ia && ia->ordre(escouade, type, discret, avecPoint ? &p : nullptr, refus)) { if (divisions) divisions->annulerGroupe(escouade); return true; }
   emettre("{\"type\":\"refus\",\"raison\":\"" + refus + "\"}"); return false;
 }
 bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, int ignorer, Touche& res) const {
@@ -137,7 +138,7 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
   }
   for (auto& v : convois) {
     if (v.etat == 2) continue; double d = dhypot(v.x - x, v.z - z);
-    if (d < a.rayonExplosion * 1.5) { v.pv -= a.impulsion * 0.05f * float(1 - d / (a.rayonExplosion * 1.5)); if (v.pv <= 0) { v.etat = 2; emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(v.faction) + ",\"par\":" + std::to_string(faction) + "}"); ralentir("convoi détruit"); } }
+    if (d < a.rayonExplosion * 1.5) { v.pv -= a.impulsion * 0.05f * float(1 - d / (a.rayonExplosion * 1.5)); if (v.pv <= 0 && v.etat != 2) { v.etat = 2; if (divisions) divisions->convoiPerdu(v); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(v.faction) + ",\"par\":" + std::to_string(faction) + "}"); ralentir("convoi détruit"); } }
   }
 }
 
@@ -227,7 +228,7 @@ void Monde::tickProjectiles(double dt) {
         p.actif = false; continue;
       }
       if (T.civil >= 0) { blesserCivil(T.civil, p.degats * float(ratio), p.tireur, p.faction); if (p.tireur == joueur && statut != Statut::Commandant) suspicion = 1; p.actif = false; continue; }
-      if (T.convoi >= 0) { Convoi& c = convois[T.convoi]; c.pv -= p.degats * 0.2f; if (c.pv <= 0 && c.etat != 2) { c.etat = 2; emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(c.faction) + ",\"par\":" + std::to_string(p.faction) + "}"); ralentir("convoi détruit"); } p.actif = false; continue; }
+      if (T.convoi >= 0) { Convoi& c = convois[T.convoi]; c.pv -= p.degats * 0.2f; if (c.pv <= 0 && c.etat != 2) { c.etat = 2; if (divisions) divisions->convoiPerdu(c); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(c.faction) + ",\"par\":" + std::to_string(p.faction) + "}"); ralentir("convoi détruit"); } p.actif = false; continue; }
       if (T.structure >= 0) {   // pénétration : épaisseur × résistance du matériau contre le pouvoir perforant restant
         Structure& s = structures[T.structure]; const Materiau& m = D.materiaux[size_t(s.c.materiau) % D.materiaux.size()];
         float perf = p.penetration * float(ratio); degatsStructure(T.structure, p.degats * 0.02f, p.faction, T.x, T.z);
@@ -357,7 +358,7 @@ void Monde::ravitailler(Unite& u) {   // aux avant-postes amis (stocks physiques
   if (u.reserve < a.chargeur * 2)
     for (auto& s : structures)
       if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) {
-        int pris = std::min(int(s.stock[Munitions]), a.chargeur * 4 - u.reserve); u.reserve += pris; s.stock[Munitions] -= float(pris); break;
+        const int plein = a.chargeur * std::max(1, int(std::lround(4 * (divisions ? std::min(1.f, 0.25f + 1.5f * divisions->ravitaillement(u)) : 1.f)))), pris = std::max(0, std::min(int(s.stock[Munitions]), plein - u.reserve)); u.reserve += pris; s.stock[Munitions] -= float(pris); break;
       }
 }
 

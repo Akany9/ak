@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <wr/strategic_divisions.hpp>
 #include <wr/strategic_sector.hpp>
 #include "core.hpp"
 
@@ -23,7 +24,7 @@ struct Piste {   // contact tel qu'une faction le connaît : position estimée, 
 enum class Arret : uint8_t { Aucun, Rive, Ennemi, Materiel, Interdit };              // en travaux ou intact ; aucune rive ravitaillée ; ennemi proche ; ni biens ni achat possible ; refus du Commandant
 struct Chantier { int structure = -1, faction = -1; Arret arret = Arret::Aucun; bool interdit = false; std::vector<int> rives; };
 struct Provisoire { int structure = -1, faction = -1, hommes = 0, escouade = -1; double x = 0, z = 0, avX = 0, avZ = 0; bool arretee = true; };   // x, z : où se tiennent les sapeurs ; escouade, avX, avZ : IA seulement, objectif à lui rendre
-struct Frappe { wr::strat::StrikeKind type; int faction, cible; double x, z; uint64_t arrivee; bool represailles; };
+struct Frappe { wr::strat::StrikeKind type; int faction, cible; double x, z; uint64_t arrivee; bool represailles; wr::strat::TargetedBombardment b; };   // b : dégâts matériels non lus, ce sont les explosions qui les font
 struct Retombee { double x, z; float rayon, heures; };
 
 class Strategie {

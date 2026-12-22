@@ -39,6 +39,8 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   if (t == "convoi_repart") return "Convoi reparti (" + faction(e, "faction") + ")";
   if (t == "convoi_deroute") return "Convoi dérouté (" + faction(e, "faction") + ") : sa destination est perdue";
   if (t == "pont_repare") return "Pont rouvert par " + faction(e, "par");
+  if (t == "division") { const std::string s = texteDe(e, "etat"); if (s == "prive") return "Ravitaillement perdu : " + texteDe(e, "nb") + " division(s) privée(s)"; const std::string q = int(nombre(e, "branche")) == 0 ? "Infanterie " + std::to_string(int(nombre(e, "escouade")) + 1) : "Division";
+    return q + " : " + (s == "arrivee" ? "arrivée à destination" : s == "contact" ? "ennemi au contact" : s == "bloque" ? "plus de passage, en attente" : "reprend sa marche"); }
   if (t == "provisoire") { const std::string s = texteDe(e, "etat"); const int p = int(nombre(e, "par", -1)), j = int(g1_etat()[16]); const bool nous = p == j || (p >= 0 && (g1_traites()[j * g1_factions_count() + p] & 1));
     if (s == "demonte") return "Pont provisoire démonté : l'ancien pont a rouvert"; if (s == "detruit") return "Pont provisoire détruit"; if (!nous) return ""; return s == "debut" ? "Pont provisoire commencé par " + faction(e, "par") + " (" + texteDe(e, "longueur") + " m)" : s == "arret" ? "Pont provisoire : plus personne au travail" : "Pont provisoire ouvert par " + faction(e, "par"); }
   if (t == "pont_chantier") { const int p = int(nombre(e, "par", -1)), j = int(g1_etat()[16]); return p == j || (p >= 0 && (g1_traites()[j * g1_factions_count() + p] & 1)) ? "Réparation d'un pont par " + faction(e, "par") : ""; }   // un chantier adverse ne s'annonce pas
@@ -129,6 +131,13 @@ void MiniCarte::dessiner(float cx, float cy, float rayon, const float* J, float 
   L->AddTriangleFilled({cx, cy - 8}, {cx + 5, cy + 6}, {cx - 5, cy + 6}, IM_COL32(242, 194, 48, 255));
 }
 
+std::string nomDivision(const float* d) { static const char* const B[7] = {"infanterie", "mécanisée", "chars", "aviation", "marine", "artillerie", "convoi"}; const int b = std::clamp(int(d[3]), 0, 6); return std::string(B[b]) + (d[13] >= 0 ? " " + std::to_string(int(d[13]) + 1) : b == 6 ? " " + std::to_string(int(d[0])) : ""); }
+std::string etatDivision(const float* d) {
+  char t[160]; const int b = int(d[3]); if (b == 5) { std::snprintf(t, sizeof t, "%.0f tirs, munitions %.0f %%", d[6], d[11] * 100); return t; }
+  static const char* const E[4] = {"à l'arrêt", "en marche", "au contact", "bloquée"}; std::string r = E[std::clamp(int(d[5]), 0, 3)]; if (b == 6 && int(d[5]) == 3) r = "bloqué"; if (d[14] > 1) { if (d[16] < 5400) std::snprintf(t, sizeof t, ", encore %.0f min", std::ceil(d[16] / 60)); else std::snprintf(t, sizeof t, ", encore %.1f h", d[16] / 3600); r += t; }
+  if (b == 0) { std::snprintf(t, sizeof t, " · ravit. %.0f %% · munitions %.0f %% · moral %.0f %%", d[9] * 100, d[11] * 100, d[12] * 100); r += t; } return r;
+}
+int Theatre::divisionSous(float x, float y) const { int r = 0; float best = 18; for (const Pion& p : pions_) { const float d = std::hypot(p.x - x, p.y - y); if (d < best) { best = d; r = p.id; } } return r; }
 void Theatre::dessiner(const float* m, float W, float H, float (*sol)(float, float, const void*), const void* ctx) {
   const float *E = g1_etat(), T = g1_terrain_taille(), cell = g1_terrain_cellule(); const int n = g1_terrain_n(), nf = g1_factions_count(), fj = int(E[16]); const unsigned char* C = g1_secteurs_carte(); ImDrawList* L = ImGui::GetBackgroundDrawList(); if (!C) return;
   const auto ecran = [&](float x, float z, ImVec2& r) { const float y = sol(x, z, ctx) + 2, w = x * m[3] + y * m[7] + z * m[11] + m[15]; if (w <= 0.01f) return false; r = {((x * m[0] + y * m[4] + z * m[8] + m[12]) / w * 0.5f + 0.5f) * W, (0.5f - (x * m[1] + y * m[5] + z * m[9] + m[13]) / w * 0.5f) * H}; return r.x > -200 && r.y > -200 && r.x < W + 200 && r.y < H + 200; };
@@ -142,6 +151,14 @@ void Theatre::dessiner(const float* m, float W, float H, float (*sol)(float, flo
     if (!vu || q[6] > 0) cercle(q[0], q[1], q[2], c, 1.5f); L->AddQuadFilled({p.x, p.y - 8}, {p.x + 8, p.y}, {p.x, p.y + 8}, {p.x - 8, p.y}, c); L->AddQuad({p.x, p.y - 8}, {p.x + 8, p.y}, {p.x, p.y + 8}, {p.x - 8, p.y}, IM_COL32(15, 15, 15, a)); const std::string t = vu ? std::to_string(int(q[5])) : "?"; L->AddText({p.x - 3.5f * float(t.size()), p.y - 7}, IM_COL32(15, 15, 15, a), t.c_str()); }
   const float* B = g1_ponts(); for (int i = 0; i < g1_ponts_count(); ++i) { const float* q = B + i * G1_STRIDE_PONT; ImVec2 p; if (q[2] < 2 || !ecran(q[0], q[1], p)) continue;   // pont coupé : croix rouge, et l'avancement
     for (float s : {-1.f, 1.f}) L->AddLine({p.x - 9, p.y - 9 * s}, {p.x + 9, p.y + 9 * s}, IM_COL32(235, 70, 50, 255), 3); const std::string t = etatPont(i); L->AddText({p.x + 13, p.y - 7 + (q[8] > 0 ? 14.f : 0.f)}, IM_COL32(255, 255, 255, 255), t.c_str()); }
+  // divisions : tracé avec ses étapes, puis le pion (croix : infanterie ; point : artillerie ; barre : ravitaillement)
+  pions_.clear(); const int nd = g1_divisions_count(); const std::vector<float> D(g1_divisions(), g1_divisions() + size_t(nd) * G1_STRIDE_DIVISION);
+  for (int i = 0; i < nd; ++i) { const float* q = &D[size_t(i) * G1_STRIDE_DIVISION]; const bool vu = int(q[0]) == choix; if (int(q[4]) != fj) continue; int n = 0; const float* I = g1_itineraire(int(q[0]), &n); if (!vu && (int(q[3]) != 0 || !n)) continue; ImVec2 a, b; bool ok = ecran(q[1], q[2], a); const ImU32 c = q[5] >= 3 ? IM_COL32(235, 70, 50, 230) : q[17] > 0 ? IM_COL32(255, 150, 60, 230) : IM_COL32(255, 235, 120, vu ? 240 : 130);
+    float duree = 0; for (int k = 0; k < n; ++k) { duree += I[k * 4 + 2]; const bool o2 = ecran(I[k * 4], I[k * 4 + 1], b); if (ok && o2) L->AddLine(a, b, c, vu ? 3.f : 1.5f); if (o2 && I[k * 4 + 3] > 0) L->AddCircleFilled(b, vu ? 5.f : 3.f, c); a = b; ok = o2; }
+    if (vu && n && ok) { char t[40]; if (q[16] < 5400) std::snprintf(t, sizeof t, "%.0f min", std::ceil(q[16] / 60)); else std::snprintf(t, sizeof t, "%.1f h", q[16] / 3600); L->AddText({a.x + 9, a.y - 7}, IM_COL32(255, 255, 255, 255), t); } }
+  for (int i = 0; i < nd; ++i) { const float* q = &D[size_t(i) * G1_STRIDE_DIVISION]; ImVec2 p; if (!ecran(q[1], q[2], p)) continue; if (int(q[3]) == 5) p.y -= 24; const float w = 12, h = 8; const ImU32 noir = IM_COL32(15, 15, 15, 255); L->AddRectFilled({p.x - w, p.y - h}, {p.x + w, p.y + h}, teinte(int(q[4]), 235)); L->AddRect({p.x - w, p.y - h}, {p.x + w, p.y + h}, int(q[0]) == choix ? IM_COL32(255, 235, 120, 255) : noir, 0, 0, int(q[0]) == choix ? 3.f : 1.5f);
+    if (int(q[3]) == 0) { L->AddLine({p.x - w, p.y - h}, {p.x + w, p.y + h}, noir, 1.5f); L->AddLine({p.x - w, p.y + h}, {p.x + w, p.y - h}, noir, 1.5f); } else if (int(q[3]) == 5) L->AddCircleFilled(p, 3.5f, noir); else L->AddLine({p.x - w, p.y + 4}, {p.x + w, p.y + 4}, noir, 2);
+    if (int(q[4]) == fj) pions_.push_back({int(q[0]), p.x, p.y}); }
   const float* S = g1_secteurs(); const unsigned char* Tr = g1_traites();
   for (int i = 0; i < g1_secteurs_count(); ++i) { const float* q = S + i * G1_STRIDE_SECTEUR; ImVec2 p; if (!ecran(q[0], q[1], p)) continue; const int f = int(q[2]); const bool nous = f == fj || (f >= 0 && (Tr[fj * nf + f] & 1)); char t[96];
     if (nous) std::snprintf(t, sizeof t, "%d : moral %.0f %%, ravit. %.0f %%", i + 1, q[4] * 100, q[5] * 100); else std::snprintf(t, sizeof t, "%d : moral %.0f %%", i + 1, q[4] * 100);   // le ravitaillement adverse n'est pas connu

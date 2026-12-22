@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include "g1/divisions.hpp"
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 #include "g1/strategie.hpp"
@@ -13,7 +14,7 @@
 using namespace g1;
 namespace {
 Donnees g_d; std::unique_ptr<Monde> g_m; std::string g_err, g_warn, g_ev, g_tmp;
-std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_ponts, b_strat(7);
+std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_ponts, b_strat(7), b_div, b_iti;
 bool pret() { return g_m != nullptr; }
 std::string echapper(const std::string& s) { std::string r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r; }
 }
@@ -187,7 +188,7 @@ int g1_traite(int f, int type, int actif) {
   if (!pret()) return 0; std::string r; if (g_m->statut != Statut::Commandant) return refuser("traités réservés au Commandant"); return type > 0 && type < 8 && g_m->strat->traiter(g_m->D.scenario.factionJoueur, f, uint8_t(type), actif != 0, r) ? 1 : refuser(r);
 }
 int g1_frappe(int type, float x, float z) {
-  if (!pret()) return 0; std::string r; if (g_m->statut != Statut::Commandant) return refuser("frappes réservées au Commandant"); if (type < 0 || type > 2) return 0; return g_m->strat->frapper(g_m->D.scenario.factionJoueur, wr::strat::StrikeKind(type), x + g_m->origineX, z + g_m->origineZ, false, r) ? 1 : refuser(r);
+  if (!pret()) return 0; std::string r; if (g_m->statut != Statut::Commandant) return refuser("frappes réservées au Commandant"); if (type < 0 || type > 2) return 0; if (type == 0 && !g_m->divisions->acquise(g_m->D.scenario.factionJoueur, x + g_m->origineX, z + g_m->origineZ)) return refuser("cible non repérée : il faut un éclaireur, un écho radar ou un bâtiment connu"); return g_m->strat->frapper(g_m->D.scenario.factionJoueur, wr::strat::StrikeKind(type), x + g_m->origineX, z + g_m->origineZ, false, r) ? 1 : refuser(r);
 }
 int g1_ponts_count(void) { return pret() ? int(g_m->strat->ponts.size() + g_m->strat->provisoires.size()) : 0; }
 const float* g1_ponts(void) {
@@ -227,9 +228,22 @@ const float* g1_etat(void) {
   return o;
 }
 const char* g1_events(void) { if (!pret()) return "[]"; g_ev = g_m->evenements(); return g_ev.c_str(); }
+int g1_divisions_count(void) { g1_divisions(); return int(b_div.size()) / G1_STRIDE_DIVISION; }
+const float* g1_divisions(void) {
+  b_div.clear(); if (!pret()) return b_div.data(); const int fj = g_m->D.scenario.factionJoueur;
+  for (auto& v : g_m->divisions->liste) { const auto& d = v.d; if (!g_m->strat->allies(fj, d.faction)) continue; const float o[G1_STRIDE_DIVISION] = {float(d.id), float(v.x - g_m->origineX), float(v.z - g_m->origineZ), float(d.branch), float(d.faction), float(v.etat), float(v.effectif), d.speed_mps, d.radar_sig, d.supply_ratio, d.fuel_ratio, d.ammo_ratio, d.morale, float(v.groupe), float(v.trace.size()), float(d.gps_route.size()), g_m->divisions->duree(v), !d.gps_route.empty() && d.gps_route.front().attack_move ? 1.f : 0.f}; b_div.insert(b_div.end(), o, o + G1_STRIDE_DIVISION); }
+  return b_div.data();
+}
+const float* g1_itineraire(int id, int* n) {
+  b_iti.clear(); if (n) *n = 0; if (!pret()) return b_iti.data(); for (auto& v : g_m->divisions->liste) if (int(v.d.id) == id && g_m->strat->allies(g_m->D.scenario.factionJoueur, v.d.faction)) for (size_t k = v.suivant; k < v.trace.size(); ++k) { const auto& p = v.trace[k]; const float o[4] = {float(p.x - g_m->origineX), float(p.z - g_m->origineZ), p.duree, p.etape ? 1.f : 0.f}; b_iti.insert(b_iti.end(), o, o + 4); }
+  if (n) *n = int(b_iti.size() / 4); return b_iti.data();
+}
+int g1_deplacer(int id, float x, float z, int ajouter, int attaque) { if (!pret()) return 0; std::string r; return id > 0 && g_m->divisions->deplacer(uint32_t(id), x + g_m->origineX, z + g_m->origineZ, ajouter != 0, attaque != 0, r) ? 1 : refuser(r.empty() ? "division inconnue" : r.c_str()); }
+void g1_annuler_itineraire(int id) { if (pret() && id > 0) g_m->divisions->annuler(uint32_t(id)); }
 unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au mm / centime pour rester portable)
   if (!pret()) return 0; uint32_t h = 2166136261u; auto mix = [&](int64_t v) { for (int k = 0; k < 8; ++k) { h ^= uint8_t(v >> (8 * k)); h *= 16777619u; } };
   for (auto& u : g_m->unites) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); mix(int(u.etat)); }
+  for (auto& d : g_m->divisions->liste) { mix(int(d.etat)); mix(std::llround(d.d.supply_ratio * 1000)); mix(int64_t(d.trace.size())); }
   for (auto& u : g_m->civils) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); }
   for (auto& f : g_m->factions) { mix(std::llround(f.tresor)); mix(std::llround(f.stabilite * 1e4)); }
   for (auto& s : g_m->structures) mix(std::llround(s.pv * 10));

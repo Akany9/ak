@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include "g1/divisions.hpp"
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 
@@ -12,6 +13,7 @@ using namespace wr::strat;
 namespace {
 constexpr int CADENCE3 = 40, CADENCE4 = 100;                       // ticks : 0,5 Hz et 0,2 Hz
 constexpr double GROUPE = 40, SUIVI = 60;                          // m : des échos plus proches font une seule piste ; une piste se retrouve à cette distance du relevé précédent
+constexpr double PORTEE_ARTILLERIE = 1500;                         // m, DÉCLARÉ, à l'échelle de la carte (2 km) : une pièce réelle porte à plus de 15 km
 constexpr int VOL[3] = {160, 400, 800};                            // ticks entre l'ordre et l'impact : 8, 20 et 40 s
 constexpr float TENSION[3] = {2, 12, 45}, MONDE[3] = {0, 0.04f, 0.25f}, OPINION[3] = {2, 15, 60};   // DÉCLARÉS : tension ajoutée ; moral perdu partout ; relation perdue avec chaque faction
 bool vivant(const Unite& u) { return u.etat != EtatUnite::Mort; }
@@ -55,8 +57,8 @@ int Strategie::secteurDe(double x, double z) const { const int c = m_.celluleInd
 const DoctrineCfg& Strategie::doctrine(int f) const { static const DoctrineCfg AUCUNE; if (f >= 0) for (auto& d : m_.D.reglages.strategie.doctrines) if (d.id == m_.factions[size_t(f)].c.doctrineStrategique) return d; return AUCUNE; }
 void Strategie::evenement(const std::string& corps) { m_.emettre("{\"type\":" + corps + "}"); }
 float Strategie::production(const Structure& s) const { const Secteur* q = secteur(s.c.x, s.c.z); return (q ? wr::strat::production(q->s, regles(m_.D.reglages.strategie)) : 1.f) * doctrine(s.c.faction).production; }
-float Strategie::plafondMoral(const Unite& u) const {   // la garnison d'un secteur ; l'assaillant n'en dépend pas
-  const Secteur* q = secteur(u.x, u.z); return q && int(q->s.owner_faction) == u.faction ? garrisonMorale(q->s, regles(m_.D.reglages.strategie)) : 1.f;
+float Strategie::plafondMoral(const Unite& u) const {   // la garnison d'un secteur ; partout, une division mal ravitaillée décroche plus tôt
+  const Secteur* q = secteur(u.x, u.z); return std::min(m_.divisions ? morale_cap(m_.divisions->ravitaillement(u)) : 1.f, q && int(q->s.owner_faction) == u.faction ? garrisonMorale(q->s, regles(m_.D.reglages.strategie)) : 1.f);
 }
 float Strategie::moralMondial() const { double v = 0, n = 0; for (auto& q : secteurs) if (q.s.owner_faction != NO_OWNER) { v += double(q.s.morale) * q.cellules; n += q.cellules; } return n > 0 ? float(v / n) : 1.f; }
 
@@ -238,14 +240,14 @@ void Strategie::diplomatie() {   // une fois par jour de jeu, entre IA : un enne
 bool Strategie::frapper(int f, StrikeKind type, double x, double z, bool represailles, std::string& refus) {
   const int t = int(type), k = secteurDe(x, z); if (f < 0 || size_t(f) >= nf || t < 0 || t > 2 || k < 0) { refus = "frappe impossible à cet endroit"; return false; } if (arsenal[size_t(f)][size_t(t)] <= 0) { refus = "aucune munition de ce type"; return false; }
   Structure* source = nullptr; for (auto& s : m_.structures) { if (s.etat == 2 || s.c.faction != f || source) continue; const Secteur* q = secteur(s.c.x, s.c.z);
-    if (type == StrikeKind::Artillery ? stocke(s.c.role) && s.stock[Munitions] >= 200 : (s.c.role == Role::Aerodrome || s.c.role == Role::BaseNavale) && q && q->s.supply_level > 0.2f) source = &s; }
-  if (!source) { refus = type == StrikeKind::Artillery ? "aucun dépôt n'a de quoi alimenter les batteries" : "il faut un aérodrome ou une base navale ravitaillés"; return false; }
+    if (type == StrikeKind::Artillery ? stocke(s.c.role) && s.stock[Munitions] >= 200 && dhypot(s.c.x - x, s.c.z - z) < PORTEE_ARTILLERIE : (s.c.role == Role::Aerodrome || s.c.role == Role::BaseNavale) && q && q->s.supply_level > 0.2f) source = &s; }
+  if (!source) { refus = type == StrikeKind::Artillery ? "aucune batterie approvisionnée à moins de 1,5 km" : "il faut un aérodrome ou une base navale ravitaillés"; return false; }
   if (type == StrikeKind::Artillery) source->stock[Munitions] -= 200; --arsenal[size_t(f)][size_t(t)]; const uint8_t p = secteurs[size_t(k)].s.owner_faction; const int retard = represailles ? 600 : 0; tireA_[size_t(f)] = m_.ticks;
-  frappes.push_back({type, f, p == NO_OWNER ? -1 : int(p), x, z, m_.ticks + uint64_t(VOL[t] + retard), represailles}); evenement("\"frappe\",\"etat\":\"tir\",\"nature\":" + T(t) + ",\"faction\":" + T(f) + ",\"secteur\":" + T(k) + ",\"represailles\":" + (represailles ? "true" : "false")); return true;
+  frappes.push_back({type, f, p == NO_OWNER ? -1 : int(p), x, z, m_.ticks + uint64_t(VOL[t] + retard), represailles, {}}); { TargetedBombardment& b = frappes.back().b; b.source_unit_id = uint32_t(source - m_.structures.data()); b.target_sector = uint32_t(k); b.target_x = float(x); b.target_z = float(z); b.impact_eta_s = float((VOL[t] + retard) * TICK); b.blast_radius_m = t == 0 ? 25.f : t == 1 ? 28.f : 60.f; b.morale_shock = t == 0 ? 0.25f : t == 1 ? 0.35f : 0.6f; } evenement("\"frappe\",\"etat\":\"tir\",\"nature\":" + T(t) + ",\"faction\":" + T(f) + ",\"secteur\":" + T(k) + ",\"represailles\":" + (represailles ? "true" : "false")); return true;
 }
 void Strategie::impact(const Frappe& f) {
   const int t = int(f.type), k = secteurDe(f.x, f.z); const float ecart = (t == 0 ? 25.f : 6.f) * doctrine(f.faction).dispersion; Arme a; a.explosif = true; a.rayonExplosion = t == 0 ? 9.f : t == 1 ? 28.f : 60.f; a.degats = t == 0 ? 130.f : t == 1 ? 400.f : 800.f; a.impulsion = t == 0 ? 2500.f : t == 1 ? 120000.f : 400000.f;   // DÉCLARÉS
-  enFrappe = true; civilesDetruites = -1; for (int n = t == 0 ? 6 : 1; n > 0; --n) { const double x = f.x + m_.rng.gauss() * ecart, z = f.z + m_.rng.gauss() * ecart; m_.explosion(x, m_.hauteur(x, z) + 0.5, z, a, f.faction, -1); } enFrappe = false; m_.services();
+  const float moralAvant = k < 0 ? 0 : secteurs[size_t(k)].s.morale; enFrappe = true; civilesDetruites = -1; for (int n = t == 0 ? 6 : 1; n > 0; --n) { const double x = f.x + m_.rng.gauss() * ecart, z = f.z + m_.rng.gauss() * ecart; m_.explosion(x, m_.hauteur(x, z) + 0.5, z, a, f.faction, -1); } enFrappe = false; m_.services(); if (k >= 0) secteurs[size_t(k)].s.morale = std::min(secteurs[size_t(k)].s.morale, std::max(0.f, moralAvant - f.b.morale_shock)); if (m_.ia) m_.ia->choc(f.x, f.z, f.b.blast_radius_m * 5, 0.7f);
   tension = std::min(100.f, tension + TENSION[t]); const SectorRules R = regles(m_.D.reglages.strategie); for (auto& q : secteurs) if (MONDE[t] > 0) shock(q.s, MONDE[t] / doctrine(q.s.owner_faction == NO_OWNER ? -1 : int(q.s.owner_faction)).resistance, R);
   for (size_t p = 0; p < nf; ++p) if (int(p) != f.faction && !(t == 0 && allies(int(p), f.faction))) { float& r = m_.relations[p * nf + size_t(f.faction)]; r = std::max(-100.f, r - OPINION[t]); }
   evenement("\"frappe\",\"etat\":\"impact\",\"nature\":" + T(t) + ",\"faction\":" + T(f.faction) + ",\"secteur\":" + T(k) + ",\"tension\":" + T(double(tension)) + ",\"x\":" + T(f.x - m_.origineX) + ",\"z\":" + T(f.z - m_.origineZ) + ",\"represailles\":" + (f.represailles ? "true" : "false"));

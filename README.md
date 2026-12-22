@@ -131,6 +131,25 @@ Scénario `frontiere_1987.json` : uchronie, camps et lieux fictifs. Tests : `coe
 **Limites** : ni véhicules de combat, ni avions (les usines produisent des munitions) ; seul le relief masque un radar ; seuls les ponts se réparent ;
 l'IA n'évite pas les retombées, et répare un pont sans se demander à qui il servira.
 
+**Divisions et itinéraires** (`warender/include/wr/strategic_divisions.hpp`, `coeur/src/divisions.cpp`). Une division est une vue
+commandable de ce que le jeu simule déjà : l'infanterie est une escouade, le ravitaillement un convoi, le bombardement la batterie du
+dépôt le mieux fourni. Sur la carte (`M`) : clic pour choisir, clic pour tracer, `Maj` + clic pour l'étape suivante (16 au plus),
+`Alt` + clic pour continuer malgré le contact, clic droit pour annuler. Le tracé, les étapes et la durée restante sont affichés.
+
+- Réseau : routes et ponts du jeu, plus les passages à travers champs entre carrefours voisins, sans eau ni bâtiment. Le chemin est le plus
+  **rapide** ; les secteurs en ruine et une division mal ravitaillée le ralentissent. Un pays neutre sans droit de passage est refusé.
+  Un pont provisoire porte tout sauf les chars (`HeavyBridge`).
+- Le calcul n'a lieu qu'à l'ordre et quand le réseau change (pont coupé, rouvert ou posé). Sans passage, la division s'arrête, le dit, et repart seule.
+- Au contact, elle se bat sur place et reprend après 10 s de calme. En temps accéléré la colonne avance à la vitesse annoncée, et le contact ramène au temps réel.
+- Ravitaillement : celui du secteur tenu le plus proche, moins la distance. Un convoi détruit retire 40 % à ceux qui l'attendaient : moins de
+  cartouches rendues au dépôt, moral plafonné, donc repli plus tôt. Un convoi peut être détourné par des étapes ou vers un autre dépôt.
+- Bombardement : 1 500 m de portée (DÉCLARÉ, à l'échelle d'une carte de 2 km), et le joueur doit avoir repéré la cible (éclaireur, écho
+  radar de moins de 30 s, ou bâtiment). À l'impact, stress immédiat des soldats proches et moral du secteur en baisse.
+
+Vitesses à travers champs, chocs et seuils sont DÉCLARÉS. Pas encore faits : blindés, mécanisés, aviation, marine (types et règles de passage
+présents, aucune unité en jeu). L'IA adverse ne trace pas d'itinéraires, et l'esquive des radars se fait à la main, par les étapes.
+Contrôles : `g1_natif --itineraire x z` (répétable) et `g1_sim … --itineraires`.
+
 ## Document d'architecture r88 — mise en œuvre
 
 | Exigence du document | Où | État |

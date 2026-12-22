@@ -56,6 +56,11 @@ class IaEscouade final : public wr::ai::Terrain {
   std::vector<VueEscouade> escouades() const;                                      // celles de la faction du joueur qui ont encore quelqu'un
   bool ordre(int groupe, int type, bool discret, const wr::ai::Point* ou, std::string& refus);   // type : TypeOrdre (Autonome = reprendre l'objectif) ou SUIVRE ; ou : point désigné, facultatif
 
+  // pour les divisions (divisions.hpp)
+  int nbGroupes() const { return int(G.size()); } const std::vector<int>& membres(int g) const { return G[size_t(g)].u; } int groupeDe(int unite) const { return unite >= 0 && size_t(unite) < groupe_.size() ? groupe_[size_t(unite)] : -1; }
+  bool auContact(int g) const { return G[size_t(g)].detail && C.E[size_t(G[size_t(g)].esc)].aContact; } bool praticable(wr::ai::Point& p) const { return accessible(p); }
+  void marche(int g);                                                              // elle suit l'objectif de ses hommes : ni ordre du joueur, ni ronde, ni chef de bataillon
+  void choc(double x, double z, float rayon, float force);                         // bombardement : stress immédiat, qui baisse avec la distance
   bool renseigner(int faction, double x, double z, float rayon, float portee);
   void bruit(double x, double z, bool tir) { F.bruit({float(x), 0, float(z)}, tir); }
   Navigation nav; wr::ai::Combat C; wr::ai::Foule F; long bloques = 0;

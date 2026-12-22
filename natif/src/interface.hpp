@@ -13,9 +13,13 @@ std::vector<Evenement> evenements(const std::string& json);
 class Theatre {
  public:
   void dessiner(const float* vp, float largeur, float hauteur, float (*sol)(float, float, const void*), const void* ctx);
+  int divisionSous(float x, float y) const;                  // pixel de la vue ; 0 : aucune
+  int choix = 0;                                             // division sélectionnée (identifiant de g1_divisions)
  private:
+  struct Pion { int id; float x, y; }; std::vector<Pion> pions_;
   std::vector<float> bords_; const unsigned char* carte_ = nullptr;      // segments entre deux secteurs, repère du monde
 };
+std::string nomDivision(const float* d); std::string etatDivision(const float* d);   // une ligne de g1_divisions
 std::string nomSecteur(int i); std::string etatPont(int i); std::string infrastructures(int bits);
 
 // Mini-carte ronde orientée selon la vue, rayon 300 m : relief ombré et biomes, bâtiments, unités, nord.

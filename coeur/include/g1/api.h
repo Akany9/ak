@@ -111,6 +111,12 @@ G1_API int g1_tuiles_count(void);      G1_API const float* g1_tuiles(void);   /*
    38 grenades, 39 geste de lancer (s restantes) */
 G1_API const float* g1_etat(void);
 G1_API const char* g1_events(void);            /* événements depuis le dernier appel (JSON), puis vidés */
+#define G1_STRIDE_DIVISION 18   /* id x z branche (0 infanterie, 5 artillerie, 6 ravitaillement ; 1 à 4 à venir) faction etat (0 arrêt, 1 en marche, 2 au contact, 3 bloquée) effectif
+                                   vitesse signature ravitaillement carburant munitions moral escouade (numéro de g1_ordre, -1) points du tracé étapes durée restante (s de jeu) attaque */
+G1_API int g1_divisions_count(void); G1_API const float* g1_divisions(void);   /* les siennes et celles des alliés ; l'adversaire n'est connu que par g1_pistes */
+G1_API const float* g1_itineraire(int division, int* points);   /* 4 par point : x z (repère local) durée depuis le précédent (s de jeu) étape posée par le joueur */
+G1_API int g1_deplacer(int division, float x, float z, int ajouter, int attaque);   /* Commandant. ajouter : à la suite des étapes déjà posées ; attaque : poursuivre au contact */
+G1_API void g1_annuler_itineraire(int division);
 G1_API unsigned g1_hash(void);                 /* empreinte de l'état (déterminisme) */
 
 #ifdef __cplusplus

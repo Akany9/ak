@@ -162,6 +162,8 @@ void IaEscouade::tenirOrdre(int k, double dt) {
   const bool place = g.ordre.type != TypeOrdre::Nettoyer && dhypot(u.x - g.ordre.cible.x, u.z - g.ordre.cible.z) < g.ordre.rayon + 5; g.etat = place ? EtatOrdre::EnPlace : EtatOrdre::EnCours; if (place && !g.arrive) { g.arrive = true; annoncer(k, "en_place"); }
 }
 
+void IaEscouade::marche(int k) { Groupe& g = G[size_t(k)]; detacher(g); g.bat = -1; g.parJoueur = g.suit = g.designe = g.ronde = false; g.iRonde = -1; g.etat = EtatOrdre::Aucun; g.ordre = {}; g.objX = 1e30; for (int q : g.u) C.S[size_t(q)].ronde = -1; }
+void IaEscouade::choc(double x, double z, float rayon, float force) { for (Soldat& s : C.S) if (s.vivant()) { const float d = float(dhypot(s.pos.x - x, s.pos.z - z)); if (d < rayon) s.stress = std::min(1.f, s.stress + force * (1 - d / rayon)); } }
 bool IaEscouade::renseigner(int faction, double x, double z, float rayon, float portee) {   // écho radar proche : l'escouade la plus voisine sait qu'il y a quelqu'un, ni qui ni combien
   int g = -1; double best = portee; for (size_t k = 0; k < G.size(); ++k) { const int c = chef(G[k]); if (G[k].joueur || !G[k].detail || c < 0 || m_.unites[size_t(c)].faction != faction || C.E[size_t(G[k].esc)].aContact) continue; const double d = dhypot(m_.unites[size_t(c)].x - x, m_.unites[size_t(c)].z - z); if (d < best) { best = d; g = int(k); } }
   if (g < 0) return false; C.signaler(chef(G[size_t(g)]), -1, {float(x), 0, float(z)}, rayon); return true;

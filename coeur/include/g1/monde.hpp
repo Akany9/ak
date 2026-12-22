@@ -13,6 +13,7 @@
 
 namespace g1 {
 class IaEscouade;   // ia_escouade.hpp : wr_combat branché sur le Monde
+class Divisions;    // divisions.hpp : itinéraires, marche, ravitaillement par division
 class Strategie;    // strategie.hpp : secteurs, radar, frappes, coalitions
 
 struct Donnees {   // phase de chargement (donnees.cpp, seul fichier qui analyse du JSON)
@@ -66,7 +67,7 @@ class Monde {
   std::string journal;   // événements JSON en attente
   std::unique_ptr<IPhysicsWorld> physique; void synchroniserPhysique(bool terrain); Boite boiteDe(const Structure& s) const;
   std::unique_ptr<IaEscouade> ia;               // nul : tickIA ("ia": "simple")
-  std::unique_ptr<Strategie> strat;
+  std::unique_ptr<Strategie> strat; std::unique_ptr<Divisions> divisions; int prochainConvoi = 1;
   std::unique_ptr<Script> script; std::vector<std::pair<std::string, std::string>> aDiffuser; bool diffusion = false;
   std::string narratif = "arrivee"; int meteo = 0; float meteoIntensite = 0; int nbDetaillees = 0, nbMacro = 0;
 

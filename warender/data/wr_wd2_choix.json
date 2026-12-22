@@ -1,0 +1,24 @@
+{
+  "_doc": "Animations de Watch Dogs 2 à convertir. Tous les franchissements du catalogue sont ajoutés d'office. Les noms viennent du jeu ; famille, masque, boucle et rôle sont DÉCLARÉS.",
+  "squelette": "bf8ab221f3fc0d7b", "_squelette": "empreinte du modèle .xbg dont on lit le squelette : 69 os d'un homme debout. Les 58 os animés sont les mêmes dans tous les modèles d'homme",
+  "appui_vitesse": 0.8, "_appui_vitesse": "m/s, DÉCLARÉ, remplace celui de wr_declares.json : un pied posé reste sous 0,5 m/s dans ces clips, un pied levé dépasse 2",
+  "franchissements": true,
+  "clips": [
+    { "nom": "wd2_marche_fusil", "famille": "marche", "chemin": "animations/locomotion/walk/a00-000-00_walk_male_000f_combat_rifle.mab", "couche": "tactique", "boucle": true },
+    { "nom": "wd2_trot_fusil", "famille": "trot", "chemin": "animations/locomotion/jog/a00-000-00_jog_male_000f_stealth_rifle.mab", "couche": "tactique", "boucle": true },
+    { "nom": "wd2_course_fusil", "famille": "course", "chemin": "animations/locomotion/sprint/a00-000-00_sprint_male_000f_stealth_rifle.mab", "couche": "tactique", "boucle": true },
+    { "nom": "wd2_recharge_fusil", "famille": "recharge", "chemin": "animations/locomotion/ironsight/reload/a00-000-00_reload-gundown_male_000f_combat_rifle.mab", "couche": "tactique", "masque": ["torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "wd2_recharge_abri_g", "famille": "recharge", "chemin": "animations/locomotion/ironsight/reload/a00-000-00_reload-cover-left_male_000f_combat_rifle.mab", "couche": "tactique" },
+    { "nom": "wd2_recharge_abri_d", "famille": "recharge", "chemin": "animations/locomotion/ironsight/reload/a00-000-00_reload-cover-right_male_000f_combat_rifle.mab", "couche": "tactique" },
+    { "nom": "wd2_grenade_debout", "famille": "grenade", "chemin": "animations/locomotion/ironsight/a00-000-00_grnd-stand-throw-ironsight_male_000f_norm_rifle.mab", "couche": "tactique" },
+    { "nom": "wd2_grenade_abri", "famille": "grenade", "chemin": "animations/locomotion/ironsight/a00-000-00_grnd-cover-throw-ironsight_male_000f_norm_rifle.mab", "couche": "tactique" },
+    { "nom": "wd2_abri_vise_accroupi", "famille": "couverture", "chemin": "animations/locomotion/cover/a00-000-00_generic-cover-aim-crouch_mnpc_000f_norm_rifle.mab", "couche": "tactique" },
+    { "nom": "wd2_touche_torse", "famille": "touche", "chemin": "animations/locomotion/ai/bullet_hit/b00-000-00_stand-bullet-hit-reaction-torso-v1_mnpc_000f_combat_pisto.mab", "couche": "contextuelle" },
+    { "nom": "wd2_mort_jambe_avant", "famille": "mort", "chemin": "animations/locomotion/ai/death/a00-000-00_idle-death-left-leg_mnpc_000f_norm.mab", "couche": "contextuelle" },
+    { "nom": "wd2_mort_jambe_arriere", "famille": "mort", "chemin": "animations/locomotion/ai/death/a00-000-00_idle-death-left-leg_mnpc_180b_norm.mab", "couche": "contextuelle" },
+    { "nom": "wd2_mort_tete", "famille": "mort", "chemin": "animations/locomotion/ai/death/a00-000-00_idle-death-headshot_mnpc_045l_norm.mab", "couche": "contextuelle" },
+    { "nom": "wd2_radio", "famille": "radio", "chemin": "animations/locomotion/ai/reaction/b00-000-00_dispatch-to-search-radio-v1_mplyr_000f_r2r_rifle.mab", "couche": "tactique", "masque": ["torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "wd2_grimpe_220", "famille": "escalade", "chemin": "animations/locomotion/generic_interactions/a00-000-00_idle-max-220cm-climbup_male_000f_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_grimpe_140", "famille": "escalade", "chemin": "animations/locomotion/generic_interactions/a00-000-00_idle-min-140cm-climbup_male_000f_norm_nowep.mab", "couche": "contextuelle" }
+  ]
+}

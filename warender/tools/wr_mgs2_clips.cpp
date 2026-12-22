@@ -13,6 +13,8 @@
 #include <fstream>
 #include <sstream>
 
+#include "ecrire_poses.hpp"
+
 using namespace wr;
 using json = nlohmann::ordered_json;
 static bool lire(const std::string& p, std::string& s) { std::ifstream f(p, std::ios::binary); if (!f) return false; std::stringstream t; t << f.rdbuf(); s = t.str(); return true; }
@@ -37,8 +39,7 @@ int main(int argc, char** argv) {
 
   constexpr float FPS = 30; constexpr int PAS = int(mgs2::FPS / FPS);      // 30 i/s comme PES : une image source sur deux, sans rééchantillonnage
   json sortie = {{"format", "wr_anim.clips/1"}, {"clips", json::array()}};
-  struct Entree { char nom[64]; uint32_t images, position; }; static_assert(sizeof(Entree) == 72);
-  std::vector<std::pair<std::string, std::vector<int16_t>>> poses, rotations;
+  outils::Paquets poses, rotations;
   for (const json& c : J["clips"]) {
     const std::string nom = txt(c, "nom"); if (!c.contains("mouvement") || !c["mouvement"].is_number_integer() || nom.empty() || nom.size() > 63) return echec("choix : « nom » et « mouvement » attendus");
     const int im = c["mouvement"].get<int>(); if (im < 0 || size_t(im) >= M.size()) return echec(nom + " : mouvement hors de l'archive");
@@ -47,7 +48,7 @@ int main(int argc, char** argv) {
     const int n = (m.images + PAS - 1) / PAS; json root = json::array(); std::vector<int16_t> P, W; std::vector<anim::Point> pied[2]; mgs2::Point r0, r1; float bas = 9, manque[3] = {};
     for (int f = 0; f < n; ++f) { const mgs2::Pose src = mgs2::evaluer(S, m, float(1 + f * PAS)); mgs2::PoseCible p = mgs2::recaler(S, src, {}, joint);
       if (!cheminS.empty()) { const anim::PoseOs o = mgs2::versRotations(arm, S, src, p, joint); const anim::Monde w = anim::deployer(arm, o); for (size_t k = 0; k < 15; ++k) p.os[k] = w.p[size_t(anim::POINT_OS[k])];
-        for (const auto& q : o.q) for (float v : {q.x, q.y, q.z, q.w}) W.push_back(int16_t(std::lround(v * 32767))); for (float v : {o.bassin.x, o.bassin.y, o.bassin.z}) W.push_back(int16_t(std::lround(v * 1000))); } for (int g = 0; g < 3; ++g) manque[g] = std::max(manque[g], p.manque[size_t(g)]); if (f == 0) r0 = p.racine; r1 = p.racine;
+        outils::empiler(W, o); } for (int g = 0; g < 3; ++g) manque[g] = std::max(manque[g], p.manque[size_t(g)]); if (f == 0) r0 = p.racine; r1 = p.racine;
       for (const auto& q : p.os) for (float v : {q.x, q.y, q.z}) P.push_back(int16_t(std::lround(v * 1000)));
       for (int g = 0; g < 2; ++g) { const auto& q = p.os[g ? 8 : 5]; pied[g].push_back({q.x + p.racine.x, q.y, q.z + p.racine.z}); bas = std::min(bas, q.y); }
       const auto mm = [](float v) { return std::round(double(v) * 1000) / 1000; }; for (double v : {mm(p.racine.x - r0.x), mm(p.racine.z - r0.z), 0.0}) root.push_back(v); }
@@ -63,12 +64,6 @@ int main(int argc, char** argv) {
     sortie["clips"].push_back(std::move(j)); poses.emplace_back(nom, std::move(P)); rotations.emplace_back(nom, std::move(W)); }
   anim::Banque relu; const std::string s = sortie.dump(1); if (!anim::chargerUnifie(relu, s, e)) return echec("sortie refusée par wr_anim : " + e);
   std::ofstream f(pos[2], std::ios::binary); f << s; f.close(); if (!f) return echec(pos[2] + " : écriture impossible");
-  const auto ecrire = [](auto v, const char* magie, uint32_t nb, size_t mots, const std::string& chemin) {
-    std::sort(v.begin(), v.end());                                         // OsView cherche par dichotomie
-    std::ofstream g(chemin, std::ios::binary); const uint32_t h[4] = {2, uint32_t(v.size()), nb, 1000}; g.write(magie, 4); g.write(reinterpret_cast<const char*>(h), sizeof h); uint32_t at = 0;
-    for (const auto& [n, P] : v) { Entree x{}; std::memcpy(x.nom, n.data(), n.size()); x.images = uint32_t(P.size() / mots); x.position = at; at += uint32_t(P.size()); g.write(reinterpret_cast<const char*>(&x), sizeof x); }
-    for (const auto& [n, P] : v) g.write(reinterpret_cast<const char*>(P.data()), std::streamsize(P.size() * 2));
-    g.close(); return bool(g); };
-  if (!ecrire(poses, "PGOS", 15, 45, pos[3])) return echec(pos[3] + " : écriture impossible");
-  if (!cheminS.empty() && !ecrire(rotations, "PGAN", 20, 83, cheminA)) return echec(cheminA + " : écriture impossible");
+  if (!outils::ecrire(poses, "PGOS", 15, 45, pos[3])) return echec(pos[3] + " : écriture impossible");
+  if (!cheminS.empty() && !outils::ecrire(rotations, "PGAN", 20, 83, cheminA)) return echec(cheminA + " : écriture impossible");
 }

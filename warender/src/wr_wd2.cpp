@@ -29,19 +29,21 @@ const Entree* trouver(const std::vector<Entree>& e, uint64_t nom) {
   const auto i = std::lower_bound(e.begin(), e.end(), nom, [](const Entree& a, uint64_t n) { return a.nom < n; }); return i != e.end() && i->nom == nom ? &*i : nullptr;
 }
 
-// Bloc LZ4 avec trois différences : un entier variable en tête (octets produits à partir de la dernière zone sûre) ; un décalage ≥ 0xE000 porte un
-// troisième octet (poids 2^13) ; dans cette dernière zone, la fin peut être brute, précédée ou non d'un octet.
-// Relevé sur les fichiers : 87 blocs sur 74 178 (common, patch, patch2) ne suivent pas ces règles et sont refusés. La fin brute est reconnue à sa longueur.
+// Bloc LZ4 avec trois différences : un entier variable en tête (taille de la dernière zone) ; un décalage ≥ 0xE000 porte un troisième octet (poids 2^13) ;
+// décompression sur place. L'entrée est posée à la fin du tampon de sortie : dans la dernière zone, dès que l'écriture rattrape la lecture (il reste au
+// moins autant d'octets à lire qu'à écrire), les octets restants sont déjà à leur place et la fin du bloc est brute.
 bool decompresser(std::span<const uint8_t> s, size_t taille, std::vector<uint8_t>& d) {
   const size_t n = s.size(); size_t i = 0, fin = 0; d.clear(); if (taille > (1u << 30)) return false; d.reserve(taille);
   for (int k = 0;; k += 7) { if (i >= n || k > 28) return false; const uint8_t c = s[i++]; fin |= size_t(c & 127) << k; if (!(c & 128)) break; }
   const auto suite = [&](size_t& l) { uint8_t c; do { if (i >= n) return false; c = s[i++]; l += c; } while (c == 255); return true; };
+  const auto rattrape = [&] { const size_t r = n - i, m = taille - d.size(); if (d.size() + fin <= taille || r < m) return false; d.insert(d.end(), s.end() - std::ptrdiff_t(m), s.end()); return true; };
   while (i < n) {
-    if (d.size() + fin > taille) { const size_t r = n - i, m = taille - d.size(); if (r == m || r == m + 1) { d.insert(d.end(), s.end() - std::ptrdiff_t(m), s.end()); return true; } }
+    if (rattrape()) return true;
     const uint8_t t = s[i++]; size_t l = t >> 4, m = t & 15; if (l == 15 && !suite(l)) return false;
     if (l > n - i || l > taille - d.size()) return false;
     d.insert(d.end(), s.begin() + std::ptrdiff_t(i), s.begin() + std::ptrdiff_t(i + l)); i += l;
     if (i == n) break;
+    if (rattrape()) return true;
     if (n - i < 2) return false;
     size_t o = s[i] | size_t(s[i + 1]) << 8; i += 2;
     if (o >= 0xE000) { if (i >= n) return false; o += size_t(s[i++]) << 13; }
@@ -75,5 +77,9 @@ bool lireNomFranchissement(const std::string& chemin, NomFranchissement& r) {
   if (n.entree.empty() || !n.obstacleCm) return false;
   if (n.sortie.empty()) n.sortie = n.entree;
   r = std::move(n); return true;
+}
+
+std::string nomClip(const std::string& chemin) {
+  const size_t s = chemin.find_last_of("\\/") + 1, a = chemin.find('_', s), z = chemin.find('_', a == std::string::npos ? a : a + 1); return a == std::string::npos ? "wd2_" + chemin.substr(s) : "wd2_" + chemin.substr(a + 1, z == std::string::npos ? z : z - a - 1);
 }
 }  // namespace wr::wd2

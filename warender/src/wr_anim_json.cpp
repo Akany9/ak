@@ -182,7 +182,8 @@ bool chargerFranchissements(std::vector<Franchissement>& f, const Banque& b, con
   for (const json& j : J["franchissements"]) { Franchissement x;
     if (!j.is_object() || !texte(j, "nom", x.nom) || x.nom.empty() || !texte(j, "variante", x.variante) || !entier(j, "allure_entree", x.allureEntree) || !entier(j, "allure_sortie", x.allureSortie) || !entier(j, "obstacle_cm", x.obstacleCm) || !entier(j, "descente_cm", x.descenteCm)
         || x.allureEntree < 0 || x.allureEntree > 4 || x.allureSortie < 0 || x.allureSortie > 4 || x.obstacleCm < 0 || x.descenteCm < 0) { err = "franchissement " + std::to_string(v.size()) + " illisible"; return false; }
-    x.clip = b.trouver(x.nom); v.push_back(std::move(x)); }
+    std::string clip = x.nom; if (j.contains("clip") && (!texte(j, "clip", clip) || clip.empty())) { err = x.nom + " : « clip » illisible"; return false; }
+    x.clip = b.trouver(clip); v.push_back(std::move(x)); }
   f = std::move(v); return true;
 }
 

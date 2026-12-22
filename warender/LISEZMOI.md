@@ -126,20 +126,24 @@ build_wr/wr_anim_unifier donnees/gameplay/clips_jeu.json clips_unifies.json --aj
 
 Recalage : directions de la source, longueurs de la cible, chevilles placées par IK deux os, main gauche gardée à sa place sur l'arme. Avec `--squelette`, `mgs2_anim.bin` donne aussi les rotations des 20 os (« PGAN » v2, comme `anim_clips.bin`) : orientation et torsion prises sur MGS2, et les positions en sont recalculées. Doigts et orientation fine des mains : à vérifier sur le maillage.
 
-**Watch Dogs 2 : catalogue, sans mouvement.**
+**Watch Dogs 2 : catalogue et mouvements.**
 
 ```sh
 build_wr/wr_wd2_extrait --catalogue noms.txt wd2_catalogue.json san_francisco_preload.fat san_francisco_preload.dat
+build_wr/wr_wd2_clips warender/data/wr_wd2_choix.json noms.txt squelette.glb wd2_clips.json wd2_poses.bin wd2_anim.bin san_francisco_preload.fat san_francisco_preload.dat --declares warender/data/wr_declares.json
 ```
 
-`noms.txt` est la liste des chemins `.mab` relevés dans les archives. Le catalogue (non versionné) donne 24 franchissements : allure d'entrée et de sortie, obstacle de 100 ou 200 cm, descente de 300 cm, figure, durée (56 à 133 images à 30 par seconde, soit 1,9 à 4,4 s). Sans le `.dat`, mettre `-` : tout sauf la durée. `choisirFranchissement` retient le geste adapté ; avec `jouables`, seulement parmi les clips présents dans la banque.
+`noms.txt` est la liste des chemins `.mab` relevés dans les archives. Le catalogue donne 24 franchissements : allure d'entrée et de sortie, longueur de 100 ou 200 cm, descente de 300 cm, figure, durée (1,9 à 4,4 s), et `clip`, le nom sous lequel `wr_wd2_clips` écrit le mouvement. `choisirFranchissement` retient le geste adapté ; avec `jouables`, seulement parmi les clips présents dans la banque.
 
-- **EXTRAIT** : ce que disent les noms, leur présence dans l'archive, et la durée des 24 clips (en-tête `.mab`).
-- **DÉDUIT** : « 100cm-long » pris comme longueur de l'obstacle ; sans allure de sortie dans le nom, celle d'entrée.
-- **DÉCLARÉ** : sprint = allure 4, jog = 3 ; descente à partir de 1,5 m.
-- **INCONNU** : appuis, marqueurs et fenêtre d'annulation des franchissements. Ils attendent le décodage des pistes.
+`wr_wd2_clips` convertit les franchissements et 16 clips choisis (marche, trot, course, recharges, grenades, abri, blessure, morts, radio, escalades). Chaque clip porte `root`, ses appuis, sa provenance et, pour un franchissement, `obstacle` : où il se trouve par rapport au départ. Rien de ce qu'il écrit n'est à versionner.
 
-`wr_wd2_extrait` lit aussi les index `.fat` v11, retrouve un fichier par son chemin et décompresse LZ4LW. 336 des 39 036 fichiers compressés de `san_francisco_preload` sont refusés par la décompression (cause non trouvée, aucun franchissement concerné). Il reste un obstacle au mouvement : le corps des `.mab` n'est pas décodé. L'en-tête l'est en partie (durée, 30 images par seconde, 58 os, sections), mais les pistes sont un flux de bits dont la quantification n'est pas connue : rien n'est décodé à l'aveugle. Le squelette de référence reste aussi à trouver.
+- **EXTRAIT** : 12 871 `.mab` sur 12 871 se lisent (clés, rotations, translations, racine) ; les os portent le CRC32 de leur nom ; le squelette vient d'un modèle `.xbg`. Durée, présence et sens des noms.
+- **MESURÉ** : appuis, d'après l'orteil de la source ; glissement de la cheville pendant un appui : 1 à 167 mm avant le verrou des pieds, le plus fort sur les plongeons et les sprints ; but d'IK manqué de 8 mm au plus.
+- **DÉDUIT** : « 100cm-long » pris comme longueur de l'obstacle ; sans allure de sortie dans le nom, celle d'entrée ; l'obstacle à l'origine du clip.
+- **DÉCLARÉ** : sprint = allure 4, jog = 3 ; descente à partir de 1,5 m ; seuil d'appui de 0,8 m/s ; famille, couche et masque des 16 clips.
+- **ABSENT** : fenêtre d'annulation. Les deux dernières sections des `.mab` (marqueurs) ne sont pas interprétées, les clips additifs (`_add`) pas convertis, les doigts pas repris.
+
+`wr_wd2_extrait` lit aussi les index `.fat` v11, retrouve un fichier par son chemin et décompresse LZ4LW : aucun refus sur les 44 006 fichiers compressés de `san_francisco_preload` et `common`.
 
 ## IA de combat (`wr_combat`)
 

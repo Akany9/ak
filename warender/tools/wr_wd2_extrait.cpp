@@ -31,7 +31,7 @@ static int catalogue(int argc, char** argv) {
   const auto allure = [](const std::string& a) { return a == "sprint" ? 4 : a == "jog" ? 3 : 0; };   // DÉCLARÉ
   nlohmann::ordered_json J = {{"format", "wr_wd2.catalogue/1"}, {"franchissements", nlohmann::ordered_json::array()}}; size_t dates = 0;
   for (const auto& [chemin, n] : N) for (Archive& a : A) { const Entree* e = trouver(a.e, hacher(chemin)); if (!e) continue;
-    nlohmann::ordered_json j = {{"nom", n.nom}, {"allure_entree", allure(n.entree)}, {"allure_sortie", allure(n.sortie)}, {"obstacle_cm", n.obstacleCm}, {"descente_cm", n.descenteCm}, {"variante", n.variante}, {"posture", n.posture}, {"arme", n.arme}, {"archive", a.nom}};
+    nlohmann::ordered_json j = {{"nom", n.nom}, {"clip", nomClip(chemin)}, {"allure_entree", allure(n.entree)}, {"allure_sortie", allure(n.sortie)}, {"obstacle_cm", n.obstacleCm}, {"descente_cm", n.descenteCm}, {"variante", n.variante}, {"posture", n.posture}, {"arme", n.arme}, {"archive", a.nom}};
     std::vector<uint8_t> o; bool echec = false; EnteteMab m;
     if (a.dat && lire(a.d, *e, o, echec) && !echec && lireEnteteMab(o, m, err)) { j["images"] = m.images; j["fps"] = m.fps; ++dates; }
     J["franchissements"].push_back(std::move(j)); break; }

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 using namespace wr; using V = std::vector<uint8_t>;
 static int total = 0, echecs = 0;
@@ -61,7 +62,10 @@ static void testWD2() {
   V o; const V simple = {9, 0x32, 'a', 'b', 'c', 3, 0, 0x20, 'x', 'y'};   // 3 lettres, copie de 6 à −3, fin de 2 lettres
   VERIFIER(decompresser(simple, 11, o) && std::string(o.begin(), o.end()) == "abcabcabcxy", "LZ4LW : littéraux, copie, fin à jeton"); const V brut = {11, 0x32, 'a', 'b', 'c', 3, 0, 'x', 'y'}; VERIFIER(decompresser(brut, 11, o) && std::string(o.begin(), o.end()) == "abcabcabcxy", "LZ4LW : fin brute");
   V loin = {0, 0xF0}; const size_t N = 70000; for (size_t r = N - 15;; r -= 255) { if (r < 255) { loin.push_back(uint8_t(r)); break; } loin.push_back(255); } for (size_t i = 0; i < N; ++i) loin.push_back(uint8_t(i * 31 >> 3)); loin.insert(loin.end(), {0x60, 0xE1, 1}); loin.insert(loin.end(), {0x10, 'z'});   // décalage 0xE160 + 2^13 = 65888
-  VERIFIER(decompresser(loin, N + 5, o) && o[N] == uint8_t((N - 65888) * 31 >> 3) && o.back() == 'z', "LZ4LW : décalage de plus de 64 Ko sur trois octets"); VERIFIER(!decompresser(simple, 15, o) && !decompresser(simple, 10, o), "taille finale inexacte refusée");
+  VERIFIER(decompresser(loin, N + 5, o) && o[N] == uint8_t((N - 65888) * 31 >> 3) && o.back() == 'z', "LZ4LW : décalage de plus de 64 Ko sur trois octets"); VERIFIER(!decompresser(simple, 15, o), "taille finale jamais atteinte : refusé");
+  const V place = {11, 0x62, 'a', 'b', 'c', 'd', 'e', 'f', 6, 0, 'x', 'y', 'z'};   // 6 lettres, copie de 6, puis 3 octets restent à écrire et 3 à lire
+  VERIFIER(decompresser(place, 15, o) && std::string(o.begin(), o.end()) == "abcdefabcdefxyz", "LZ4LW : la sortie rattrape l'entrée, reste brut"); const V milieu = {7, 0x60, 'a', 'b', 'c', 'd', 'e', 'f', 'g'};
+  VERIFIER(decompresser(milieu, 7, o) && std::string(o.begin(), o.end()) == "abcdefg", "LZ4LW : rattrapée au milieu d'un jeton, après ses littéraux");
   bool sain = true; for (size_t n = 0; n < simple.size(); ++n) sain &= !decompresser(std::span(simple).first(n), 11, o) || o.size() == 11; VERIFIER(sain, "flux coupé : refus sans plantage");
   V f(28); std::memcpy(f.data(), "5TAF", 4); mets(f, 4, 11u); mets(f, 24, 1u); const uint64_t h = hacher("a\\b.mab"); mets(f, 28, h); mets(f, 36, uint32_t(2u << 30 | 77)); mets(f, 40, 0x40000001u); mets(f, 44, uint32_t(500 << 2 | 2)); std::vector<Entree> E;
   VERIFIER(lireFat(f, E, e) && trouver(E, h) && E[0].position == 0x100000006ull && E[0].stocke == 77 && E[0].taille == 500 && E[0].compresse && !trouver(E, h + 1), ".fat : position au-delà de 4 Go, tailles, recherche"); f.resize(40); VERIFIER(!lireFat(f, E, e), ".fat tronqué refusé");
@@ -72,4 +76,46 @@ static void testMab() {
   VERIFIER(lireNomFranchissement("a00-000-00_vaultover-100cm-jog-300cm-climbdown_male_000f_norm_nowep.mab", n) && n.obstacleCm == 100 && n.descenteCm == 300 && n.sortie == "jog", "nom : descente de 300 cm"); VERIFIER(lireNomFranchissement("b07-008-06_vaultover-sprint-200cm-long-handstand_male_000f_norm_nowep.mab", n) && n.variante == "handstand", "nom : figure reconnue");
   VERIFIER(!lireNomFranchissement("a00-000-00_walk_male_000f_norm_nowep.mab", n) && !lireNomFranchissement("vaultover", n) && !lireNomFranchissement("", n) && !lireNomFranchissement("b00-000-00_vaultover-kong_mplyr_000f_norm_nowep.mab", n), "autres noms, ou sans dimension : ignorés");
 }
-int main() { testMGS2(); testWD2(); testMab(); std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0; }
+
+// Un squelette d'homme et un .mab fabriqués : la racine avance de 2 m, la cuisse gauche tourne de 90°, le bassin monte de 10 cm.
+struct Ecrit { V b; size_t i = 0; void bits(uint32_t v, int n) { for (int k = 0; k < n; ++k, ++i) { if (i % 8 == 0) b.push_back(0); b.back() = uint8_t(b.back() | (v >> k & 1) << (i & 7)); } } };
+struct NoeudTest { const char* nom; int parent; float t[3]; };
+static const NoeudTest HOMME[] = {{"homme", -1, {0, 0, 0}}, {"Pelvis", 0, {0, 0, 1}}, {"L Thigh", 1, {-0.1f, 0, 0}}, {"L Calf", 2, {0, 0, -0.45f}}, {"L Foot", 3, {0, 0, -0.45f}}, {"R Thigh", 1, {0.1f, 0, 0}}, {"R Calf", 5, {0, 0, -0.45f}}, {"R Foot", 6, {0, 0, -0.45f}},
+  {"Spine", 1, {0, 0, 0.1f}}, {"Spine2", 8, {0, 0, 0.2f}}, {"Neck", 9, {0, 0, 0.25f}}, {"Head", 10, {0, 0, 0.1f}}, {"L Clavicle", 9, {-0.05f, 0, 0.2f}}, {"L UpperArm", 12, {-0.15f, 0, 0}}, {"L Forearm", 13, {-0.28f, 0, 0}}, {"L Hand", 14, {-0.27f, 0, 0}},
+  {"R Clavicle", 9, {0.05f, 0, 0.2f}}, {"R UpperArm", 16, {0.15f, 0, 0}}, {"R Forearm", 17, {0.28f, 0, 0}}, {"R Hand", 18, {0.27f, 0, 0}}};
+static V xbg() {
+  V b(20); std::memcpy(b.data(), "MOEG", 4); mets(b, 16, uint32_t(std::size(HOMME))); uint16_t rang = 0;
+  for (const NoeudTest& n : HOMME) { const size_t p = b.size(), l = std::strlen(n.nom) + 1; b.resize(p + 56 + ((l + 3) & ~size_t(3))); mets(b, p, 100u); for (size_t k = 0; k < 3; ++k) { mets(b, p + 4 + 4 * k, n.t[k]); mets(b, p + 16 + 4 * k, 1.f); } mets(b, p + 40, 1.f);
+    mets(b, p + 44, uint16_t(n.parent < 0 ? 0xffff : n.parent)); mets(b, p + 46, ++rang); mets(b, p + 48, wd2::crc32(n.nom)); mets(b, p + 52, uint32_t(l)); std::memcpy(&b[p + 56], n.nom, l); }
+  return b;
+}
+static uint32_t c16(float v) { return uint32_t(std::lround(v * 32767) + 32768); }
+static V mab() {   // 11 images, 3 clés (0, 4, 10) ; os : bassin (translation animée), cuisse gauche (rotation animée sur 8 bits), « L Calf » constant
+  V b(0x78); mets(b, 0, 0x46AFu); mets(b, 40, 10 / 30.f); mets(b, 44, 30.f); const uint16_t n[8] = {3, 1, 2, 2, 0, 1, 1, 2}; for (size_t i = 0; i < 8; ++i) mets(b, 0x30 + 2 * i, n[i]);
+  uint32_t o[14] = {}; for (const char* s : {"Pelvis", "L Thigh", "L Calf"}) mets(b, b.size(), wd2::crc32(s)); for (int f : {0x70, 0x17, 0x30}) b.push_back(uint8_t(f));
+  const auto debut = [&](size_t k) { while (b.size() & 3) b.push_back(0); o[k] = uint32_t(b.size() - 16); }; const auto flux = [&](const Ecrit& e) { mets(b, b.size(), 8u); mets(b, b.size(), uint32_t(8 + e.b.size())); b.insert(b.end(), e.b.begin(), e.b.end()); };
+  debut(1); for (int t : {0, 4, 10}) mets(b, b.size(), uint16_t(t)); debut(2); mets(b, b.size(), uint32_t(6554) << 8 | 16); mets(b, b.size(), uint32_t(3604) << 8 | 10);   // 2 m ; 1,1 m
+  const float r = std::sqrt(0.5f); { Ecrit e; e.bits(7 | 2 << 4, 6); e.bits(c16(0), 16); e.bits(c16(r), 16); e.bits(c16(0), 16); debut(3); flux(e); }   // debout, face à +z ; z omis
+  { Ecrit e; e.bits(3, 3); e.bits(c16(0), 16); e.bits(c16(0), 16); e.bits(128 << 8 | 127, 16); e.bits(0, 16); e.bits(65279, 16); debut(4); flux(e); }                    // deux clés seulement : arrêt à l'image 4
+  debut(5); for (int k = 0; k < 2; ++k) for (uint16_t x : {uint16_t(0xBFFF), uint16_t(0xBFFF), uint16_t(0x3FFF)}) mets(b, b.size(), x);                                   // identités
+  { Ecrit e; e.bits(6 | 3 << 4, 6); e.bits(91 << 8 | 127, 16); for (uint32_t v : {0u, 0u, 253u}) e.bits(v, 8); e.bits(c16(0), 16); e.bits(c16(0), 16); debut(7); flux(e); }   // x de 0 à 0,708 : quart de tour
+  { Ecrit e; e.bits(3, 3); e.bits(c16(0), 16); e.bits(c16(0), 16); e.bits(12 << 8 | 243, 16); for (uint32_t v : {0u, 0u, 990u}) e.bits(v, 10); debut(8); flux(e); }        // z de 1,005 à 1,105 m
+  o[12] = 2; for (size_t i = 0; i < 14; ++i) mets(b, 0x40 + 4 * i, o[i]); return b;
+}
+static void testMouvement() {
+  using namespace wr::wd2; std::string e; VERIFIER(crc32("Pelvis") == 0xB021FD58u, "os : empreinte = CRC32 du nom"); std::vector<Noeud> s; const V X = xbg(); VERIFIER(lireSquelette(X, s, e) && s.size() == std::size(HOMME) && s[4].nom == "L Foot" && s[4].parent == 3 && pres(s[4].t.z, -0.45f), ".xbg : noms, parents, décalages");
+  V faux = X; faux[20 + 56] ^= 1; std::vector<Noeud> vide; VERIFIER(!lireSquelette(faux, vide, e) && vide.empty() && !lireSquelette(V(X.begin(), X.end() - 40), vide, e), ".xbg : nom altéré ou fichier coupé refusé");
+  Mab m; const V B = mab(); VERIFIER(lireMab(B, m, e) && m.cles == std::vector<int>({0, 4, 10}) && m.os.size() == 3 && m.os[1].q.size() == 3 && m.os[0].t.size() == 3 && m.os[2].q.size() == 1, ".mab : clés, pistes animées et constantes"); if (m.cles.empty()) return;
+  const PoseMab a = evaluer(s, m, 0), c = evaluer(s, m, 2), z = evaluer(s, m, 10);
+  VERIFIER(pres(a.racine.z, 0) && pres(c.racine.z, 1) && pres(evaluer(s, m, 4).racine.z, 2) && pres(z.racine.z, 2), ".mab : racine linéaire entre deux clés, puis tenue sur sa dernière valeur");
+  VERIFIER(pres(a.p[1].y, 1.005f, 5e-3f) && pres(z.p[1].y, 1.105f, 5e-3f), ".mab : translation du bassin en mètres"); VERIFIER(pres(a.p[3].y, a.p[2].y - 0.45f) && pres(z.p[3].y, z.p[2].y, 0.01f) && pres(std::fabs(z.p[3].z - z.p[2].z), 0.45f, 0.01f), ".mab : quart de tour de la cuisse");
+  V t = B; mets(t, 0x30, uint16_t(4)); VERIFIER(!lireMab(t, m, e) && m.os.size() == 3, ".mab incohérent refusé, résultat précédent intact"); bool sain = true; for (size_t n = 0; n < B.size(); ++n) { Mab u; sain &= !lireMab(std::span(B).first(n), u, e) || n + 4 > B.size(); } for (size_t n = 0; n < B.size(); ++n) { V u = B; u[n] ^= 0x5A; Mab w; lireMab(u, w, e); } VERIFIER(sain, ".mab coupé ou altéré à tout octet : refus sans plantage");
+  // Recalage : même arbre que TYRANNY, membres plus courts, bras en croix.
+  using namespace wr::anim; Armature A; A.parent = {-1, 0, 1, 2, 3, 1, 5, 6, 0, 8, 9, 10, 9, 12, 13, 14, 9, 16, 17, 18};
+  A.t = {Point{}, {0, -0.12f, 0}, {0.09f, -0.02f, 0}, {0, -0.42f, 0}, {0, -0.42f, 0}, {-0.09f, -0.02f, 0}, {0, -0.42f, 0}, {0, -0.42f, 0}, {}, {0, 0.17f, 0}, {0, 0.27f, 0}, {0, 0.1f, 0}, {0.1f, 0.2f, 0}, {0.1f, 0, 0}, {0.29f, 0, 0}, {0.21f, 0, 0}, {-0.1f, 0.2f, 0}, {-0.1f, 0, 0}, {-0.29f, 0, 0}, {-0.21f, 0, 0}};
+  Recalage r; VERIFIER(preparer(s, A, 0.085f, r, e) && pres(r.jambes, 0.84f / 0.9f), "recalage : os trouvés par leur nom, rapport des jambes"); std::vector<Noeud> sans = s; sans[11].nom = "Tete"; VERIFIER(!preparer(sans, A, 0.085f, r, e), "recalage : os manquant signalé");
+  const PoseRecalee p = recaler(r, A, a), q = recaler(r, A, z); const auto M = deployer(A, p.pose), N = deployer(A, q.pose);
+  VERIFIER(pres(p.lacet, 0) && M.p[CUISSE_G].x > 0.08f && M.p[MAIN_G].x > 0.5f && M.p[CRANE].y > M.p[COU].y, "recalage : face à +z, gauche en +x, tête en haut"); VERIFIER(p.pose.bassin.x == 0 && p.pose.bassin.z == 0 && pres(q.racine.z - p.racine.z, 2, 0.01f), "recalage : bassin sur place, déplacement à part");
+  VERIFIER(p.manque[1] < 2e-3f && pres(M.p[PIED_D].x, a.p[7].x - p.racine.x, 3e-3f), "recalage : cheville là où la source la pose"); VERIFIER(N.p[TIBIA_G].z > 0.35f || N.p[TIBIA_G].z < -0.35f, "recalage : la cuisse suit la source");
+}
+int main() { testMGS2(); testWD2(); testMab(); testMouvement(); std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0; }

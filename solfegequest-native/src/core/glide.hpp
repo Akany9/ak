@@ -72,4 +72,43 @@ bool toNext(std::vector<N>& ns, int i, float startFrac = 0.6f) {
     return true;
 }
 
+// Slide d'accord à la guitare (barré déplacé) : chaque accord des notes choisies (notes qui commencent ensemble)
+// glisse en bloc, de l'intervalle entre sa basse et celle de l'accord suivant de la région. Rend le nombre de notes.
+template <class N>
+int chordSlide(std::vector<N>& ns, const std::vector<int>& sel, float startFrac = 0.78f, uint8_t curve = Linear) {
+    int changed = 0;
+    std::vector<int> done;
+    for (int i : sel) {
+        if (i < 0 || i >= int(ns.size()) || std::find(done.begin(), done.end(), i) != done.end()) continue;
+        const double t0 = ns[size_t(i)].t;
+        std::vector<int> grp;
+        for (int k : sel)
+            if (k >= 0 && k < int(ns.size()) && std::fabs(ns[size_t(k)].t - t0) < 1e-6) grp.push_back(k);
+        done.insert(done.end(), grp.begin(), grp.end());
+        int low = grp[0];
+        double end = 0;
+        for (int k : grp) {
+            if (ns[size_t(k)].m < ns[size_t(low)].m) low = k;
+            end = std::max(end, ns[size_t(k)].t + ns[size_t(k)].d);
+        }
+        // accord suivant : premières notes qui commencent après celui-ci (au plus deux temps après sa fin)
+        double tn = 1e18;
+        for (auto& n : ns)
+            if (n.t > t0 + 1e-6 && n.t <= end + 2.0) tn = std::min(tn, n.t);
+        if (tn > 1e17) continue;
+        int nlow = -1;
+        for (int k = 0; k < int(ns.size()); ++k)
+            if (std::fabs(ns[size_t(k)].t - tn) < 1e-6 && (nlow < 0 || ns[size_t(k)].m < ns[size_t(nlow)].m)) nlow = k;
+        const float iv = float(ns[size_t(nlow)].m - ns[size_t(low)].m);
+        if (iv == 0) continue;
+        for (int k : grp) {
+            ns[size_t(k)].gl = iv;
+            ns[size_t(k)].gs = startFrac;
+            ns[size_t(k)].gc = curve;
+            ++changed;
+        }
+    }
+    return changed;
+}
+
 }  // namespace sq::glide

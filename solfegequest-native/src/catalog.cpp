@@ -87,6 +87,49 @@ void Catalog::load() {
             pt.fx = j.contains("fx") ? j["fx"] : json::object();
             if (inst(pt.inst)) patches.push_back(pt);
         }
+    // guitares électriques : sons de styles (ampli, pédales, égaliseur), à combiner avec les slides du piano roll
+    {
+        auto amp = [](const char* type, float gain, float tone, float dist, float rev, float echo = 0, float echot = 0.4f) {
+            return json{{"on", true}, {"type", type}, {"p", {{"gain", gain}, {"tone", tone}, {"dist", dist}, {"rev", rev}, {"echo", echo}, {"echot", echot}}}};
+        };
+        auto ped = [](const char* type, json p) { return json{{"type", type}, {"on", true}, {"p", p}}; };
+        auto eq = [](float low, float mid, float high) { return json{{"low", low}, {"mid", mid}, {"midf", 0.5}, {"high", high}, {"lowcut", 0.1}}; };
+        struct G { const char* n; const char* inst; json p, fx; };
+        const G gs[] = {
+            {"Électrique — Merseybeat 60s (type Beatles)", "eclean", {{"bright", 0.6}},
+             {{"amp", amp("british", 0.3f, 0.6f, 0, 0.2f)}, {"comp", 0.25}, {"eq", eq(0, 1.5f, 1)}}},
+            {"Électrique — Jangle 12 cordes (type The Hollies)", "eclean", {{"bright", 0.75}},
+             {{"amp", amp("clean", 0.35f, 0.7f, 0, 0.25f)},
+              {"pedals", {ped("octave", {{"mix", 0.32}, {"tone", 0.6}, {"level", 0.6}}), ped("chorus", {{"rate", 0.2}, {"depth", 0.3}, {"mix", 0.35}})}},
+              {"comp", 0.3}}},
+            {"Électrique — Rock'n'roll crunch (type Rolling Stones)", "edrive", {{"drive", 0.35}, {"bright", 0.55}},
+             {{"amp", amp("british", 0.6f, 0.55f, 0.2f, 0.12f)}, {"pedals", {ped("drive", {{"drive", 0.35}, {"tone", 0.55}, {"level", 0.55}})}}}},
+            {"Électrique — Thrash métal (type Metallica)", "edrive", {{"drive", 0.9}, {"bright", 0.45}},
+             {{"amp", amp("stack", 0.85f, 0.45f, 0.7f, 0.05f)},
+              {"pedals", {ped("drive", {{"drive", 0.2}, {"tone", 0.7}, {"level", 0.6}}), ped("comp", {{"amount", 0.45}, {"level", 0.55}})}},
+              {"eq", eq(3, -5, 2)}}},
+            {"Électrique — Soul / Motown", "eclean", {{"bright", 0.55}},
+             {{"amp", amp("clean", 0.3f, 0.55f, 0, 0.2f)}, {"pedals", {ped("trem", {{"rate", 0.5}, {"depth", 0.35}})}}, {"comp", 0.3}}},
+            {"Électrique — Jazz (archtop chaud)", "eclean", {{"bright", 0.25}},
+             {{"amp", amp("clean", 0.3f, 0.3f, 0, 0.18f)}, {"eq", eq(2, 0, -4)}}},
+            {"Électrique — Rumba (catalane / congolaise)", "eclean", {{"bright", 0.65}},
+             {{"amp", amp("clean", 0.35f, 0.65f, 0, 0.3f, 0.2f, 0.3f)}, {"pedals", {ped("chorus", {{"rate", 0.3}, {"depth", 0.25}, {"mix", 0.3}})}}}},
+            {"Électrique — Cuba (son, tres électrique)", "eclean", {{"bright", 0.7}},
+             {{"amp", amp("clean", 0.4f, 0.7f, 0, 0.22f)},
+              {"pedals", {ped("octave", {{"mix", 0.45}, {"tone", 0.6}, {"level", 0.6}}), ped("chorus", {{"rate", 0.25}, {"depth", 0.2}, {"mix", 0.25}})}}}},
+            {"Électrique — Tango (nuevo)", "eclean", {{"bright", 0.4}},
+             {{"amp", amp("clean", 0.3f, 0.45f, 0, 0.35f)}, {"pedals", {ped("delay", {{"time", 0.3}, {"fb", 0.25}, {"mix", 0.15}, {"tone", 0.45}})}}}},
+        };
+        for (auto& g : gs) {
+            Patch pt;
+            pt.cat = "guitare";
+            pt.name = g.n;
+            pt.inst = g.inst;
+            pt.p = g.p;
+            pt.fx = g.fx;
+            if (inst(pt.inst)) patches.push_back(pt);
+        }
+    }
     if (d.contains("loopStyles"))
         for (auto& j : d["loopStyles"])
             loopStyles.push_back({j.value("id", ""), j.value("n", ""), j.value("from", ""), j.value("mode", "maj"), j.value("info", ""), j.value("bpm", 110.0)});

@@ -17,7 +17,7 @@ static int fails = 0;
         }                                               \
     } while (0)
 
-struct N { double t, d; int m; float gl = 0, gs = 0.5f; };
+struct N { double t, d; int m; float gl = 0, gs = 0.5f; uint8_t gc = 0; };
 
 int main() {
     // 1. formes : bornes 0 → 1, monotones
@@ -44,6 +44,13 @@ int main() {
     CHECK(nextIdx(ns, 2) == 3, "Ré → Sol grave");
     CHECK(!toNext(ns, 3), "trop loin : pas de suivante");
     CHECK(nextIdx(ns, 4) == -1, "dernière note");
+    // 5. slide d'accord : le barré La (45 52 57) glisse vers Do (48 55 60) : +3 pour les trois notes
+    {
+        std::vector<N> c = {{0, 2, 45}, {0, 2, 52}, {0, 2, 57}, {2, 2, 48}, {2, 2, 55}, {2, 2, 60}};
+        int n = chordSlide(c, {0, 1, 2});
+        CHECK(n == 3 && c[0].gl == 3 && c[1].gl == 3 && c[2].gl == 3 && c[3].gl == 0, "slide d'accord en bloc");
+        CHECK(chordSlide(c, {3, 4, 5}) == 0, "dernier accord : rien à rejoindre");
+    }
     if (fails) { std::fprintf(stderr, "%d échec(s)\n", fails); return 1; }
     std::puts("glide : OK");
     return 0;

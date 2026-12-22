@@ -515,6 +515,7 @@ void App::playlistPanel() {
             if (ImGui::InvisibleButton("cbar", ImVec2(8 * s, rowH))) openTrackColor(t.id);
             tooltip("Couleur de la piste (cliquer pour changer)");
             ImGui::SetCursorScreenPos(ImVec2(a.x + 8 * s, a.y));
+            ImGui::SetNextItemAllowOverlap();   // les boutons M / S / R, le volume et le pan posés dessus reçoivent leurs clics
             ImGui::InvisibleButton("hd", ImVec2(headW - 8 * s, rowH));
             if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) doc.selTrack = t.id;
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -854,6 +855,7 @@ void App::playlistPanel() {
     static struct { int type = 0; std::string rid; double grab = 0, s0 = 0, len0 = 0; int t0 = 0; } drag;
     struct Orig { std::string rid; double s; int t; };
     static std::vector<Orig> dragOrig;
+    static double pendSeek = -1;   // nouvelle position de lecture, appliquée au relâchement
     static ImVec2 marq0;
     static std::set<std::string> marqBase;
     const bool kCtrl = ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper, kShift = ImGui::GetIO().KeyShift;
@@ -922,10 +924,23 @@ void App::playlistPanel() {
         }
     }
     if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        if (drag.type == 4) {   // tête de lecture : aimantée aux marqueurs, balayage audio des notes traversées
-            double prev = au.position(), nb = montage_ui::magnet(*this, std::max(0.0, snapDown(mBeat, 0.25)), ppb);
-            au.seek(nb);
-            montage_ui::scrub(*this, prev, nb);
+        if (drag.type == 4) {   // tête de lecture : aimantée aux marqueurs
+            // l'écran suit la tête quand on la pousse contre un bord
+            const float edge = 36 * s;
+            if (mp.x > wp.x + ws.x - edge) ImGui::SetScrollX(ImGui::GetScrollX() + std::min(40.f * s, (mp.x - (wp.x + ws.x - edge)) * 0.5f + 3 * s));
+            else if (mp.x < wp.x + edge && ImGui::GetScrollX() > 0)
+                ImGui::SetScrollX(std::max(0.f, ImGui::GetScrollX() - std::min(40.f * s, (wp.x + edge - mp.x) * 0.5f + 3 * s)));
+            double nb = montage_ui::magnet(*this, std::max(0.0, snapDown(mBeat, 0.25)), ppb);
+            if (au.playing()) {
+                // en lecture : la musique continue sans hoquet pendant le glisser ; on repart du nouvel endroit au relâchement
+                // (les notes tenues à cet endroit sont reprises, elles ne s'éteignent pas)
+                pendSeek = nb;
+            } else {
+                // à l'arrêt : déplacement silencieux ; Alt = balayage audible des notes traversées
+                double prev = au.position();
+                au.seek(nb);
+                if (ImGui::GetIO().KeyAlt) montage_ui::scrub(*this, prev, nb);
+            }
         }
         else if (drag.type == 1 || drag.type == 2) {
             double g = ImGui::GetIO().KeyAlt ? 0.25 : 1.0;  // Alt : placement fin
@@ -995,6 +1010,11 @@ void App::playlistPanel() {
     if (ImGui::IsItemDeactivated()) {
         drag.type = 0;
         doc.endCoalesce();
+        if (pendSeek >= 0) { au.seek(pendSeek); pendSeek = -1; }
+    }
+    if (pendSeek >= 0) {   // tête fantôme pendant le glisser en lecture
+        float gx = o.x + float(pendSeek) * ppb;
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(gx, wp.y), ImVec2(gx, wp.y + ws.y), col::rgb(255, 255, 255, 150), 2 * s);
     }
     if (hovered && hit.edge) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     // double-clic sur une piste vide : nouvelle région de 4 mesures
@@ -1365,6 +1385,22 @@ void App::pianoRollPanel() {
                 apply("Glissement vers la note suivante", [&](Region& x, int i) { n += glide::toNext(x.notes, i) ? 1 : 0; });
                 if (!n) notify("Aucune note suivante à rejoindre.");
             }
+            // guitare : glissés rapides en fin de note, comme une main qui remonte le manche
+            if (ImGui::MenuItem(ICON_TRENDING "  Slide guitare vers la note suivante")) {
+                int n = 0;
+                apply("Slide guitare", [&](Region& x, int i) {
+                    if (glide::toNext(x.notes, i, 0.8f)) { x.notes[size_t(i)].gc = glide::Linear; ++n; }
+                });
+                if (!n) notify("Aucune note suivante à rejoindre.");
+            }
+            if (ImGui::MenuItem(ICON_TRENDING "  Slide d'accord (barré) vers l'accord suivant")) {
+                int n = 0;
+                doc.edit("Slide d'accord", [&](Project& Q) {
+                    if (Region* x = Q.region(rgid)) n = glide::chordSlide(x->notes, tgts(*x));
+                });
+                if (!n) notify("Aucun accord suivant à rejoindre.");
+            }
+            ImGui::Separator();
             struct Pre { const char* n; float gl, gs; uint8_t gc; };
             static const Pre pres[] = {{"Montée d'un demi-ton", 1, 0.5f, 0}, {"Montée d'un ton (bend)", 2, 0.45f, 2}, {"Montée d'une octave", 12, 0.3f, 0},
                                        {"Chute d'un demi-ton", -1, 0.5f, 0}, {"Chute d'un ton", -2, 0.5f, 3}, {"Chute (fall) d'une quinte", -7, 0.6f, 3},
@@ -1614,10 +1650,10 @@ void App::pianoRollPanel() {
         if (ImGui::IsItemActive()) {
             double bt = (ImGui::GetIO().MousePos.x - gx) / ppb, prev = audio().position();
             double nb = montage_ui::magnet(*this, r->s + std::clamp(snapDown(bt, ed.snap), 0.0, r->len), ppb);
-            audio().seek(nb);
-            montage_ui::scrub(*this, prev, nb);   // balayage : l'accord traversé sonne
+            if (std::fabs(nb - prev) > 1e-9) audio().seek(nb);
+            if (ImGui::GetIO().KeyAlt) montage_ui::scrub(*this, prev, nb);   // Alt : balayage audible (silencieux sinon)
         }
-        tooltip("Cliquer ou glisser pour déplacer la tête de lecture");
+        tooltip("Cliquer ou glisser pour déplacer la tête de lecture (Alt : entendre les notes traversées)");
         ImGui::SetCursorScreenPos(ImVec2(ro.x, ro.y + prRulerH));
     }
 

@@ -15,6 +15,7 @@
 #include "../third_party/imgui/backends/imgui_impl_opengl3.h"
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
+#include "catalog.hpp"
 #include "montage_ui.hpp"
 #include "plugins.hpp"
 #include "core/glide.hpp"
@@ -39,6 +40,7 @@ using namespace sq;
 struct Click { float x, y; int frame; bool right; float x2 = -1, y2 = -1; int mods = 0; };   // x2/y2 : glisser ; mods : 1 Ctrl, 2 Maj
 static std::vector<Click> gClicks;
 
+namespace sq { void applyPatch(Track& t, const Patch& pt); }
 static void runTest(const std::string& script, ImVec2* hover) {
     std::stringstream ss(script);
     std::string cmd;
@@ -79,11 +81,17 @@ static void runTest(const std::string& script, ImVec2* hover) {
                 for (int i = 0; i < 5; ++i) r.notes.push_back({double(i), 0.9, ms[i], 100});
                 r.notes.push_back({5, 3, 64, 100});
             }
+            if (const char* pn = std::getenv("SQ_PATCH"))   // son prêt à jouer (nom partiel)
+                for (auto& pt : sq::catalog().patches)
+                    if (pt.name.find(pn) != std::string::npos) { sq::applyPatch(t, pt); t.inst = pt.inst; break; }
+            if (std::getenv("SQ_GLIDE"))   // glissement d'un ton sur la 2e moitié de chaque note
+                for (auto& n : r.notes) { n.gl = 2; n.gs = 0.4f; n.gc = 1; }
             t.regions.push_back(r);
             P.tracks.push_back(t);
             sq::Audio::RenderJob job;
             job.end = r.len;
             job.tail = 1;
+            if (const char* st = std::getenv("SQ_START")) job.start = std::atof(st);
             auto pcm = sq::Audio::renderProject(P, job);
             if (const char* o = std::getenv("SQ_WAV"))
                 if (FILE* f = std::fopen(o, "wb")) { std::fwrite(pcm.data(), sizeof(float), pcm.size(), f); std::fclose(f); }

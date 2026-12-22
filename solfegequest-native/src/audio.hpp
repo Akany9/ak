@@ -240,7 +240,8 @@ private:
     struct BankRt;                       // échantillonneurs par piste (voice_engine.hpp)
     std::unique_ptr<BankRt> brt_;
     std::atomic<int> telemTrack_{-1};
-    void bankNote(int slot, const std::shared_ptr<const void>& bank, int midi, int vel, uint32_t delay, int64_t holdFrames);
+    void bankNote(int slot, const std::shared_ptr<const void>& bank, int midi, int vel, uint32_t delay, int64_t holdFrames, float gl = 0,
+                  float gs = 0.5f, uint8_t gc = 0);
     void renderBanks(const Snapshot* s, float* out, uint32_t frames, float* tl, float* (*tbuf)(void*, int), void* ctx);
 
     std::vector<Voice>* voices_ = nullptr;
@@ -262,6 +263,7 @@ private:
     bool midiWasPlaying_ = false;
     uint8_t repPass_[8] = {};      // reprises (1re / 2e fois) : passage en cours de chacune
     bool repWasPlaying_ = false;
+    bool chaseWasPlaying_ = false;   // reprise des notes tenues au départ de la lecture
     uint32_t midiTag_ = 0;
     // lecteur de fichiers MIDI
     struct FileRt;

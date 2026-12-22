@@ -269,7 +269,7 @@ static void dataCallback(ma_device* dev, void* out, const void*, ma_uint32 frame
 
 // ------------------------------------------------------------------ échantillonneurs .sqbank
 struct Audio::BankRt {
-    struct Ev { int64_t at; uint8_t note, vel; bool on; };
+    struct Ev { int64_t at; uint8_t note, vel; bool on; float gl = 0, gs = 0.5f; uint8_t gc = 0; int64_t hold = 0; };
     struct Slot {
         std::unique_ptr<audio::engine::PolyphonicSampler> smp;
         std::shared_ptr<const audio::bank::MappedSoundBank> bank;
@@ -395,7 +395,7 @@ static void hdExpression(const std::string& inst, const std::string& key, float 
     }
 }
 
-void Audio::bankNote(int slot, const std::shared_ptr<const void>& bankV, int midi, int vel, uint32_t delay, int64_t holdFrames) {
+void Audio::bankNote(int slot, const std::shared_ptr<const void>& bankV, int midi, int vel, uint32_t delay, int64_t holdFrames, float gl, float gs, uint8_t gc) {
     auto bank = std::static_pointer_cast<const audio::bank::MappedSoundBank>(bankV);
     if (!bank || !brt_) return;
     if (slot < 0 || slot > kMaxTracks) slot = kMaxTracks;
@@ -411,7 +411,7 @@ void Audio::bankNote(int slot, const std::shared_ptr<const void>& bankV, int mid
     }
     if (S.evs.size() > 4096) return;
     uint8_t n = uint8_t(std::clamp(midi, 0, 127)), v = uint8_t(std::clamp(vel, 1, 127));
-    S.evs.push_back({int64_t(delay), n, v, true});
+    S.evs.push_back({int64_t(delay), n, v, true, gl, gs, gc, std::max<int64_t>(1, holdFrames)});
     S.evs.push_back({int64_t(delay) + std::max<int64_t>(1, holdFrames), n, 0, false});
     S.live = true;
 }
@@ -437,7 +437,8 @@ void Audio::renderBanks(const Snapshot* s, float* out, uint32_t frames, float* t
         while (cur < frames) {
             while (ei < S.evs.size() && S.evs[ei].at <= int64_t(cur)) {
                 auto& e = S.evs[ei++];
-                if (e.on) S.smp->noteOn(e.note, e.vel);
+                if (e.on && e.gl != 0) S.smp->noteOnGlide(e.note, e.vel, e.gl, e.gs, e.gc, e.hold);   // glissement (slide, bend)
+                else if (e.on) S.smp->noteOn(e.note, e.vel);
                 else S.smp->noteOff(e.note);
             }
             uint32_t next = frames;
@@ -1367,12 +1368,11 @@ void Audio::click(bool accent, uint32_t delay) {
 void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int midi, int vel, double durBeats,
                       double durSeconds, uint32_t delay, float bpm, int liveTag, float gl, float gs, uint8_t gc) {
     if (banks::isBank(inst) || plug::isPluginKey(inst)) return;   // banque ou plug-in absent : silence plutôt qu'un son de remplacement
-    if (gl == 0)
-        if (const auto& hb = hd::find(inst)) {   // son haute définition : échantillonneur de la piste ou des aperçus
-            double sec = durSeconds > 0 ? durSeconds : durBeats * 60.0 / bpm;
-            bankNote(track >= 0 && track < kMaxTracks ? track : kMaxTracks, hb, midi, vel, delay, int64_t(sec * kRate));
-            return;
-        }
+    if (const auto& hb = hd::find(inst)) {   // son haute définition (glissements compris) : échantillonneur de la piste ou des aperçus
+        double sec = durSeconds > 0 ? durSeconds : durBeats * 60.0 / bpm;
+        bankNote(track >= 0 && track < kMaxTracks ? track : kMaxTracks, hb, midi, vel, delay, int64_t(sec * kRate), gl, gs, gc);
+        return;
+    }
     Voice* slot = nullptr;
     for (auto& v : *voices_)
         if (v.kind == VKind::Off) { slot = &v; break; }
@@ -1560,7 +1560,20 @@ void Audio::render(float* out, uint32_t frames) {
     }
 
     double sk = seekTo_.exchange(-1);
-    if (sk >= 0) { pos_ = sk; std::memset(repPass_, 0, sizeof repPass_); }
+    if (sk >= 0) {
+        pos_ = sk;
+        std::memset(repPass_, 0, sizeof repPass_);
+        if (playing_) {   // saut en lecture : les notes de l'ancien endroit s'arrêtent (les tenues du nouvel endroit sont reprises)
+            for (auto& v : *voices_)
+                if (v.kind != VKind::Off && v.track >= 0) v.released = true;
+            if (brt_)
+                for (int sl = 0; sl < kMaxTracks; ++sl)
+                    if (brt_->slots[size_t(sl)].smp) brt_->slots[size_t(sl)].smp->allNotesOff();
+        }
+    }
+    // notes déjà commencées au point de départ (lecture lancée ou saut en cours de note) : jouées pour leur durée restante
+    const bool chase = playing_ && s && (sk >= 0 || !chaseWasPlaying_);
+    chaseWasPlaying_ = playing_;
     if (playing_ && !repWasPlaying_) std::memset(repPass_, 0, sizeof repPass_);   // nouvelle lecture : reprises à refaire
     repWasPlaying_ = playing_;
     // transport pour les plug-ins : état au début du bloc
@@ -1616,6 +1629,16 @@ void Audio::render(float* out, uint32_t frames) {
                 wrap = true;
             }
             auto it = std::lower_bound(s->evs.begin(), s->evs.end(), pos, [](auto& e, double b) { return e.b < b; });
+            if (chase && done == 0)
+                for (auto c = s->evs.begin(); c != it; ++c) {
+                    const double rest = c->b + c->d - pos;
+                    if (rest < 0.05 || c->track >= int(s->tracks.size()) || !s->tracks[size_t(c->track)].audible) continue;
+                    const auto& trk = s->tracks[size_t(c->track)];
+                    if (trk.midiCh >= 0 && midiExt) continue;
+                    if (trk.plug) plugNote(c->track, c->m, c->v, 0, int64_t(rest * 60.0 / bpm * kRate));
+                    else if (trk.bank) bankNote(c->track, trk.bank, c->m, c->v, 0, int64_t(rest * 60.0 / bpm * kRate));
+                    else startNote(*s, c->track, trk.inst, c->m, c->v, rest, 0, 0, bpm);
+                }
             for (; it != s->evs.end() && it->b < segEnd; ++it) {
                 if (it->track >= int(s->tracks.size()) || !s->tracks[size_t(it->track)].audible) continue;
                 uint32_t d = done + uint32_t(std::max(0.0, (it->b - pos) / bps));
@@ -1629,8 +1652,8 @@ void Audio::render(float* out, uint32_t frames) {
                     continue;
                 }
                 if (trk.plug) plugNote(it->track, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
-                else if (trk.bank && (it->gl == 0 || banks::isBank(trk.inst)))   // glissement : moteur interne
-                    bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
+                else if (trk.bank)   // banque (glissements compris : la voix échantillonnée glisse elle-même)
+                    bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate), it->gl, it->gs, it->gc);
                 else startNote(*s, it->track, trk.inst, it->m, it->v, it->d, 0, d, bpm, -1, it->gl, it->gs, it->gc);
             }
             if (metronome) {

@@ -49,6 +49,28 @@ public:
         cacheValid_ = false; curBlock_ = UINT32_MAX;
         blocks_ = z->compressedFrameCount;
         stage_ = Stage::Attack; active_ = true; age_ = 0; sustainedByPedal_ = false;
+        glide_ = 0.0f;
+    }
+    // Glissement de hauteur (slide de guitare, bend, portamento) : gl demi-tons à l'arrivée, à partir de la fraction gs
+    // de la durée totalFrames, courbe gc (0 douce, 1 linéaire, 2 rapide puis lente, 3 lente puis rapide, 4 marche).
+    void setGlide(float gl, float gs, uint8_t gc, int64_t totalFrames) noexcept {
+        glide_ = gl; glideStart_ = std::clamp(gs, 0.0f, 0.99f); glideCurve_ = gc;
+        glideTotal_ = double(std::max<int64_t>(1, totalFrames));
+    }
+    // multiplicateur de hauteur du glissement au moment présent (1 si aucun)
+    float glideRatio() const noexcept {
+        if (glide_ == 0.0f) return 1.0f;
+        const double x = double(age_) / glideTotal_;
+        if (x <= glideStart_) return 1.0f;
+        double u = std::clamp((x - glideStart_) / (1.0 - glideStart_), 0.0, 1.0);
+        switch (glideCurve_) {
+            case 1: break;
+            case 2: u = 1 - (1 - u) * (1 - u) * (1 - u); break;
+            case 3: u = u * u * u; break;
+            case 4: u = u >= 0.5 ? 1.0 : 0.0; break;
+            default: u = u * u * (3 - 2 * u); break;
+        }
+        return float(std::exp2(double(glide_) * u / 12.0));
     }
 
     void release(float scale = 1.0f) noexcept {
@@ -154,6 +176,9 @@ private:
     uint32_t blocks_ = 0;
     uint8_t note_ = 0;
     double pos_ = 0.0, inc_ = 1.0, hostRate_ = 48000.0;
+    float glide_ = 0.0f, glideStart_ = 0.5f;
+    uint8_t glideCurve_ = 0;
+    double glideTotal_ = 1.0;
     float env_ = 0.0f, peak_ = 1.0f, attackStep_ = 1.0f, releaseStep_ = 1.0f;
     Stage stage_ = Stage::Attack;
     bool active_ = false;
@@ -184,12 +209,21 @@ public:
             gain = 0.62f + 0.38f * t;
         }
         const auto pre = bank_->getPreloadBuffer(*z);
-        if (Voice* v = allocate()) v->start(bank_, z, pre, note, inc, gain, rate_, expr_.attackMs);
+        Voice* first = allocate();
+        if (first) first->start(bank_, z, pre, note, inc, gain, rate_, expr_.attackMs);
+        lastOn_ = first;
         if (expr_.musette > 0.01f)   // musette : deux anches de part et d'autre, légèrement désaccordées
             for (float sgn : {1.0f, -1.0f})
                 if (Voice* v = allocate())
                     v->start(bank_, z, pre, note, inc * std::pow(2.0, double(sgn * expr_.musetteCents) / 1200.0),
                              gain * 0.55f * expr_.musette, rate_, expr_.attackMs);
+    }
+
+    // Note avec glissement de hauteur (voir Voice::setGlide)
+    void noteOnGlide(uint8_t note, uint8_t vel, float gl, float gs, uint8_t gc, int64_t totalFrames) noexcept {
+        lastOn_ = nullptr;
+        noteOn(note, vel);
+        if (lastOn_ && gl != 0.0f) lastOn_->setGlide(gl, gs, gc, totalFrames);
     }
 
     void setExpression(const Expression& e) noexcept { expr_ = e; }
@@ -240,9 +274,10 @@ public:
             for (Voice& v : voices_) {
                 if (!v.active()) continue;
                 const float depth = vib ? kc * v.vibRamp() : 0.0f;
+                const float gr = v.glideRatio();   // glissement : recalculé tous les 64 échantillons
                 for (size_t i = 0; i < n; ++i) {
                     float l = 0.0f, r = 0.0f;
-                    v.render(l, r, 1.0f + depth * lfo[i]);
+                    v.render(l, r, gr * (1.0f + depth * lfo[i]));
                     left[c0 + i] += l;
                     right[c0 + i] += r;
                 }
@@ -300,6 +335,7 @@ private:
     double rate_ = 48000.0;
     bool sustainPedal_ = false;
     Expression expr_{};
+    Voice* lastOn_ = nullptr;
     double vibPh_ = 0.0, tremPh_ = 0.0;
     uint32_t seed_ = 0x9E3779B9u;
     float hpX_ = 0.0f, hpPrev_ = 0.0f, lp_ = 0.0f, follow_ = 0.0f;

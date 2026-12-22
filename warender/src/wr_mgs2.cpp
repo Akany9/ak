@@ -5,30 +5,10 @@
 #include <cstring>
 
 namespace wr::mgs2 {
+using namespace wr::anim;
 namespace {
 template <class T> bool lis(Octets b, size_t p, T& v) { if (p > b.size() || b.size() - p < sizeof(T)) return false; std::memcpy(&v, b.data() + p, sizeof(T)); return true; }
 
-Point operator+(Point a, Point b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-Point operator-(Point a, Point b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-Point operator*(Point a, float k) { return {a.x * k, a.y * k, a.z * k}; }
-float dot(Point a, Point b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-float norme(Point a) { return std::sqrt(dot(a, a)); }
-Point unite(Point a) { const float n = norme(a); return n > 1e-6f ? a * (1 / n) : Point{0, 0, 0}; }
-
-Quat mul(Quat a, Quat b) {
-  return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
-          a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
-}
-Point tourner(Quat q, Point v) {
-  const Point t{2 * (q.y * v.z - q.z * v.y), 2 * (q.z * v.x - q.x * v.z), 2 * (q.x * v.y - q.y * v.x)};
-  return {v.x + q.w * t.x + q.y * t.z - q.z * t.y, v.y + q.w * t.y + q.z * t.x - q.x * t.z, v.z + q.w * t.z + q.x * t.y - q.y * t.x};
-}
-Quat normer(Quat q) { const float n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w); return n > 0 ? Quat{q.x / n, q.y / n, q.z / n, q.w / n} : Quat{}; }
-Quat slerp(Quat a, Quat b, float t) {
-  float c = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; if (c < 0) { b = {-b.x, -b.y, -b.z, -b.w}; c = -c; }
-  float ka = 1 - t, kb = t; if (c < 0.9995f) { const float o = std::acos(c), s = std::sin(o); ka = std::sin((1 - t) * o) / s; kb = std::sin(t * o) / s; }
-  return normer({ka * a.x + kb * b.x, ka * a.y + kb * b.y, ka * a.z + kb * b.z, ka * a.w + kb * b.w});
-}
 // Quaternion sur 6 octets : quatre entiers signés de 12 bits (x, y, z, w), unité 2047.
 Quat quat12(const uint8_t* p) {
   uint64_t v = 0; for (int i = 0; i < 6; ++i) v |= uint64_t(p[i]) << (8 * i);
@@ -114,8 +94,8 @@ Pose evaluer(const Squelette& s, const Mouvement& m, float t) {
   std::array<Quat, OS_MGS2> g;
   for (size_t k = 0; k < OS_MGS2; ++k) { const size_t j = segment(m.rot[k], i, u); const CleRot &a = m.rot[k][i], &b = m.rot[k][j];
     const Quat q = slerp(slerp(a.q, b.q, u), slerp(a.controle, b.controle, u), 2 * u * (1 - u));   // SQUAD
-    if (s.parent[k] < 0) { g[k] = q; p.os[k] = p.racine; } else { const size_t r = size_t(s.parent[k]); g[k] = mul(g[r], q); p.os[k] = p.os[r] + tourner(g[r], s.decalage[k]); } }
-  return p;
+    if (s.parent[k] < 0) { g[k] = q; p.os[k] = p.racine; } else { const size_t r = size_t(s.parent[k]); g[k] = g[r] * q; p.os[k] = p.os[r] + tourner(g[r], s.decalage[k]); } }
+  p.q = g; return p;
 }
 
 namespace {
@@ -150,6 +130,23 @@ PoseCible recaler(const Squelette& s, const Pose& p, const Cible& c, bool mainsJ
   const auto bras = [&](size_t i, int e, int co, int ma) { q[i + 1] = q[i] + unite(o[size_t(co)] - o[size_t(e)]) * c.bras; q[i + 2] = q[i + 1] + unite(o[size_t(ma)] - o[size_t(co)]) * c.avantBras; };
   bras(12, BRAS_D, COUDE_D, MAIN_D); bras(9, BRAS_G, COUDE_G, MAIN_G);
   if (mainsJointes) r.manque[2] = deuxOs(q[9], q[14] + (o[MAIN_G] - o[MAIN_D]), o[COUDE_G] - o[BRAS_G], c.bras, c.avantBras, q[10], q[11]);
+  return r;
+}
+
+PoseOs versRotations(const Armature& a, const Squelette& s, const Pose& p, const PoseCible& c, bool mainsJointes) {
+  PoseOs r; r.q = a.repos; r.bassin = {}; const Monde z = deployer(a, r);
+  // os cible, os source, et direction (os → enfant) dans les deux squelettes au repos ; enfant −1 : pas de direction, même orientation au repos
+  struct Lien { int os, src, enfant, enfantSrc; };
+  static constexpr Lien L[] = {{BASSIN_, 0, -1, -1}, {CUISSE_G, 17, TIBIA_G, 18}, {TIBIA_G, 18, PIED_G, 19}, {PIED_G, 19, -1, -1}, {CUISSE_D, 13, TIBIA_D, 14}, {TIBIA_D, 14, PIED_D, 15}, {PIED_D, 15, -1, -1},
+    {VENTRE, 1, POITRINE, 2}, {POITRINE, 2, COU, 11}, {COU, 11, CRANE, 12}, {CRANE, 12, -1, -1}, {EPAULE_G, 7, BRAS_G_, 8}, {BRAS_G_, 8, AVANT_BRAS_G, 9}, {AVANT_BRAS_G, 9, MAIN_G, 10}, {MAIN_G, 10, -1, -1},
+    {EPAULE_D, 3, BRAS_D_, 4}, {BRAS_D_, 4, AVANT_BRAS_D, 5}, {AVANT_BRAS_D, 5, MAIN_D, 6}, {MAIN_D, 6, -1, -1}};
+  std::array<Quat, NB_OS> w = z.q; std::array<Quat, NB_OS> repli{};
+  for (const Lien& l : L) { const size_t i = size_t(l.os); Quat au{}; if (l.enfant >= 0) au = arc(z.p[size_t(l.enfant)] - z.p[i], s.decalage[size_t(l.enfantSrc)]); else if (l.os == MAIN_G || l.os == MAIN_D) au = repli[i - 1];   // la main suit l'avant-bras
+    repli[i] = au; w[i] = p.q[size_t(l.src)] * au * z.q[i]; }
+  w[HANCHE] = w[BASSIN_] * a.repos[HANCHE];
+  r.q[0] = w[0]; for (size_t i = 1; i < NB_OS; ++i) r.q[i] = normer(inverse(w[size_t(a.parent[i])]) * w[i]);
+  r.bassin = c.os[0]; ikDeuxOs(a, r, CUISSE_G, TIBIA_G, PIED_G, c.os[5]); ikDeuxOs(a, r, CUISSE_D, TIBIA_D, PIED_D, c.os[8]);
+  if (mainsJointes) { const Monde m = deployer(a, r); ikDeuxOs(a, r, BRAS_G_, AVANT_BRAS_G, MAIN_G, m.p[MAIN_D] + (p.os[10] - p.os[6])); }
   return r;
 }
 }  // namespace wr::mgs2

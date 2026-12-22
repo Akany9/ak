@@ -7,7 +7,7 @@
 namespace wr::anim {
 
 bool Clip::ancre(int pied, float image) const {
-  for (const Appui& a : appuis) if (a.pied == pied && image >= float(a.debut) && image <= float(a.fin)) return true;
+  for (const Appui& a : appuis) if (a.pied == pied && image >= float(a.debut) && (image <= float(a.fin) || (boucle && a.fin == images - 1))) return true;
   return false;
 }
 
@@ -33,6 +33,7 @@ std::string valider(const Clip& c) {
   const int fin = c.images - 1;
   if (c.nom.empty()) return "nom vide";
   if (c.images < 1 || !(c.fps > 0)) return "images ou fps invalide";
+  if (c.periode < 0 || c.periode > c.images || (c.periode > 0 && c.periode < c.images - 1)) return "période de boucle invalide";
   if (c.masque == 0 || (c.masque & ~CORPS)) return "masque invalide";
   if ((c.masque & BAS) && c.masque != CORPS) return "masque : un clip qui pilote le bas pilote tout le corps ; sinon, haut seul";
   if (c.couche == Couche::Locomotion && c.masque != CORPS) return "la locomotion pilote tout le corps";
@@ -90,7 +91,9 @@ float Graphe::imageSurAppui(int b) const {
 }
 
 void Graphe::jouer(Voie& v, int c, float fondu, float image) {
-  const RegleFondu* r = regle(v.cur.clip, c); v.lisse = r && r->lisse; if (r && r->duree >= 0) fondu = r->duree;
+  const RegleFondu* r = regle(v.cur.clip, c); if (r && r->duree >= 0) fondu = r->duree;
+  if (v.poids() < 1) ++v.coupes;
+  v.lisse = r && r->lisse;
   v.prec = v.cur; v.cur = {c, image}; v.ecoule = 0; v.duree = v.prec.clip < 0 && &v == &corps_ ? 0 : fondu;
 }
 
@@ -134,7 +137,7 @@ void Graphe::rendreMain(float fondu) {
   but_ = v;
   if (t >= 0) { jouer(corps_, t, fondu); return; }
   const int b = B_.boucles[size_t(v)]; float image = 0;
-  if (c && b >= 0 && c->couche == Couche::Locomotion && c->boucle) image = corps_.cur.image / float(c->images) * float(clip(b).images);   // même pied d'appui
+  if (c && b >= 0 && c->couche == Couche::Locomotion && c->boucle) image = corps_.cur.image / c->tour() * clip(b).tour();   // même pied d'appui
   else if (const RegleFondu* r = regle(corps_.cur.clip, b); r && r->pied) image = imageSurAppui(b);
   jouer(corps_, b, fondu, image);
 }
@@ -148,18 +151,32 @@ void Graphe::locomotion() {
   else if (interruptible(corps_) && (v == 0) != (but_ == 0)) rendreMain(D_.fonduTransition);   // arrêt demandé pendant un départ, et l'inverse
 }
 
+// Les boucles de PES ont leurs appuis aux mêmes phases : deux allures voisines se mélangent image à image, et la foulée suit la vitesse.
+void Graphe::accorder(Lecture& l, float pas) const {
+  if (l.clip < 0) return;
+  const int k = int(std::find(B_.boucles.begin(), B_.boucles.end(), l.clip) - B_.boucles.begin()); const float v = cmd_.vitesse;
+  if (k < 1 || k > 4 || !(v > 0)) return;
+  const int n = v > D_.allures[k] ? k + 1 : k - 1; const bool voisine = n >= 1 && n <= 4 && B_.boucles[size_t(n)] >= 0; float but = voisine ? (v - D_.allures[k]) / (D_.allures[n] - D_.allures[k]) : 0;
+  but = std::clamp(but, 0.f, 1.f);
+  if (voisine && l.mix != B_.boucles[size_t(n)]) { if (l.mix < 0 || l.poidsMix <= pas) { l.mix = B_.boucles[size_t(n)]; l.poidsMix = pas >= 1 ? but : 0; } else but = 0; }   // changement de voisine : en passant par zéro
+  l.poidsMix += std::clamp(but - l.poidsMix, -pas, pas);
+  const float i0 = clip(l.clip).tour(), i1 = l.mix >= 0 ? clip(l.mix).tour() : i0; l.cadence = i0 / (i0 + (i1 - i0) * l.poidsMix);
+  if (!voisine) l.cadence *= std::clamp(v / D_.allures[k], D_.cadenceMin, D_.cadenceMax);
+}
+
 void Graphe::tick(float dt, const Commande& c) {
-  cmd_ = c;
+  cmd_ = c; accorder(corps_.cur, dt / std::max(0.01f, D_.fonduBoucle));
   const auto avancer = [&](Voie& v) {
     for (Lecture* l : {&v.cur, &v.prec}) { if (l->clip < 0) continue;
-      const Clip& k = clip(l->clip); l->image += dt * k.fps;
-      if (k.boucle) l->image = std::fmod(l->image, float(k.images)); else l->image = std::min(l->image, float(k.images - 1)); }
+      const Clip& k = clip(l->clip); l->image += dt * k.fps * l->cadence;
+      if (k.boucle) l->image = std::fmod(l->image, k.tour()); else l->image = std::min(l->image, float(k.images - 1)); }
     v.ecoule += dt; if (v.ecoule >= v.duree) v.prec = {};
   };
   avancer(corps_); avancer(haut_);
   if (haut_.cur.clip >= 0) { const Clip& h = clip(haut_.cur.clip); if (!h.boucle && haut_.cur.image >= float(h.sortie)) relacherHaut(); }
   if (!enAction()) locomotion();
   else { const Clip& a = clip(corps_.cur.clip); if (!a.boucle && corps_.cur.image >= float(a.sortie)) rendreMain(fonduSortie()); }
+  if (corps_.cur.mix < 0) accorder(corps_.cur, 1);                         // boucle qui vient de démarrer : poids voulu tout de suite
 }
 
 float Graphe::poidsHaut() const { const float w = haut_.poids(); return (haut_.cur.clip >= 0 ? w : 0.f) + (haut_.prec.clip >= 0 ? 1.f - w : 0.f); }

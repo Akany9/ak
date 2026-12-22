@@ -14,6 +14,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include <wr/wr_vec.hpp>
+
 namespace wr::anim {
 
 enum class Source : uint8_t { PES, MGS2, WD2 };
@@ -32,6 +34,8 @@ struct Clip {
   std::string nom, famille;
   Source source = Source::PES; Couche couche = Couche::Locomotion; uint8_t masque = CORPS;
   int images = 1; float fps = 30; bool boucle = false, miroir = false;
+  int periode = 0;                                                         // images d'un tour de boucle ; 0 : images. PES répète la première image à la fin : images − 1
+  float tour() const { return float(periode > 0 ? periode : images); }
   int allureEntree = -1, allureSortie = -1;                               // 0 arrêt … 4 sprint ; −1 : sans objet
   Racine racine;
   Fenetre cancel;                                                          // pendant la fenêtre, une autre action peut couper le clip
@@ -51,6 +55,7 @@ struct RegleFondu {
 struct Declares {
   float fonduEntree = 0.10f, fonduSortie = 0.15f, fonduSortieMin = 0.12f, fonduSortieMax = 0.18f;
   float fonduBoucle = 0.20f, fonduTransition = 0.15f;
+  float cadenceMin = 0.7f, cadenceMax = 1.25f;                             // lecture d'une boucle hors de la plage des allures
   float virageAngleMin = 67;                                               // ° : en dessous, le cap tourne sans clip de virage
   float pivotAngleMin = 60;                                                // ° : à l'arrêt, écart à partir duquel le corps pivote par un clip
   float appuiHauteur = 0.10f, appuiVitesse = 1.8f; int appuiImagesMin = 3; // détection automatique des pieds posés
@@ -74,14 +79,14 @@ struct Banque {
 // Contrôle d'un clip : chaîne vide si le clip est valide, sinon la première erreur.
 std::string valider(const Clip& c);
 
-struct Point { float x = 0, y = 0, z = 0; };
 // Appuis MESURÉS sur la trajectoire monde des chevilles (déplacement de la racine compris), pour les sources sans PivotInfo.
 std::vector<Appui> detecterAppuis(std::span<const Point> gauche, std::span<const Point> droit, float fps, const Declares& d);
 
 // ------------------------------------------------------------------------------------------------ graphe
-struct Lecture { int clip = -1; float image = 0; };
+// mix : boucle de l'allure voisine, lue à la même phase, pour une vitesse entre deux allures (−1 : aucune). cadence : facteur de lecture.
+struct Lecture { int clip = -1; float image = 0; int mix = -1; float poidsMix = 0, cadence = 1; };
 struct Voie {                                                              // un clip et celui qu'il remplace
-  Lecture cur, prec; float ecoule = 0, duree = 0; bool lisse = false;
+  Lecture cur, prec; float ecoule = 0, duree = 0; bool lisse = false; int coupes = 0;   // coupes : fondus interrompus par un autre
   float poids() const { const float t = duree <= 0 || ecoule >= duree ? 1.f : ecoule / duree; return lisse ? t * t * (3 - 2 * t) : t; }   // poids de cur ; prec a le complément
 };
 struct Commande { float vitesse = 0, angleDeg = 0; };                      // vitesse voulue ; direction voulue moins cap (à l'arrêt : orientation voulue)
@@ -108,6 +113,7 @@ class Graphe {
  private:
   void jouer(Voie& v, int clip, float fondu, float image = 0);
   const RegleFondu* regle(int de, int vers) const;
+  void accorder(Lecture& l, float pas) const;                              // allure voisine et cadence d'après la vitesse voulue
   float imageSurAppui(int boucle) const;                                   // début de l'appui du pied posé, 0 si aucun ou les deux
   void rendreMain(float fondu);
   void locomotion();
@@ -133,6 +139,7 @@ class Buste {
  public:
   void tick(float dt, const EntreeBuste& e, const ReglagesBuste& r);
   void appliquer(std::span<Point, 15> os) const;                           // points d'os_clips.bin ; jambes et longueurs du tronc et des bras inchangées
+  Quat rotation() const;                                                   // à appliquer au ventre, repère du personnage (Animateur)
   float roulis() const { return roulis_.x; }                               // rad, + vers la gauche
   float tangage() const { return tangage_.x; }                             // rad, + vers l'avant
  private:

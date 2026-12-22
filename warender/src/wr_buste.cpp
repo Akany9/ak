@@ -22,6 +22,8 @@ void Buste::tick(float dt, const EntreeBuste& e, const ReglagesBuste& r) {
   const float s = std::clamp(fini(e.souffle), 0.f, 1.f) * 0.5f * (1 - std::cos(phase_ * 360 * RAD)); angle_ = -s * r.souffleAngle * RAD * (1 - visee); epaules_ = s * r.souffleEpaules;   // inspiration : buste redressé, épaules hautes
 }
 
+Quat Buste::rotation() const { return autour({0, 0, 1}, -roulis_.x) * autour({1, 0, 0}, tangage_.x + angle_); }
+
 void Buste::appliquer(std::span<Point, 15> os) const {
   const Point b = os[0]; const float cr = std::cos(roulis_.x), sr = std::sin(roulis_.x), t = tangage_.x + angle_, ct = std::cos(t), st = std::sin(t);
   for (size_t i : {1, 2, 9, 10, 11, 12, 13, 14}) { Point p{os[i].x - b.x, os[i].y - b.y + (i >= 9 ? epaules_ : 0.f), os[i].z - b.z};

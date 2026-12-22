@@ -8,11 +8,11 @@
 #include <string>
 #include <vector>
 
-#include <wr/wr_anim.hpp>
+#include <wr/wr_pose.hpp>
 
 namespace wr::mgs2 {
 using anim::Point;
-struct Quat { float x = 0, y = 0, z = 0, w = 1; };
+using anim::Quat;
 using Octets = std::span<const uint8_t>;
 
 // Image de disque ISO 9660 (secteurs de 2 048 octets) : lit un fichier par son chemin, sans extraire le reste.
@@ -30,7 +30,7 @@ struct Mouvement { int images = 0; bool boucle = false; std::vector<ClePos> raci
 bool lireMar(Octets mar, std::vector<Mouvement>& m, std::string& err);
 constexpr float FPS = 60;                                                  // DÉDUIT : boucle de course de 40 images pour deux foulées, 3,9 m/s
 
-struct Pose { Point racine; std::array<Point, OS_MGS2> os; };              // m, monde : gauche +x, haut +y, avant +z
+struct Pose { Point racine; std::array<Point, OS_MGS2> os; std::array<Quat, OS_MGS2> q; };              // m, monde : gauche +x, haut +y, avant +z
 Pose evaluer(const Squelette& s, const Mouvement& m, float t);             // t de 1 à images
 
 // Squelette de TYRANNY : 15 points de os_clips.bin (ordre de pg::OS_NOMS), longueurs en m.
@@ -39,4 +39,6 @@ struct Cible { float bassinPoitrine = 0.1672f, poitrineTete = 0.3785f, demiHanch
                demiEpaules = 0.193f, poitrineEpaules = 0.2164f, bras = 0.2900f, avantBras = 0.2100f, chevilleSol = 0.085f; };   // MESURÉ sur os_clips.bin
 struct PoseCible { Point racine; float lacet = 0; std::array<Point, POINTS> os; std::array<float, 3> manque{}; };   // os : sur place (bassin en x = z = 0) ; manque : distance au but de l'IK (m) : pied gauche, pied droit, main gauche
 PoseCible recaler(const Squelette& s, const Pose& p, const Cible& c, bool mainsJointes);
+// Rotations des 20 os d'anim_clips.bin : orientation et torsion prises sur la source, pieds (et main gauche) ramenés par IK sur les points recalés.
+anim::PoseOs versRotations(const anim::Armature& a, const Squelette& s, const Pose& p, const PoseCible& c, bool mainsJointes);
 }  // namespace wr::mgs2

@@ -1,10 +1,11 @@
 // Seul fichier de wr_anim qui analyse du JSON. Compilé sans exceptions : chaque type est vérifié avant lecture.
-#include <wr/wr_anim.hpp>
+#include <wr/wr_pose.hpp>
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <unordered_set>
 
 namespace wr::anim {
@@ -35,7 +36,7 @@ bool lireClip(const json& j, Clip& c) {
   c.source = Source(s); c.couche = Couche(k); c.masque = 0;
   for (const json& p : j["masque"]) { const int r = rang(PARTIES, p); if (r < 0) return false; c.masque = uint8_t(c.masque | (1 << r)); }
   if (!texte(j, "nom", c.nom) || !texte(j, "famille", c.famille) || !entier(j, "images", c.images) || !reel(j, "fps", c.fps) || !booleen(j, "boucle", c.boucle) || !booleen(j, "miroir", c.miroir)) return false;
-  if (!entier(j, "allure_entree", c.allureEntree) || !entier(j, "allure_sortie", c.allureSortie)) return false;
+  if (!entier(j, "periode", c.periode) || !entier(j, "allure_entree", c.allureEntree) || !entier(j, "allure_sortie", c.allureSortie)) return false;
   c.sortie = c.images - 1;
   if (const auto r = j.find("root_motion"); r != j.end()) if (!r->is_object() || !reel(*r, "dx", c.racine.dx) || !reel(*r, "dz", c.racine.dz) || !reel(*r, "lacet", c.racine.lacet) || !reel(*r, "vitesse", c.racine.vitesse)) return false;
   if (const auto f = j.find("cancel_window"); f != j.end()) if (!f->is_object() || !entier(*f, "ouverture", c.cancel.ouverture) || !entier(*f, "fermeture", c.cancel.fermeture) || !origine(*f, c.cancel.origine)) return false;
@@ -79,6 +80,7 @@ bool chargerPES(Banque& b, const std::string& txt, bool toutLeJeu, std::string& 
     int ouv = blend; const auto k = j.find("cancel");
     if (k != j.end() && k->is_array() && !k->empty() && (*k)[0].is_number_integer()) ouv = (*k)[0].get<int>();
     else { for (const char* n : BOUCLES) c.boucle |= c.nom == n; c.boucle |= c.allureEntree > 0 && c.allureEntree == c.allureSortie; }   // une boucle de déplacement n'a pas d'image d'annulation
+    if (c.boucle && c.images > 1) c.periode = c.images - 1;
     c.cancel = {ouv, c.images - 1, Origine::Extrait}; c.sortie = blend; c.sortieOrigine = Origine::Extrait;
     const std::string base = c.miroir ? c.nom.substr(0, c.nom.size() - 2) : c.nom;
     if (const auto a = T["ancrages"].find(base); a != T["ancrages"].end() && a->is_array()) for (const json& w : *a) { int v[3]; if (!triplet(w, v)) { err = c.nom + " : ancrage illisible"; return false; }
@@ -112,7 +114,7 @@ std::string ecrireUnifie(const Banque& b) {
   using oj = nlohmann::ordered_json; oj J; J["format"] = FORMAT; oj C = oj::array();
   for (const Clip& c : b.clips) { oj j; j["nom"] = c.nom; j["famille"] = c.famille; j["source"] = SOURCES[size_t(c.source)]; j["couche"] = COUCHES[size_t(c.couche)];
     oj m = oj::array(); for (int i = 0; i < 6; ++i) if (c.masque >> i & 1) m.push_back(PARTIES[i]); j["masque"] = m;
-    j["images"] = c.images; j["fps"] = c.fps; j["boucle"] = c.boucle; j["miroir"] = c.miroir; j["allure_entree"] = c.allureEntree; j["allure_sortie"] = c.allureSortie;
+    j["images"] = c.images; j["fps"] = c.fps; j["boucle"] = c.boucle; if (c.periode > 0) j["periode"] = c.periode; j["miroir"] = c.miroir; j["allure_entree"] = c.allureEntree; j["allure_sortie"] = c.allureSortie;
     j["root_motion"] = {{"dx", c.racine.dx}, {"dz", c.racine.dz}, {"lacet", c.racine.lacet}, {"vitesse", c.racine.vitesse}};
     if (c.cancel.ouverture >= 0) j["cancel_window"] = {{"ouverture", c.cancel.ouverture}, {"fermeture", c.cancel.fermeture}, {"origine", ORIGINES[size_t(c.cancel.origine)]}};
     j["sortie"] = {{"image", c.sortie}, {"origine", ORIGINES[size_t(c.sortieOrigine)]}};
@@ -148,6 +150,31 @@ bool chargerReglagesBuste(ReglagesBuste& r, const std::string& txt, std::string&
   r = v; return true;
 }
 
+bool chargerReglagesPied(ReglagesPied& r, const std::string& txt, std::string& err) {
+  const json J = json::parse(txt, nullptr, false); if (!J.is_object() || !J.contains("pied") || !J["pied"].is_object()) { err = "section « pied » absente"; return false; }
+  const json& A = J["pied"]; ReglagesPied v = r; const std::pair<const char*, float*> champs[] = {{"fondu", &v.fondu}, {"virage_debut", &v.virageDebut}, {"virage_fin", &v.virageFin}, {"saut", &v.saut}, {"bassin_min", &v.bassinMin}, {"abaisse_max", &v.abaisseMax}};
+  for (const auto& [k, x] : A.items()) { if (k[0] == '_') continue; bool connu = false; for (const auto& c : champs) connu |= k == c.first; if (!connu) { err = "champ inconnu : " + k; return false; } }
+  for (const auto& [k, p] : champs) if (!reel(A, k, *p) || *p < 0) { err = std::string(k) + " : nombre positif attendu"; return false; }
+  r = v; return true;
+}
+
+bool lireArmature(Armature& a, std::span<const uint8_t> b, std::string& err) {
+  static constexpr const char* NOMS[NB_OS] = {"sk_root_hip", "dsk_hip", "sk_thigh_l", "sk_leg_l", "sk_foot_l", "sk_thigh_r", "sk_leg_r", "sk_foot_r", "sk_belly", "sk_chest",
+    "sk_neck", "sk_head", "sk_shoulder_l", "sk_upperarm_l", "sk_forearm_l", "sk_hand_l", "sk_shoulder_r", "sk_upperarm_r", "sk_forearm_r", "sk_hand_r"};
+  uint32_t n = 0; if (b.size() >= 20) std::memcpy(&n, b.data() + 12, 4);
+  if (b.size() < 20 || std::memcmp(b.data(), "glTF", 4) != 0 || n > b.size() - 20) { err = "squelette : .glb attendu"; return false; }
+  const json J = json::parse(b.data() + 20, b.data() + 20 + n, nullptr, false); if (!J.is_object() || !J.contains("nodes") || !J["nodes"].is_array()) { err = "squelette : « nodes » attendu"; return false; }
+  const json& N = J["nodes"]; std::vector<int> par(N.size(), -1), rangs(N.size(), -1); Armature r; std::array<int, NB_OS> noeud; noeud.fill(-1);
+  const auto lire = [](const json& o, const char* k, auto& v) { const auto i = o.find(k); if (i == o.end()) return true; if (!i->is_array() || i->size() != v.size()) return false; for (size_t c = 0; c < v.size(); ++c) { if (!(*i)[c].is_number()) return false; v[c] = (*i)[c].template get<float>(); } return true; };
+  for (size_t i = 0; i < N.size(); ++i) { if (!N[i].is_object()) { err = "squelette : nœud illisible"; return false; }
+    if (const auto c = N[i].find("children"); c != N[i].end() && c->is_array()) for (const json& e : *c) if (e.is_number_unsigned() && e.get<size_t>() < N.size()) par[e.get<size_t>()] = int(i);
+    if (const int k = rang(NOMS, N[i].value("name", json())); k >= 0) { noeud[size_t(k)] = int(i); rangs[i] = k; std::array<float, 3> t{}; std::array<float, 4> q{0, 0, 0, 1}; if (!lire(N[i], "translation", t) || !lire(N[i], "rotation", q)) { err = "squelette : os illisible"; return false; }
+      r.t[size_t(k)] = {t[0], t[1], t[2]}; r.repos[size_t(k)] = normer({q[0], q[1], q[2], q[3]}); } }
+  for (size_t k = 0; k < NB_OS; ++k) { if (noeud[k] < 0) { err = std::string("squelette : os absent : ") + NOMS[k]; return false; }
+    const int p = par[size_t(noeud[k])]; r.parent[k] = p < 0 ? -1 : rangs[size_t(p)]; if (k ? r.parent[k] < 0 || r.parent[k] >= int(k) : r.parent[k] >= 0) { err = std::string("squelette : parent inattendu : ") + NOMS[k]; return false; } }
+  a = r; return true;
+}
+
 bool chargerFranchissements(std::vector<Franchissement>& f, const Banque& b, const std::string& txt, std::string& err) {
   const json J = json::parse(txt, nullptr, false);
   if (!J.is_object() || J.value("format", json()) != "wr_wd2.catalogue/1" || !J.contains("franchissements") || !J["franchissements"].is_array()) { err = "format attendu : wr_wd2.catalogue/1"; return false; }
@@ -163,11 +190,12 @@ bool chargerDeclares(Declares& d, const std::string& txt, std::string& err) {
   const json J = json::parse(txt, nullptr, false); if (!J.is_object() || !J.contains("anim") || !J["anim"].is_object()) { err = "section « anim » absente"; return false; }
   const json& A = J["anim"]; Declares r = d;
   const std::pair<const char*, float*> champs[] = {{"fondu_entree", &r.fonduEntree}, {"fondu_sortie", &r.fonduSortie}, {"fondu_sortie_min", &r.fonduSortieMin}, {"fondu_sortie_max", &r.fonduSortieMax}, {"fondu_boucle", &r.fonduBoucle},
-    {"fondu_transition", &r.fonduTransition}, {"virage_angle_min", &r.virageAngleMin}, {"pivot_angle_min", &r.pivotAngleMin}, {"appui_hauteur", &r.appuiHauteur}, {"appui_vitesse", &r.appuiVitesse}};
+    {"fondu_transition", &r.fonduTransition}, {"cadence_min", &r.cadenceMin}, {"cadence_max", &r.cadenceMax}, {"virage_angle_min", &r.virageAngleMin}, {"pivot_angle_min", &r.pivotAngleMin}, {"appui_hauteur", &r.appuiHauteur}, {"appui_vitesse", &r.appuiVitesse}};
   for (const auto& [k, v] : A.items()) { if (k[0] == '_') continue; bool connu = k == "appui_images_min" || k == "fondus"; for (const auto& c : champs) connu |= k == c.first; if (!connu) { err = "champ inconnu : " + k; return false; } }
   for (const auto& [k, p] : champs) if (!reel(A, k, *p) || *p < 0) { err = std::string(k) + " : nombre positif attendu"; return false; }
   if (!entier(A, "appui_images_min", r.appuiImagesMin) || r.appuiImagesMin < 1) { err = "appui_images_min : entier ≥ 1 attendu"; return false; }
   if (const auto f = A.find("fondus"); f != A.end() && !lireFondus(*f, r.fondus, err)) return false;
+  if (r.cadenceMin <= 0 || r.cadenceMin > 1 || r.cadenceMax < 1) { err = "cadence_min ≤ 1 ≤ cadence_max attendu"; return false; }
   if (r.fonduSortieMin > r.fonduSortieMax) { err = "fondu_sortie_min > fondu_sortie_max"; return false; }
   d = r; return true;
 }

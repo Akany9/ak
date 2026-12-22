@@ -48,9 +48,37 @@ build_wr/wr_anim_unifier donnees/gameplay/clips_jeu.json clips_unifies.json --ap
 6. Les postures tenues (visée, couverture) sont des boucles : le jeu les termine par `relacherHaut` / `relacherCorps`.
 
 7. La règle de fondu est choisie dans `fondus` (`wr_declares.json`) d'après la couche ou la famille du clip quitté et du clip joué. Elle fixe la courbe, la durée si besoin, et la reprise sur le pied posé : après un franchissement fini sur le pied droit, la course repart à son appui droit. Sans appui connu, la boucle repart à l'image 0.
-8. Un fondu interrompu par un autre abandonne la pose la plus ancienne : au moteur de lisser l'à-coup.
+8. Entre deux allures, les deux boucles voisines se mélangent à la même phase. Hors de la plage des allures, la cadence s'ajuste (0,7 à 1,25).
+9. `periode` : images d'un tour de boucle. Les boucles PES répètent leur première image à la fin (écart MESURÉ : 0 mm), leur période est donc `images − 1`.
 
-Le graphe donne les clips, images et poids. Le mélange des os, l'IK du verrou de pied et le motion warping restent au moteur.
+## Du graphe à la pose (`Animateur`)
+
+```cpp
+graphe.tick(dt, commande);
+buste.tick(dt, {vitesse, lacetVitesse, acceleration, graphe.poidsBoucles(), graphe.poidsHaut()}, reglagesBuste);
+animateur.pas(dt, graphe, {x, z, cap}, &buste, reglagesPied);
+animateur.pose();   // 20 rotations locales et bassin, ordre d'anim_clips.bin
+```
+
+- **Mélange** des rotations locales. Le ventre du calque haut garde son orientation dans le repère du personnage : la visée ne suit pas les hanches du coureur.
+- **Fondu interrompu** : l'écart avec la dernière pose est mémorisé puis résorbé.
+- **Verrou de pied** : règle de `Match::verrouillerAppuis` (gameplay_cpp), plus trois changements : le bassin baisse de 6 cm au plus quand la jambe est trop courte, le verrou cède en 0,1 s dans un virage rapide au lieu de céder d'un coup, et le pli du genou suit la jambe. Avec la formule d'origine, un pied ramené loin devant une jambe presque tendue pouvait plier le genou à l'envers.
+
+Le jeu fournit la position et le cap. Le motion warping et le relief du sol ne sont pas traités : le verrou agit à l'horizontale, à la hauteur du clip.
+
+Mesures sur les vraies données (`wr_anim_essai`, 60 images par seconde) :
+
+| Essai | Sans | Avec |
+|---|---|---|
+| Glissement d'un pied posé, ligne droite, 1,1 à 6,9 m/s, pire cas | 110 mm | 0 mm |
+| Départs, virages et arrêts tirés au hasard, médiane | 42 mm | 0 mm |
+| Idem, 95 % des appuis sous | 214 mm | 111 mm |
+| Idem, pire cas | 388 mm | 312 mm |
+| Saut en une image, fondu interrompu, pire cas | 616 mm | 50 mm |
+
+**Limite** : dans les virages rapides le verrou cède exprès, et le pied libéré rattrape le clip en quelques images, jusqu'à 18 m/s par rapport au bassin contre 10 sans verrou. À regarder en jeu.
+
+Les rotations d'`anim_clips.bin` redonnent les positions d'`os_clips.bin` à 0,6 mm près en moyenne ; 3 clips de football sur 7 260 ne correspondent pas (plus de 5 mm), aucun n'est employé ici.
 
 ## Buste procédural (`Buste`)
 
@@ -77,11 +105,11 @@ Un appui détecté hors fenêtre n'est pas compté. Ces seuils n'ont été mesur
 ## Extraction des clips MGS2 et WD2
 
 ```sh
-build_wr/wr_mgs2_clips MGS2.mdf warender/data/wr_mgs2_choix.json mgs2_clips.json mgs2_poses.bin --declares warender/data/wr_declares.json
+build_wr/wr_mgs2_clips MGS2.mdf warender/data/wr_mgs2_choix.json mgs2_clips.json mgs2_poses.bin --declares warender/data/wr_declares.json --squelette squelette.glb mgs2_anim.bin
 build_wr/wr_anim_unifier donnees/gameplay/clips_jeu.json clips_unifies.json --ajouter mgs2_clips.json
 ```
 
-`mgs2_clips.json` est au schéma, avec en plus `provenance` et `root` (x, z, lacet par image, comme `clips_jeu.json`). `mgs2_poses.bin` a la disposition d'`os_clips.bin` (« PGOS » v2, 15 points, mm, bassin sur place). Les deux contiennent des données de jeu : **ne pas les versionner**.
+`mgs2_clips.json` est au schéma, avec en plus `provenance` et `root` (x, z, lacet par image, comme `clips_jeu.json`). `mgs2_poses.bin` a la disposition d'`os_clips.bin` (« PGOS » v2, 15 points, mm, bassin sur place). Ces fichiers contiennent des données de jeu : **ne pas les versionner**.
 
 | Clip | Mouvement de `raiden.mar` | Images | Déplacement | Glissement d'un pied posé | But d'IK manqué |
 |---|---|---|---|---|---|
@@ -95,7 +123,7 @@ build_wr/wr_anim_unifier donnees/gameplay/clips_jeu.json clips_unifies.json --aj
 - **DÉDUIT** : 60 images par seconde dans la source ; une image sur deux est gardée. À 30, la course ne ferait que 90 pas par minute.
 - **DÉCLARÉ** : le rôle de chaque mouvement (ils n'ont pas de nom), les boucles des glissements (non marquées dans le fichier ; raccord à 5 et 7 mm), le seuil d'appui de 0,6 m/s. Celui du football, 1,8 m/s, prenait un pied qui glisse pour un pied posé.
 
-Recalage : directions de la source, longueurs de la cible, chevilles placées par IK deux os, main gauche gardée à sa place sur l'arme. Les rotations d'os (`anim_clips.bin`) ne sont pas produites : il faut `squelette.glb`, qui n'était pas dans l'archive.
+Recalage : directions de la source, longueurs de la cible, chevilles placées par IK deux os, main gauche gardée à sa place sur l'arme. Avec `--squelette`, `mgs2_anim.bin` donne aussi les rotations des 20 os (« PGAN » v2, comme `anim_clips.bin`) : orientation et torsion prises sur MGS2, et les positions en sont recalculées. Doigts et orientation fine des mains : à vérifier sur le maillage.
 
 **Watch Dogs 2 : catalogue, sans mouvement.**
 
@@ -129,4 +157,4 @@ Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.
 
 ## Valeurs déclarées
 
-`data/wr_declares.json`, relu à chaud par `chargerDeclares`, `chargerReglagesBuste` et `chargerPoids`. Les poids de l'IA n'ont pas été réglés en jeu.
+`data/wr_declares.json`, relu à chaud par `chargerDeclares`, `chargerReglagesBuste`, `chargerReglagesPied` et `chargerPoids`. Les poids de l'IA n'ont pas été réglés en jeu.

@@ -51,7 +51,7 @@ export class Decor {
     for (const m of this.modeles.values()) if (m.info.categorie !== "arbre") m.instances.length = 0;
     const { n, d } = this.coeur.structures();
     for (let i = 0; i < n; i++) {
-      const o = i * STRIDE.structure; if (!this.remplace(i, d[o + 7])) continue;
+      const o = i * STRIDE.structure; if (d[o + 13] || !this.remplace(i, d[o + 7])) continue;
       const m = this.modeles.get(this.attribution[i].fichier), t = m.info.taille;
       // mise à l'échelle uniforme dans l'emprise simulée (l × p), base posée au sol, orientée comme le bâtiment
       const k = Math.min(d[o + 3] / Math.max(0.1, t[0]), d[o + 5] / Math.max(0.1, t[2])) * (d[o + 7] === 1 ? 0.98 : 1);

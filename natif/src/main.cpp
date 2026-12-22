@@ -86,7 +86,8 @@ struct Camera {
     float f[3] = {std::sin(lacet) * std::cos(tang), std::sin(tang), std::cos(lacet) * std::cos(tang)}, rx = -std::cos(lacet), rz = std::sin(lacet), ep = 0.55f * (1 - t);
     float foc[3] = {p[0], p[1] + 1.55f * (1 - t), p[2]};
     eye[0] = foc[0] - f[0] * d + rx * ep; eye[1] = foc[1] - f[1] * d + 0.25f * (1 - t); eye[2] = foc[2] - f[2] * d + rz * ep;
-    eye[1] = std::max(eye[1], R.hauteur(eye[0], eye[2]) + 0.6f); std::memcpy(fwd, f, sizeof f); visee = tang;
+    eye[1] = std::max(eye[1], R.hauteur(eye[0], eye[2]) + 0.6f); if (distance < 12) { const float k = g1_libre(foc[0], foc[1], foc[2], eye[0], eye[1], eye[2]); if (k < 1) for (int i = 0; i < 3; ++i) eye[i] = foc[i] + (eye[i] - foc[i]) * std::max(0.f, k * 0.9f - 0.02f); }   // un mur derrière : la caméra se rapproche
+    std::memcpy(fwd, f, sizeof f); visee = tang;
   }
   float visee = 0;
 };
@@ -168,7 +169,7 @@ int main(int argc, char** argv) {
       if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F && !io.WantCaptureKeyboard) flir = !flir;
       if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_O && !io.WantCaptureKeyboard) contours = !contours;
       if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !io.WantCaptureKeyboard) {
-        static const int SUITE[] = {1, 5, 3, 4, 2, 6, 8}; const SDL_Scancode s = e.key.scancode; if (s >= SDL_SCANCODE_1 && s <= SDL_SCANCODE_7) ordonner(SUITE[s - SDL_SCANCODE_1]);
+        static const int SUITE[] = {1, 5, 3, 4, 2, 6, 8, 7}; const SDL_Scancode s = e.key.scancode; if (s >= SDL_SCANCODE_1 && s <= SDL_SCANCODE_8) ordonner(SUITE[s - SDL_SCANCODE_1]);
         if (s == SDL_SCANCODE_0) ordonner(0); if (s == SDL_SCANCODE_TAB) choisir((e.key.mod & SDL_KMOD_SHIFT) ? -1 : 1); if (s == SDL_SCANCODE_V) discret = !discret; }
       if (app.mode() == EngineMode::Editor && cam.mode() == 2 && !io.WantCaptureMouse) {   // éditeur : pinceau de terrain sous la souris
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pinceau = e.button.button == SDL_BUTTON_LEFT ? 1.f : -1.f;
@@ -251,7 +252,7 @@ int main(int argc, char** argv) {
       choisir(0); const int n = g1_escouades_count(); const float* e = g1_escouades();
       for (int k = 0; k < n; ++k) { const float* q = e + k * G1_STRIDE_ESCOUADE; char l[200]; std::snprintf(l, sizeof l, "%d : %d/%d · %.0f m · %s%s%s##e%d", k + 1, int(q[9]), int(q[10]), q[16], ORDRES[std::clamp(int(q[5]), 0, 8)], cam.mode() == 2 && q[6] == 1 ? " · au retour en vue tactique" : ETATS[std::clamp(int(q[6]), 0, 5)], q[12] > 0 ? " · contact" : "", int(q[0]));
         if (q[13] <= 0) ImGui::PushStyleColor(ImGuiCol_Text, {0.55f, 0.58f, 0.62f, 1}); if (ImGui::Selectable(l, int(q[0]) == choix)) choix = int(q[0]); if (q[13] <= 0) ImGui::PopStyleColor(); }
-      ImGui::TextDisabled("1 tenir · 2 avancer · 3/4 déborder · 5 fixer\n6 se replier · 7 me suivre · 0 état-major"); ImGui::Checkbox("tir à vue seulement (V)", &discret);
+      ImGui::TextDisabled("1 tenir · 2 avancer · 3/4 déborder · 5 fixer\n6 se replier · 7 me suivre · 8 nettoyer · 0 état-major"); ImGui::Checkbox("tir à vue seulement (V)", &discret);
     }
     if (ImGui::CollapsingHeader("Décrets", ImGuiTreeNodeFlags_DefaultOpen)) {
       const float* Dc = g1_decrets(fj);

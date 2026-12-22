@@ -51,6 +51,7 @@ export class Entites {
       transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc,
       stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp }), this.max);
     this.contour.renderOrder = 10; this.contour.frustumCulled = false; this.contour.setColorAt(0, col.setRGB(1, 1, 1)); this.contour.count = 0; scene.add(this.contour);   // attribut instanceColor créé d'emblée
+    const mu = coeur.murs(); this.murs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.bat.material, Math.max(1, mu.n)); this.murs.count = mu.n; this.murs.castShadow = this.murs.receiveShadow = true; this.murs.frustumCulled = false; scene.add(this.murs);   // rez-de-chaussée ouverts
     this.matBat = this.bat.material; this.matBasique = new THREE.MeshBasicMaterial();
     this.marqueur = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.65, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c230, transparent: true, opacity: 0.8 })); scene.add(this.marqueur);
     // traceurs (projectiles), convois, routes
@@ -67,11 +68,11 @@ export class Entites {
   majStructures(flir = false) {
     const { n, d } = this.coeur.structures(); let sig = flir ? "F" : "";
     for (let i = 0; i < n; i++) sig += d[i * STRIDE.structure + 7] + "" + (d[i * STRIDE.structure + 10] + 1) + (flir ? (d[i * STRIDE.structure + 12] * 20 | 0) : "");   // état + propriétaire (+ chaleur)
-    if (sig === this.signature) return; this.signature = sig; this.bat.material = flir ? this.matBasique : this.matBat;
+    if (sig === this.signature) return; this.signature = sig; this.bat.material = this.murs.material = flir ? this.matBasique : this.matBat;
     for (let i = 0; i < n; i++) {
       const o = i * STRIDE.structure, etat = d[o + 7], role = d[o + 8], mat = d[o + 11] | 0, fac = d[o + 10];
-      const h = etat === 2 ? Math.max(0.6, d[o + 4] * 0.3) : d[o + 4], pont = role === 3, modele = this.decor?.remplace(i, etat);
-      tmp.position.set(d[o], d[o + 1] - (pont ? 0 : 1), d[o + 2]); tmp.rotation.set(0, d[o + 6], 0); tmp.scale.set(modele ? 0 : d[o + 3], h + (pont ? 0 : 1), modele ? 0 : d[o + 5]); tmp.updateMatrix();   // remplacé par un modèle glTF : volume masqué
+      const h = etat === 2 ? Math.max(0.6, d[o + 4] * 0.3) : d[o + 4], pont = role === 3, plafond = d[o + 13], modele = !plafond && this.decor?.remplace(i, etat);
+      tmp.position.set(d[o], d[o + 1] - (pont ? 0 : plafond ? -plafond : 1), d[o + 2]); tmp.rotation.set(0, d[o + 6], 0); tmp.scale.set(modele ? 0 : d[o + 3], h + (pont ? 0 : plafond ? -plafond : 1), modele ? 0 : d[o + 5]); tmp.updateMatrix();   // remplacé par un modèle glTF : volume masqué
       this.bat.setMatrixAt(i, tmp.matrix);
       col.setHex(ROLE_COULEUR[role] ?? 0xaaaaaa); const t = MAT_TEINTE[mat] ?? [1, 1, 1]; col.r *= t[0]; col.g *= t[1]; col.b *= t[2];
       if (etat === 1) col.multiplyScalar(0.72); if (etat === 2) col.setRGB(0.35, 0.32, 0.3);
@@ -80,6 +81,10 @@ export class Entites {
       this.bat.setColorAt(i, col);
       tmp.position.y = d[o + 1] + h + 0.03; tmp.scale.set(etat === 2 || pont || modele ? 0 : d[o + 3] * 1.02, 1, d[o + 5] * 1.02); tmp.updateMatrix(); this.toits.setMatrixAt(i, tmp.matrix);
     }
+    const S = d.slice(), w = this.coeur.murs();   // copie : l'appel suivant peut déplacer la mémoire du cœur
+    for (let i = 0; i < w.n; i++) { const o = i * STRIDE.mur, e = w.d, t = MAT_TEINTE[e[o + 7] | 0] ?? [1, 1, 1], q = e[o + 8] * STRIDE.structure; tmp.position.set(e[o], e[o + 1], e[o + 2]); tmp.rotation.set(0, e[o + 6], 0); tmp.scale.set(e[o + 3], e[o + 4], e[o + 5]); tmp.updateMatrix(); this.murs.setMatrixAt(i, tmp.matrix);
+      col.setHex(ROLE_COULEUR[S[q + 8]] ?? 0xaaaaaa); col.r *= t[0]; col.g *= t[1]; col.b *= t[2]; if (S[q + 7] === 1) col.multiplyScalar(0.72); if (flir) gris(S[q + 12]); this.murs.setColorAt(i, col); }
+    this.murs.instanceMatrix.needsUpdate = true; if (this.murs.instanceColor) this.murs.instanceColor.needsUpdate = true;
     this.bat.instanceMatrix.needsUpdate = this.toits.instanceMatrix.needsUpdate = true; if (this.bat.instanceColor) this.bat.instanceColor.needsUpdate = true;
     this.decor?.majBatiments();
   }

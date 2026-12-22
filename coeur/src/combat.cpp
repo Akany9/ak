@@ -53,7 +53,7 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
   double best = maxT; bool touche = false; res = Touche{};
   // terrain et bâtiments : délégués à l'adaptateur physique (IPhysicsWorld : r88 par défaut, Jolt, Havok)
   { float d; int bt; if (physique && physique->raycast(float(ox), float(oy), float(oz), float(dx), float(dy), float(dz), float(best), d, bt)) {
-      best = d; touche = true; res = Touche{}; if (bt >= 0) res.structure = bt; else res.terrain = true; } }
+      best = d; touche = true; res = Touche{}; if (bt >= 0) { res.structure = structureDe(bt); res.boite = bt; } else res.terrain = true; } }
   for (size_t i = 0; i < unites.size(); ++i) {   // capsule verticale ≈ cylindre (rayon 0,35 m)
     const Unite& u = unites[i]; if (int(i) == ignorer || !vivant(u)) continue;
     double ux = u.x - ox, uz = u.z - oz, a = dx * dx + dz * dz; if (a < 1e-12) continue;
@@ -79,7 +79,9 @@ void Monde::degatsStructure(int si, float degats, int faction, double, double) {
   if (s.etat == 0 && s.pv < s.pvMax * 0.6f) { s.etat = 1; emettre("{\"type\":\"structure\",\"id\":" + std::to_string(si) + ",\"etat\":1}"); }
   if (s.pv > 0) return;
   s.etat = 2; s.pv = 0; s.chaleur = 1;   // bascule vers le maillage pré-fracturé ; incendie (signature thermique)
-  if (physique) physique->maj_boite(si, boiteDe(s));
+  if (physique) { physique->maj_boite(si, boites[size_t(si)] = boiteDe(s)); if (s.interieur >= 0) for (size_t k = structures.size(); k < boites.size(); ++k) if (proprietaires[k - structures.size()] == si) { boites[k].active = false; physique->maj_boite(int(k), boites[k]); } }
+  if (s.interieur >= 0) for (auto& u : unites) { double lx, lz; versLocal(s, u.x, u.z, lx, lz); if (!vivant(u) || std::fabs(lx) > s.c.l * 0.5 || std::fabs(lz) > s.c.p * 0.5) continue;   // enseveli
+    const float avant = u.pv; u.pv = 0; u.vx = u.vz = 0; u.etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(u.id) + ",\"par\":-1}"); if (u.humain) ralentir("joueur abattu"); if (ia) ia->blesse(u, avant, -1); }
   emettre("{\"type\":\"structure\",\"id\":" + std::to_string(si) + ",\"etat\":2,\"role\":" + std::to_string(int(s.c.role)) + ",\"par\":" + std::to_string(faction) + "}");
   for (double x = s.c.x - s.c.l * 0.5; x <= s.c.x + s.c.l * 0.5; x += cell)   // valeur foncière et capacité effondrées
     for (double z = s.c.z - s.c.p * 0.5; z <= s.c.z + s.c.p * 0.5; z += cell) {
@@ -159,7 +161,7 @@ void Monde::tickGrenade(Projectile& p, double h) {   // rebonds amortis, puis ar
   p.vx -= p.vx * a.traineeK * v * h; p.vz -= p.vz * a.traineeK * v * h; p.vy -= (D.reglages.gravite + p.vy * a.traineeK * v) * h; const double dx = p.vx * h, dy = p.vy * h, dz = p.vz * h, L = std::sqrt(dx * dx + dy * dy + dz * dz); if (L < 1e-9) return;
   Touche T; if (!lancer(p.x, p.y, p.z, dx, dy, dz, L, p.tireur, T)) { p.x += dx; p.y += dy; p.z += dz; return; }
   double nx = 0, ny = 1, nz = 0;
-  if (T.structure >= 0) { const Boite b = boiteDe(structures[size_t(T.structure)]); const double s = dsin(b.lacet), c = dcos(b.lacet), rx = T.x - b.cx, rz = T.z - b.cz, lx = rx * c - rz * s, lz = rx * s + rz * c, ex = std::fabs(lx) - b.hx, ez = std::fabs(lz) - b.hz, ey = T.y - b.cy - b.hy;
+  if (T.structure >= 0) { const Boite& b = boites[size_t(T.boite)]; const double s = dsin(b.lacet), c = dcos(b.lacet), rx = T.x - b.cx, rz = T.z - b.cz, lx = rx * c - rz * s, lz = rx * s + rz * c, ex = std::fabs(lx) - b.hx, ez = std::fabs(lz) - b.hz, ey = T.y - b.cy - b.hy;
     if (ey < std::max(ex, ez)) { ny = 0; const double qx = ex > ez ? (lx > 0 ? 1 : -1) : 0, qz = ex > ez ? 0 : (lz > 0 ? 1 : -1); nx = qx * c + qz * s; nz = -qx * s + qz * c; } }
   else if (T.terrain) { nx = hauteur(T.x - 0.5, T.z) - hauteur(T.x + 0.5, T.z); nz = hauteur(T.x, T.z - 0.5) - hauteur(T.x, T.z + 0.5); const double l = std::sqrt(nx * nx + 1 + nz * nz); nx /= l; ny = 1 / l; nz /= l; }
   else { ny = 0; nx = -dx / L; nz = -dz / L; const double l = dhypot(nx, nz); if (l > 1e-6) { nx /= l; nz /= l; } }                    // un homme : elle retombe à ses pieds
@@ -234,8 +236,15 @@ void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
   if (!surPont && (sol - u.y) / std::max(1e-3, dhypot(nx - u.x, nz - u.z)) > 1.0) { u.vx *= 0.2f; u.vz *= 0.2f; return; }   // trop raide
   int ci = m.celluleIndex(nx, nz);
   if (!surPont && ci >= 0 && m.cellules[ci].biome == Biome::Eau) { u.vx *= 0.2f; u.vz *= 0.2f; return; }   // eau profonde
+  for (auto& r : m.interieurs) {   // rez-de-chaussée praticable : murs, et appuis de fenêtre
+    const Structure& s = m.structures[size_t(r.structure)]; const double q = (s.c.l + s.c.p) * 0.5 + 1; if (s.etat == 2 || std::fabs(nx - s.c.x) > q || std::fabs(nz - s.c.z) > q) continue;
+    double lx, lz; Monde::versLocal(s, nx, nz, lx, lz); if (std::fabs(lx) > s.c.l * 0.5 + 1 || std::fabs(lz) > s.c.p * 0.5 + 1) continue; bool bouge = false;
+    for (int tour = 0; tour < 2; ++tour) for (const Pan& p : r.murs) { if (p.y0 > 1.8f || p.y1 < 0.3f) continue; const double hx = p.hx + RAYON_CORPS, hz = p.hz + RAYON_CORPS, ex = lx - p.x, ez = lz - p.z; if (std::fabs(ex) >= hx || std::fabs(ez) >= hz) continue;
+      if (hx - std::fabs(ex) < hz - std::fabs(ez)) lx = p.x + (ex < 0 ? -hx : hx); else lz = p.z + (ez < 0 ? -hz : hz); bouge = true; }
+    if (bouge) Monde::versMonde(s, lx, lz, nx, nz);
+  }
   for (auto& s : m.structures) {   // repousse hors des bâtiments (cercle contre boîte orientée)
-    if (s.c.role == Role::Pont || (s.etat == 2 && s.c.h * 0.3 < 1.2)) continue;
+    if (s.c.role == Role::Pont || (s.etat == 2 && s.c.h * 0.3 < 1.2) || (s.etat != 2 && s.interieur >= 0)) continue;
     double r = dhypot(s.c.l, s.c.p) * 0.5 + 1; if (std::fabs(nx - s.c.x) > r || std::fabs(nz - s.c.z) > r) continue;
     double c = dcos(s.c.lacet), sn = dsin(s.c.lacet), lx = (nx - s.c.x) * c - (nz - s.c.z) * sn, lz = (nx - s.c.x) * sn + (nz - s.c.z) * c;
     double hx = s.c.l * 0.5 + RAYON_CORPS, hz = s.c.p * 0.5 + RAYON_CORPS;

@@ -101,13 +101,13 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
     QuartierCfg x{}; double r[4]; if (!L.vec(q, "rect", r)) continue;
     x.x0 = r[0]; x.z0 = r[1]; x.x1 = r[2]; x.z1 = r[3]; x.zone = enumParNom(q, "zone", ZONES, Zone::ResidentielMoyen);
     L.opt(q, "densite", x.densite); double hh[2] = {x.hauteurMin, x.hauteurMax}; if (L.vec(q, "hauteur", hh)) { x.hauteurMin = float(hh[0]); x.hauteurMax = float(hh[1]); }
-    x.materiau = mat(q); L.opt(q, "ruine", x.ruine); x.faction = fac(q); s.quartiers.push_back(x);
+    x.materiau = mat(q); L.opt(q, "ruine", x.ruine); L.opt(q, "interieurs", x.interieur); x.faction = fac(q); s.quartiers.push_back(x);
   }
   for (auto& o : js["structures"]) {
     StructureCfg x; double p[2], dim[3]; if (!L.vec(o, "pos", p)) continue;
     x.role = enumParNom(o, "role", ROLES, Role::Residentiel); x.x = p[0]; x.z = p[1];
     if (L.vec(o, "dim", dim)) { x.l = float(dim[0]); x.h = float(dim[1]); x.p = float(dim[2]); }
-    L.opt(o, "lacet", x.lacet); x.materiau = mat(o); x.faction = fac(o); s.structures.push_back(x);
+    L.opt(o, "lacet", x.lacet); L.opt(o, "interieur", x.interieur); x.materiau = mat(o); x.faction = fac(o); s.structures.push_back(x);
   }
   for (auto& r : js["routes"]) if (r.is_array() && r.size() >= 4) s.routes.push_back({r[0].get<double>(), r[1].get<double>(), r[2].get<double>(), r[3].get<double>()});
   for (auto& e : js["escouades"]) {

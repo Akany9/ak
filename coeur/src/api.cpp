@@ -12,7 +12,7 @@
 using namespace g1;
 namespace {
 Donnees g_d; std::unique_ptr<Monde> g_m; std::string g_err, g_warn, g_ev, g_tmp;
-std::vector<float> b_unites, b_struct, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3);
+std::vector<float> b_unites, b_struct, b_murs, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3);
 bool pret() { return g_m != nullptr; }
 std::string echapper(const std::string& s) { std::string r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r; }
 }
@@ -79,9 +79,19 @@ const float* g1_structures(void) {
   for (size_t i = 0; i < S.size(); ++i) {
     const Structure& s = S[i]; float* o = &b_struct[i * G1_STRIDE_STRUCTURE];
     o[0] = float(s.c.x - g_m->origineX); o[1] = float(s.y); o[2] = float(s.c.z - g_m->origineZ); o[3] = s.c.l; o[4] = s.c.h; o[5] = s.c.p; o[6] = s.c.lacet;
-    o[7] = s.etat; o[8] = float(s.c.role); o[9] = s.pvMax > 0 ? s.pv / s.pvMax : 0; o[10] = float(s.c.faction); o[11] = float(s.c.materiau); o[12] = s.chaleur;
+    o[7] = s.etat; o[8] = float(s.c.role); o[9] = s.pvMax > 0 ? s.pv / s.pvMax : 0; o[10] = float(s.c.faction); o[11] = float(s.c.materiau); o[12] = s.chaleur; o[13] = s.interieur >= 0 && s.etat != 2 ? g_m->interieurs[size_t(s.interieur)].plafond : 0;
   }
   return b_struct.data();
+}
+int g1_murs_count(void) { return pret() ? int(g_m->proprietaires.size()) : 0; }
+const float* g1_murs(void) {   // bâtiment détruit : dimensions nulles
+  if (!pret()) return nullptr; const size_t n = g_m->structures.size(), N = g_m->proprietaires.size(); b_murs.resize(N * G1_STRIDE_MUR);
+  for (size_t i = 0; i < N; ++i) { const Boite& b = g_m->boites[n + i]; float* o = &b_murs[i * G1_STRIDE_MUR]; const int s = g_m->proprietaires[i]; const float k = b.active ? 2.f : 0.f; o[0] = float(b.cx - g_m->origineX); o[1] = b.cy; o[2] = float(b.cz - g_m->origineZ); o[3] = b.hx * k; o[4] = b.hy * k; o[5] = b.hz * k; o[6] = b.lacet; o[7] = float(g_m->structures[size_t(s)].c.materiau); o[8] = float(s); }
+  return b_murs.data();
+}
+float g1_libre(float x0, float y0, float z0, float x1, float y1, float z1) {
+  if (!pret() || !g_m->physique) return 1; const float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = std::sqrt(dx * dx + dy * dy + dz * dz); float d; int b; if (l < 1e-4f) return 1;
+  return g_m->physique->raycast(float(x0 + g_m->origineX), y0, float(z0 + g_m->origineZ), dx, dy, dz, l, d, b) ? d / l : 1.f;
 }
 int g1_unites_count(void) { return pret() ? int(g_m->unites.size()) : 0; }
 const float* g1_unites(void) {

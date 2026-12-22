@@ -22,7 +22,7 @@ struct Donnees {   // phase de chargement (donnees.cpp, seul fichier qui analyse
 };
 bool chargerDonnees(Donnees& d, const char* materiaux, const char* armes, const char* scenario, const char* reglages, std::string& erreur);
 
-struct Touche { double t = 0; double x = 0, y = 0, z = 0; int unite = -1, structure = -1, convoi = -1; int partie = 0; bool terrain = false; };   // partie : 1 tête, 2 torse, 3 bras, 4 jambes   // résultat d'un lancer de rayon
+struct Touche { double t = 0; double x = 0, y = 0, z = 0; int unite = -1, structure = -1, convoi = -1; int partie = 0; bool terrain = false; int boite = -1; };   // partie : 1 tête, 2 torse, 3 bras, 4 jambes   // résultat d'un lancer de rayon
 
 class Monde {
  public:
@@ -86,6 +86,9 @@ class Monde {
   void tickJoueur(Unite& u, double dt);
   void tickMacro(Unite& u, double dt);   // SimLOD
   void tirer(Unite& u, float lacet, float tangage);
+  void amenager(); const Interieur* interieurDe(double x, double z, int& salle) const; Boite boitePan(const Structure& s, const Pan& p) const; int structureDe(int boite) const;   // interieurs.cpp
+  static void versLocal(const Structure& s, double x, double z, double& lx, double& lz); static void versMonde(const Structure& s, double lx, double lz, double& x, double& z);
+  std::vector<Interieur> interieurs; std::vector<int> proprietaires; std::vector<Boite> boites;   // boites : structures, puis murs (proprietaires : structure de chacun)
   bool armerGrenade(Unite& u, double x, double z); void lancerGrenade(Unite& u); void tickGrenade(Projectile& p, double h); int armeGrenade(const Unite& u) const;   // −1 : aucune
   void degatsStructure(int s, float degats, int faction, double x, double z);
   void explosion(double x, double y, double z, const Arme& a, int faction, int tireur);

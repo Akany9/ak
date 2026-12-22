@@ -25,7 +25,7 @@
   "relations": [["regime", "m26j", -90, "guerre"], ["regime", "mafia", 60], ["regime", "usa", 40], ["m26j", "usa", -10], ["m26j", "mafia", -40]],
   "quartiers": [
     { "rect": [704, 704, 1088, 1536],  "zone": "residentiel_moyen", "densite": 0.6, "hauteur": [5, 9],  "materiau": "adobe",  "faction": "regime" },
-    { "rect": [1152, 704, 1536, 1088], "zone": "commercial",        "densite": 0.6, "hauteur": [6, 12], "materiau": "pierre", "faction": "mafia" },
+    { "rect": [1152, 704, 1536, 1088], "zone": "commercial",        "densite": 0.6, "hauteur": [6, 12], "materiau": "pierre", "interieurs": 0.35, "faction": "mafia" },
     { "rect": [1152, 1152, 1536, 1536],"zone": "industriel",        "densite": 0.5, "hauteur": [6, 10], "materiau": "beton",  "faction": "regime" }
   ],
   "structures": [
@@ -38,7 +38,7 @@
     { "role": "avant_poste","pos": [400, 500],    "dim": [10, 3, 8],  "materiau": "beton",  "faction": "regime" },
     { "role": "mine",       "pos": [-200, 700],   "dim": [30, 10, 20],"materiau": "tole",   "faction": "regime" },
     { "role": "hopital",    "pos": [1120, 1500],  "dim": [30, 9, 24], "materiau": "beton",  "faction": "regime" },
-    { "role": "banque",     "pos": [1120, 820],   "dim": [36, 14, 30],"materiau": "pierre", "faction": "mafia" },
+    { "role": "banque",     "pos": [1120, 820],   "dim": [36, 14, 30],"materiau": "pierre", "interieur": 1, "faction": "mafia" },
     { "role": "pont",       "pos": [200, 250],    "dim": [10, 3, 60], "lacet": 0.67, "materiau": "beton" }
   ],
   "routes": [[-1300, -1200, -1000, -900], [-1000, -900, -600, -500], [-600, -500, 0, 0], [0, 0, 400, 500], [400, 500, 704, 704], [-200, 700, 400, 500], [1088, 704, 1088, 1600], [1152, 640, 1152, 1600]],

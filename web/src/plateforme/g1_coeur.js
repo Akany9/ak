@@ -2,7 +2,7 @@
    aucune règle ni décision de jeu ici (même rôle que web/pg_gameplay.js dans PES Hub r88). Elle transmet les textes JSON
    au chargement, l'entrée du joueur à chaque image, et expose l'état (Float32Array partagés avec la mémoire WebAssembly)
    au rendu three.js. Fonctionne dans le navigateur et sous Node (tests). */
-export const STRIDE = { unite: 18, structure: 13, projectile: 7, convoi: 8, faction: 24, route: 5, escouade: 18 };   // include/g1/api.h
+export const STRIDE = { unite: 18, structure: 14, mur: 9, projectile: 7, convoi: 8, faction: 24, route: 5, escouade: 18 };   // include/g1/api.h
 export const MODE = { tactique: 0, exploration: 1, strategique: 2 };
 export const DECRETS = ["État d'urgence", "Couvre-feu", "Conscription", "Nationalisation", "Liberté de la presse", "Planche à billets", "Travail forcé"];
 export const POSTES = ["Éducation", "Défense", "Santé", "Infrastructures", "Dette"];
@@ -12,7 +12,7 @@ export const ROLES = ["résidentiel", "hôpital", "usine", "pont", "QG", "avant-
 export const ETATS_UNITE = ["patrouille", "engagement", "couverture", "repli", "mort", "joueur"];
 export const STATUTS = ["Voyageur", "Agent", "Commandant"];
 export const BOUTONS = { sprint: 1, accroupi: 2, tir: 4, visee: 8, recharger: 16, grenade: 32 };
-export const ORDRES = { reprendre: 0, tenir: 1, fixer: 2, deborderGauche: 3, deborderDroite: 4, avancer: 5, replier: 6, suivre: 8 };   // api.h, g1_ordre
+export const ORDRES = { reprendre: 0, tenir: 1, fixer: 2, deborderGauche: 3, deborderDroite: 4, avancer: 5, replier: 6, nettoyer: 7, suivre: 8 };   // api.h, g1_ordre
 export const ORDRES_NOMS = ["objectif de l'état-major", "tenir", "fixer par le feu", "déborder par la gauche", "déborder par la droite", "avancer", "se replier", "nettoyer", "me suivre"];
 export const ETATS_ORDRE = ["", "transmission…", "en cours", "en place", "ROMPU", "sans réponse"];
 export const METEOS = ["clair", "pluie", "brouillard", "pluie et brouillard", "neige"];
@@ -77,6 +77,8 @@ export class Coeur {
   splatmap() { const n = this.x.g1_terrain_n(); return new Uint8Array(this.x.memory.buffer, this.x.g1_splatmap(), n * n * 4); }
   heatmap(type) { const n = this.x.g1_terrain_n(); return this.f32(this.x.g1_heatmap(type), n * n); }
   structures() { const n = this.x.g1_structures_count(); return { n, d: this.f32(this.x.g1_structures(), n * STRIDE.structure) }; }
+  murs() { const n = this.x.g1_murs_count(); return { n, d: this.f32(this.x.g1_murs(), n * STRIDE.mur) }; }
+  libre(a, b) { return this.x.g1_libre(a.x, a.y, a.z, b.x, b.y, b.z); }
   unites() { const n = this.x.g1_unites_count(); return { n, d: this.f32(this.x.g1_unites(), n * STRIDE.unite) }; }
   /* escouades de la faction du joueur (copie : lisible après un autre appel au cœur) */
   escouades() { const n = this.x.g1_escouades_count(); if (!n) return []; const d = this.f32(this.x.g1_escouades(), n * STRIDE.escouade);

@@ -1,6 +1,6 @@
 // Simulateur sans rendu (« Headless Server Run », § 8 phase 5) : équilibrage massif par simulation accélérée.
 //   g1_sim <dossier data> <scenario.json> [heures de jeu = 1] [mode 0|1|2 = 0] [--evenements | --ordres]
-// --ordres : un joueur Commandant qui donne un ordre à chacune de ses escouades toutes les 20 s (même suite que web/tests/test_node.mjs).
+// --ordres : un joueur Commandant qui donne un ordre à chacune de ses escouades toutes les 20 s, puis à partir de 3 min leur fait nettoyer le bâtiment ouvert le plus proche (même suite que web/tests/test_node.mjs).
 // Affiche le bilan par faction, le nombre d'événements par type et la vitesse de simulation.
 #include <chrono>
 #include <cstdio>
@@ -27,7 +27,10 @@ int main(int argc, char** argv) {
               g1_terrain_cellule(), g1_structures_count(), g1_unites_count(), g1_routes_count());
   g1_mode(mode); std::map<std::string, int> types; long ticks = 0; t0 = std::chrono::steady_clock::now();
   while (g1_etat()[1] < heures * 3600.0) {
-    if (ordres && ticks % 400 == 40) { static const int SUITE[] = {5, 3, 8, 2, 4, 6, 1, 0}; const int n = g1_escouades_count(); const std::vector<float> e(g1_escouades(), g1_escouades() + n * G1_STRIDE_ESCOUADE);
+    if (ordres && ticks >= 3600 && ticks % 3000 == 640) { const int n = g1_escouades_count(), ns = g1_structures_count(); const std::vector<float> e(g1_escouades(), g1_escouades() + n * G1_STRIDE_ESCOUADE), s(g1_structures(), g1_structures() + ns * G1_STRIDE_STRUCTURE);
+      for (int k = 0; k < n; ++k) { const float* q = &e[size_t(k * G1_STRIDE_ESCOUADE)]; int b = -1; double bd = 1e30; for (int i = 0; i < ns; ++i) { const float* o = &s[size_t(i * G1_STRIDE_STRUCTURE)]; const double dx = double(o[0]) - q[1], dz = double(o[2]) - q[3], v = dx * dx + dz * dz; if (o[13] > 0 && v < bd) { bd = v; b = i; } }
+        if (b >= 0) g1_ordre(int(q[0]), 7, 0, 1, s[size_t(b * G1_STRIDE_STRUCTURE)], s[size_t(b * G1_STRIDE_STRUCTURE + 2)]); } }
+    if (ordres && ticks < 3600 && ticks % 400 == 40) { static const int SUITE[] = {5, 3, 8, 2, 4, 6, 1, 0}; const int n = g1_escouades_count(); const std::vector<float> e(g1_escouades(), g1_escouades() + n * G1_STRIDE_ESCOUADE);
       for (int k = 0; k < n; ++k) { const float* q = &e[size_t(k * G1_STRIDE_ESCOUADE)]; g1_ordre(int(q[0]), SUITE[(ticks / 400 + k) % 8], k & 1, k % 3 != 2, q[1] + 30, q[3] + 40); } }
     g1_tick(); ++ticks;
     std::string e = g1_events();

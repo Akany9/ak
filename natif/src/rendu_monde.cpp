@@ -188,7 +188,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   for (int i = 0; i < nS; ++i) {
     const float* s = St + i * G1_STRIDE_STRUCTURE; int etat = int(s[7]), role = int(s[8]), mat = std::clamp(int(s[11]), 0, 5); bool pont = role == 3;
     float h = etat == 2 ? std::max(0.6f, s[4] * 0.3f) : s[4]; SceneNode* nd = scene_.get(noeudsBatiments_[i]);
-    trs(nd->transform, s[0], s[1] - (pont ? 0 : 1), s[2], s[6], 0, s[3], h + (pont ? 0 : 1), s[5]);
+    const float bas = pont ? 0.f : s[13] > 0 ? -s[13] : 1.f; trs(nd->transform, s[0], s[1] - bas, s[2], s[6], 0, s[3], h + bas, s[5]);   // bâtiment ouvert : l'étage seul, les murs du bas suivent
     float r = std::hypot(s[3], s[5]) * 0.5f; nd->world_bounds = {{s[0] - r, s[1] - 1, s[2] - r}, {s[0] + r, s[1] + h, s[2] + r}};
     if (!culler_.test_aabb(nd->world_bounds)) { ++batimentsCulles; continue; }
     ++batimentsVisibles; Inst in; std::memcpy(in.m, nd->transform, sizeof in.m);
@@ -200,6 +200,9 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     }
     bat.push_back(in);
   }
+  const float* Mu = g1_murs(); const int nM = g1_murs_count();
+  for (int i = 0; i < nM; ++i) { const float *m = Mu + i * G1_STRIDE_MUR, *s = St + int(m[8]) * G1_STRIDE_STRUCTURE; if (m[3] <= 0) continue; const float r = std::hypot(m[3], m[5]) * 0.5f; if (!culler_.test_aabb({{m[0] - r, m[1] - m[4] / 2, m[2] - r}, {m[0] + r, m[1] + m[4] / 2, m[2] + r}})) continue;
+    Inst in; trs(in.m, m[0], m[1] - m[4] / 2, m[2], m[6], 0, m[3], m[4], m[5]); if (o.flir) temperature(in.c, s[12]); else { couleur(in.c, ROLE_COULEUR[std::clamp(int(s[8]), 0, 10)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[std::clamp(int(m[7]), 0, 5)][k] * (int(s[7]) == 1 ? 0.72f : 1.f); } bat.push_back(in); }
   soumettre(VUE_SCENE, pInstance_, bat, vbBoite_, opaque | BGFX_STATE_CULL_CW);
   // ---- unités : passe normale (écrit stencil = 1), puis contours à travers les murs pour l'escouade et les ennemis repérés
   std::vector<Inst> sol, contour; const float* U = g1_unites(); const int nU = g1_unites_count(); lisse_.resize(size_t(nU) * 4, 1e30f);

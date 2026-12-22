@@ -75,7 +75,7 @@ async function demarrer(fichier) {
   addEventListener("keydown", (e) => { touches.add(e.code); if (e.code === "KeyF") params.flir = !params.flir; if (e.code === "KeyO") params.contours = !params.contours; if (e.code === "KeyM") cam.cible = cam.strategique ? 3.2 : 1200; if (e.code === "KeyT") { outil = outil < 0 ? 0 : -1; hud.fil(outil < 0 ? "Terraformation désactivée" : "Terraformation : cliquer sur la carte (outil choisi dans le panneau)"); } });
   addEventListener("keyup", (e) => touches.delete(e.code));
   // ordres aux escouades : le point est celui du viseur, ou de la souris sur la carte. Le cœur juge (statut, portée de voix, accès).
-  const TOUCHES_ORDRE = { Digit1: ORDRES.tenir, Digit2: ORDRES.avancer, Digit3: ORDRES.deborderGauche, Digit4: ORDRES.deborderDroite, Digit5: ORDRES.fixer, Digit6: ORDRES.replier, Digit7: ORDRES.suivre, Digit0: ORDRES.reprendre };
+  const TOUCHES_ORDRE = { Digit1: ORDRES.tenir, Digit2: ORDRES.avancer, Digit3: ORDRES.deborderGauche, Digit4: ORDRES.deborderDroite, Digit5: ORDRES.fixer, Digit6: ORDRES.replier, Digit7: ORDRES.suivre, Digit8: ORDRES.nettoyer, Digit0: ORDRES.reprendre };
   const souris = { x: innerWidth / 2, y: innerHeight / 2 }; addEventListener("mousemove", (e) => { souris.x = e.clientX; souris.y = e.clientY; });
   const montre = () => cam.verrouille ? coeur.pointVise() : (({ point } = {}) => point ? { x: point.x, z: point.z } : null)(sousSouris(souris.x, souris.y));
   addEventListener("keydown", (e) => {
@@ -149,7 +149,7 @@ async function demarrer(fichier) {
     acte: (e) => `— Acte ${["", "I", "II", "III", "IV", "V"][e.acte]} —`, statut: () => "Vous êtes désormais Commandant : commande stratégique débloquée", identite_revelee: () => "Identité révélée !",
     enrayement: () => "Arme enrayée — R pour dégager", ralenti: (e) => `Retour au temps réel : ${e.raison}`, refus: (e) => `Refusé : ${e.raison}`, traite: (e) => `Traité ${e.accord ? "signé" : "rejeté"} : ${e.texte}`,
     terraformation: (e) => `Terrassement ${e.volume_m3} m³, coût ${e.cout.toLocaleString("fr")}, ${e.ressources_detruites_t} t de ressources détruites`, renforts: (e) => `Renforts pour ${coeur.factionsNoms[e.faction]}`,
-    ordre: (e) => `${escouades.nom(e.escouade)} : ${{ recu: "reçu — " + ORDRES_NOMS[e.ordre], en_place: "en place", rompu: "ordre rompu, elle décroche ou s'arrête", sans_reponse: "ne répond pas" }[e.etat]}`,
+    ordre: (e) => `${escouades.nom(e.escouade)} : ${{ recu: "reçu — " + ORDRES_NOMS[e.ordre], en_place: "en place", nettoye: "bâtiment nettoyé", incomplet: "bâtiment parcouru, des recoins restent à voir", rompu: "ordre rompu, elle décroche ou s'arrête", sans_reponse: "ne répond pas" }[e.etat]}`,
     chronologie: (e) => e.texte, script: (e) => e.texte, narratif: (e) => `Récit : ${e.de} → ${e.vers}`, erreur_script: (e) => `Erreur de script (${e.ou}) : ${e.message}`,
     meteo: (e) => `Météo : ${{ clair: "clair", pluie: "pluie", brouillard: "brouillard", rain_fog: "pluie et brouillard", neige: "neige" }[e.meteo] ?? e.meteo}`, mort: (e) => e.unite === (coeur.etat()[7] | 0) ? "Vous êtes à terre." : null };
   function evenements() {
@@ -169,7 +169,7 @@ async function demarrer(fichier) {
     const E = coeur.etat(), j = E[7] | 0, k = (a) => touches.has(a) ? 1 : 0;
     const m = cam.mode(); if (m !== modeDemande) { modeDemande = m; coeur.mode(m); if (m === 2 && document.pointerLockElement) document.exitPointerLock(); }
     const pl = entites.joueurLisse ?? { x: 0, y: hauteur(0, 0), z: 0 }; cam.vise = vise;
-    const vue = cam.maj(dt, pl, hauteur);
+    const vue = cam.maj(dt, pl, hauteur, coeur);
     const tactique = !cam.strategique;
     coeur.input(tactique ? k("KeyW") - k("KeyS") : 0, tactique ? k("KeyD") - k("KeyA") : 0, vue.lacet, vue.tangage, camera.position,
       (k("ShiftLeft") && BOUTONS.sprint) | (k("KeyC") && BOUTONS.accroupi) | (tir && cam.verrouille && BOUTONS.tir) | (vise && BOUTONS.visee) | (k("KeyR") && BOUTONS.recharger) | (k("KeyG") && BOUTONS.grenade));

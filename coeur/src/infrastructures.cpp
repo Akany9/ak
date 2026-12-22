@@ -36,7 +36,7 @@ void Monde::genererVille() {
         if (ix1 - ix0 < 8 || iz1 - iz0 < 8) continue;
         int nb = 1 + int(q.densite * 3.99f * r.unif());   // 1 à 4 bâtiments par îlot
         for (int k = 0; k < nb; ++k) {
-          StructureCfg c; c.materiau = q.materiau; c.faction = q.faction;
+          StructureCfg c; c.materiau = q.materiau; c.faction = q.faction; c.interieur = q.interieur;
           c.role = (q.zone == Zone::Industriel) ? Role::Usine : (q.zone == Zone::Militaire) ? Role::QG : Role::Residentiel;
           if (q.zone == Zone::Commercial && r.unif() < 0.15f) c.role = Role::Banque;
           double w = ix1 - ix0, p = iz1 - iz0;   // découpe de l'îlot en parcelles (bandes alternées)

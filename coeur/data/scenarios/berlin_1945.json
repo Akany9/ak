@@ -21,10 +21,10 @@
   ],
   "relations": [["armee_rouge", "wehrmacht", -100, "guerre"], ["marche_noir", "armee_rouge", 10], ["marche_noir", "wehrmacht", 5]],
   "quartiers": [
-    { "rect": [-704, -704, -64, -128], "zone": "residentiel_dense", "densite": 0.8, "hauteur": [12, 22], "materiau": "brique", "ruine": 0.7, "faction": "armee_rouge" },
-    { "rect": [64, -704, 704, -128],   "zone": "residentiel_dense", "densite": 0.7, "hauteur": [12, 22], "materiau": "brique", "ruine": 0.7, "faction": "armee_rouge" },
-    { "rect": [-704, 128, -64, 704],   "zone": "residentiel_dense", "densite": 0.8, "hauteur": [14, 24], "materiau": "brique", "ruine": 0.5, "faction": "wehrmacht" },
-    { "rect": [64, 128, 704, 512],     "zone": "commercial",        "densite": 0.6, "hauteur": [10, 18], "materiau": "pierre", "ruine": 0.5, "faction": "wehrmacht" },
+    { "rect": [-704, -704, -64, -128], "zone": "residentiel_dense", "densite": 0.8, "hauteur": [12, 22], "materiau": "brique", "ruine": 0.7, "interieurs": 0.35, "faction": "armee_rouge" },
+    { "rect": [64, -704, 704, -128],   "zone": "residentiel_dense", "densite": 0.7, "hauteur": [12, 22], "materiau": "brique", "ruine": 0.7, "interieurs": 0.35, "faction": "armee_rouge" },
+    { "rect": [-704, 128, -64, 704],   "zone": "residentiel_dense", "densite": 0.8, "hauteur": [14, 24], "materiau": "brique", "ruine": 0.5, "interieurs": 0.35, "faction": "wehrmacht" },
+    { "rect": [64, 128, 704, 512],     "zone": "commercial",        "densite": 0.6, "hauteur": [10, 18], "materiau": "pierre", "ruine": 0.5, "interieurs": 0.35, "faction": "wehrmacht" },
     { "rect": [64, 576, 704, 704],     "zone": "industriel",        "densite": 0.5, "hauteur": [8, 14],  "materiau": "beton",  "ruine": 0.4, "faction": "wehrmacht" }
   ],
   "structures": [
@@ -42,7 +42,7 @@
     { "role": "radio",      "pos": [-30, -760], "dim": [4, 30, 4],    "materiau": "tole",   "faction": "armee_rouge" },
     { "role": "hopital",    "pos": [-32, 620],  "dim": [40, 16, 50],  "materiau": "brique", "faction": "wehrmacht" },
     { "role": "hopital",    "pos": [-32, -560], "dim": [40, 12, 40],  "materiau": "brique", "faction": "armee_rouge" },
-    { "role": "banque",     "pos": [32, 250],   "dim": [30, 14, 24],  "materiau": "pierre", "faction": "marche_noir" }
+    { "role": "banque",     "pos": [32, 250],   "dim": [30, 14, 24],  "materiau": "pierre", "interieur": 1, "faction": "marche_noir" }
   ],
   "routes": [[0, -1024, 0, 1024], [-512, -1024, -512, 1024], [512, -1024, 512, 1024], [-1024, -96, 1024, -96], [-1024, 96, 1024, 96]],
   "escouades": [

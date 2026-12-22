@@ -71,7 +71,7 @@ accroupi, `R` recharger, `G` grenade, **molette : zoom continu** de la vue TPS j
 `T` terraformation (vue carte), `Échap` libérer la souris.
 
 Escouades : `Tab` choisir, `1` tenir, `2` avancer, `3` / `4` déborder par la gauche / la droite, `5` fixer par le feu, `6` se replier,
-`7` me suivre, `0` rendre à l'état-major, `V` tir à vue seulement. L'endroit est celui du viseur, ou de la souris sur la carte.
+`7` me suivre, `8` nettoyer le bâtiment visé, `0` rendre à l'état-major, `V` tir à vue seulement. L'endroit est celui du viseur, ou de la souris sur la carte.
 
 ## Modules Warender (`warender/`)
 

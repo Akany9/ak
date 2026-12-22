@@ -217,7 +217,9 @@ Berlin, 10 minutes, 57 hommes tous détaillés, moyenne de 6 parties :
 | `wr` | 11,3 sur 28 | 10,0 sur 29 | 0,16 / 8,8 ms |
 | `simple` | 1,7 sur 28 | 13,8 sur 29 | 0,19 / 4,2 ms |
 
-Pas encore branchés dans le `coeur` : le nettoyage de pièce (les bâtiments sont des blocs pleins), la relève, les bataillons et les civils.
+**Bâtiments ouverts** (`coeur/src/interieurs.cpp`). `interieurs` par quartier (part des bâtiments, 0 à 1) ou `interieur` par structure, dans le scénario : 1 à 9 salles au rez-de-chaussée, une ou deux portes sur la rue, des fenêtres, un étage plein au-dessus. Restent pleins ceux de plus de 40 m ou de moins de 7 m de côté, ceux de moins de 4 m de haut, sur un sol inégal, ou sans façade dégagée. À Berlin, 111 sur 709 s'ouvrent. Toutes les dimensions sont DÉCLARÉES. Les unités entrent, se postent aux fenêtres, et meurent si le bâtiment s'effondre. L'ordre `Nettoyer` (touche `8`) les fait passer salle par salle ; une escouade de l'IA le décide seule quand un ennemi confirmé s'y est caché à moins de 35 m. Au banc : 5 bâtiments sur 6 vidés de deux défenseurs, 9 pertes sur 36 hommes.
+
+Pas encore branchés dans le `coeur` : la relève, les bataillons et les civils.
 
 ### Ce qui vient des jeux
 

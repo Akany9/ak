@@ -77,7 +77,25 @@ bool Navigation::local(Point a, Point b, std::vector<Point>& r) const {
   Point o = p[0]; if (wr::anim::norme(o - Point{a.x, 0, a.z}) > 1.5f) r.push_back(o); for (size_t k = 1; k < p.size(); ++k) if (!direct(o.x, o.z, p[k].x, p[k].z)) { o = p[k - 1]; r.push_back(o); }
   if (r.empty() || wr::anim::norme(r.back() - p.back()) > 0.1f) r.push_back(p.back()); if (degage(b.x, b.z) && wr::anim::norme(Point{b.x, 0, b.z} - p.back()) < 3) r.push_back({b.x, 0, b.z}); return true;
 }
+bool Navigation::dansSalle(const Monde& m, Point& p) {
+  int k = 0; const Interieur* r = m.interieurDe(p.x, p.z, k); if (!r) return false; const Structure& s = m.structures[size_t(r->structure)]; const Pan& q = r->salles[size_t(k)]; double lx, lz, x, z; Monde::versLocal(s, p.x, p.z, lx, lz);
+  Monde::versMonde(s, std::clamp(lx, double(q.x - q.hx + 0.45f), double(q.x + q.hx - 0.45f)), std::clamp(lz, double(q.z - q.hz + 0.45f), double(q.z + q.hz - 0.45f)), x, z); p = {float(x), 0, float(z)}; return true;
+}
+// À l'intérieur, les salles sont convexes et se suivent : on va tout droit d'une porte à la suivante. Dehors, la grille.
 bool Navigation::chemin(Point a, Point b, std::vector<Point>& r) const {
+  int sa = -1, sb = -1; const Interieur *ia = m_.interieurDe(a.x, a.z, sa), *ib = m_.interieurDe(b.x, b.z, sb); if (!ia && !ib) return parDehors(a, b, r); if (ib) dansSalle(m_, b);
+  const auto franchir = [&](const Interieur& q, const Passage& p, bool entre, std::vector<Point>& v) { const Structure& s = m_.structures[size_t(q.structure)]; for (float t : {-1.f, 1.f}) { const double e = (entre ? t : -t) * 1.1; double x, z; Monde::versMonde(s, p.x + p.dx * e, p.z + p.dz * e, x, z); v.push_back({float(x), 0, float(z)}); } };
+  const auto suite = [&](const Interieur& q, int de, int vers, std::vector<Point>& v) { for (int k = de; k != vers; k += vers > de ? 1 : -1) for (const Passage& p : q.portes) if (p.a >= 0 && p.a == std::min(k, vers > de ? k : k - 1) && p.b == p.a + 1) { franchir(q, p, vers > de, v); break; } };
+  const auto longueur = [](Point o, const std::vector<Point>& v) { float l = 0; for (Point p : v) { l += wr::anim::norme(p - Point{o.x, 0, o.z}); o = p; } return l; };
+  r.clear(); if (ia && ia == ib) { suite(*ia, sa, sb, r); r.push_back({b.x, 0, b.z}); return true; }
+  struct Bout { std::vector<Point> v; float l; }; const auto portes = [&](const Interieur* q, Point ici, int salle, bool entre, Point autre) { std::vector<Bout> w; if (!q) { w.push_back({{}, 0}); return w; }
+    for (const Passage& p : q->portes) if (p.a < 0) { Bout o; if (entre) { franchir(*q, p, true, o.v); suite(*q, p.b, salle, o.v); o.v.push_back({ici.x, 0, ici.z}); o.l = longueur(o.v[0], o.v) + wr::anim::norme(o.v[0] - Point{autre.x, 0, autre.z}); } else { suite(*q, salle, p.b, o.v); franchir(*q, p, false, o.v); o.l = longueur(ici, o.v) + wr::anim::norme(o.v.back() - Point{autre.x, 0, autre.z}); } w.push_back(std::move(o)); }
+    std::stable_sort(w.begin(), w.end(), [](const Bout& x, const Bout& y) { return x.l < y.l; }); return w; };
+  std::vector<Point> milieu; for (const Bout& s : portes(ia, a, sa, false, b)) for (const Bout& e : portes(ib, b, sb, true, a)) { const Point de = s.v.empty() ? a : s.v.back(), vers = e.v.empty() ? b : e.v[0]; if (!parDehors(de, vers, milieu)) continue;
+    r = s.v; r.insert(r.end(), milieu.begin(), milieu.end()); r.insert(r.end(), e.v.begin(), e.v.end()); return true; }
+  return false;
+}
+bool Navigation::parDehors(Point a, Point b, std::vector<Point>& r) const {
   r.clear(); const float lim = float(moitie_) - 4; b.x = std::clamp(b.x, -lim, lim); b.z = std::clamp(b.z, -lim, lim); const double d = dhypot(b.x - a.x, b.z - a.z);
   if (d < 200 && local(a, b, r)) return true; if (d < 40) return false;
   r.clear(); const int u = m_.noeudProche(a.x, a.z), v = m_.noeudProche(b.x, b.z); const std::vector<int> c = m_.chemin(u, v); if (c.empty()) return false;   // graphe routier : seuls les ponts intacts passent
@@ -88,7 +106,9 @@ void Navigation::abris(Point c, float rayon, std::vector<Abri>& r) const {
   auto q = [&](double v) { return std::clamp(int(std::floor((v + moitie_) / SECTEUR)), 0, ns_ - 1); }; std::vector<int> faits;
   for (int j = q(c.z - rayon); j <= q(c.z + rayon); ++j) for (int i = q(c.x - rayon); i <= q(c.x + rayon); ++i) for (int k : secteurs_[size_t(j) * ns_ + i]) if (std::find(faits.begin(), faits.end(), k) == faits.end()) faits.push_back(k);
   for (int k : faits) { const Structure& s = m_.structures[size_t(k)]; Angles& g = angles_[size_t(k)];
-    if (g.version != version_) { g.version = version_; g.a.clear(); const double hx = s.c.l * 0.5, hz = s.c.p * 0.5, e = 0.75;
+    if (g.version != version_) { g.version = version_; g.a.clear();
+      if (s.interieur >= 0 && s.etat != 2) for (const Passage& f : m_.interieurs[size_t(s.interieur)].fenetres) for (float c : {-1.f, 1.f}) { const double u = f.largeur * 0.5 + 0.6; const Local p = dehors(s, f.x + f.dx * 0.7 + f.dz * c * u, f.z + f.dz * 0.7 + f.dx * c * u), t = dehors(s, f.x + f.dx * 0.7, f.z + f.dz * 0.7), o = dehors(s, f.x, f.z); float q; int bt; if (m_.physique->raycast(float(t.x), float(s.y + 1.6), float(t.z), float(o.x - t.x), 0, float(o.z - t.z), 16, q, bt)) continue; g.a.push_back({{float(p.x), 0, float(p.z)}, {float(t.x), 0, float(t.z)}}); }   // à côté d'une fenêtre, et devant pour tirer
+      const double hx = s.c.l * 0.5, hz = s.c.p * 0.5, e = 0.75;
       if (gene(s)) for (int sx : {-1, 1}) for (int sz : {-1, 1}) for (int f : {0, 1}) {   // accroupi un pas derrière l'angle ; pour tirer, un pas de côté
         const Local p = f ? dehors(s, sx * (hx + e), sz * (hz - 0.6)) : dehors(s, sx * (hx - 0.6), sz * (hz + e)), t = f ? dehors(s, sx * (hx + e), sz * (hz + 0.6)) : dehors(s, sx * (hx + 0.6), sz * (hz + e));
         if (std::fabs(p.x) < moitie_ - 4 && std::fabs(p.z) < moitie_ - 4 && degage(p.x, p.z) && degage(t.x, t.z)) g.a.push_back({{float(p.x), 0, float(p.z)}, {float(t.x), 0, float(t.z)}}); } }

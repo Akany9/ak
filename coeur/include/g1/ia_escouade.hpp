@@ -23,13 +23,14 @@ class Navigation {   // grille de 2 m, calculée par tuiles de 128 m à la deman
   bool libre(double x, double z) const;
   bool direct(double ax, double az, double bx, double bz) const;
   bool chemin(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const;
+  static bool dansSalle(const Monde& m, wr::ai::Point& p);                          // ramène p au large des murs s'il est dans un bâtiment ouvert
   void abris(wr::ai::Point c, float rayon, std::vector<wr::ai::Abri>& r) const;    // angles des bâtiments debout
  private:
   struct Case { float y = 0; bool plein = true; };
   struct Tuile { uint32_t version = 0; std::vector<Case> c; };
   struct Angles { uint32_t version = 0; std::vector<wr::ai::Abri> a; };
   const Case& lire(int i, int j) const; void remplir(int ti, int tj) const; int ix(double v) const; double centre(int i) const { return (i + 0.5) * PAS - moitie_; }
-  bool passe(int i, int j, int u, int v) const; bool local(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const; int voisinLibre(double x, double z) const; bool degage(double x, double z) const;
+  bool passe(int i, int j, int u, int v) const; bool parDehors(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const; bool local(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const; int voisinLibre(double x, double z) const; bool degage(double x, double z) const;
   static constexpr double PAS = 2; static constexpr int COTE = 64, SECTEUR = 32;
   const Monde& m_; int n_ = 0, nt_ = 0, ns_ = 0; double moitie_ = 0; uint32_t version_ = 1; int revision_ = -1, debout_ = -1; size_t nb_ = 0;
   std::vector<std::vector<int>> secteurs_; mutable std::vector<Tuile> tuiles_; mutable std::vector<Angles> angles_; mutable std::vector<int> cout_, pere_; mutable std::vector<uint32_t> vu_; mutable uint32_t tour_ = 0;
@@ -59,7 +60,8 @@ class IaEscouade final : public wr::ai::Terrain {
  private:
   struct Suivi { float son = 0, fige = 0; double x = 0, z = 0; bool repli = false; std::vector<wr::ai::Point> route; size_t etape = 0; double butX = 1e30, butZ = 1e30; float refaire = 0; };
   struct Groupe { std::vector<int> u; int esc = -1; double objX = 0, objZ = 0; bool proche = false, detail = false, joueur = false, ronde = false; float calme = 0;
-    bool parJoueur = false, suit = false, muet = false, arrive = false, designe = false; EtatOrdre etat = EtatOrdre::Aucun; wr::ai::Ordre ordre; wr::ai::Point vise; float emis = 0, casse = 0; double avX = 0, avZ = 0; };   // avX, avZ : objectif de l'état-major, rendu par « Reprendre »
+    bool parJoueur = false, suit = false, muet = false, arrive = false, designe = false; EtatOrdre etat = EtatOrdre::Aucun; wr::ai::Ordre ordre; wr::ai::Point vise; float nettoieA = -1e9f, emis = 0, casse = 0; double avX = 0, avZ = 0; };   // avX, avZ : objectif de l'état-major, rendu par « Reprendre »
+  std::vector<int> salles(int interieur, wr::ai::Point depuis); int batiment(wr::ai::Point p, double marge) const; void nettoyerSeul(Groupe& g);
   void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
   bool connu(int id) const { return id >= 0 && size_t(id) < C.S.size(); }
   Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<int> groupe_; uint64_t dernier_ = 0;

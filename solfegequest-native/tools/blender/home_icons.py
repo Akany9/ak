@@ -901,38 +901,87 @@ def m_ch_nuances():        # mezzo-forte et soufflet de crescendo
         tube("hp%d" % sgn, [(0.12, -0.02, 0.5), (0.85, -0.02, 0.5 + sgn * 0.22)], 0.022, M["chrome"])
 
 
-def m_ch_oreille():        # casque circum-auriculaire haut de gamme (coques alu, coussins et bandeau en maille), sans logo
-    alu = bump(mat("alu", (0.62, 0.63, 0.65), metal=1.0, rough=0.30), scale=600, strength=0.04, detail=4)
-    knit = bump(mat("knit", (0.42, 0.42, 0.43), rough=0.9), scale=260, strength=0.5, detail=4, voronoi=True)
-    inner = mat("inner", (0.10, 0.10, 0.11), rough=0.9)
-    X, Z = 0.58, 0.56                       # centre des coques
-    for sx in (-1, 1):
-        # coque : rectangle très arrondi en aluminium anodisé
-        box((sx * (X + 0.05), 0, Z), (0.20, 0.44, 0.56), alu, bev=0.13, seg=10)
-        # coussin en maille, plus épais côté oreille, et son fond sombre
-        box((sx * (X - 0.10), 0, Z), (0.16, 0.42, 0.54), knit, bev=0.12, seg=10)
-        box((sx * (X - 0.185), 0, Z), (0.02, 0.24, 0.34), inner, bev=0.01, seg=2)
-        # charnière et tige télescopique en acier
-        cyl((sx * (X + 0.05), 0, Z + 0.30), 0.045, 0.06, M["chrome"], seg=32)
-        cyl((sx * (X + 0.05), 0, Z + 0.43), 0.022, 0.24, M["chrome"], seg=24)
-        cyl((sx * (X + 0.05), 0, Z + 0.57), 0.032, 0.06, M["chrome"], seg=24)
-    # couronne et bouton sur la coque droite
-    cyl((X + 0.09, -0.09, Z + 0.29), 0.05, 0.05, alu, seg=40, bev=0.008)
-    for k in range(18):
-        a = math.radians(k * 20)
-        box((X + 0.09 + 0.052 * math.cos(a), -0.09 + 0.052 * math.sin(a), Z + 0.29), (0.006, 0.006, 0.04), alu, bev=0)
-    box((X + 0.09, 0.10, Z + 0.285), (0.05, 0.11, 0.03), alu, bev=0.012)
-    # arceau en acier inoxydable
-    R, C = X + 0.05, Z + 0.60
-    arc = [(R * math.cos(math.radians(t)), 0, C + R * 1.02 * math.sin(math.radians(t))) for t in range(0, 181, 5)]
-    tube("frame", arc, 0.028, M["chrome"])
-    # bandeau en maille tendue sous l'arceau
+def _pill(name, cx, cz, hy, hz, depth, m, n=2.8, dome=0.0, side=1, flare=0.06, bev=0.04, seg=6):
+    """prisme à section en superellipse (plan y-z), épaisseur en x ; face extérieure (côté `side`) bombée"""
+    ring = []
+    for k in range(72):
+        t = 2 * math.pi * k / 72
+        c, s_ = math.cos(t), math.sin(t)
+        z = math.copysign(abs(s_) ** (2 / n), s_) * hz
+        y = math.copysign(abs(c) ** (2 / n), c) * hy * (1 + flare * (-z / hz))   # un peu plus large en bas
+        ring.append((y, z))
     vs, fs = [], []
-    angs = list(range(14, 167, 4))
-    r2 = R - 0.07
-    for i, t in enumerate(angs):
-        x, z = r2 * math.cos(math.radians(t)), C + r2 * 1.0 * math.sin(math.radians(t)) - 0.02
-        vs += [(x, -0.15, z), (x, 0.15, z)]
+    for sgn in (-1, 1):
+        for y, z in ring:
+            vs.append((sgn * depth / 2, y, z))
+    N = len(ring)
+    for k in range(N):
+        fs.append((k, (k + 1) % N, N + (k + 1) % N, N + k))
+    vs.append((-depth / 2 - (dome if side < 0 else 0), 0, 0))
+    vs.append((depth / 2 + (dome if side > 0 else 0), 0, 0))
+    c0, c1 = len(vs) - 2, len(vs) - 1
+    for k in range(N):
+        fs.append(((k + 1) % N, k, c0))
+        fs.append((N + k, N + (k + 1) % N, c1))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(vs, [], fs)
+    me.update()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    o.location = (cx, 0, cz)
+    md = o.modifiers.new("b", "BEVEL")
+    md.width = bev
+    md.segments = seg
+    md.limit_method = "ANGLE"
+    md.angle_limit = math.radians(40)
+    for pl in me.polygons:
+        pl.use_smooth = True
+    o.modifiers.new("w", "WEIGHTED_NORMAL")
+    me.materials.append(m)
+    return o
+
+
+def m_ch_oreille():        # casque circum-auriculaire bleu ciel (coques alu, coussins et arceau en maille), sans logo
+    alu = bump(mat("alu", (0.50, 0.66, 0.78), metal=1.0, rough=0.36), scale=600, strength=0.03, detail=4)
+    knit = bump(mat("knit", (0.36, 0.47, 0.54), rough=0.9), scale=520, strength=1.0, detail=4, voronoi=True)
+    rub = mat("rubber", (0.26, 0.35, 0.42), rough=0.55)
+    inner = mat("inner", (0.12, 0.16, 0.19), rough=0.9)
+    X, Z = 0.50, 0.55
+    for sx in (-1, 1):
+        _pill("cup%d" % sx, sx * (X + 0.05), Z, 0.27, 0.31, 0.17, alu, dome=0.04, side=sx, bev=0.06, seg=8)
+        _pill("cush%d" % sx, sx * (X - 0.13), Z, 0.255, 0.29, 0.20, knit, side=-sx, flare=0.05, bev=0.08, seg=8)
+        _pill("rec%d" % sx, sx * (X - 0.235), Z, 0.12, 0.17, 0.02, inner, side=-sx, flare=0.0, bev=0.008, seg=2)
+        # tige courte en acier et bague
+        cyl((sx * (X + 0.05), 0, Z + 0.37), 0.022, 0.13, M["chrome"], seg=24)
+        cyl((sx * (X + 0.05), 0, Z + 0.315), 0.034, 0.03, M["chrome"], seg=24)
+    # couronne crantée et bouton sur la coque droite
+    cx = X + 0.06
+    cyl((cx, -0.12, Z + 0.305), 0.045, 0.05, alu, seg=40, bev=0.006)
+    for k in range(20):
+        a = math.radians(k * 18)
+        box((cx + 0.046 * math.cos(a), -0.12 + 0.046 * math.sin(a), Z + 0.305), (0.005, 0.005, 0.035), alu, bev=0)
+    box((cx, 0.13, Z + 0.30), (0.05, 0.11, 0.025), alu, bev=0.01)
+    # arceau : bras unique au-dessus de chaque tige, puis fourche en Y dont les deux branches portent la maille
+    R, C, V = X + 0.05, Z + 0.43, 0.56
+    def P(t):
+        return R * math.cos(math.radians(t)), C + V * math.sin(math.radians(t))
+    def off(t):
+        u = min(t, 180 - t)
+        k = max(0.0, min(1.0, (u - 6) / 22))
+        return 0.13 * (k * k * (3 - 2 * k))
+    for sg in (-1, 1):
+        pts = []
+        for t in range(0, 181, 2):
+            x, z = P(t)
+            pts.append((x, sg * off(t), z))
+        tube("rail%d" % sg, pts, 0.03, rub)
+    vs, fs = [], []
+    ts = list(range(22, 159, 2))
+    for i, t in enumerate(ts):
+        x, z = P(t)
+        k = 0.985
+        w = max(0.0, off(t) - 0.02)
+        vs += [(x * k, -w, C + (z - C) * k), (x * k, w, C + (z - C) * k)]
         if i:
             j = 2 * i
             fs.append((j - 2, j - 1, j + 1, j))
@@ -940,16 +989,10 @@ def m_ch_oreille():        # casque circum-auriculaire haut de gamme (coques alu
     me.from_pydata(vs, [], fs)
     o = bpy.data.objects.new("canopy", me)
     bpy.context.scene.collection.objects.link(o)
-    sd = o.modifiers.new("s", "SOLIDIFY")
-    sd.thickness = 0.03
-    o.modifiers.new("b", "BEVEL").width = 0.01
+    o.modifiers.new("s", "SOLIDIFY").thickness = 0.025
     for pl in me.polygons:
         pl.use_smooth = True
     me.materials.append(knit)
-    # attaches du bandeau : fines tiges vers l'arceau
-    for sx in (-1, 1):
-        t = math.radians(14 if sx > 0 else 166)
-        tube("clip%d" % sx, [(r2 * math.cos(t), 0, C + r2 * math.sin(t) - 0.02), (R * math.cos(t) * 0.99, 0, C + R * 1.02 * math.sin(t))], 0.012, M["chrome"])
 
 BUILDERS = {
     "edu": m_edu, "studio": m_studio, "comp": m_comp,
@@ -967,9 +1010,9 @@ VIEW = {
     "instruments": (20, 24), "pedalier": (22, 36), "enregistreur": (20, 18), "boite": (18, 38), "console": (14, 40),
     "pistes": (14, 44), "pianoroll": (16, 44), "partition": (14, 34), "mixeur": (12, 44), "accords": (10, 40),
     "ch_bases": (18, 10), "ch_rythme": (16, 10), "ch_mesure": (18, 10), "ch_alter": (20, 12), "ch_gammes": (14, 40),
-    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (28, 12),
+    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (16, 8),
 }
-EXPOSURE = {"ch_oreille": -0.9, "partitions": 0.0, "partition": 0.05, "cours": 0.1, "exercices": 0.15}
+EXPOSURE = {"ch_oreille": -0.3, "partitions": 0.0, "partition": 0.05, "cours": 0.1, "exercices": 0.15}
 ACCENT = {
     "edu": (0.3, 0.6, 1.0), "studio": (0.3, 1.0, 0.6), "comp": (1.0, 0.35, 0.5),
 }

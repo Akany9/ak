@@ -217,6 +217,9 @@ void App::drawToast() {
 }
 
 void App::frame() {
+    // sélection multiple : on oublie les calques qui n'existent plus (annuler, suppression, autre projet)
+    for (auto it = doc.selRegions.begin(); it != doc.selRegions.end();)
+        it = doc.P.region(*it) ? std::next(it) : doc.selRegions.erase(it);
     // verre liquide : fond animé de l'écran + panneaux translucides
     glassBackdrop(int(mode));
     if (glassEnabled()) {

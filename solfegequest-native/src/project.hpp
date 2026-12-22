@@ -3,6 +3,7 @@
 #pragma once
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -106,7 +107,24 @@ public:
     bool redo();
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
-    std::string undoLabel() const { return undo_.empty() ? "" : undo_.back().first; }
+    std::string undoLabel() const { return undo_.empty() ? "" : niceLabel(undo_.back().first); }
+    std::string redoLabel() const { return redo_.empty() ? "" : niceLabel(redo_.back().first); }
+    // Historique façon After Effects : étapes passées (les plus anciennes d'abord) et à venir (rétablir)
+    size_t undoCount() const { return undo_.size(); }
+    size_t redoCount() const { return redo_.size(); }
+    std::string undoStepLabel(size_t i) const { return i < undo_.size() ? niceLabel(undo_[i].first) : ""; }
+    std::string redoStepLabel(size_t i) const { return i < redo_.size() ? niceLabel(redo_[redo_.size() - 1 - i].first) : ""; }
+    void gotoStep(size_t n);   // revient à l'état après n étapes (annule ou rétablit autant que nécessaire)
+    static std::string niceLabel(const std::string& key);   // clé de glisser (« vol<piste> ») → libellé lisible
+
+    // Sélection multiple (régions) : Ctrl / Maj + clic, rectangle ; selRegion reste la région active
+    std::set<std::string> selRegions;
+    bool isSel(const std::string& rid) const { return rid == selRegion || selRegions.count(rid) > 0; }
+    std::vector<std::string> selection() const {
+        std::vector<std::string> v(selRegions.begin(), selRegions.end());
+        if (!selRegion.empty() && !selRegions.count(selRegion)) v.push_back(selRegion);
+        return v;
+    }
 
     void setProject(Project p);
     bool loadFile(const std::string& file, std::string* err);

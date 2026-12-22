@@ -1,5 +1,7 @@
 #include "project.hpp"
 
+#include <cctype>
+
 #include <set>
 
 #include <algorithm>
@@ -247,6 +249,29 @@ bool Doc::redo() {
     redo_.pop_back();
     touch();
     return true;
+}
+
+void Doc::gotoStep(size_t n) {
+    while (undo_.size() > n && undo()) {}
+    while (undo_.size() < n && redo()) {}
+}
+
+std::string Doc::niceLabel(const std::string& key) {
+    static const std::pair<const char*, const char*> kMap[] = {
+        {"pr-glide", "Glissement (piano roll)"}, {"pr-move", "Déplacer des notes"}, {"pr-len", "Durée des notes"},
+        {"glide-", "Glissement"}, {"vol", "Volume"}, {"pan", "Panoramique"}, {"eq", "Égaliseur"}, {"vel", "Vélocité"},
+        {"tpad", "Pad de transposition"}, {"texte-partition", "Texte de partition"}, {"tempo", "Tempo"}, {"steps", "Pas du batteur"},
+        {"soft", "Douceur de l'attaque"}, {"semis", "Hauteur du clip"}, {"scvel", "Vélocité (partition)"}, {"rec:", "Enregistrement"},
+        {"move", "Déplacer"}, {"mix", "Mixage"}, {"master", "Volume général"}, {"lowcut", "Coupe-bas"}, {"len", "Longueur"},
+        {"insmix:", "Dosage d'effet"}, {"fx.", "Effet"}, {"fx", "Effets"}, {"adj", "Calque de réglage"}, {"p.", "Smart Control"},
+        {"drum:", "Batteur"}, {"auto", "Keyframes"}, {"multi:", "Déplacer les calques"}};
+    for (auto& [k, v] : kMap)
+        if (key.rfind(k, 0) == 0) {
+            // un libellé déjà lisible (espace ou majuscule) commence parfois comme une clé : on le garde
+            if (key.find(' ') != std::string::npos || (!key.empty() && std::isupper(static_cast<unsigned char>(key[0])))) return key;
+            return v;
+        }
+    return key;
 }
 
 void Doc::setProject(Project p) {

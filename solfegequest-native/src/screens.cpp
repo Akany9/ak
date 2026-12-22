@@ -460,7 +460,7 @@ void App::transportBar(bool full) {
         ImGui::PushFont(theme().f.bold);
         float wsv0 = std::round(labelSize(ICON_SAVE "  Enregistrer").x + 24 * s);
         ImGui::PopFont();
-        rightStart = p1.x - 14 * s - wsv0 - 8 * s - sq.x * 2 - 4 * s - 18 * s;
+        rightStart = p1.x - 14 * s - wsv0 - 8 * s - sq.x * 3 - 8 * s - 18 * s;
     }
     const float lcdH = 46 * s;
     float tw = bh * 6 + 4 * s * 5 + 14 * s;
@@ -583,15 +583,44 @@ void App::transportBar(bool full) {
         const char* sv = ICON_SAVE "  Enregistrer";
         float wsv = std::round(labelSize(sv).x + 24 * s);
         ImGui::PopFont();
-        float rx = p1.x - 14 * s - wsv - 8 * s - sq.x * 2 - 4 * s;
+        float rx = p1.x - 14 * s - wsv - 8 * s - sq.x * 3 - 8 * s;
         ImGui::SetCursorScreenPos(ImVec2(rx, by));
         ImGui::BeginDisabled(!doc.canUndo());
         if (skeuo::glossButton("undo", ICON_UNDO, false, sq, false, ("Annuler " + doc.undoLabel() + " (Ctrl+Z)").c_str())) doc.undo();
         ImGui::EndDisabled();
         ImGui::SameLine(0, 4 * s);
         ImGui::BeginDisabled(!doc.canRedo());
-        if (skeuo::glossButton("redo", ICON_REDO, false, sq, false, "Rétablir (Ctrl+Maj+Z)")) doc.redo();
+        if (skeuo::glossButton("redo", ICON_REDO, false, sq, false, ("Rétablir " + doc.redoLabel() + " (Ctrl+Maj+Z)").c_str())) doc.redo();
         ImGui::EndDisabled();
+        ImGui::SameLine(0, 4 * s);
+        // Historique façon After Effects : toutes les étapes ; un clic revient à cet état (les suivantes restent rétablissables)
+        if (skeuo::glossButton("hist", ICON_CLOCK, ImGui::IsPopupOpen("##history"), sq, false, "Historique des modifications (Ctrl+Alt+Z)") ||
+            (ImGui::GetIO().KeyCtrl && ImGui::GetIO().KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Z, false)))
+            ImGui::OpenPopup("##history");
+        ImGui::SetNextWindowSizeConstraints(ImVec2(260 * s, 0), ImVec2(340 * s, 460 * s));
+        if (ImGui::BeginPopup("##history")) {
+            ImGui::PushFont(theme().f.bold);
+            ImGui::TextUnformatted(ICON_CLOCK "  Historique");
+            ImGui::PopFont();
+            ImGui::TextDisabled("Clic : revenir à cette étape");
+            ImGui::Separator();
+            const size_t nu = doc.undoCount(), nr = doc.redoCount();
+            long jump = -1;
+            ImGui::BeginChild("##hl", ImVec2(0, std::min(380 * s, (nu + nr + 1) * ImGui::GetFrameHeightWithSpacing())), ImGuiChildFlags_None);
+            // état n : après n étapes. Étape 0 = ouverture du projet ; étapes > nu : annulées (grises), rétablissables
+            for (size_t n = 0; n <= nu + nr; ++n) {
+                std::string lab = n == 0 ? std::string("Ouverture du projet") : n <= nu ? doc.undoStepLabel(n - 1) : doc.redoStepLabel(n - nu - 1);
+                char row[256];
+                std::snprintf(row, sizeof row, "%s%3zu  %s##h%zu", n == nu ? ICON_CHEVRON_RIGHT " " : "   ", n, lab.c_str(), n);
+                if (n > nu) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                if (ImGui::Selectable(row, n == nu)) jump = long(n);
+                if (n > nu) ImGui::PopStyleColor();
+                if (n == nu && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY(1.0f);
+            }
+            ImGui::EndChild();
+            if (jump >= 0 && size_t(jump) != nu) doc.gotoStep(size_t(jump));
+            ImGui::EndPopup();
+        }
         ImGui::SameLine(0, 8 * s);
         ImGui::PushFont(theme().f.bold);
         if (skeuo::glossButton("save", sv, true, ImVec2(wsv, bh), false, "Enregistrer le projet (Ctrl+S) — Maj : enregistrer sous")) saveProject(ImGui::GetIO().KeyShift);

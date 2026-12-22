@@ -723,6 +723,167 @@ void curveEdit(App& A, const std::string& tid, const std::string& target, const 
 
 }  // namespace
 
+// ---------------------------------------------------------------- ligne de volume des clips (Premiere Pro)
+// Ligne jaune sur chaque région = courbe de volume de la piste. Ctrl+clic : ajouter une clé ; glisser une clé :
+// la déplacer (Maj : sans magnétisme) ; Alt+clic sur une clé : la supprimer ; glisser la ligne entre deux clés :
+// monter / descendre ce passage ; sans clé : régler le volume de la piste.
+namespace {
+struct ClipKf {
+    int mode = 0;              // 1 clé, 2 segment, 3 volume fixe
+    std::string tid, rid;
+    std::vector<autom::Key> orig;
+    std::vector<int> sel;
+    int k1 = -1, k2 = -1;
+    double grabB = 0;
+    float grabV = 0, v0 = 0;
+};
+ClipKf gK;
+}  // namespace
+
+bool clipVolumeBusy() { return gK.mode != 0; }
+
+bool clipVolumeOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImGuiIO& io = ImGui::GetIO();
+    const float s = theme().scale;
+    auto L = lanesOf(T);
+    const autom::Lane* lane = nullptr;
+    for (auto& l : L)
+        if (l.target == "vol") { lane = &l; break; }
+    const float fallback = staticNorm(T, "vol");
+    const float top = a.y + 3 * s, bot = b.y - 3 * s;
+    auto yOf = [&](float v) { return bot - (bot - top) * std::clamp(v, 0.f, 1.f); };
+    auto vOf = [&](float y) { return std::clamp((bot - y) / std::max(1.f, bot - top), 0.f, 1.f); };
+    auto valAt = [&](double beat) { return lane && lane->on ? autom::eval(*lane, beat, fallback) : fallback; };
+    const ImU32 yel = IM_COL32(255, 214, 64, 235), yelD = IM_COL32(0, 0, 0, 120);
+    // ligne
+    {
+        const int n = std::clamp(int((b.x - a.x) / (3 * s)), 2, 600);
+        ImVec2 prev;
+        for (int i = 0; i <= n; ++i) {
+            float x = a.x + (b.x - a.x) * float(i) / float(n);
+            ImVec2 p(x, yOf(valAt((x - x0) / ppb)));
+            if (i) {
+                dl->AddLine(ImVec2(prev.x, prev.y + 1), ImVec2(p.x, p.y + 1), yelD, 2.f);
+                dl->AddLine(prev, p, yel, 1.6f * s);
+            }
+            prev = p;
+        }
+    }
+    // clés visibles dans la région
+    const ImVec2 mp = io.MousePos;
+    int hk = -1;
+    float best = 8 * s;
+    if (lane)
+        for (size_t i = 0; i < lane->keys.size(); ++i) {
+            const auto& k = lane->keys[i];
+            if (k.b < r.s - 1e-9 || k.b > r.s + r.len + 1e-9) continue;
+            ImVec2 c(x0 + float(k.b) * ppb, yOf(k.v));
+            float d = std::hypot(mp.x - c.x, mp.y - c.y);
+            if (d < best) { best = d; hk = int(i); }
+            const bool on = gK.mode == 1 && gK.tid == T.id && std::find(gK.sel.begin(), gK.sel.end(), int(i)) != gK.sel.end();
+            float rr = 4.5f * s;
+            ImVec2 q[4] = {{c.x, c.y - rr}, {c.x + rr, c.y}, {c.x, c.y + rr}, {c.x - rr, c.y}};
+            dl->AddConvexPolyFilled(q, 4, on ? IM_COL32_WHITE : yel);
+            dl->AddPolyline(q, 4, IM_COL32(0, 0, 0, 160), ImDrawFlags_Closed, 1.f);
+        }
+    const bool inside = ImGui::IsMouseHoveringRect(a, b);   // tient compte du découpage (région en partie hors du panneau)
+    const double mb = (mp.x - x0) / ppb;
+    const bool nearLine = inside && std::fabs(mp.y - yOf(valAt(mb))) < 5 * s;
+    const bool canClick = inside && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    bool grabbed = false;
+    const std::string tid = T.id;
+    if (gK.mode == 0 && canClick && (hk >= 0 || nearLine || io.KeyCtrl || io.KeySuper)) {
+        ImGui::SetMouseCursor(hk >= 0 || io.KeyCtrl ? ImGuiMouseCursor_Hand : ImGuiMouseCursor_ResizeNS);
+        char tip[96];
+        std::snprintf(tip, sizeof tip, "Volume : %s", fmtValue("vol", hk >= 0 ? lane->keys[size_t(hk)].v : valAt(mb)).c_str());
+        ImGui::SetTooltip("%s\n%s", tip, hk >= 0 ? "Glisser : déplacer · Alt+clic : supprimer" : io.KeyCtrl ? "Clic : ajouter une clé" : "Glisser : monter / descendre ce passage");
+    }
+    if (gK.mode == 0 && canClick && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (hk >= 0 && io.KeyAlt) {
+            const int k = hk;
+            editLanes(A, tid, "Supprimer une clé de volume", false, [&](std::vector<autom::Lane>& LL) {
+                if (autom::Lane* l = findLane(LL, "vol"); l && k < int(l->keys.size())) l->keys.erase(l->keys.begin() + k);
+            });
+            grabbed = true;
+        } else if (hk >= 0 || io.KeyCtrl || io.KeySuper) {
+            int k = hk;
+            if (k < 0) {   // Ctrl+clic : nouvelle clé sur la ligne (à la hauteur du clic)
+                const double nb = snapBeat(A, mb);
+                const float nv = nearLine ? valAt(nb) : vOf(mp.y);
+                editLanes(A, tid, "Clé de volume", false, [&](std::vector<autom::Lane>& LL) {
+                    autom::Lane* l = findLane(LL, "vol");
+                    if (!l) {
+                        LL.push_back(autom::Lane{});
+                        l = &LL.back();
+                        l->target = "vol";
+                    }
+                    k = int(autom::addKey(*l, nb, nv));
+                });
+            }
+            Track* tt = A.doc.P.track(tid);
+            auto L2 = tt ? lanesOf(*tt) : std::vector<autom::Lane>{};
+            if (autom::Lane* l = findLane(L2, "vol"); l && k >= 0 && k < int(l->keys.size())) {
+                gK = ClipKf{};
+                gK.mode = 1;
+                gK.tid = tid;
+                gK.rid = r.id;
+                gK.orig = l->keys;
+                gK.sel = {k};
+                gK.grabB = mb;
+                gK.grabV = vOf(mp.y);
+            }
+            grabbed = true;
+        } else if (nearLine) {
+            gK = ClipKf{};
+            gK.tid = tid;
+            gK.rid = r.id;
+            gK.grabV = vOf(mp.y);
+            if (!lane || lane->keys.empty()) { gK.mode = 3; gK.v0 = T.vol; }
+            else {
+                gK.mode = 2;
+                gK.orig = lane->keys;
+                const auto& K = lane->keys;
+                auto it = std::upper_bound(K.begin(), K.end(), mb, [](double x, const autom::Key& kk) { return x < kk.b; });
+                gK.k2 = it == K.end() ? -1 : int(it - K.begin());
+                gK.k1 = it == K.begin() ? -1 : int(it - K.begin()) - 1;
+            }
+            grabbed = true;
+        }
+    }
+    if (gK.mode != 0 && gK.rid == r.id) {
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            const float dv = vOf(mp.y) - gK.grabV;
+            if (gK.mode == 1) {
+                double db = snapBeat(A, gK.orig[size_t(gK.sel[0])].b + (mb - gK.grabB)) - gK.orig[size_t(gK.sel[0])].b;
+                auto orig = gK.orig;
+                auto sel = std::vector<int>{gK.sel[0]};
+                editLanes(A, tid, "autoclip" + tid, true, [&](std::vector<autom::Lane>& LL) {
+                    if (autom::Lane* l = findLane(LL, "vol")) autom::moveKeys(*l, orig, sel, db, dv);
+                });
+                ImGui::SetTooltip("Volume : %s", fmtValue("vol", std::clamp(gK.orig[size_t(gK.sel[0])].v + dv, 0.f, 1.f)).c_str());
+            } else if (gK.mode == 2) {
+                auto orig = gK.orig;
+                const int k1 = gK.k1, k2 = gK.k2;
+                editLanes(A, tid, "autoclip" + tid, true, [&](std::vector<autom::Lane>& LL) {
+                    if (autom::Lane* l = findLane(LL, "vol")) {
+                        for (int k : {k1, k2})
+                            if (k >= 0 && k < int(l->keys.size()) && k < int(orig.size())) l->keys[size_t(k)].v = std::clamp(orig[size_t(k)].v + dv, 0.f, 1.f);
+                    }
+                });
+            } else {
+                const float nv = std::clamp(gK.v0 + dv, 0.f, 1.f);
+                A.doc.editCoalesced("vol" + tid, [&](Project& Q) { if (Track* q = Q.track(tid)) q->vol = nv; });
+                ImGui::SetTooltip("Volume : %s", fmtValue("vol", nv).c_str());
+            }
+        } else {
+            gK.mode = 0;
+            A.doc.endCoalesce();
+        }
+    }
+    return grabbed || gK.mode != 0;
+}
+
 bool curveKeysHot() {
     int f = ImGui::GetFrameCount();
     return (gC.hotFrame >= f - 1 && !gC.keys.empty()) || gC.hoverFrame >= f - 1;

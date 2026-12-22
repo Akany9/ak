@@ -36,7 +36,7 @@
 
 using namespace sq;
 
-struct Click { float x, y; int frame; bool right; };
+struct Click { float x, y; int frame; bool right; float x2 = -1, y2 = -1; int mods = 0; };   // x2/y2 : glisser ; mods : 1 Ctrl, 2 Maj
 static std::vector<Click> gClicks;
 
 static void runTest(const std::string& script, ImVec2* hover) {
@@ -88,6 +88,7 @@ static void runTest(const std::string& script, ImVec2* hover) {
             if (const char* o = std::getenv("SQ_WAV"))
                 if (FILE* f = std::fopen(o, "wb")) { std::fwrite(pcm.data(), sizeof(float), pcm.size(), f); std::fclose(f); }
         }
+        if (k == "clipkf") a.ed.clipKf = v != "0";
         if (k == "aud") sq::audio().audition(v.empty() ? "grand" : v, 60, 90, 1.5);   // préécoute (comme l'Éducation)
         if (k == "audseq") {   // séquence indépendante (comme l'Éducation)
             std::vector<sq::Audio::SeqEv> evs;
@@ -125,6 +126,15 @@ static void runTest(const std::string& script, ImVec2* hover) {
             int df = 0;
             std::sscanf(v.c_str(), "%f,%f,%d", &x, &y, &df);
             gClicks.push_back({x, y, df, k == "rclick"});
+        }
+        if (k == "drag" || k == "cclick" || k == "sclick") {  // drag=x,y,x2,y2[,décalage] ; cclick / sclick = Ctrl / Maj + clic
+            Click c{};
+            int df = 0;
+            if (k == "drag") std::sscanf(v.c_str(), "%f,%f,%f,%f,%d", &c.x, &c.y, &c.x2, &c.y2, &df);
+            else std::sscanf(v.c_str(), "%f,%f,%d", &c.x, &c.y, &df);
+            c.frame = df;
+            c.mods = k == "cclick" ? 1 : k == "sclick" ? 2 : 0;
+            gClicks.push_back(c);
         }
         if (k == "scale") theme().setUserScale(float(std::atof(v.c_str())));
         if (k == "play") sq::audio().play();
@@ -309,9 +319,20 @@ int main(int argc, char** argv) {
         if (hover.x >= 0) io.AddMousePosEvent(hover.x, hover.y);
         for (auto& c : gClicks) {  // déplacement, appui, relâchement sur des cadres successifs
             int t = frame - 3 - c.frame;
-            if (t == 1) io.AddMousePosEvent(c.x, c.y);
+            if (t == 1) {
+                io.AddMousePosEvent(c.x, c.y);
+                if (c.mods & 1) io.AddKeyEvent(ImGuiMod_Ctrl, true);
+                if (c.mods & 2) io.AddKeyEvent(ImGuiMod_Shift, true);
+            }
             if (t == 2) io.AddMouseButtonEvent(c.right ? 1 : 0, true);
-            if (t == 3) io.AddMouseButtonEvent(c.right ? 1 : 0, false);
+            if (c.x2 >= 0) {   // glisser sur 8 cadres puis relâcher
+                if (t >= 3 && t <= 10) io.AddMousePosEvent(c.x + (c.x2 - c.x) * float(t - 2) / 8, c.y + (c.y2 - c.y) * float(t - 2) / 8);
+                if (t == 11) io.AddMouseButtonEvent(0, false);
+            } else if (t == 3) {
+                io.AddMouseButtonEvent(c.right ? 1 : 0, false);
+                if (c.mods & 1) io.AddKeyEvent(ImGuiMod_Ctrl, false);
+                if (c.mods & 2) io.AddKeyEvent(ImGuiMod_Shift, false);
+            }
         }
         ImGui::NewFrame();
         a.frame();

@@ -28,6 +28,9 @@
 
 namespace sq {
 
+bool clipVolumeBusy();
+bool clipVolumeOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb);
+
 namespace {
 
 struct Dur { double beats; const char* name; const char* rest; };
@@ -442,6 +445,24 @@ void App::playlistPanel() {
         tooltip("Blocs : vue d'ensemble légère (motifs nommés, répétitions, liens) — double-clic pour déplier un bloc.\n"
                 "Notes : miniatures des notes et formes d'onde.");
     }
+    ImGui::SameLine(0, 8 * s);
+    {   // ligne de volume sur les clips (Premiere Pro) : Maj+V
+        const float bw = ImGui::CalcTextSize("Volume").x + 40 * s;
+        if (skeuo::glossButton("clipkf", "    Volume", ed.clipKf, ImVec2(bw, 24 * s), false,
+                               "Ligne de volume et keyframes sur les régions (Maj+V)\n"
+                               "Ctrl+clic : ajouter une clé · glisser une clé : la déplacer · Alt+clic : la supprimer\n"
+                               "glisser la ligne : monter ou descendre le passage entre deux clés"))
+            ed.clipKf = !ed.clipKf;
+        {   // losange de keyframe (jaune, comme la ligne de volume)
+            ImVec2 c(ImGui::GetItemRectMin().x + 14 * s, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) / 2);
+            float r = 4.5f * s;
+            ImVec2 d[4] = {ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - r, c.y)};
+            ImGui::GetWindowDrawList()->AddConvexPolyFilled(d, 4, IM_COL32(255, 214, 64, 235));
+        }
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyShift &&
+            !ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V, false))
+            ed.clipKf = !ed.clipKf;
+    }
     panels.headerButtons(P_Playlist);
 
     const float headW = 252 * s, rowH = std::round(ed.trackH * s), rulerH = 30 * s, laneH = 64 * s;
@@ -723,13 +744,14 @@ void App::playlistPanel() {
     struct Hit { int track = -1; std::string rid; bool edge = false; };
     ImVec2 mp = ImGui::GetIO().MousePos;
     Hit hit;
+    bool clipGrab = false;   // la ligne de volume d'un clip a pris le clic
     for (size_t i = 0; i < P.tracks.size(); ++i) {
         Track& t = P.tracks[i];
         float y0 = o.y + rulerH + ty[i] + 3 * s, y1 = y0 + rowH - 6 * s;
         for (auto& r : t.regions) {
             float x0 = o.x + float(r.s) * ppb, x1 = o.x + float(r.s + r.len) * ppb;
             if (x1 < wp.x || x0 > wp.x + ws.x) continue;
-            bool sel = doc.selRegion == r.id;
+            bool sel = doc.isSel(r.id);
             {   // région façon Logic Pro : corps teinté translucide (verre), bandeau de titre plein, reflet en haut
                 ImU32 fc = regionFill(t, sel);
                 if (!audible(t)) fc = mixColor(fc, col::rgb(90, 90, 96), 0.75f);   // piste muette : région grisée
@@ -787,6 +809,8 @@ void App::playlistPanel() {
                             ellipsize(bf, nm, std::max(8 * s, x1 - x0 - 12 * s)).c_str());
             }
             montage_ui::regionBadges(*this, dl, r, ImVec2(x0, y0), ImVec2(std::min(x1, wp.x + ws.x - 8 * s), y1));   // motif lié, hauteur du clip
+            if (ed.clipKf)
+                clipGrab = clipVolumeOverlay(*this, t, r, ImVec2(x0 + 1, y0 + theme().f.small->FontSize + 4 * s), ImVec2(x1 - 1, y1), o.x, ppb) || clipGrab;
             ImGui::PopClipRect();
             if (mp.x >= x0 && mp.x <= x1 && mp.y >= y0 && mp.y <= y1) {
                 hit.track = int(i);
@@ -823,21 +847,78 @@ void App::playlistPanel() {
         ed.zoom = nz;
         ImGui::SetScrollX(std::max(0.f, float(beatAtMouse) * nz * s - (mp.x - wp.x)));
     }
+    // Souris façon After Effects / Premiere sur les calques (régions) :
+    //   clic = sélectionner (un calque déjà sélectionné garde la sélection pour la déplacer en bloc),
+    //   Ctrl+clic = ajouter / retirer, Maj+clic = ajouter, glisser dans le vide = rectangle de sélection
+    //   (Ctrl / Maj : ajoute au lieu de remplacer), glisser = déplacer tous les calques sélectionnés.
     static struct { int type = 0; std::string rid; double grab = 0, s0 = 0, len0 = 0; int t0 = 0; } drag;
-    if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    struct Orig { std::string rid; double s; int t; };
+    static std::vector<Orig> dragOrig;
+    static ImVec2 marq0;
+    static std::set<std::string> marqBase;
+    const bool kCtrl = ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper, kShift = ImGui::GetIO().KeyShift;
+    if (clipGrab || clipVolumeBusy()) drag.type = 0;
+    if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !clipGrab && !clipVolumeBusy()) {
         drag.type = 0;
         if (inRuler) {
             drag.type = 4;
         } else if (!hit.rid.empty()) {
             Track* owner;
             Region* r = P.region(hit.rid, &owner);
-            doc.selRegion = hit.rid;
             doc.selTrack = owner->id;
             ed.prSel.clear();
-            drag = {hit.edge ? 2 : 1, hit.rid, mBeat, r->s, r->len, hit.track};
+            if (kCtrl && doc.isSel(hit.rid) && !hit.edge) {   // Ctrl+clic sur un calque sélectionné : le retirer
+                auto cur = doc.selection();
+                doc.selRegions.clear();
+                for (auto& x : cur)
+                    if (x != hit.rid) doc.selRegions.insert(x);
+                doc.selRegion = doc.selRegions.empty() ? std::string() : *doc.selRegions.begin();
+            } else {
+                if (kCtrl || kShift) {
+                    for (auto& x : doc.selection()) doc.selRegions.insert(x);
+                    doc.selRegions.insert(hit.rid);
+                } else if (!doc.isSel(hit.rid)) {
+                    doc.selRegions.clear();
+                }
+                doc.selRegion = hit.rid;   // calque actif (éditeurs, inspecteur)
+                drag = {hit.edge ? 2 : 1, hit.rid, mBeat, r->s, r->len, hit.track};
+                dragOrig.clear();
+                for (auto& x : doc.selection()) {
+                    Track* ow = nullptr;
+                    if (Region* rr = P.region(x, &ow)) dragOrig.push_back({x, rr->s, int(ow - P.tracks.data())});
+                }
+            }
         } else {
-            doc.selRegion.clear();
+            if (!kCtrl && !kShift) {
+                doc.selRegion.clear();
+                doc.selRegions.clear();
+            }
             if (mTrack >= 0 && mTrack < int(P.tracks.size())) doc.selTrack = P.tracks[size_t(mTrack)].id;
+            if (!mInLane) {   // rectangle de sélection
+                drag.type = 5;
+                marq0 = mp;
+                marqBase.clear();
+                for (auto& x : doc.selection()) marqBase.insert(x);
+            }
+        }
+    }
+    if (drag.type == 5 && ImGui::IsItemActive()) {
+        ImVec2 a(std::min(marq0.x, mp.x), std::min(marq0.y, mp.y)), b(std::max(marq0.x, mp.x), std::max(marq0.y, mp.y));
+        if (b.x - a.x > 3 || b.y - a.y > 3) {
+            std::set<std::string> sel = marqBase;
+            for (size_t i = 0; i < P.tracks.size(); ++i) {
+                float y0 = o.y + rulerH + ty[i] + 3 * s, y1 = y0 + rowH - 6 * s;
+                if (y1 < a.y || y0 > b.y) continue;
+                for (auto& r : P.tracks[i].regions) {
+                    float x0 = o.x + float(r.s) * ppb, x1 = o.x + float(r.s + r.len) * ppb;
+                    if (x1 >= a.x && x0 <= b.x) sel.insert(r.id);
+                }
+            }
+            doc.selRegions = sel;
+            if (!sel.count(doc.selRegion)) doc.selRegion = sel.empty() ? std::string() : *sel.begin();
+            ImDrawList* fg = ImGui::GetWindowDrawList();
+            fg->AddRectFilled(a, b, col::rgb(120, 170, 255, 40));
+            fg->AddRect(a, b, col::rgb(150, 190, 255, 200), 0, 0, 1.f);
         }
     }
     if (ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
@@ -849,7 +930,36 @@ void App::playlistPanel() {
         else if (drag.type == 1 || drag.type == 2) {
             double g = ImGui::GetIO().KeyAlt ? 0.25 : 1.0;  // Alt : placement fin
             std::string rid = drag.rid;
-            if (drag.type == 1) {
+            if (drag.type == 1 && dragOrig.size() > 1) {   // plusieurs calques : même décalage pour tous
+                double d = std::round((mBeat - drag.grab) / g) * g;
+                double minS = 1e18;
+                int minT = 1 << 20, maxT = -1;
+                for (auto& oo : dragOrig) { minS = std::min(minS, oo.s); minT = std::min(minT, oo.t); maxT = std::max(maxT, oo.t); }
+                d = std::max(d, -minS);
+                int dt = std::clamp(mTrack - drag.t0, -minT, int(P.tracks.size()) - 1 - maxT);
+                bool changed = false;
+                for (auto& oo : dragOrig) {
+                    Track* own = nullptr;
+                    Region* r = P.region(oo.rid, &own);
+                    if (r && (std::fabs(r->s - (oo.s + d)) > 1e-9 || int(own - P.tracks.data()) != oo.t + dt)) changed = true;
+                }
+                if (changed)
+                    doc.editCoalesced("multi:move", [&](Project& Q) {
+                        for (auto& oo : dragOrig) {
+                            Track* ow = nullptr;
+                            Region* rr = Q.region(oo.rid, &ow);
+                            if (!rr) continue;
+                            rr->s = oo.s + d;
+                            int ct = int(ow - Q.tracks.data()), nt = oo.t + dt;
+                            if (nt != ct && nt >= 0 && nt < int(Q.tracks.size())) {
+                                Region copy = *rr;
+                                const std::string id = oo.rid;
+                                ow->regions.erase(std::remove_if(ow->regions.begin(), ow->regions.end(), [&](auto& x) { return x.id == id; }), ow->regions.end());
+                                Q.tracks[size_t(nt)].regions.push_back(copy);
+                            }
+                        }
+                    });
+            } else if (drag.type == 1) {
                 double ns = std::max(0.0, std::round((drag.s0 + mBeat - drag.grab) / g) * g);
                 int nt = std::clamp(mTrack, 0, int(P.tracks.size()) - 1);
                 Track* own;
@@ -903,7 +1013,7 @@ void App::playlistPanel() {
         panels.show(P_PianoRoll);
     }
     // double-clic sur une région : l'éditeur adapté (Batteur, séquenceur de batterie ou piano roll)
-    if (hovered && !inRuler && !hit.rid.empty() && !hit.edge && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+    if (hovered && !inRuler && !hit.rid.empty() && !hit.edge && !clipGrab && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
         Track* ow = nullptr;
         if (Region* r = P.region(hit.rid, &ow)) {
             const Instrument* in = catalog().inst(ow->inst);
@@ -914,6 +1024,7 @@ void App::playlistPanel() {
     static std::string menuRid;
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !hit.rid.empty()) {
         menuRid = hit.rid;
+        if (!doc.isSel(hit.rid)) doc.selRegions.clear();   // clic droit hors de la sélection : ce calque seul
         doc.selRegion = hit.rid;
         ImGui::OpenPopup("##rgmenu");
     }
@@ -923,6 +1034,8 @@ void App::playlistPanel() {
         else {
             std::string rid = menuRid;
             const bool isAudio = r->extra.contains("wav");
+            const auto group = doc.selection();   // opérations appliquées à tous les calques sélectionnés
+            if (group.size() > 1) ImGui::TextDisabled("%zu calques sélectionnés", group.size());
             if (ImGui::MenuItem(ICON_PENCIL "  Ouvrir dans l'éditeur")) {
                 const Instrument* in = nullptr;
                 Track* ow = nullptr;
@@ -947,12 +1060,12 @@ void App::playlistPanel() {
                 if (ImGui::MenuItem(r->loop ? ICON_REPEAT "  Désactiver la boucle" : ICON_REPEAT "  Boucler la région"))
                     doc.edit("Boucle", [&](Project& Q) { if (Region* x = Q.region(rid)) { x->loop = !x->loop; if (x->ll <= 0.01) x->ll = x->len; } });
                 if (ImGui::MenuItem(ICON_GRID "  Quantifier (1/16)", "Q"))
-                    doc.edit("Quantifier", [&](Project& Q) { if (Region* x = Q.region(rid)) quantizeRegion(*x, 0.25); });
+                    doc.edit("Quantifier", [&](Project& Q) { for (auto& id : group) if (Region* x = Q.region(id)) quantizeRegion(*x, 0.25); });
                 if (!isDrummer(*r)) {
                     if (ImGui::MenuItem(ICON_CHEVRON_UP "  Transposer +1 demi-ton"))
-                        doc.edit("Transposer", [&](Project& Q) { if (Region* x = Q.region(rid)) transposeRegion(*x, 1); });
+                        doc.edit("Transposer", [&](Project& Q) { for (auto& id : group) if (Region* x = Q.region(id); x && !isDrummer(*x)) transposeRegion(*x, 1); });
                     if (ImGui::MenuItem(ICON_CHEVRON_DOWN "  Transposer −1 demi-ton"))
-                        doc.edit("Transposer", [&](Project& Q) { if (Region* x = Q.region(rid)) transposeRegion(*x, -1); });
+                        doc.edit("Transposer", [&](Project& Q) { for (auto& id : group) if (Region* x = Q.region(id); x && !isDrummer(*x)) transposeRegion(*x, -1); });
                 }
             }
             montage_ui::regionMenuItems(*this, rid);
@@ -963,10 +1076,14 @@ void App::playlistPanel() {
             }
             ImGui::Separator();
             if (ImGui::MenuItem(ICON_TRASH "  Supprimer", "Suppr")) {
-                doc.edit("Supprimer la région", [&](Project& Q) {
-                    for (auto& t : Q.tracks) t.regions.erase(std::remove_if(t.regions.begin(), t.regions.end(), [&](auto& x) { return x.id == rid; }), t.regions.end());
+                doc.edit(group.size() > 1 ? "Supprimer les calques" : "Supprimer la région", [&](Project& Q) {
+                    for (auto& t : Q.tracks)
+                        t.regions.erase(std::remove_if(t.regions.begin(), t.regions.end(),
+                                                       [&](auto& x) { return std::find(group.begin(), group.end(), x.id) != group.end(); }),
+                                        t.regions.end());
                 });
                 doc.selRegion.clear();
+                doc.selRegions.clear();
             }
         }
         ImGui::EndPopup();
@@ -980,13 +1097,51 @@ void App::playlistPanel() {
     if (!curveHot && doc.selRegion.empty() && !doc.selTrack.empty() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
         !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_U, false))
         toggleAutoLanes(doc.selTrack);   // U : courbes animées de la piste (After Effects)
+    // sélection : Ctrl+A tous les calques, Échap aucun ; crochets d'After Effects à la tête de lecture
+    if (!curveHot && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput) {
+        ImGuiIO& io = ImGui::GetIO();
+        if ((io.KeyCtrl || io.KeySuper) && ImGui::IsKeyPressed(ImGuiKey_A, false)) {
+            doc.selRegions.clear();
+            for (auto& t : P.tracks)
+                for (auto& r : t.regions) doc.selRegions.insert(r.id);
+            if (doc.selRegion.empty() && !doc.selRegions.empty()) doc.selRegion = *doc.selRegions.begin();
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { doc.selRegions.clear(); doc.selRegion.clear(); }
+        const bool lb = ImGui::IsKeyPressed(ImGuiKey_LeftBracket, false), rb = ImGui::IsKeyPressed(ImGuiKey_RightBracket, false);
+        if ((lb || rb) && !doc.selection().empty()) {
+            const double ph = au.position();
+            const auto sel = doc.selection();
+            const char* lab = io.KeyAlt ? (lb ? "Rogner le début (Alt+[)" : "Rogner la fin (Alt+])") : (lb ? "Début à la tête de lecture ([)" : "Fin à la tête de lecture (])");
+            doc.edit(lab, [&](Project& Q) {
+                for (auto& id : sel)
+                    if (Region* x = Q.region(id)) {
+                        if (!io.KeyAlt) x->s = std::max(0.0, lb ? ph : ph - x->len);   // [ ] : déplacer le calque
+                        else if (lb && ph > x->s && ph < x->s + x->len) {              // Alt+[ : rogner le début
+                            const double cut = ph - x->s;
+                            std::vector<Note> keep;
+                            for (auto n : x->notes)
+                                if (n.t >= cut - 1e-9) { n.t -= cut; keep.push_back(n); }
+                            x->notes = keep;
+                            x->s = ph;
+                            x->len -= cut;
+                            x->ll = std::max(0.25, x->ll - cut);
+                        } else if (rb && ph > x->s && ph < x->s + x->len) x->len = ph - x->s;   // Alt+] : rogner la fin
+                    }
+            });
+        }
+    }
     if (!curveHot && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !doc.selRegion.empty()) {
         std::string rid = doc.selRegion;
+        const auto selAll = doc.selection();
         if (!ImGui::GetIO().KeyShift && (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
-            doc.edit("Supprimer la région", [&](Project& Q) {
-                for (auto& t : Q.tracks) t.regions.erase(std::remove_if(t.regions.begin(), t.regions.end(), [&](auto& x) { return x.id == rid; }), t.regions.end());
+            doc.edit(selAll.size() > 1 ? "Supprimer les calques" : "Supprimer la région", [&](Project& Q) {
+                for (auto& t : Q.tracks)
+                    t.regions.erase(std::remove_if(t.regions.begin(), t.regions.end(),
+                                                   [&](auto& x) { return std::find(selAll.begin(), selAll.end(), x.id) != selAll.end(); }),
+                                    t.regions.end());
             });
             doc.selRegion.clear();
+            doc.selRegions.clear();
         }
         if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C, false))
             if (Region* r = P.region(rid)) { regionClip_ = *r; hasRegionClip_ = true; notify("Région copiée"); }
@@ -996,14 +1151,35 @@ void App::playlistPanel() {
             if (P.region(rid, &ow) && ow) toggleAutoLanes(ow->id);
         }
         if (!ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Q, false))
-            doc.edit("Quantifier", [&](Project& Q) { if (Region* x = Q.region(rid)) quantizeRegion(*x, 0.25); });
-        if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false)) {
-            std::string nid = newId('r');
-            doc.edit("Dupliquer la région", [&](Project& Q) {
-                Track* ow;
-                if (Region* x = Q.region(rid, &ow)) { Region c = *x; c.id = nid; c.s = x->s + x->len; ow->regions.push_back(c); }
+            doc.edit("Quantifier", [&](Project& Q) {
+                for (auto& id : selAll)
+                    if (Region* x = Q.region(id)) quantizeRegion(*x, 0.25);
             });
-            doc.selRegion = nid;
+        if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D, false)) {
+            // Ctrl+D (After Effects) : duplique chaque calque sélectionné ; le groupe dupliqué suit le groupe d'origine
+            double s0 = 1e18, e0 = 0;
+            for (auto& id : selAll)
+                if (Region* x = P.region(id)) { s0 = std::min(s0, x->s); e0 = std::max(e0, x->s + x->len); }
+            const double shift = selAll.size() > 1 ? e0 - s0 : 0;
+            std::vector<std::string> nids;
+            for (size_t i = 0; i < selAll.size(); ++i) nids.push_back(newId('r'));
+            doc.edit(selAll.size() > 1 ? "Dupliquer les calques" : "Dupliquer la région", [&](Project& Q) {
+                for (size_t i = 0; i < selAll.size(); ++i) {
+                    Track* ow;
+                    if (Region* x = Q.region(selAll[i], &ow)) {
+                        Region c = *x;
+                        c.id = nids[i];
+                        c.s = x->s + (shift > 0 ? shift : x->len);
+                        ow->regions.push_back(c);
+                    }
+                }
+            });
+            doc.selRegions.clear();
+            for (size_t i = 0; i < nids.size(); ++i) {
+                doc.selRegions.insert(nids[i]);
+                if (selAll[i] == rid) doc.selRegion = nids[i];
+            }
+            if (nids.size() == 1) doc.selRegions.clear();
         }
     }
     // règle (collée en haut) + boucle + tête de lecture

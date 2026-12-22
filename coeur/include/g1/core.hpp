@@ -97,6 +97,7 @@ struct Unite {
   double objX = 0, objZ = 0, abriX = 0, abriZ = 0;
   std::vector<int> route; int routeEtape = 0; double routeX = 1e30, routeZ = 1e30;   // itinéraire routier (A*) vers l'objectif
   int grenades = 0; float lancer = 0; double lancerX = 0, lancerZ = 0;   // lancer > 0 : bras armé (s avant de lâcher) ; < 0 : temps de repos
+  float stress = 0, mur = 0; uint8_t alerte = 0; bool adosse = false;   // recopiés de l'IA d'escouade ; mur : cap qui lui tourne le dos
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };
 struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; };   // signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt

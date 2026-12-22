@@ -20,6 +20,7 @@ class RenduPersos {
   void envoyer();                                           // matrices de l'image → carte graphique
   void dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes);
   void contours(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes);
+  wr::anim::Reglages reglages;                                                // panneau « Animation » : table de fondus ou fondu fixe
   float ms = 0; int dessines = 0; bool complets = false;
  private:
   struct Inst { float a[4], c[4]; };                        // a : colonne et ligne de la première matrice, clarté, chaleur ; c : couleur du camp

@@ -95,14 +95,14 @@ struct Camera {
 
 int main(int argc, char** argv) {
   std::string data, scenario = "berlin_1945.json", capture; std::vector<std::array<float, 3>> frappes; std::vector<std::array<float, 2>> poses; std::vector<Evenement> passes; int chaleur = 0, images = 120, W = 1600, H = 900; float distance = 3.2f, avance = 0, lacetArg = -999, heuresHeadless = 1;
-  bool flir = false, contours = true, vitrine = false; std::string assets; AppStateManager& app = AppStateManager::instance();
+  bool flir = false, contours = true, vitrine = false, sansTable = false; std::string assets; AppStateManager& app = AppStateManager::instance();
   fs::path exe = fs::absolute(argc ? argv[0] : ".");
   for (fs::path p : {exe.parent_path() / "data", exe.parent_path() / "../coeur/data", exe.parent_path() / "../../coeur/data", fs::path("coeur/data"), fs::path("../coeur/data")})
     if (data.empty() && fs::exists(p / "armes.json")) data = p.string();
   for (fs::path p : {exe.parent_path() / "assets", fs::path("assets"), fs::path("../assets"), exe.parent_path() / "../assets", exe.parent_path() / "../../assets"}) if (assets.empty() && fs::exists(p / "soldats.json")) assets = p.string();
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i]; auto suite = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
-    if (a == "--data") data = suite(); else if (a == "--assets") assets = suite(); else if (a == "--vitrine") vitrine = true; else if (a == "--scenario") scenario = suite(); else if (a == "--capture") capture = suite();
+    if (a == "--data") data = suite(); else if (a == "--assets") assets = suite(); else if (a == "--vitrine") vitrine = true; else if (a == "--sans-table") sansTable = true; else if (a == "--scenario") scenario = suite(); else if (a == "--capture") capture = suite();
     else if (a == "--images") images = std::atoi(suite().c_str()); else if (a == "--distance") distance = float(std::atof(suite().c_str()));
     else if (a == "--largeur") W = std::atoi(suite().c_str()); else if (a == "--hauteur") H = std::atoi(suite().c_str());
     else if (a == "--avance") avance = float(std::atof(suite().c_str())); else if (a == "--lacet") lacetArg = float(std::atof(suite().c_str()));
@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
 
   IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGuiIO& io = ImGui::GetIO(); io.IniFilename = nullptr; ImGui::StyleColorsDark();
   ImGui::GetStyle().WindowRounding = 6; ImGui_ImplSDL3_InitForOther(win); imgui_bgfx::init();
-  RenduMonde rendu; rendu.init(assets); Camera cam; cam.distance = cam.cible = distance;
+  RenduMonde rendu; rendu.init(assets); rendu.persos.reglages.circonstances = !sansTable; float msPersos = 0; Camera cam; cam.distance = cam.cible = distance;
   { const float* U = g1_unites(); cam.lacet = lacetArg > -900 ? lacetArg : U[int(g1_etat()[7]) * G1_STRIDE_UNITE + 3]; }
 
   const char* DECRETS[] = {"État d'urgence", "Couvre-feu", "Conscription", "Nationalisation", "Liberté de la presse", "Planche à billets", "Travail forcé"};
@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
       float nx = mx / float(pw) * 2 - 1, ny = 1 - my / float(ph) * 2; bx::Vec3 a0 = bx::mulH({nx, ny, 0.f}, inv), b2 = bx::mulH({nx, ny, 1.f}, inv), d = bx::normalize(bx::sub(b2, a0));
       for (float t = 0; t < 6000; t += 2) { bx::Vec3 p = bx::mad(d, t, a0); if (p.y < rendu.hauteur(p.x, p.z)) { carteX = p.x; carteZ = p.z; carteOk = true; if (pinceau != 0) g1_terraformer(pinceau > 0 ? 0 : 1, p.x, p.z, 40, 0.6f, 1); break; } }
     }
-    rendu.majTerrain(); rendu.dessiner(O, L);
+    rendu.majTerrain(); rendu.dessiner(O, L); msPersos += (rendu.persos.ms - msPersos) * 0.05f;
 
     // ---------------------------------------------------------------- interface (HUD + commandement)
     ImGui_ImplSDL3_NewFrame(); ImGui::NewFrame();
@@ -270,6 +270,7 @@ int main(int argc, char** argv) {
         for (int f = 0; f < nf; ++f) { if (f == fj) continue; ImGui::Text("%s : relation %.0f%s", g1_faction_nom(f), R[f * nf + fj], R[nf * nf + f * nf + fj] > 0 ? ", en guerre" : ""); for (int k = 0; k < 3; ++k) { bool v = Tr[fj * nf + f] & TR[k].bit; if (k) ImGui::SameLine(); if (ImGui::Checkbox((std::string(TR[k].nom) + "##" + std::to_string(f)).c_str(), &v)) g1_traite(f, TR[k].bit, v); } }
         ImGui::TreePop(); }
     }
+    if (ImGui::CollapsingHeader("Animation")) { auto& R = rendu.persos.reglages; ImGui::Checkbox("fondus selon la circonstance", &R.circonstances); if (!R.circonstances) { ImGui::SameLine(); ImGui::TextDisabled("fixe, %.2f s", double(R.fondu)); } ImGui::Checkbox("jambes PES", &R.pes); ImGui::SameLine(); ImGui::Checkbox("pieds verrouillés", &R.pieds); ImGui::SameLine(); ImGui::Checkbox("buste", &R.buste); ImGui::Text("%d personnages, %.2f ms", rendu.persos.dessines, double(msPersos)); }
     if (ImGui::CollapsingHeader("Décrets")) {
       const float* Dc = g1_decrets(fj);
       for (int d = 0; d < 7; ++d) { bool v = Dc[d] > 0.5f; if (ImGui::Checkbox(DECRETS[d], &v)) g1_decret(fj, d, v); }

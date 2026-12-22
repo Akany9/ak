@@ -22,9 +22,13 @@ void Mouvements::lire(int clip, float image, bool boucle, PoseOs& p, Position* r
   PoseOs x, y; Position u, v; cle(a, x, u); cle(b, y, v); p = melanger(x, y, w);
   if (racine) *racine = {vers(u.x, v.x, w), vers(u.z, v.z, w), vers(u.cap, v.cap, w)};
 }
-void mesurerCycles(const Armature& a, Mouvement& m) {   // première harmonique la plus forte de l'écart entre les chevilles, vers l'avant
+void Mouvements::ranger() {
+  static const char* const SENS[4] = {"pes_avant_", "pes_arriere_", "pes_cote_g_", "pes_cote_d_"}; mur = trouver("mgs2_mur_attente");
+  for (int s = 0; s < 4; ++s) { nPes[s] = 0; for (int k = 1; k <= 4; ++k) if (const int c = trouver(SENS[s] + std::to_string(k)); c >= 0 && clips[size_t(c)].vitesse > 0.3f && clips[size_t(c)].images > 2 && (!nPes[s] || clips[size_t(c)].vitesse > clips[size_t(pes[s][nPes[s] - 1])].vitesse)) pes[s][nPes[s]++] = c; }
+}
+void mesurerCycles(const Armature& a, Mouvement& m, Point sens) {   // première harmonique la plus forte de l'écart entre les chevilles, dans le sens de la marche
   Mouvements t; t.a = a; t.clips.push_back(m); const int n = m.images - 1; if (n < 2) return; std::vector<float> s;
-  for (int i = 0; i < n; ++i) { PoseOs p; t.lire(0, float(i), false, p); const Monde w = deployer(a, p); s.push_back(w.p[PIED_G].z - w.p[PIED_D].z); }
+  for (int i = 0; i < n; ++i) { PoseOs p; t.lire(0, float(i), false, p); const Monde w = deployer(a, p); const Point d = w.p[PIED_G] - w.p[PIED_D]; s.push_back(d.x * sens.x + d.z * sens.z); }
   float mieux = 0;
   for (int c = 1; c <= 12; ++c) { float re = 0, im = 0; for (int i = 0; i < n; ++i) { const float o = 2 * PI * float(c * i) / float(n); re += s[size_t(i)] * std::cos(o); im += s[size_t(i)] * std::sin(o); }
     const float f = std::hypot(re, im); if (f > mieux * 1.05f) { mieux = f; m.cycles = c; m.phase = std::atan2(im, re) / (2 * PI); } }   // pied gauche le plus en avant à cette phase
@@ -53,7 +57,7 @@ bool lireMouvements(Mouvements& m, const std::vector<uint8_t>& o, std::string& e
   if (!l.ok) { err = "mouvements : fichier tronqué"; return false; }
   for (const char* k : {"wd2_repos_combat", "wd2_repos_calme", "wd2_marche_fusil", "wd2_trot_tactique", "wd2_course_combat", "wd2_visee_tangage", "wd2_visee_accroupi_tangage", "wd2_recharge_fusil", "wd2_grenade_debout", "wd2_touche_torse",
                         "wd2_mort_avant_1", "wd2_mort_abri", "wd2_civil_repos", "wd2_civil_marche", "wd2_civil_fuite", "wd2_civil_accroupi"}) if (r.trouver(k) < 0) { err = std::string("mouvements : clip absent : ") + k; return false; }
-  m = std::move(r); return true;
+  r.ranger(); m = std::move(r); return true;
 }
 std::vector<uint8_t> ecrireModele(const Modele& m) {
   Ecrit e; e.val(uint32_t(0x4d505257)); e.val(uint32_t(1)); e.nom(m.nom); e.val(m.a); e.val(m.repos); e.val(m.echelle); e.val(m.cheville); e.val(m.chevilleRef);
@@ -68,10 +72,49 @@ bool lireModele(Modele& m, const std::vector<uint8_t>& o, std::string& err) {
 }
 
 // ------------------------------------------------------------------------------------------------ animation
+// Posture → règle → durée. Chaque poids part de sa valeur du moment : une transition coupée en route ne saute pas.
+void Soldat::fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r) {
+  const bool vise = e.vise && !e.mort && !e.adosse && v < 4.8f, bas = (e.accroupi || e.peur) && !e.mort, mur = e.adosse && !e.mort; BlendContext c; c.speed_mps = v; c.armed = e.arme; c.alert = e.alerte; c.stress = e.stress; c.obstacle_m = mur ? 0.f : 1e9f; c.support_foot = v < 0.25f ? -1 : phase_ - std::floor(phase_) < 0.5f ? 0 : 1; c.cancellable = !e.mort;
+  const Stance s = e.mort ? Stance::Dead : mur ? Stance::Cover : vise ? Stance::Aiming : v > 0.25f ? Stance::Moving : Stance::Calm; const bool alerte = e.alerte == Alertness::Combat;
+  const auto regle = [&](Stance de, Stance a, float angle, BlendCurve& k) { if (!r.circonstances) { k = BlendCurve::Linear; return r.fondu; } BlendContext q = c; q.turn_deg = angle; const BlendRule R = resolve_blend_rule(de, a, q); k = R.curve; return compute_circumstantial_duration(R, v, e.stress, alerte); };
+  BlendCurve k; float d = regle(posture_, s, 0, k); if (s == Stance::Dead && posture_ != Stance::Dead) { mortDuree_ = d; mortCourbe_ = k; }
+  fVise_.to(vise ? 1.f : 0.f, d, k); fMur_.to(mur ? 1.f : 0.f, d, k); fAccroupi_.to(bas ? 1.f : 0.f, std::max(d, r.circonstances ? 0.14f : r.fondu), k);   // plier les genoux prend un peu plus de temps que lever une arme (DÉCLARÉ)
+  for (Fade* f : {&fVise_, &fMur_, &fAccroupi_}) f->tick(dt); vise_ = fVise_.value; adosse_ = fMur_.value; accroupi_ = fAccroupi_.value; if (mur) mur_ = e.mur; posture_ = s;
+  // sens des jambes : suivi tel quel sous 22,5°, fondu au-delà
+  const float but = v > 0.25f ? angle(std::atan2(vitesse_.x, vitesse_.z) - lacet_) : sens_, saut = std::fabs(angle(but - sens_)); constexpr float PAS = PI / 8;
+  if (v <= 0.25f) sensT_ = 1; else if (sensT_ >= 1 && saut > PAS) { sensDe_ = sens_; sensT_ = 0; sensDuree_ = regle(Stance::Moving, Stance::Moving, saut * 180 / PI, sensCourbe_); }
+  static constexpr float CENTRE[4] = {0, PI, PI / 2, -PI / 2}; int pole = pole_; if (std::fabs(angle(but - CENTRE[pole_])) > PI / 4 + 0.15f) for (int q = 0; q < 4; ++q) if (std::fabs(angle(but - CENTRE[q])) <= PI / 4) pole = q;   // marge : pas d'hésitation entre deux allures
+  if (v > 0.25f && pole != pole_ && poleT_ >= 1) { poleAvant_ = pole_; pole_ = pole; poleT_ = 0; sensDuree_ = regle(Stance::Moving, Stance::Moving, 90, sensCourbe_); } if (poleT_ < 1) poleT_ = std::min(1.f, poleT_ + dt / sensDuree_);
+  if (sensT_ < 1) { sensT_ = std::min(1.f, sensT_ + dt / sensDuree_); sens_ = angle(sensDe_ + angle(but - sensDe_) * ease(sensCourbe_, sensT_)); } else sens_ = but;
+}
+// Jambes de PES : l'allure du quadrant le plus proche (avant, arrière, pas de côté), hanches tournées du reste (45° au plus). Mélanger deux quadrants
+// croise les foulées et fait patiner (MESURÉ) : on ne les mélange que le temps du fondu. Rend les foulées par seconde.
+float Soldat::jambesPes(const Mouvements& M, float vm, PoseOs& p) {
+  static constexpr float CENTRE[4] = {0, PI, PI / 2, -PI / 2}; const auto longueur = [&](int k) { const Mouvement& m = M.clips[size_t(k)]; return m.vitesse * float(m.images - 1) / (m.fps * float(m.cycles)); };
+  const auto lire = [&](int k, PoseOs& o) { const Mouvement& m = M.clips[size_t(k)]; M.lire(k, float(m.images - 1) * (phase_ + m.phase) / float(m.cycles), true, o); };
+  const Quat buste = p.q[BASSIN_] * p.q[VENTRE];
+  const auto allure = [&](int cote, PoseOs& o) { const int* A = M.pes[cote]; const int n = M.nPes[cote]; int i = 0; while (i + 1 < n && vm > M.clips[size_t(A[i + 1])].vitesse) ++i; const float v0 = M.clips[size_t(A[i])].vitesse; PoseOs x; lire(A[i], x); float pas = longueur(A[i]);
+    if (i + 1 < n && vm > v0) { const float w = (vm - v0) / (M.clips[size_t(A[i + 1])].vitesse - v0); PoseOs y; lire(A[i + 1], y); x = melanger(x, y, w); pas = vers(pas, longueur(A[i + 1]), w); }
+    const float lent = std::min(1.f, vm / v0); o = p; for (int b = 0; b < VENTRE; ++b) o.q[size_t(b)] = slerp(p.q[size_t(b)], x.q[size_t(b)], lent); o.bassin = p.bassin + (x.bassin - p.bassin) * lent;   // sous la plus petite allure, la foulée raccourcit vers la pose arrêtée
+    const float reste = std::clamp(angle(sens_ - CENTRE[cote]), -1.f, 1.f); const Quat h = lacetQ(reste * 0.7f) * o.q[BASSIN_]; o.q[HANCHE] = inverse(h) * lacetQ(reste * 0.3f) * h * o.q[HANCHE]; o.q[BASSIN_] = h; o.q[VENTRE] = inverse(h) * buste; return pas * lent; };   // le buste garde son orientation
+  PoseOs x; float pas = allure(pole_, x); if (poleT_ < 1) { PoseOs y; const float w = ease(sensCourbe_, poleT_), q = allure(poleAvant_, y); x = melanger(y, x, w); x.q[VENTRE] = inverse(x.q[BASSIN_]) * buste; pas = vers(q, pas, w); }
+  p = x; return vm / std::max(0.05f, pas);
+}
+// Le pied posé reste où il s'est posé. Il lâche quand la cheville monte ou que l'écart dépasse ce qu'une jambe rattrape sans se tordre.
+void Soldat::verrouiller(float dt, const Modele& m, float cap, PoseOs& p) {
+  const Monde w = deployer(m.a, p); const Quat Y = lacetQ(cap); const float l = norme(m.a.t[TIBIA_G]) + norme(m.a.t[PIED_G]) - 2e-3f;
+  for (int k = 0; k < 2; ++k) { Pied& f = pied_[k]; const int a = k ? CUISSE_D : CUISSE_G; const Point c = w.p[size_t(a + 2)], brut = ou_ + tourner(Y, c); const float vite = dt > 1e-4f ? std::hypot(brut.x - f.brut.x, brut.z - f.brut.z) / dt : 0; f.brut = brut;
+    const float ecart = std::hypot(f.monde.x - brut.x, f.monde.z - brut.z), v = std::hypot(vitesse_.x, vitesse_.z); const bool bas = c.y < m.cheville + (f.tenu ? 0.05f : 0.035f) && (f.tenu || vite < 0.3f + 0.45f * v);
+    if (f.poids > 0 && ecart > 0.6f) f = {false, 0, {}, brut}; const bool pose = bas && ecart * (f.tenu ? 1.f : 0.f) < 0.16f + 0.02f * v;
+    if (pose && !f.tenu) f.monde = brut + (f.monde - brut) * f.poids; f.tenu = pose; f.poids = pose ? 1.f : std::max(0.f, f.poids - dt / 0.1f); if (f.poids <= 0) continue;   // accroché là où il se trouve : aucun saut
+    Point q = tourner(inverse(Y), Point{brut.x + (f.monde.x - brut.x) * f.poids, brut.y, brut.z + (f.monde.z - brut.z) * f.poids} - ou_); const Point h = w.p[size_t(a)]; const float dy = q.y - h.y, dh = std::hypot(q.x - h.x, q.z - h.z), mx = std::sqrt(std::max(0.f, l * l - dy * dy));
+    if (dh > mx && dh > 1e-4f) { q.x = h.x + (q.x - h.x) * mx / dh; q.z = h.z + (q.z - h.z) * mx / dh; } ikDeuxOs(m.a, p, a, a + 1, a + 2, q); }
+}
 void Soldat::vivant(float dt, const EntreeSoldat& e, const Mouvements& M, const Reglages& r, PoseOs& p) {
   const auto clip = [&](const char* n) { return M.trouver(n); }; const float v = std::hypot(vitesse_.x, vitesse_.z);
+  const bool pes = r.pes && e.arme && M.jambesPes(); if (pes) { recule_ = false; jambes_ = 0; }
   // direction de la marche par rapport au cap : on marche en arrière au-delà de 100°, avec une marge pour ne pas osciller
-  if (v > 0.25f) { const float a = angle(std::atan2(vitesse_.x, vitesse_.z) - lacet_); if (std::fabs(a) > (recule_ ? 1.4f : 1.9f)) recule_ = true; else recule_ = false; jambes_ += angle((recule_ ? angle(a + PI) : a) - jambes_) * std::min(1.f, dt * r.reponse); }
+  else if (v > 0.25f) { const float a = angle(std::atan2(vitesse_.x, vitesse_.z) - lacet_); if (std::fabs(a) > (recule_ ? 1.4f : 1.9f)) recule_ = true; else recule_ = false; jambes_ += angle((recule_ ? angle(a + PI) : a) - jambes_) * std::min(1.f, dt * r.reponse); }
   else jambes_ = vers(jambes_, 0, std::min(1.f, dt * r.reponse));
   jambes_ = std::clamp(jambes_, -r.torsionMax * 1.3f, r.torsionMax * 1.3f);
   // allures : repos, marche, trot, course ; sous la marche, le mélange avec le repos raccourcit le pas
@@ -88,6 +131,7 @@ void Soldat::vivant(float dt, const EntreeSoldat& e, const Mouvements& M, const 
     else { int k = vm > vit(1) && A[1].c != A[0].c ? 1 : 0; const int s = A[k + 1].c == A[k].c ? k + 2 : k + 1; const float w = std::clamp((vm - vit(k)) / std::max(0.1f, vit(s) - vit(k)), 0.f, 1.f);
       allure(k, x); allure(s, y); p = melanger(x, y, w); cadence = vers(rythme(k), rythme(s), w) * std::max(1.f, vm / vit(s)); }
   }
+  if (pes && vm > 0.05f) cadence = jambesPes(M, vm, p);
   phase_ = std::fmod(phase_ + (recule_ ? -1.f : 1.f) * cadence * dt + 27720.f, 27720.f);   // 27720 : multiple de 1 à 12, la phase reboucle sans saut
   if (!e.arme) { if (accroupi_ > 0) { M.lire(clip("wd2_civil_accroupi"), 60 + std::fmod(repos, 300.f), false, x); p = melanger(p, x, accroupi_); } }
   const float marche = std::min(1.f, vm / 1.2f);
@@ -97,11 +141,16 @@ void Soldat::vivant(float dt, const EntreeSoldat& e, const Mouvements& M, const 
   // calque du haut du corps : le ventre porte tout, on garde son orientation dans le repère du personnage
   const auto calque = [&](const PoseOs& s, float poids, Quat plus) { if (poids <= 0) return; PoseOs h = p; h.q[VENTRE] = inverse(p.q[BASSIN_]) * plus * s.q[BASSIN_] * s.q[VENTRE]; for (int i = POITRINE; i < NB_OS; ++i) h.q[size_t(i)] = s.q[size_t(i)]; p = melanger(p, h, poids); };
   if (e.arme) { M.lire(clip("wd2_repos_combat"), repos + float(graine_ % 300), true, x); calque(x, vise_, autour({1, 0, 0}, -std::clamp(e.tangage, -0.9f, 0.9f))); }
+  if (adosse_ > 0 && M.mur >= 0) {   // dos au mur : jambes, tronc et tête de MGS2 ; les bras gardent le port de l'arme
+    M.lire(M.mur, repos + float(graine_ % 300), true, x); for (int i = EPAULE_G; i < NB_OS; ++i) x.q[size_t(i)] = p.q[size_t(i)]; p = melanger(p, x, adosse_); }
   if (gesteClip_ >= 0) { M.lire(gesteClip_, gesteT_, false, x); calque(x, geste_, Quat{}); }
   if (choc_ < 1) { M.lire(clip("wd2_touche_torse"), choc_ * 24, false, x); calque(x, 0.6f * std::sin(PI * choc_), Quat{}); }
   // jambes dans le sens de la marche, buste vers le cap
   if (std::fabs(jambes_) > 1e-3f) { const Quat t = lacetQ(jambes_ * 0.7f), buste = p.q[BASSIN_] * p.q[VENTRE], hanches = t * p.q[BASSIN_]; p.q[HANCHE] = inverse(hanches) * lacetQ(jambes_ * 0.3f) * hanches * p.q[HANCHE];
     p.q[BASSIN_] = hanches; p.q[VENTRE] = inverse(hanches) * buste; }
+  if (r.buste) {   // micro-couche : le buste penche dans le virage et respire ; un pivot sur place compte comme un pas lent
+    EntreeBuste b; b.vitesse = std::max(v, 0.8f); b.lacetVitesse = std::clamp(virage_, -6.f, 6.f); b.acceleration = accel_; b.visee = vise_; b.souffle = (1 - marche) * std::max(adosse_, vise_ * 0.5f); static const ReglagesBuste R; buste_.tick(dt, b, R);
+    const Quat q = p.q[BASSIN_]; p.q[VENTRE] = normer(inverse(q) * buste_.rotation() * q * p.q[VENTRE]); }
 }
 
 void Soldat::procedural(float dt, const EntreeSoldat& e, const Modele& m, const Reglages& r, PoseOs& p) {   // allure DÉCLARÉE : pendules et IK
@@ -119,13 +168,13 @@ void Soldat::procedural(float dt, const EntreeSoldat& e, const Modele& m, const 
 }
 
 void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float echelle, float* o, const Reglages& r) {
-  dt = dt > 0 ? std::min(dt, 0.1f) : 0; const float k = 1 - std::exp(-dt * r.lissage), pres = 1 - std::exp(-dt * r.reponse);
-  bool dejaMort = false;   // vu mort dès la première fois : au sol, sans rejouer la chute
+  dt = dt > 0 ? std::min(dt, 0.1f) : 0; const float k = 1 - std::exp(-dt * r.lissage);
+  const bool vu0 = vu_; bool dejaMort = false;   // vu mort dès la première fois : au sol, sans rejouer la chute
   if (!vu_ || std::fabs(e.x - ou_.x) > 20 || std::fabs(e.z - ou_.z) > 20) { ou_ = {e.x, e.y, e.z}; lacet_ = e.lacet; vitesse_ = {}; pv_ = e.pv; dejaMort = !vu_ && e.mort; vu_ = true; }
   const Point avant = ou_; const float l0 = lacet_; ou_ = {vers(ou_.x, e.x, k), vers(ou_.y, e.y, k), vers(ou_.z, e.z, k)}; lacet_ = angle(lacet_ + angle(e.lacet - lacet_) * k);
   if (dt > 1e-4f) { const float kv = 1 - std::exp(-dt * 10); vitesse_ = vitesse_ + (Point{(ou_.x - avant.x) / dt, 0, (ou_.z - avant.z) / dt} - vitesse_) * kv; virage_ = vers(virage_, angle(lacet_ - l0) / dt, kv); }
   temps_ = std::fmod(temps_ + dt, 3600.f); const float v = std::hypot(vitesse_.x, vitesse_.z);
-  vise_ = vers(vise_, e.vise && !e.mort && v < 4.8f ? 1.f : 0.f, pres); accroupi_ = vers(accroupi_, (e.accroupi || e.peur) && !e.mort ? 1.f : 0.f, pres); if (vise_ < 1e-3f) vise_ = 0; if (accroupi_ < 1e-3f) accroupi_ = 0;
+  if (dt > 1e-4f) { accel_ = vers(accel_, std::clamp((v - vAvant_) / dt, -5.f, 5.f), 1 - std::exp(-dt * 6)); vAvant_ = v; } fondus(dt, e, v, r);
   if (e.pv < pv_ - 0.5f && !e.mort) choc_ = 0; pv_ = e.pv; if (choc_ < 1) choc_ += dt / 0.45f;
   PoseOs p; Position racine;
   if (e.mort && mort_ < 0) { mort_ = dejaMort ? 1e3f : 0.f; if (M) { static const char* const MORTS[] = {"wd2_mort_avant_1", "wd2_mort_avant_2", "wd2_mort_arriere_1", "wd2_mort_tete", "wd2_mort_tete_2"};
@@ -136,15 +185,16 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
   if (M && (recharge || lance)) { const int c = M->trouver(lance ? "wd2_grenade_debout" : "wd2_recharge_fusil"); if (c != gesteClip_) { gesteClip_ = c; gesteT_ = 0; }
     gesteT_ = lance ? gesteT_ + dt * 30 : float(M->clips[size_t(c)].images - 1) * (1 - e.recharge / rechargeMax_); }
   else if (gesteClip_ >= 0) gesteT_ += dt * 30;
-  geste_ = vers(geste_, recharge || lance ? 1.f : 0.f, 1 - std::exp(-dt * 12)); if (geste_ < 0.02f && !recharge && !lance) { geste_ = 0; gesteClip_ = -1; }
-  main_ = vers(main_, recharge || lance || e.mort || !e.arme ? 0.f : 1.f, 1 - std::exp(-dt * 12));
+  const float dg = r.circonstances ? compute_circumstantial_duration({}, v, e.stress, e.alerte == Alertness::Combat) : r.fondu; fGeste_.to(recharge || lance ? 1.f : 0.f, dg, r.circonstances ? BlendCurve::Smooth : BlendCurve::Linear); fGeste_.tick(dt); geste_ = fGeste_.value; if (geste_ <= 0 && !recharge && !lance) gesteClip_ = -1;
+  if (!vu0) { fMain_.value = fMain_.target = main_; } fMain_.to(recharge || lance || e.mort || !e.arme ? 0.f : 1.f, dg, BlendCurve::Smooth); fMain_.tick(dt); main_ = fMain_.value;
 
   if (M) {
-    if (mortClip_ >= 0) { const Mouvement& c = M->clips[size_t(mortClip_)]; M->lire(mortClip_, mort_ * c.fps, false, p, &racine); if (mort_ < 0.15f) p = melanger(derniere_, p, mort_ / 0.15f); }
+    if (mortClip_ >= 0) { const Mouvement& c = M->clips[size_t(mortClip_)]; M->lire(mortClip_, mort_ * c.fps, false, p, &racine); if (mort_ < mortDuree_) p = melanger(derniere_, p, ease(mortCourbe_, mort_ / mortDuree_)); }
     else { vivant(dt, e, *M, r, p); derniere_ = p; }
     // bassin : même hauteur relative des cuisses que dans le clip, à la taille de ce corps
     const Monde w = deployer(M->a, p); const Point c = (w.p[CUISSE_G] + w.p[CUISSE_D]) * 0.5f; PoseOs z = p; z.bassin = {}; const Monde u = deployer(m.a, z); const Point d = (u.p[CUISSE_G] + u.p[CUISSE_D]) * 0.5f;
     p.bassin = Point{c.x * m.echelle, m.cheville + m.echelle * (c.y - m.chevilleRef), c.z * m.echelle} - d;
+    if (r.pieds && mortClip_ < 0) verrouiller(dt, m, lacet_ + angle(mur_ - lacet_) * adosse_, p); else pied_[0] = pied_[1] = {};
   } else { procedural(dt, e, m, r, p);
     if (e.mort) { const float t = std::min(1.f, mort_ / 0.7f), s = t * t; const Quat q = autour({1, 0, 0}, (graine_ & 1 ? 1.45f : -1.45f) * s); p.q[BASSIN_] = q * p.q[BASSIN_]; p.bassin = tourner(q, p.bassin); p.bassin.y = std::max(p.bassin.y, 0.14f); } }
 
@@ -153,9 +203,9 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
   if (M && e.arme && main_ > 0.02f) { PoseOs t = p; const Quat main = w.q[MAIN_G]; ikDeuxOs(m.a, t, BRAS_G_, AVANT_BRAS_G, MAIN_G, pa + tourner(qa, M->tenue.mainGauche)); (void)main; p = melanger(p, t, main_); w = deployer(m.a, p); arme(); }
   monde_ = w;
   // T(ou) · Ry(lacet) · échelle · T(racine) · os · inverse(repos)
-  const Quat Y = lacetQ(lacet_), Z = lacetQ(racine.cap); const Point dec{racine.x * m.echelle, 0, racine.z * m.echelle};
+  const Quat Y = lacetQ(lacet_ + angle(mur_ - lacet_) * adosse_), Z = lacetQ(racine.cap); const Point dec{racine.x * m.echelle, 0, racine.z * m.echelle};
   const auto ecrire = [&](Quat q, Point t, Point origine) { q = Y * q; t = tourner(Y, t); const Point X = tourner(q, {1, 0, 0}), U = tourner(q, {0, 1, 0}), V = tourner(q, {0, 0, 1}), O = Point{X.x, X.y, X.z} * -origine.x + U * -origine.y + V * -origine.z + t;
-    const float R[3][4] = {{X.x, U.x, V.x, O.x}, {X.y, U.y, V.y, O.y}, {X.z, U.z, V.z, O.z}}; const float P[3] = {ou_.x, ou_.y, ou_.z}; for (int a = 0; a < 3; ++a) { for (int b = 0; b < 4; ++b) *o++ = R[a][b] * echelle; o[-1] += P[a]; } };
+    const float R[3][4] = {{X.x, U.x, V.x, O.x}, {X.y, U.y, V.y, O.y}, {X.z, U.z, V.z, O.z}}; const float P[3] = {ou_.x - std::sin(mur_) * r.contact * adosse_, ou_.y, ou_.z - std::cos(mur_) * r.contact * adosse_}; for (int a = 0; a < 3; ++a) { for (int b = 0; b < 4; ++b) *o++ = R[a][b] * echelle; o[-1] += P[a]; } };
   for (size_t b = 0; b < NB_OS; ++b) ecrire(Z * w.q[b] * inverse(m.repos.q[b]), dec + tourner(Z, w.p[b]), m.repos.p[b]);
   ecrire(Z * qa, dec + tourner(Z, pa), {});
 }

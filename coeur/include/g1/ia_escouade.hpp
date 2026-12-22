@@ -60,13 +60,13 @@ class IaEscouade final : public wr::ai::Terrain {
   void bruit(double x, double z, bool tir) { F.bruit({float(x), 0, float(z)}, tir); }
   Navigation nav; wr::ai::Combat C; wr::ai::Foule F; long bloques = 0;
  private:
-  struct Suivi { float son = 0, fige = 0; double x = 0, z = 0; bool repli = false; std::vector<wr::ai::Point> route; size_t etape = 0; double butX = 1e30, butZ = 1e30; float refaire = 0; };
+  struct Suivi { float son = 0, fige = 0; double x = 0, z = 0; bool repli = false; std::vector<wr::ai::Point> route; size_t etape = 0; double butX = 1e30, butZ = 1e30; float refaire = 0; int64_t murDe = INT64_MIN; bool mur = false; float murX = 0, murZ = 0, murD = 0; };   // mur : celui de l'abri murDe, sens et distance
   struct Groupe { std::vector<int> u; int esc = -1; double objX = 0, objZ = 0; bool proche = false, detail = false, joueur = false, ronde = false; float calme = 0;
     bool parJoueur = false, suit = false, muet = false, arrive = false, designe = false; EtatOrdre etat = EtatOrdre::Aucun; wr::ai::Ordre ordre; wr::ai::Point vise; int iRonde = -1, cfg = -1, bat = -1, rang = 0; float releveA = 0, nettoieA = -1e9f, emis = 0, casse = 0; double avX = 0, avZ = 0; };   // avX, avZ : objectif de l'état-major, rendu par « Reprendre »
   void peupler(); void civils(double dt); bool civilDansLaLigne(const Unite& u, double x, double z) const; std::vector<Suivi> suiviC_;
   void relever(Groupe& g); void rattacher(size_t depuis); void detacher(Groupe& g); void reprendre(Groupe& g);
   std::vector<int> salles(int interieur, wr::ai::Point depuis); int batiment(wr::ai::Point p, double marge) const; void nettoyerSeul(Groupe& g);
-  void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
+  bool adosser(Unite& u, Suivi& v, const wr::ai::Soldat& s) const; void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
   bool connu(int id) const { return id >= 0 && size_t(id) < C.S.size(); }
   Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<int> groupe_; uint64_t dernier_ = 0;
 };

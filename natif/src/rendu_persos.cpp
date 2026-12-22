@@ -42,7 +42,7 @@ const std::vector<int>& RenduPersos::deFaction(const std::string& id) const { co
 
 const Soldat& RenduPersos::ajouter(uint32_t cle, const Perso& p, float dt, float echelle) {
   const auto t0 = std::chrono::steady_clock::now(); if (!n_) ms = 0; Soldat& s = soldats_.try_emplace(cle, cle * 2654435761u >> 7).first->second; const bool place = n_ < CAPACITE; float vide[NB_MATRICES * 12]; float* o = place ? &matrices_[size_t(n_ / PAR_LIGNE) * LARGEUR * 4 + size_t(n_ % PAR_LIGNE) * NB_MATRICES * 12] : vide;
-  s.pas(dt, p.e, modeles_[size_t(p.modele)], animes_ ? &mouvements_ : nullptr, echelle, o);
+  s.pas(dt, p.e, modeles_[size_t(p.modele)], animes_ ? &mouvements_ : nullptr, echelle, o, reglages);
   if (place && p.visible) { Inst i{{float(n_ % PAR_LIGNE) * NB_MATRICES * 3, float(n_ / PAR_LIGNE), p.clarte, p.chaleur}, {p.teinte[0], p.teinte[1], p.teinte[2], 1}}; const int l = p.distance < 14 ? 0 : p.distance < 45 ? 1 : 2;   // paliers DÉCLARÉS, m
     lots_[p.modele * 4 + l].push_back(i); const bool arme = p.arme >= 0 && size_t(p.arme) < armes_.size() && p.distance < 250; if (arme) lots_[(1 << 20) + p.arme].push_back(i);
     if (p.contour) { for (int k = 0; k < 3; ++k) i.c[k] = float(p.contour >> (16 - 8 * k) & 255) / 255; i.c[3] = 0.75f; contours_[p.modele * 4 + std::max(1, l)].push_back(i); if (arme) contours_[(1 << 20) + p.arme].push_back(i); }

@@ -201,9 +201,17 @@ void IaEscouade::replier(Unite& u, Suivi& v, double dt) {   // plus une cartouch
   if (best < m_.D.reglages.ravitaillementRayon) u.pv = std::max(u.pv, std::min(100.f, u.pv + 2 * float(dt)));
 }
 
+bool IaEscouade::adosser(Unite& u, Suivi& v, const Soldat& s) const {   // à l'angle d'un bâtiment, entre deux rafales : debout, dos au mur. Cloué, sans mur assez haut ou loin de l'abri : accroupi comme avant
+  if (!s.aAbri || s.cloue || s.intention.geste != Geste::Appuyer || !s.intention.accroupi || dhypot(u.x - s.abri.pos.x, u.z - s.abri.pos.z) > 0.8) return false;
+  if (v.murDe != s.cleAbri) { v.murDe = s.cleAbri; v.mur = false; v.murD = 1.3f; const float y = nav.sol(s.abri.pos.x, s.abri.pos.z) + 1.7f;
+    for (int k = 0; k < 16; ++k) { const float dx = float(dsin(k * 0.39269908169872)), dz = float(dcos(k * 0.39269908169872)); float d; int b; if (m_.physique->raycast(s.abri.pos.x, y, s.abri.pos.z, dx, 0, dz, 1.3f, d, b) && b >= 0 && d < v.murD) { v.mur = true; v.murD = d; v.murX = dx; v.murZ = dz; } } }
+  if (!v.mur) return false; const double q = std::max(0.f, v.murD - 0.4f), x = s.abri.pos.x + v.murX * q, z = s.abri.pos.z + v.murZ * q; u.mur = float(datan2(-v.murX, -v.murZ)); u.couvert = false;
+  const double d = dhypot(x - u.x, z - u.z); const float vit = float(std::min(1.0, d / TICK * 0.5)); deplacer(m_, u, d > 0.02 ? float((x - u.x) / d) * vit : 0.f, d > 0.02 ? float((z - u.z) / d) * vit : 0.f, TICK); return true;
+}
 void IaEscouade::agir(Unite& u, double dt) {
   if (!connu(u.id)) return; Soldat& s = C.S[size_t(u.id)]; Suivi& v = suivi_[size_t(u.id)]; const wr::ai::Intention& i = s.intention; const Arme& a = m_.D.armes[size_t(u.arme) % m_.D.armes.size()];
   m_.ravitailler(u); if (u.recharge <= 0 && u.reserve > 0) { if (u.enraye) u.recharge = a.rechargement * 1.5f; else if (u.munitions <= 0 || (i.recharger && u.munitions < a.chargeur)) u.recharge = a.rechargement * (1 + u.bras); }
+  u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Combat ? 2 : s.alerte == wr::ai::Alerte::Calme ? 0 : 1; u.adosse = false;
   const bool sec = u.munitions <= 0 && u.reserve <= 0, calme = s.alerte != wr::ai::Alerte::Combat; v.repli = sec || (calme && u.pv < (v.repli ? 60 : 30)); if (v.repli) { replier(u, v, dt); return; }
 
   if (i.grenade) m_.armerGrenade(u, i.tirSur.x, i.tirSur.z);
@@ -211,8 +219,8 @@ void IaEscouade::agir(Unite& u, double dt) {
   const wr::ai::Contact* c = C.menace(u.id); u.cible = c && c->visible ? c->cible : -1; u.couvert = i.accroupi;
   switch (i.geste) { case Geste::Decrocher: case Geste::Fuir: u.etat = EtatUnite::Repli; break; case Geste::Couvrir: case Geste::Clouer: case Geste::Recharger: u.etat = EtatUnite::Couverture; break; case Geste::Appuyer: case Geste::Nettoyer: u.etat = EtatUnite::Engagement; break;
     case Geste::Manoeuvrer: u.etat = c ? EtatUnite::Engagement : EtatUnite::Patrouille; break; default: u.etat = EtatUnite::Patrouille; }
-  const double dx = i.destination.x - u.x, dz = i.destination.z - u.z, d = dhypot(dx, dz); const float vit = d > 0.05 ? std::min(i.vitesse * (1 - 0.6f * u.jambe), float(d / dt)) : 0.f; deplacer(m_, u, d > 0.05 ? float(dx / d) * vit : 0.f, d > 0.05 ? float(dz / d) * vit : 0.f, dt);
-  if (vit > 0.5f && d > 1) { v.fige += float(dt); if (dhypot(u.x - v.x, u.z - v.z) > 0.6) { v.fige = 0; v.x = u.x; v.z = u.z; } else if (v.fige > 2) { v.fige = 0; ++bloques; s.route.clear(); s.but = {1e9f, 0, 0}; s.replanifier = 0; } } else v.fige = 0;      // coincé : un autre itinéraire
+  const double dx = i.destination.x - u.x, dz = i.destination.z - u.z, d = dhypot(dx, dz); const float vit = d > 0.05 ? std::min(i.vitesse * (1 - 0.6f * u.jambe), float(d / dt)) : 0.f; u.adosse = adosser(u, v, s); if (!u.adosse) deplacer(m_, u, d > 0.05 ? float(dx / d) * vit : 0.f, d > 0.05 ? float(dz / d) * vit : 0.f, dt);
+  if (!u.adosse && vit > 0.5f && d > 1) { v.fige += float(dt); if (dhypot(u.x - v.x, u.z - v.z) > 0.6) { v.fige = 0; v.x = u.x; v.z = u.z; } else if (v.fige > 2) { v.fige = 0; ++bloques; s.route.clear(); s.but = {1e9f, 0, 0}; s.replanifier = 0; } } else v.fige = 0;      // coincé : un autre itinéraire
   if (i.viser && (i.tir || (c && c->visible))) viser(u, i, dt); else if (i.regard.x != 0 || i.regard.z != 0) { u.lacet = float(u.lacet + std::clamp(angle(datan2(i.regard.x, i.regard.z) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.tangage = 0; }
 }
 

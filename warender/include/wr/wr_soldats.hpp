@@ -1,7 +1,7 @@
 // wr_soldats : des personnages articulés à partir de l'état du jeu. Un pas prend position, cap, visée, état ; il rend 21 matrices par personnage
 // (20 os et l'arme), prêtes pour un rendu par instances. LECTURE SEULE de la simulation : rien ne revient au cœur.
 //
-// Mouvements : mouvements.wrmv (clips Watch Dogs 2 recalés, écrits par g1_cuire_soldats). Sans ce fichier, une allure procédurale DÉCLARÉE.
+// Mouvements : mouvements.wrmv (écrit par g1_cuire_soldats) : clips Watch Dogs 2 ; en option, jambes de PES 2019 et mur de MGS2. Sans ce fichier, une allure procédurale DÉCLARÉE.
 // Corps : <modele>.wrpm (Warender Studio, même outil). Sans fichier, un mannequin articulé construit ici.
 #pragma once
 #include <array>
@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include <wr/contextual_blend.hpp>
 #include <wr/wr_pose.hpp>
 
 namespace wr::anim {
@@ -48,20 +49,26 @@ struct Mouvement { std::string nom; int images = 1; float fps = 30, vitesse = 0;
 struct Mouvements {
   Armature a; Tenue tenue; std::vector<Mouvement> clips;
   int trouver(const std::string& nom) const;
+  int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1;   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
+  bool jambesPes() const { return nPes[0] && nPes[1] && nPes[2] && nPes[3]; }
+  void ranger();                                                              // retrouve ces clips par leur nom
   void lire(int clip, float image, bool boucle, PoseOs& p, Position* racine = nullptr) const;
 };
 constexpr size_t MOTS_MOUVEMENT = NB_OS * 4 + 6;
 bool lireMouvements(Mouvements& m, const std::vector<uint8_t>& o, std::string& erreur);
 std::vector<uint8_t> ecrireMouvements(const Mouvements& m);
-void mesurerCycles(const Armature& a, Mouvement& m);                          // foulées d'une boucle et phase du pied gauche, MESURÉES sur les chevilles
+void mesurerCycles(const Armature& a, Mouvement& m, Point sens = {0, 0, 1});                          // foulées d'une boucle et phase du pied gauche, MESURÉES sur les chevilles
 
 struct EntreeSoldat {
   float x = 0, y = 0, z = 0, lacet = 0, tangage = 0, pv = 100;
   float recharge = 0, lancer = 0;                                             // s restantes ; lancer > 0 : bras armé
+  float stress = 0, mur = 0; Alertness alerte = Alertness::Calm; bool adosse = false;   // mur : cap qui tourne le dos au mur, quand adosse
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
 };
 struct Reglages {                                                             // DÉCLARÉS
   float lissage = 18, reponse = 8, torsionMax = 1.2f, abaisse = 0.22f;        // 1/s ; 1/s ; rad ; m
+  bool circonstances = true, pes = true, buste = true, pieds = true; float fondu = 0.16f;   // circonstances fausses : tous les fondus linéaires et de cette durée (comparaison)
+  float contact = 0.12f;                                                      // m : au plus, vers le mur quand il s'adosse (affichage seul)
 };
 
 class Soldat {
@@ -73,9 +80,12 @@ class Soldat {
   float lacet() const { return lacet_; }
   const Monde& monde() const { return monde_; }                               // repère du personnage, au sol
  private:
+  void verrouiller(float dt, const Modele& m, float cap, PoseOs& p); void fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r); float jambesPes(const Mouvements& M, float vm, PoseOs& p);
   void vivant(float dt, const EntreeSoldat& e, const Mouvements& mv, const Reglages& r, PoseOs& p);
   void procedural(float dt, const EntreeSoldat& e, const Modele& m, const Reglages& r, PoseOs& p);
-  uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1;
+  uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1;
   int gesteClip_ = -1, mortClip_ = -1; float gesteT_ = 0; bool recule_ = false; PoseOs derniere_; Monde monde_;
+  Stance posture_ = Stance::Calm; Fade fVise_, fAccroupi_, fMur_, fGeste_, fMain_; float sens_ = 0, sensDe_ = 0, sensT_ = 1, sensDuree_ = 0.12f, mur_ = 0, mortDuree_ = 0.15f, vAvant_ = 0, accel_ = 0; BlendCurve sensCourbe_ = BlendCurve::Linear, mortCourbe_ = BlendCurve::Linear; Buste buste_;
+  int pole_ = 0, poleAvant_ = 0; float poleT_ = 1; struct Pied { bool tenu = false; float poids = 0; Point monde, brut; } pied_[2];   // allure du moment et celle qu'on quitte ; pieds verrouillés
 };
 }  // namespace wr::anim

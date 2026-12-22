@@ -283,6 +283,13 @@ Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.
 `Soldat::pas` lit position, cap, visée, état et rend 21 matrices (20 os et l'arme) ; rien ne revient à la simulation.
 - Allures mélangées selon la vitesse, foulées en phase (nombre de foulées et pied d'appui MESURÉS sur les chevilles), recul en lecture inverse, hanches tournées vers la marche et buste vers la cible.
 - Par-dessus : visée avec tangage, position accroupie, rechargement, grenade, impact, morts avec déplacement ; main gauche ramenée sur l'arme par IK.
+- **Fondus selon la circonstance** (`contextual_blend.hpp`) : posture de départ, posture d'arrivée, angle et stress désignent une règle (durée, courbe) ; `compute_circumstantial_duration`
+  la raccourcit en alerte (× 0,85), sous le feu (× 0,75), en course (× 0,80), jamais sous 0,08 s. Un fondu coupé repart de sa valeur, sans saut.
+- **Jambes PES 2019, buste WD2, mur MGS2** (options `--pes` et `--mgs2` de `g1_cuire_soldats` ; sans elles, tout vient de WD2). Allure du quadrant le plus proche, hanches tournées de 45° au plus :
+  mélanger deux quadrants fait patiner (MESURÉ). La **visée MGS2 n'est pas employée** : ses mains sont à 6 cm l'une de l'autre, bras tendus (MESURÉ), c'est une prise de pistolet, et le jeu n'a que des armes longues.
+- Le pied posé est verrouillé au sol (IK) ; le buste penche dans les virages et respire. Soldat adossé : `adosse` et `mur`, fournis par le cœur ; jambes, tronc et tête de MGS2, bras de WD2.
+- La règle de franchissement existe dans la table, mais rien dans le jeu ne fait encore enjamber un muret.
+- Comparer : panneau « Animation » du jeu, ou `--sans-table` (tous les fondus linéaires, 0,16 s).
 - Test `wr_soldats_test [assets/personnages]` : glisse du pied d'appui, hauteur des chevilles, continuité des mains, formats abîmés. Sans argument, le mannequin seul.
 - MESURÉ : `wd2_recharge_fusil` et `wd2_recharge_abri_d` ont la scène entière avec le haut en +z (les autres : +y) ; `redresser` les remet debout à la lecture.
 - Pas encore repris de `Animateur` : verrou des pieds au sol et adaptation à la pente.

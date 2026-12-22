@@ -823,6 +823,8 @@ bool Audio::allocate() {
         S.evs.reserve(4100);
     }
     hd::init();                     // sons haute définition inclus dans l'exécutable
+    for (auto& in : catalog().instruments)   // voix réelles : le nom ne parle plus de synthèse
+        if (auto p = in.name.find(" (voix de synthèse)"); p != std::string::npos && hd::find(in.id)) in.name.erase(p);
     frt_ = std::make_unique<FileRt>();
     prt_ = std::make_unique<std::array<PlugRt, kMaxTracks>>();
     tbuf_.assign(size_t(kMaxTracks) * kMaxFrames * 2, 0.f);

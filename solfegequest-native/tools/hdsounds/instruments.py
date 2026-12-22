@@ -18,6 +18,8 @@ S_RH = 'jRhodes3c, Jeff Learman (CC BY 4.0)'
 S_MEAT = 'Meatbass, Karoryfer Samples (CC0)'
 S_VIRT = 'Virtuosity Drums, Karoryfer Samples (CC0)'
 S_FP = 'FreePats project (CC0)'
+S_VS = 'VocalSet, Wilkins, Seetharaman, Wahl, Pardo 2018 (CC BY 4.0)'
+CHOIR = dict(loop=True, release=450, maxSec=(4.4, 4.4), even=0.35)
 
 STR = dict(loop=True, release=320, maxSec=(9, 7), even=0.4)
 WIND = dict(loop=True, release=180, maxSec=(7, 6), even=0.65)
@@ -61,6 +63,9 @@ INSTRUMENTS = {
     # ---------------------------------------------------------------- vents
     'sax': dict(name='Saxophone ténor', src=S_VCSL, **WIND,
                 parts=[dict(dir=f'{VCSL}/Aerophones/Reed Aerophones/Tenor Saxophone/Vibrato', glob='*.wav')]),
+    # chœurs : pupitres fabriqués par vocalset_choir.py (sources/choir-vocalset)
+    'choir': dict(name='Chœur', src=S_VS, **CHOIR, parts=[dict(dir='choir-vocalset/mixte', glob='*.wav', shift=0)]),
+    'choirm': dict(name="Chœur d'hommes", src=S_VS, **CHOIR, parts=[dict(dir='choir-vocalset/hommes', glob='*.wav', shift=0)]),
     'flute': dict(name='Flûte', src=S_VSCO, **WIND,
                   parts=[dict(dir=f'{VSCO}/Woodwinds/Flute/susvib', glob='*.wav')]),
     'clarinet': dict(name='Clarinette', src=S_VSCO, **WIND,
@@ -77,6 +82,8 @@ INSTRUMENTS = {
                   parts=[dict(dir=f'{VSCO}/Brass/Tenor Trombone/sus', glob='*.wav', keys=(0, 57)),
                          dict(dir=f'{VSCO}/Brass/Trumpet/sus', glob='*.wav', keys=(58, 127), range=(52, 100))]),
     # ---------------------------------------------------------------- guitares et basses
+    'folk': dict(name='Guitare folk', src='Meta Steel Guitar, Meta Open Sound (CC0)', release=600, maxSec=(8, 5),
+                 parts=[dict(sfz='meta-open-sound/systems/instruments/meta-steel-guitar/meta-steel-guitar.sfz', maxLayers=3, fill=(36, 88))]),
     'nylon': dict(name='Guitare classique', src=S_FP, release=700, maxSec=(7, 4), peak=0.68,
                   parts=[dict(sfz=f'{FP}/SpanishClassicalGuitar-SFZ+FLAC-20190618/SpanishClassicalGuitar-20190618.sfz')]),
     'eclean': dict(name='Guitare électrique claire', src=S_FP, release=500, maxSec=(7, 4), peak=0.66,
@@ -101,6 +108,10 @@ Piano droit, clavecin, orgue d'église, vibraphone, marimba, kalimba, harpe, sax
   Versilian Community Sample Library (VCSL), Versilian Studios LLC, CC0 1.0
 Contrebasse pizzicato : Meatbass, Karoryfer Samples, CC0 1.0
 Basse électrique : Black And Blue Basses, Karoryfer Samples, CC0 1.0
+Chœurs : pupitres réalisés pour Solfège Quest à partir des chanteurs réels de VocalSet — Wilkins, J., Seetharaman, P.,
+  Wahl, A., Pardo, B. (2018). VocalSet: A Singing Voice Dataset (1.2), Zenodo, https://doi.org/10.5281/zenodo.1442513,
+  licence CC BY 4.0. Notes tenues découpées, réaccordées, prolongées et additionnées (6 à 8 chanteurs par note).
+Guitare folk : Meta Steel Guitar, Meta Open Sound (facebookincubator/Meta-open-sound), CC0 1.0
 Batterie acoustique : Virtuosity Drums, Karoryfer Samples, CC0 1.0
 Guitare classique, guitares électriques, accordéon : projet FreePats
   (freepats.zenvoid.org), CC0 1.0

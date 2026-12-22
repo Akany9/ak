@@ -1,4 +1,4 @@
-// Générateur pseudo-aléatoire déterministe (xoshiro128**) : même graine → même partie, en natif comme en WebAssembly.
+// Générateur pseudo-aléatoire déterministe (xoshiro128**) : même graine → même partie.
 // Aucune dépendance à <random> (dont les distributions diffèrent entre bibliothèques standard).
 #pragma once
 #include <cstdint>

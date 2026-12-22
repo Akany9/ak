@@ -1,8 +1,8 @@
 // Cœur de simulation « Game 1 » — structures POD partagées par tous les modules (document de conception, § 7 :
-// « modèle de données partagé »). AUCUNE dépendance graphique : ce fichier est compilé tel quel en natif (hôte bgfx,
-// simulateur sans rendu, tests) et en WebAssembly (prototype three.js). Même principe que gameplay_cpp/ de PES Hub r88.
+// « modèle de données partagé »). AUCUNE dépendance graphique : ce fichier sert tel quel à l'hôte bgfx, au
+// simulateur sans rendu et aux tests. Même principe que gameplay_cpp/ de PES Hub r88.
 //
-// Conventions : mètres, secondes, radians. Repère main droite y vers le haut (x est, z sud), identique à three.js et au
+// Conventions : mètres, secondes, radians. Repère main droite y vers le haut (x est, z sud), identique au
 // rendu bgfx de r88. Les positions du monde sont en double ; elles sont exportées en float RELATIVES à l'origine flottante.
 #pragma once
 #include <array>

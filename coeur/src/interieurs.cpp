@@ -1,5 +1,5 @@
 // Bâtiments ouverts : un rez-de-chaussée en salles rectangulaires, portes et fenêtres, sous un étage plein. Choix et plan tirés d'un
-// hachage de la position : le tirage de la ville n'est pas touché, et le plan est le même en natif et en WebAssembly.
+// hachage de la position : le tirage de la ville n'est pas touché, et le plan est le même partout.
 // Dimensions DÉCLARÉES : plafond 3 m, murs 0,4 m, portes 1,6 × 2,2 m (1,4 m entre salles), fenêtres 1,2 m de 1 à 2 m du sol.
 #include <algorithm>
 #include <cmath>

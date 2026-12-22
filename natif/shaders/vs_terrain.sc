@@ -1,7 +1,7 @@
 $input a_position, a_color1
 $output v_monde, v_uv, v_splat
 // Terrain par chunks (document r88, § 7 : TerrainRenderer, chunks 32 × 32, tampons dynamiques).
-// a_color1 : poids de la splatmap du cœur (herbe, terre, roche, neige). Jumeau de web/src/rendu/terrain.js.
+// a_color1 : poids de la splatmap du cœur (herbe, terre, roche, neige).
 #include <bgfx_shader.sh>
 uniform vec4 u_monde;   // x : taille du monde, y/z : origine flottante
 void main() {

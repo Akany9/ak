@@ -1,5 +1,5 @@
 // Navigation à pied des unités détaillées : grille de 2 m autour des bâtiments, de l'eau, des pentes et des ponts, puis graphe
-// routier pour les longues distances. Coûts entiers et file ordonnée sans ex æquo : même itinéraire en natif et en WebAssembly.
+// routier pour les longues distances. Coûts entiers et file ordonnée sans ex æquo : même itinéraire partout.
 #include <algorithm>
 #include <cmath>
 #include <queue>

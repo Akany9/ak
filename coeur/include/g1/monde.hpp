@@ -1,5 +1,5 @@
 // Monde : la simulation complète (tick fixe de 20 Hz). Chaque module du document (§ 7) est un fichier source qui
-// implémente une partie des méthodes ci-dessous. L'hôte (WebAssembly + three.js, ou natif + bgfx) ne lit que les
+// implémente une partie des méthodes ci-dessous. L'hôte (bgfx) ne lit que les
 // tableaux plats exportés par api.cpp (include/g1/api.h) ; il n'appelle jamais ces méthodes directement.
 #pragma once
 #include <string>

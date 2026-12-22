@@ -1,7 +1,7 @@
-// Fonctions transcendantes DÉTERMINISTES : les libm (glibc, msvcrt, wasi-libc) ne donnent pas toutes les mêmes derniers
+// Fonctions transcendantes DÉTERMINISTES : les libm (glibc, msvcrt) ne donnent pas toutes les mêmes derniers
 // bits pour sin, cos, atan2, hypot, pow. Seules +, −, ×, ÷ et sqrt sont garanties identiques par IEEE 754 ; tout le
-// reste est donc écrit ici avec ces seules opérations. Résultat : la même graine donne la même partie, au bit près, en
-// natif (hôte bgfx, g1_sim) et en WebAssembly (prototype three.js). Précision ≈ 1e-12, suffisante pour le jeu.
+// reste est donc écrit ici avec ces seules opérations. Résultat : la même graine donne la même partie, au bit près,
+// d'un compilateur et d'un système à l'autre. Précision ≈ 1e-12, suffisante pour le jeu.
 #pragma once
 #include <cmath>
 

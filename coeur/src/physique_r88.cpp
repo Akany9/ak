@@ -1,5 +1,5 @@
 // Adaptateur physique par défaut : heightfield (même triangulation que Monde::hauteur) et boîtes orientées.
-// Uniquement + − × ÷ √ et les fonctions de maths.hpp : résultat identique en natif et en WebAssembly.
+// Uniquement + − × ÷ √ et les fonctions de maths.hpp : résultat identique d'une machine à l'autre.
 #include <algorithm>
 #include <cmath>
 #include "g1/maths.hpp"

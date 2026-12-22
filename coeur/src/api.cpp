@@ -1,5 +1,5 @@
 // Interface C : recopie l'état du Monde dans des tableaux plats de float (relatifs à l'origine flottante) que l'hôte lit
-// par pointeur — vue Float32Array sur la mémoire WebAssembly côté three.js, lecture directe côté bgfx.
+// par pointeur — lecture directe côté bgfx.
 #include "g1/api.h"
 #include <algorithm>
 #include <cmath>

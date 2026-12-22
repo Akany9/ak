@@ -3,7 +3,7 @@
 #   outils/importer_assets.sh <dossier contenant des .crp (récursif)> [dossier de sortie = assets]
 # Les fichiers produits restent LOCAUX (assets/*.glb est ignoré par git) : les assets du Steam Workshop appartiennent
 # à leurs auteurs. Le manifeste (assets/manifeste.json) ne contient que des métadonnées : nom, catégorie, n° Workshop,
-# dimensions — c'est lui que les rendus three.js et bgfx lisent pour remplacer les volumes provisoires.
+# dimensions — c'est lui que le rendu lira pour remplacer les volumes provisoires.
 set -e
 cd "$(dirname "$0")/.."
 SRC=${1:?usage : outils/importer_assets.sh <dossier .crp> [sortie]}; OUT=${2:-assets}
@@ -17,4 +17,3 @@ done
   sed '$!s/$/,/' "$TMP"; echo ']}'; } > "$OUT/manifeste.json"
 rm -f "$TMP"
 echo "manifeste : $OUT/manifeste.json ($(grep -c '"fichier"' "$OUT/manifeste.json") modèles)"
-[ -d web ] && ln -sfn "../$OUT" web/assets && echo "web/assets → $OUT (prototype three.js)"

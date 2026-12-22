@@ -1,6 +1,6 @@
 // Simulateur sans rendu (« Headless Server Run », § 8 phase 5) : équilibrage massif par simulation accélérée.
 //   g1_sim <dossier data> <scenario.json> [heures de jeu = 1] [mode 0|1|2 = 0] [--evenements | --ordres]
-// --ordres : un joueur Commandant qui donne un ordre à chacune de ses escouades toutes les 20 s, puis à partir de 3 min leur fait nettoyer le bâtiment ouvert le plus proche (même suite que web/tests/test_node.mjs).
+// --ordres : un joueur Commandant qui donne un ordre à chacune de ses escouades toutes les 20 s, puis à partir de 3 min leur fait nettoyer le bâtiment ouvert le plus proche.
 // Affiche le bilan par faction, le nombre d'événements par type et la vitesse de simulation.
 #include <chrono>
 #include <cstdio>

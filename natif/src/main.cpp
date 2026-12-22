@@ -1,6 +1,5 @@
 // « Game 1 » — hôte natif. SDL3 (fenêtre, entrées) + bgfx (rendu) + Dear ImGui (commandement), comme le Hub de r88.
-// Toute la simulation est dans le cœur C++ (../coeur, API g1/api.h) : cet hôte est la contrepartie native de
-// web/src/main.js et ne contient, comme lui, AUCUNE règle de jeu.
+// Toute la simulation est dans le cœur C++ (../coeur, API g1/api.h) : cet hôte ne contient AUCUNE règle de jeu.
 //   g1_natif [--data <dossier>] [--scenario berlin_1945.json] [--capture f.png] [--images n] [--distance m]
 //            [--largeur l] [--hauteur h] [--avance s] [--flir] [--headless <heures>] [--editeur]
 // Modes (AppStateManager, document r88 brique 3) : --headless simule sans fenêtre ni contexte graphique et affiche
@@ -23,6 +22,7 @@
 #include <string>
 #include <vector>
 #include "imgui_bgfx.hpp"
+#include "interface.hpp"
 #include "rendu_monde.hpp"
 #include "sim/app_state.hpp"
 
@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < int(avance * 20); ++i) { g1_tick(); g1_events(); }   // avance rapide (captures automatiques)
 
   if (!SDL_Init(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL : %s\n", SDL_GetError()); return 1; }
-  SDL_Window* win = SDL_CreateWindow("Game 1 — hôte natif (SDL3 · bgfx · Dear ImGui) — cœur C++ partagé avec le prototype three.js", W, H, SDL_WINDOW_RESIZABLE);
+  SDL_Window* win = SDL_CreateWindow("Game 1 — hôte natif (SDL3 · bgfx · Dear ImGui)", W, H, SDL_WINDOW_RESIZABLE);
   if (!win) { std::fprintf(stderr, "fenêtre : %s\n", SDL_GetError()); return 1; }
   bgfx::Init init; Rappels rappels; init.callback = &rappels; SDL_PropertiesID pr = SDL_GetWindowProperties(win);
 #if defined(_WIN32)
@@ -147,10 +147,9 @@ int main(int argc, char** argv) {
   const char* POSTES[] = {"Éducation", "Défense", "Santé", "Infrastructures", "Dette"};
   const char* HEAT[] = {"aucune", "PIB local", "Chômage", "Pollution", "Densité", "Ressources", "Contrôle", "Incertitude"};
   const char* MODES[] = {"tactique 1:1", "exploration ×10", "stratégique 1 s = 1 h"}; const char* STATUTS[] = {"Voyageur", "Agent", "Commandant"};
-  int heat = 0, modeDemande = -1, image = 0; bool fin = false, tir = false, viser = false, souris = false; float minuteur = 0; std::deque<std::string> fil;
+  int heat = 0, modeDemande = -1, image = 0; bool fin = false, tir = false, viser = false, souris = false; float minuteur = 0; std::deque<std::pair<std::string, bool>> fil; MiniCarte mini;
   uint64_t avant = SDL_GetTicksNS(); const int fj = int(g1_etat()[16]);
-  // ordres aux escouades : mêmes touches que web/src/main.js ; le cœur juge (statut, portée de voix, accès)
-  const char* ORDRES[] = {"objectif de l'état-major", "tenir", "fixer par le feu", "déborder par la gauche", "déborder par la droite", "avancer", "se replier", "nettoyer", "me suivre"};
+  // ordres aux escouades : le cœur juge (statut, portée de voix, accès)
   const char* ETATS[] = {"", " · transmission…", " · en cours", " · en place", " · ROMPU", " · sans réponse"}; int choix = -1; bool discret = false; float carteX = 0, carteZ = 0; bool carteOk = false;
   const auto choisir = [&](int sens) { const int n = g1_escouades_count(); if (!n) { choix = -1; return; } const float* e = g1_escouades(); int i = -1; for (int k = 0; k < n; ++k) if (int(e[k * G1_STRIDE_ESCOUADE]) == choix) i = k;
     if (sens == 0 && i >= 0) return; if (sens == 0) { float best = 1e30f; for (int k = 0; k < n; ++k) { const float* q = e + k * G1_STRIDE_ESCOUADE; const float d = q[16] + (q[13] > 0 ? 0.f : 1e6f); if (d < best) { best = d; choix = int(q[0]); } } return; }   // au départ : la plus proche qui obéit
@@ -192,17 +191,11 @@ int main(int argc, char** argv) {
     unsigned b = (K[SDL_SCANCODE_LSHIFT] ? 1u : 0u) | (K[SDL_SCANCODE_C] ? 2u : 0u) | (tir && souris ? 4u : 0u) | (viser ? 8u : 0u) | (K[SDL_SCANCODE_R] ? 16u : 0u) | (K[SDL_SCANCODE_G] && !io.WantCaptureKeyboard ? 32u : 0u);
     g1_input(avantAxe, cote, cam.lacet, cam.visee, cam.eye[0], cam.eye[1], cam.eye[2], b);
     g1_step(dt);
-    // événements du cœur → fil d'actualité (le texte détaillé est construit comme dans web/src/main.js)
-    std::string ev = g1_events();
-    for (size_t p = 0; (p = ev.find("\"type\":\"", p)) != std::string::npos;) {
-      p += 8; size_t q = ev.find('"', p); std::string t = ev.substr(p, q - p); size_t a = ev.rfind('{', p), z = ev.find('}', q);
-      if (t == "terraformation" || t == "terrain") rendu.majTerrain();
-      if (t == "negociation") {   // proposition adressée au joueur (Utility AI du cœur, texte par modèles) : c'est lui qui tranche
-        auto champ = [&](const char* k) { size_t s0 = ev.find(std::string("\"") + k + "\":", a); return s0 < z ? std::atof(ev.c_str() + s0 + std::strlen(k) + 3) : -1.0; };
-        size_t tx = ev.find("\"texte\":\"", a), tf = ev.find("\",\"utilite", tx);
-        demandes.push_back({int(champ("de")), int(champ("vers")), tx < z ? ev.substr(tx + 9, tf - tx - 9) : "", float(champ("utilite"))});
-      }
-      if (t != "touche" && t != "impact" && t != "structure" && t != "tuiles" && t != "explosion") { fil.push_front(ev.substr(a, z - a + 1)); if (fil.size() > 8) fil.pop_back(); }
+    for (Evenement& v : evenements(g1_events())) {
+      if (v.type == "terraformation" || v.type == "terrain") rendu.majTerrain();
+      if (v.type == "explosion") rendu.explosion(v.x, v.y, v.z, v.r);
+      if (v.type == "negociation") demandes.push_back({v.de, v.vers, v.texte, v.utilite});   // proposition adressée au joueur (Utility AI du cœur, texte par modèles) : c'est lui qui tranche
+      else if (!v.texte.empty()) { fil.push_front({v.texte, v.grave}); if (fil.size() > 9) fil.pop_back(); }
     }
     if ((minuteur -= dt) <= 0) { minuteur = 0.25f; rendu.majTextures(heat - 1, true); }
 
@@ -218,7 +211,7 @@ int main(int argc, char** argv) {
     bx::mtxProj(O.proj, cam.vise && cam.distance < 8 ? 45.f : 65.f, float(pw) / float(std::max(1, ph)), cam.distance > 200 ? 2.f : 0.1f, 2000.f + cam.distance * 4,
                 bgfx::getCaps()->homogeneousDepth, bx::Handedness::Right);
     std::memcpy(O.eye, cam.eye, sizeof O.eye); O.largeur = pw; O.hauteur = ph; O.echelleUnites = std::max(1.f, cam.distance / 60.f); O.toutesTuiles = cam.mode() == 2;
-    O.flir = flir; O.contours = contours; O.temps = float(SDL_GetTicks()) * 0.001f;
+    O.flir = flir; O.contours = contours; O.temps = float(SDL_GetTicks()) * 0.001f; O.dt = dt; O.escouade = choix;
     carteOk = false; if (pinceau != 0 || cam.mode() == 2) {   // rayon souris → terrain (marche le long du rayon) : endroit d'un ordre sur la carte, ou pinceau gratuit de l'éditeur (mode développement du cœur)
       float mx, my; SDL_GetMouseState(&mx, &my); float vp[16], inv[16]; bx::mtxMul(vp, O.view, O.proj); bx::mtxInverse(inv, vp);
       float nx = mx / float(pw) * 2 - 1, ny = 1 - my / float(ph) * 2; bx::Vec3 a0 = bx::mulH({nx, ny, 0.f}, inv), b2 = bx::mulH({nx, ny, 1.f}, inv), d = bx::normalize(bx::sub(b2, a0));
@@ -243,6 +236,7 @@ int main(int argc, char** argv) {
     ImGui::Begin("vitals", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
     ImGui::Text("%d / %d · %d grenades (G) %s", int(E[10]), int(E[11]), int(E[38]), E[39] > 0 ? "lancer…" : E[13] ? "ENRAYÉ — R" : E[12] > 0 ? "rechargement…" : ""); ImGui::ProgressBar(std::max(0.f, E[14]) / 100.f, {180, 6}, "");
     ImGui::End();
+    if (cam.mode() < 2) { mini.maj(); mini.dessiner(120, float(ph) - 120, 105, rendu.joueur, cam.lacet); }
     if (cam.mode() < 2) ImGui::GetForegroundDrawList()->AddCircle({pw * 0.5f, ph * 0.5f}, 8, IM_COL32(255, 255, 255, 200));
     ImGui::SetNextWindowPos({float(pw) - 12, 12}, ImGuiCond_FirstUseEver, {1, 0}); ImGui::SetNextWindowSize({340, 0}, ImGuiCond_FirstUseEver);
     ImGui::Begin("Commandement");
@@ -276,7 +270,7 @@ int main(int argc, char** argv) {
       if (ImGui::Button(("Accepter##" + std::to_string(k)).c_str())) { g1_reponse_diplomatique(demandes[k].de, demandes[k].vers, 1, demandes[k].texte.c_str()); demandes.erase(demandes.begin() + k); break; }
       ImGui::SameLine(); if (ImGui::Button(("Refuser##" + std::to_string(k)).c_str())) { g1_reponse_diplomatique(demandes[k].de, demandes[k].vers, 0, demandes[k].texte.c_str()); demandes.erase(demandes.begin() + k); break; }
     }
-    if (ImGui::CollapsingHeader("Journal", ImGuiTreeNodeFlags_DefaultOpen)) for (auto& l : fil) ImGui::TextWrapped("%s", l.c_str());
+    if (ImGui::CollapsingHeader("Journal", ImGuiTreeNodeFlags_DefaultOpen)) for (auto& [l, grave] : fil) { if (grave) ImGui::PushStyleColor(ImGuiCol_Text, {0.89f, 0.27f, 0.23f, 1}); ImGui::TextWrapped("%s", l.c_str()); if (grave) ImGui::PopStyleColor(); }
     ImGui::End();
     ImGui::Render(); imgui_bgfx::render(250, ImGui::GetDrawData());
 
@@ -284,6 +278,6 @@ int main(int argc, char** argv) {
     bgfx::frame();
     if (!capture.empty() && (rappels.capturee || image > images + 10)) fin = true;
   }
-  rendu.shutdown(); imgui_bgfx::shutdown(); ImGui_ImplSDL3_Shutdown(); ImGui::DestroyContext(); bgfx::shutdown(); SDL_DestroyWindow(win); SDL_Quit();
+  mini.liberer(); rendu.shutdown(); imgui_bgfx::shutdown(); ImGui_ImplSDL3_Shutdown(); ImGui::DestroyContext(); bgfx::shutdown(); SDL_DestroyWindow(win); SDL_Quit();
   return 0;
 }

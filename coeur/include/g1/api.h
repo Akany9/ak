@@ -3,7 +3,7 @@
    Phase temps réel : g1_input / g1_step, puis lecture de l'état par pointeurs vers des tableaux de flottants (aucune
    analyse de texte). Seuls les événements sont sérialisés (JSON), à la demande. Toutes les positions exportées sont
    RELATIVES à l'origine flottante (g1_etat()[8..9]) : l'hôte ajoute l'origine s'il a besoin de coordonnées monde.
-   Consommateurs : web/src/plateforme/g1_coeur.js (three.js, WebAssembly) et natif/src (bgfx). */
+   Consommateurs : natif/src (bgfx) et coeur/sim (sans rendu). */
 #pragma once
 #ifdef __cplusplus
 extern "C" {
@@ -90,7 +90,7 @@ G1_API int g1_tuiles_count(void);      G1_API const float* g1_tuiles(void);   /*
    38 grenades, 39 geste de lancer (s restantes) */
 G1_API const float* g1_etat(void);
 G1_API const char* g1_events(void);            /* événements depuis le dernier appel (JSON), puis vidés */
-G1_API unsigned g1_hash(void);                 /* empreinte de l'état (déterminisme natif ↔ WebAssembly) */
+G1_API unsigned g1_hash(void);                 /* empreinte de l'état (déterminisme) */
 
 #ifdef __cplusplus
 }

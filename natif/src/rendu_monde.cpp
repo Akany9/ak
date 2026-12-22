@@ -12,7 +12,7 @@ const float MAT_TEINTE[6][3] = {{1.0f, 0.82f, 0.72f}, {0.92f, 0.92f, 0.9f}, {0.9
 constexpr int CHUNK = 32;   // cellules par côté de chunk de rendu (document r88, § 7)
 
 struct Inst { float m[16]; float c[4]; };
-// matrice (colonnes) = T · Ry(lacet) · Rx(tangage) · S, convention three.js (lacet 0 : +z)
+// matrice (colonnes) = T · Ry(lacet) · Rx(tangage) · S, convention (lacet 0 : +z)
 void trs(float* m, float x, float y, float z, float lacet, float tangage, float sx, float sy, float sz) {
   float cy = std::cos(lacet), sy_ = std::sin(lacet), cx = std::cos(tangage), sx_ = std::sin(tangage);
   float X[3] = {cy, 0, -sy_}, Y[3] = {sy_ * sx_, cx, cy * sx_}, Z[3] = {sy_ * cx, -sx_, cy * cx};
@@ -28,6 +28,13 @@ void boite(std::vector<PN>& v, float w, float h, float d, float ox, float oy, fl
   const int f[36] = {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5, 3, 7, 6, 3, 6, 2, 0, 1, 5, 0, 5, 4};
   const float N[6][3] = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
   for (int k = 0; k < 36; ++k) v.push_back({P[f[k]][0], P[f[k]][1], P[f[k]][2], N[k / 6][0], N[k / 6][1], N[k / 6][2]});
+}
+void boule(std::vector<PN>& v, int n) {   // rayon 1
+  const auto p = [&](int i, int j) { const float a = 3.14159265f * float(j) / float(n), b = 6.2831853f * float(i) / float(2 * n); const float x = std::sin(a) * std::cos(b), y = std::cos(a), z = std::sin(a) * std::sin(b); return PN{x, y, z, x, y, z}; };
+  for (int j = 0; j < n; ++j) for (int i = 0; i < 2 * n; ++i) for (const PN& q : {p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j), p(i + 1, j + 1), p(i, j + 1)}) v.push_back(q);
+}
+void anneau(std::vector<PN>& v, float r0, float r1) {   // à plat, vu du dessus
+  for (int i = 0; i < 32; ++i) { const auto p = [&](int k, float r) { const float a = 6.2831853f * float(k) / 32; return PN{std::cos(a) * r, 0, std::sin(a) * r, 0, 1, 0}; }; for (const PN& q : {p(i, r0), p(i, r1), p(i + 1, r1), p(i, r0), p(i + 1, r1), p(i + 1, r0)}) v.push_back(q); }
 }
 float bruitV(int x, int y, uint32_t g) { uint32_t h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + g * 2246822519u; h = (h ^ (h >> 13)) * 1274126177u; return float((h ^ (h >> 16)) & 0xffff) / 65535.f; }
 // couche de splatting procédurale (pas de texture externe) : couleur de base modulée par deux octaves de bruit
@@ -53,9 +60,10 @@ void RenduMonde::init() {
   pThermique_ = g1shaders::programme("vs_ecran", "fs_thermal"); pCopie_ = g1shaders::programme("vs_ecran", "fs_copie");
   std::vector<PN> b; boite(b, 1, 1, 1, 0, 0.5f, 0);
   vbBoite_ = bgfx::createVertexBuffer(bgfx::copy(b.data(), uint32_t(b.size() * sizeof(PN))), lPos_);
-  std::vector<PN> s;   // soldat low-poly : jambes, torse, tête, arme (comme entites.js)
+  std::vector<PN> s;   // soldat low-poly : jambes, torse, tête, arme
   boite(s, 0.34f, 0.85f, 0.22f, 0, 0.42f, 0); boite(s, 0.46f, 0.62f, 0.28f, 0, 1.15f, 0); boite(s, 0.22f, 0.24f, 0.24f, 0, 1.6f, 0); boite(s, 0.06f, 0.06f, 0.9f, 0.18f, 1.25f, 0.35f);
   vbSoldat_ = bgfx::createVertexBuffer(bgfx::copy(s.data(), uint32_t(s.size() * sizeof(PN))), lPos_);
+  { std::vector<PN> v; boule(v, 8); vbBoule_ = bgfx::createVertexBuffer(bgfx::copy(v.data(), uint32_t(v.size() * sizeof(PN))), lPos_); v.clear(); anneau(v, 1.2f, 1.6f); vbAnneau_ = bgfx::createVertexBuffer(bgfx::copy(v.data(), uint32_t(v.size() * sizeof(PN))), lPos_); }
   auto U = [](const char* n) { return bgfx::createUniform(n, bgfx::UniformType::Vec4); };
   auto S = [](const char* n) { return bgfx::createUniform(n, bgfx::UniformType::Sampler); };
   uMonde_ = U("u_monde"); uSoleil_ = U("u_soleil"); uCouleurSoleil_ = U("u_couleurSoleil"); uCiel_ = U("u_ciel"); uSol_ = U("u_sol"); uBrouillard_ = U("u_brouillard");
@@ -74,7 +82,7 @@ void RenduMonde::shutdown() {
   for (auto& c : chunks_) if (bgfx::isValid(c.vb)) bgfx::destroy(c.vb);
   for (auto h : {uMonde_, uSoleil_, uCouleurSoleil_, uCiel_, uSol_, uBrouillard_, uOeil_, uParams_, uMode_, uContour_, uThermique_, sChaleur_, sInc_, sCouches_[0], sCouches_[1], sCouches_[2], sCouches_[3], sGBuffer_, sBruit_}) bgfx::destroy(h);
   for (auto t : tCouches_) bgfx::destroy(t);
-  bgfx::destroy(tBruit_); bgfx::destroy(vbBoite_); bgfx::destroy(vbSoldat_);
+  bgfx::destroy(tBruit_); bgfx::destroy(vbBoite_); bgfx::destroy(vbSoldat_); bgfx::destroy(vbBoule_); bgfx::destroy(vbAnneau_);
   for (auto p : {pTerrain_, pInstance_, pCouleur_, pContour_, pThermique_, pCopie_}) bgfx::destroy(p);
   if (bgfx::isValid(tChaleur_)) { bgfx::destroy(tChaleur_); bgfx::destroy(tInc_); }
   if (bgfx::isValid(fb_)) bgfx::destroy(fb_);
@@ -263,6 +271,15 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     std::vector<Inst> e(1); trs(e[0].m, -ox, eau_ - 0.05f, -oz, 0, 0, taille_, 0.05f, taille_); if (o.flir) temperature(e[0].c, 0.05f); else couleur(e[0].c, 0x2a5a6e, 1, 0.82f);
     soumettre(VUE_SCENE, pInstance_, e, vbBoite_, BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA | BGFX_STATE_CULL_CW);
   }
+  // ---- repères : endroit de l'ordre de chaque escouade (jaune : celle choisie, rouge : ordre rompu ou sans réponse), escouade choisie ; éclairs d'explosion
+  const uint64_t voile = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA; std::vector<Inst> an, fl, ec;
+  if (!o.flir) { const float* q = g1_escouades(); const float e = o.echelleUnites;
+    for (int i = 0; i < g1_escouades_count(); ++i, q += G1_STRIDE_ESCOUADE) { const bool choisie = int(q[0]) == o.escouade; Inst in;
+      if (q[5] > 0) { trs(in.m, q[7], hauteur(q[7], q[8]) + 0.15f, q[8], 0, 0, e, 1, e); couleur(in.c, q[6] >= 4 ? 0xe2463b : choisie ? 0xf2c230 : 0x5dade2, 1, 0.85f); an.push_back(in); }
+      if (choisie) { trs(in.m, q[1], q[2] + 2.4f * e, q[3], 0.785f, 0, 0.22f * e, 0.22f * e, 0.22f * e); couleur(in.c, 0xf2c230); fl.push_back(in); } } }
+  for (Eclair& x : eclairs_) { x.t += o.dt / 0.6f; const float r = x.rayon * (0.3f + x.t) * 0.6f; Inst in; trs(in.m, x.x, x.y, x.z, 0, 0, r, r, r); if (o.flir) temperature(in.c, 1); else couleur(in.c, 0xffb040, 2.2f, 1); in.c[3] = std::max(0.f, 0.9f * (1 - x.t)); ec.push_back(in); }
+  eclairs_.erase(std::remove_if(eclairs_.begin(), eclairs_.end(), [](const Eclair& x) { return x.t >= 1; }), eclairs_.end());
+  soumettre(VUE_SCENE, pInstance_, an, vbAnneau_, voile); soumettre(VUE_SCENE, pInstance_, fl, vbBoite_, opaque | BGFX_STATE_CULL_CW); soumettre(VUE_SCENE, pInstance_, ec, vbBoule_, voile);
   // ---- post-traitement vers l'écran : copie, ou vision thermique FLIR
   bgfx::setViewName(VUE_POST, "post"); bgfx::setViewRect(VUE_POST, 0, 0, uint16_t(o.largeur), uint16_t(o.hauteur)); bgfx::setViewTransform(VUE_POST, nullptr, nullptr);
   bgfx::setViewClear(VUE_POST, BGFX_CLEAR_NONE); bgfx::touch(VUE_POST);

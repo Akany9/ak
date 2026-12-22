@@ -1,6 +1,5 @@
 // Liaisons Lua (sol2) du cœur : module `r88` du document d'architecture. Les erreurs de script ne font jamais tomber
-// la simulation : elles deviennent des événements « erreur_script » (sol2 sans exceptions, erreurs Lua par setjmp,
-// qui fonctionne en natif comme en WebAssembly grâce à wasi-sdk + -mllvm -wasm-enable-sjlj).
+// la simulation : elles deviennent des événements « erreur_script » (sol2 sans exceptions, erreurs Lua par setjmp).
 #define SOL_ALL_SAFETIES_ON 1
 #include <sol/sol.hpp>
 #include "g1/script.hpp"

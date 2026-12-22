@@ -1,7 +1,7 @@
 // Isolation de la physique (document d'architecture r88, § 8 : « Patron d'isolation, Adapter Pattern »).
 // Le cœur ne parle qu'à IPhysicsWorld ; trois adaptateurs :
 //   - PhysiqueR88 (défaut) : heightfield + boîtes orientées, écrit avec les seules opérations IEEE déterministes ;
-//     identique au bit près en natif et en WebAssembly (c'est lui qui garantit l'empreinte commune).
+//     identique au bit près d'une machine à l'autre (c'est lui qui garantit l'empreinte commune).
 //   - JoltWorld (option G1_JOLT, natif) : Jolt Physics (MIT), HeightFieldShape + BoxShape, requêtes NarrowPhase.
 //   - HavokWorld (option R88_USE_HAVOK) : hkpSampledHeightFieldShape ; nécessite le SDK Havok (propriétaire).
 // Choix par les données : "physique" dans data/reglages.json ("r88", "jolt", "havok") ; repli sur r88 si absent.

@@ -1,6 +1,6 @@
 # Hôte natif de « Game 1 » : SDL3 (fenêtre, entrées) + bgfx (rendu) + Dear ImGui (interface), même pile que le Hub
 # natif de PES Hub r88. La simulation est le cœur C++ de ../coeur, compilé ici en bibliothèque statique : EXACTEMENT
-# le même code que celui qui tourne en WebAssembly sous three.js (empreinte identique, voir coeur/tests/determinisme.sh).
+# le même code que le simulateur sans rendu g1_sim (empreinte vérifiée par coeur/tests/determinisme.sh).
 #
 # Dépendances récupérées par FetchContent. Pour réutiliser les sources déjà présentes dans PES Hub r88
 # (natif/third_party), ou des copies locales, passer par exemple :
@@ -52,7 +52,7 @@ add_library(imgui STATIC ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui
 target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
 
-# ---------------------------------------------------------------- cœur de simulation (même sources que le WebAssembly)
+# ---------------------------------------------------------------- cœur de simulation
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../coeur ${CMAKE_BINARY_DIR}/coeur)
 
 # ---------------------------------------------------------------- shaders → en-têtes embarqués
@@ -69,8 +69,8 @@ bgfx_compile_shaders(TYPE FRAGMENT SHADERS shaders/fs_imgui.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying_imgui.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_FI ${SH_INC} AS_HEADERS)
 
 # ---------------------------------------------------------------- application
-add_executable(g1_natif src/main.cpp src/rendu_monde.cpp src/imgui_bgfx.cpp ${SH_VS} ${SH_FS} ${SH_VI} ${SH_FI})
-target_include_directories(g1_natif PRIVATE src ${SHADERS_OUT})
+add_executable(g1_natif src/main.cpp src/interface.cpp src/rendu_monde.cpp src/imgui_bgfx.cpp ${SH_VS} ${SH_FS} ${SH_VI} ${SH_FI})
+target_include_directories(g1_natif PRIVATE src ${SHADERS_OUT} ../coeur/third_party)
 target_link_libraries(g1_natif PRIVATE bgfx bx bimg imgui g1_coeur SDL3::SDL3-static)
 if(MINGW)
   target_link_options(g1_natif PRIVATE -static -static-libgcc -static-libstdc++ -mwindows)

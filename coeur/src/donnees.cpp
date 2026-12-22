@@ -69,7 +69,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
     L.num(a, "v0", x.v0); L.num(a, "masse_g", x.masseG); L.num(a, "trainee_k", x.traineeK); L.num(a, "cadence_rpm", x.cadenceRpm);
     L.num(a, "dispersion_moa", x.dispersionMoa); L.num(a, "degats", x.degats); L.num(a, "penetration_mm", x.penetrationMm); L.num(a, "portee", x.portee);
     L.num(a, "chargeur", x.chargeur); L.num(a, "rechargement", x.rechargement); L.num(a, "usure_par_tir", x.usureParTir); L.num(a, "enrayement_base", x.enrayementBase);
-    L.boolean(a, "explosif", x.explosif); L.opt(a, "rayon_explosion", x.rayonExplosion); L.opt(a, "impulsion", x.impulsion);
+    L.boolean(a, "explosif", x.explosif); L.opt(a, "rayon_explosion", x.rayonExplosion); L.opt(a, "impulsion", x.impulsion); L.opt(a, "delai", x.delai);
     d.armes.push_back(x);
   }
   if (d.armes.empty()) { erreur = "armes.json : aucune arme"; return false; }
@@ -90,7 +90,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
       for (int p = 0; p < NB_POSTES; ++p) L.opt(*b, postes[p], x.budget[p]);
     }
     L.str(f, "doctrine", x.doctrine); L.num(f, "agressivite", x.agressivite); L.num(f, "prudence", x.prudence); L.num(f, "corruption", x.corruption);
-    L.num(f, "moral", x.moral); L.num(f, "stabilite", x.stabilite); L.boolean(f, "ia", x.ia);
+    L.num(f, "moral", x.moral); L.num(f, "stabilite", x.stabilite); L.boolean(f, "ia", x.ia); L.opt(f, "grenades", x.grenades); if (f.contains("grenade")) { L.str(f, "grenade", x.grenade); if (!x.grenade.empty() && (d.arme(x.grenade) == 0 || d.armes[size_t(d.arme(x.grenade))].delai <= 0)) { d.avertissements.push_back("factions." + x.id + ".grenade : arme à délai inconnue"); x.grenade.clear(); } }
     d.factions.push_back(x);
   }
   if (d.factions.empty()) { erreur = "scenario : aucune faction"; return false; }
@@ -138,7 +138,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
   L.num(jr, "ravitaillement_rayon", g.ravitaillementRayon); L.num(jr, "convoi_vitesse", g.convoiVitesse); L.num(jr, "convoi_charge", g.convoiCharge);
   L.num(jr, "inflation_inertie", g.inflationInertie); L.num(jr, "fmi_seuil", g.fmiSeuil); L.num(jr, "fmi_pret", g.fmiPret);
   L.str(jr, "physique", g.physique); L.str(jr, "ia", g.ia); if (auto c = jr.find("combat"); c != jr.end()) { J b; b["combat"] = *c; g.combat = b.dump(); }
-  L.num(jr, "bulle_tps", g.bulleTps); L.num(jr, "chunk", g.chunk); L.num(jr, "rayon_action", g.rayonAction);
+  L.num(jr, "bulle_tps", g.bulleTps); L.opt(jr, "grenade_geste", g.grenadeGeste); L.num(jr, "chunk", g.chunk); L.num(jr, "rayon_action", g.rayonAction);
   L.num(jr, "suspicion_montee", g.suspicionMontee); L.num(jr, "suspicion_descente", g.suspicionDescente); L.num(jr, "sanctions_duree", g.sanctionsDuree);
   return true;
 }

@@ -30,7 +30,7 @@ export class Hud {
     const h = Math.floor(E[0]) % 24, m = Math.floor((E[0] % 1) * 60), jour = Math.floor(E[0] / 24) + 1;
     $("#etat").innerHTML = `<b>Jour ${jour}, ${String(h).padStart(2, "0")} h ${String(m).padStart(2, "0")}</b> · ${MODES[E[2] | 0]}<br>Acte <b>${ACTES[E[4] | 0]}</b> · statut <b>${STATUTS[E[5] | 0]}</b><br>origine flottante (${ox.toFixed(0)}, ${oz.toFixed(0)}) · ${E[17] | 0} chunks de ${E[36] | 0} m<br>récit « ${this.coeur.narratif()} » · SimLOD ${E[34] | 0} détaillées / ${E[35] | 0} vectorielles`;
     const pv = Math.max(0, E[14]), arme = U[o + 9] | 0;
-    $("#vitals").innerHTML = `<div class="grand">${E[10] | 0}<span style="font-size:14px;color:#9aa4ad"> / ${E[11] | 0}</span></div>${E[13] ? '<span style="color:#e2463b">ENRAYÉ — R</span>' : E[12] > 0 ? "rechargement…" : `usure ${(E[15] * 100).toFixed(1)} %`}
+    $("#vitals").innerHTML = `<div class="grand">${E[10] | 0}<span style="font-size:14px;color:#9aa4ad"> / ${E[11] | 0}</span></div><div>${E[39] > 0 ? "grenade…" : `grenades ${E[38] | 0} (G)`}</div>${E[13] ? '<span style="color:#e2463b">ENRAYÉ — R</span>' : E[12] > 0 ? "rechargement…" : `usure ${(E[15] * 100).toFixed(1)} %`}
       <div class="jauge"><i style="width:${pv}%;background:${pv < 35 ? "#e2463b" : "#3fd46a"}"></i></div>${U[o + 11] > 0.3 ? "jambe touchée · " : ""}${U[o + 12] > 0.3 ? "bras touché" : ""}`;
     const sus = $("#suspicion"); sus.style.display = (E[5] | 0) === 2 ? "none" : "block"; sus.firstChild.style.width = `${E[6] * 100}%`;
     $("#viseur").style.display = carteVisible ? "none" : "block";

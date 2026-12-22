@@ -20,6 +20,7 @@
   "physique": "r88",        "_physique": "adaptateur IPhysicsWorld : r88 (défaut, déterministe natif = WebAssembly), jolt (natif, option G1_JOLT), havok (option R88_USE_HAVOK)",
   "ia": "wr",               "_ia": "IA des unités de la bulle TPS : wr (wr_combat, dossier warender) ou simple (Monde::tickIA)",
   "combat": { "marche": 1.6, "portee": 180 }, "_combat": "écarts aux valeurs de warender/data/wr_declares.json (mêmes noms). marche : celle d'ici ; portee : m, bornée ensuite à 70 % de la portée de l'arme. vue_max vient de perception",
+  "grenade_geste": 0.8,     "_grenade_geste": "s : bras armé avant de lâcher la grenade, DÉCLARÉ (le lancer debout de Watch Dogs 2 dure 1,2 s en tout, retour compris)",
   "bulle_tps": 350,         "_bulle_tps": "m : rayon de la bulle d'action TPS ; au-delà, SimLOD (simulation 2D vectorielle, sans lancer de rayon)",
   "chunk": 64,              "_chunk": "m : côté des chunks de streaming (document d'architecture r88, § 2)",
   "rayon_action": 900,      "_rayon_action": "m : chunks chargés autour du joueur",

@@ -188,6 +188,7 @@ combat.blesse(i, degats, origine, true);           // mort silencieuse ; S[i].ca
 ### Explosifs, camps neutres, sommeil
 
 - **Explosif.** `explosif(ou, rayon, delai)` : seuls ceux qui voient l'engin, et ceux qu'ils préviennent à la voix, réagissent. Ils gagnent un abri s'il est atteignable à temps, sinon courent hors du rayon.
+- **Lancer.** `S[i].grenades` écrit par le jeu, `intention.grenade` en retour : sur un ennemi confirmé, perdu de vue depuis 1,5 à 10 s, à 13 à 30 m, sans allié à moins de 13 m, si la cloche passe. Une grenade par escouade toutes les 20 s.
 - **Camps.** `hostiles` (matrice écrite par le jeu) : un camp neutre est ignoré, une trêve arrête le feu. Vide : tout autre camp est ennemi.
 - **Sommeil.** `actif = false` : loin de la caméra, l'homme ne perçoit rien et n'est pas perçu. À décider par escouade entière.
 - **Petites escouades.** À deux ou trois, un homme appuie pendant que l'autre bouge.
@@ -206,6 +207,7 @@ combat.blesse(i, degats, origine, true);           // mort silencieuse ; S[i].ca
   - Si le chef tombe avant d'entendre l'ordre, l'escouade ne répond pas. Un ordre rompu (pertes, moral) est annoncé.
   - Désigner un point pour déborder ou fixer signale un ennemi à cet endroit.
   - En sommeil, l'ordre est exécuté aussi. En vue stratégique, il part au retour en vue tactique : le combat y est figé.
+- **Grenades** : `delai` dans `armes.json`, `grenade` et `grenades` par faction dans le scénario. Elles rebondissent, s'arrêtent et éclatent au bout du délai ; un mur arrête les éclats. L'IA les fuit dès qu'elles touchent le sol. À Berlin, elle n'en lance pas : on s'y bat à plus de 45 m, de part et d'autre du fleuve. En combat rapproché, 3 lancers en 6 parties de 2 min.
 - Même empreinte en natif et en WebAssembly (6 parties comparées, dont 2 avec des ordres, avec la physique r88).
 
 Berlin, 10 minutes, 57 hommes tous détaillés, moyenne de 6 parties :
@@ -215,7 +217,7 @@ Berlin, 10 minutes, 57 hommes tous détaillés, moyenne de 6 parties :
 | `wr` | 11,3 sur 28 | 10,0 sur 29 | 0,16 / 8,8 ms |
 | `simple` | 1,7 sur 28 | 13,8 sur 29 | 0,19 / 4,2 ms |
 
-Pas encore branchés dans le `coeur` : `explosif` (les armes du jeu éclatent à l'impact, sans délai), le nettoyage de pièce (les bâtiments sont des blocs pleins), la relève, les bataillons et les civils.
+Pas encore branchés dans le `coeur` : le nettoyage de pièce (les bâtiments sont des blocs pleins), la relève, les bataillons et les civils.
 
 ### Ce qui vient des jeux
 

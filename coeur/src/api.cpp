@@ -39,7 +39,7 @@ void g1_input(float avant, float cote, float lacet, float tangage, float cx, flo
   if (!pret()) return; auto& e = g_m->entree;
   e.avant = std::clamp(avant, -1.f, 1.f); e.cote = std::clamp(cote, -1.f, 1.f); e.lacetCam = lacet; e.tangageCam = std::clamp(tangage, -1.4f, 1.4f);
   e.camX = cx + g_m->origineX; e.camY = cy; e.camZ = cz + g_m->origineZ;
-  e.sprint = b & 1; e.accroupi = b & 2; e.tir = b & 4; e.visee = b & 8; e.recharger = b & 16;
+  e.sprint = b & 1; e.accroupi = b & 2; e.tir = b & 4; e.visee = b & 8; e.recharger = b & 16; e.grenade = b & 32;
 }
 void g1_mode(int m) { if (pret()) g_m->definirEchelle(Mode(std::clamp(m, 0, 2))); }
 int g1_decret(int f, int d, int a) { return pret() && g_m->decreter(f, d, a != 0); }
@@ -105,7 +105,7 @@ const float* g1_point_vise(void) { double x = 0, z = 0; const bool ok = pret() &
 int g1_projectiles_count(void) { if (!pret()) return 0; int k = 0; for (auto& p : g_m->projectiles) k += p.actif; return k; }
 const float* g1_projectiles(void) {
   if (!pret()) return nullptr; b_proj.clear();
-  for (auto& p : g_m->projectiles) if (p.actif) { float o[7] = {float(p.x - g_m->origineX), float(p.y), float(p.z - g_m->origineZ), float(p.vx), float(p.vy), float(p.vz), float(g_m->D.armes[size_t(p.arme) % g_m->D.armes.size()].explosif)}; b_proj.insert(b_proj.end(), o, o + 7); }
+  for (auto& p : g_m->projectiles) if (p.actif) { float o[7] = {float(p.x - g_m->origineX), float(p.y), float(p.z - g_m->origineZ), float(p.vx), float(p.vy), float(p.vz), g_m->D.armes[size_t(p.arme) % g_m->D.armes.size()].delai > 0 ? 2.f : float(g_m->D.armes[size_t(p.arme) % g_m->D.armes.size()].explosif)}; b_proj.insert(b_proj.end(), o, o + 7); }
   return b_proj.data();
 }
 int g1_convois_count(void) { return pret() ? int(g_m->convois.size()) : 0; }
@@ -162,7 +162,7 @@ const float* g1_etat(void) {
   o[16] = float(m.D.scenario.factionJoueur); o[17] = float(m.tuilesActives.size());
   for (int b = 0; b < NB_BIENS; ++b) { o[18 + b] = m.prix[b]; o[24 + b] = m.prixNoir[b]; }
   o[30] = float(m.ticks & 0xffffff); o[31] = float(m.revisionTerrain); o[32] = float(m.meteo); o[33] = m.meteoIntensite;
-  o[34] = float(m.nbDetaillees); o[35] = float(m.nbMacro); o[36] = m.D.reglages.chunk; o[37] = m.D.reglages.rayonAction;
+  o[34] = float(m.nbDetaillees); o[35] = float(m.nbMacro); o[36] = m.D.reglages.chunk; o[37] = m.D.reglages.rayonAction; o[38] = float(u.grenades); o[39] = std::max(0.f, u.lancer);
   return o;
 }
 const char* g1_events(void) { if (!pret()) return "[]"; g_ev = g_m->evenements(); return g_ev.c_str(); }

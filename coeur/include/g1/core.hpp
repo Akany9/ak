@@ -40,14 +40,14 @@ struct Arme {
   std::string id, nom; float v0 = 750, masseG = 10, traineeK = 0.0012f;   // trainée : a = −k |v| v
   float cadenceRpm = 500, dispersionMoa = 4, degats = 40, penetrationMm = 8, portee = 400;
   int chargeur = 30; float rechargement = 2.5f, usureParTir = 0.0004f, enrayementBase = 0.0005f;
-  bool explosif = false; float rayonExplosion = 0, impulsion = 0;   // anti-structure (ex. lance-roquettes)
+  bool explosif = false; float rayonExplosion = 0, impulsion = 0, delai = 0;   // anti-structure (ex. lance-roquettes) ; delai > 0 : grenade, éclate après ce temps (s) et non au choc
 };
 struct FactionCfg {
   std::string id, nom, type; uint32_t couleur = 0xffffff;
   double tresor = 1e6, dette = 0, masseMonetaire = 1e7, impot = 0.2;
   std::array<float, NB_POSTES> budget{0.2f, 0.4f, 0.15f, 0.2f, 0.05f};   // part des recettes
   std::string doctrine = "usure"; float agressivite = 0.5f, prudence = 0.5f, corruption = 0.1f;
-  float moral = 0.6f, stabilite = 0.6f; bool ia = true;
+  float moral = 0.6f, stabilite = 0.6f; bool ia = true; std::string grenade; int grenades = 2;   // arme à délai portée par chaque homme ; vide : aucune
 };
 struct StructureCfg { Role role = Role::Residentiel; double x = 0, z = 0; float l = 10, h = 10, p = 10, lacet = 0; int materiau = 0, faction = -1; };
 struct QuartierCfg { double x0, z0, x1, z1; Zone zone; float densite = 0.6f, hauteurMin = 8, hauteurMax = 20; int materiau = 0; float ruine = 0; int faction = -1; };
@@ -71,7 +71,7 @@ struct Reglages {   // valeurs DÉCLARÉES (absentes du document), chacune justi
   float suppressionSeuil = 0.6f, captureRayon = 25, captureTemps = 10, ravitaillementRayon = 15;
   float convoiVitesse = 12, convoiCharge = 400, inflationInertie = 0.92f, fmiSeuil = -2e5f, fmiPret = 1e6f;
   float suspicionMontee = 0.08f, suspicionDescente = 0.03f, sanctionsDuree = 720;
-  float bulleTps = 350, chunk = 64, rayonAction = 900; std::string physique = "r88", ia = "simple", combat;   // SimLOD et streaming (document d'architecture r88, § 2)
+  float bulleTps = 350, chunk = 64, rayonAction = 900, grenadeGeste = 0.8f; std::string physique = "r88", ia = "simple", combat;   // SimLOD et streaming (document d'architecture r88, § 2)
 };
 
 // ------------------------------------------------------------------------------------------------ état (temps réel)
@@ -84,9 +84,10 @@ struct Unite {
   float cadence = 0, recharge = 0, percevoir = 0; int cible = -1; EtatUnite etat = EtatUnite::Patrouille; bool humain = false, couvert = false, enraye = false;
   double objX = 0, objZ = 0, abriX = 0, abriZ = 0;
   std::vector<int> route; int routeEtape = 0; double routeX = 1e30, routeZ = 1e30;   // itinéraire routier (A*) vers l'objectif
+  int grenades = 0; float lancer = 0; double lancerX = 0, lancerZ = 0;   // lancer > 0 : bras armé (s avant de lâcher) ; < 0 : temps de repos
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };
-struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; };
+struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; };   // signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt
 struct Convoi { int faction, origine, destination; std::vector<int> chemin; int etape = 0; double x = 0, z = 0; float lacet = 0, pv = 300; int bien = Munitions; float quantite = 0; uint8_t etat = 0; };
 struct Groupe { float pop = 0, satisfaction = 0.5f, radicalisation = 0.1f; };   // strate sociale (classe × orientation)
 struct Faction {

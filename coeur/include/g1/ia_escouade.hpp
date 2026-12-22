@@ -42,7 +42,7 @@ class IaEscouade final : public wr::ai::Terrain {
   void agir(Unite& u, double dt);                                                  // intention → déplacement, regard, tir
   bool detaillee(const Unite& u) const;
   // faits du combat
-  void tir(const Unite& u); void balle(const Unite& u, double distance, int tireur); void blesse(const Unite& u, float pvAvant, int tireur); void souffle(const Unite& u);
+  void tir(const Unite& u); void balle(const Unite& u, double distance, int tireur); void blesse(const Unite& u, float pvAvant, int tireur); void souffle(const Unite& u); void grenade(double x, double z, float rayon, float delai);
   // Terrain
   bool vue(wr::ai::Point a, wr::ai::Point b) const override;
   void abris(wr::ai::Point c, float r, std::vector<wr::ai::Abri>& s) const override { nav.abris(c, r, s); }

@@ -16,7 +16,7 @@ extern "C" {
 
 #define G1_STRIDE_UNITE 18      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) */
 #define G1_STRIDE_STRUCTURE 13  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) */
-#define G1_STRIDE_PROJECTILE 7  /* x y z vx vy vz explosif */
+#define G1_STRIDE_PROJECTILE 7  /* x y z vx vy vz explosif (2 : grenade) */
 #define G1_STRIDE_CONVOI 8      /* x y z lacet faction bien quantite etat */
 #define G1_STRIDE_FACTION 24    /* tresor dette masse inflation taux prixIndice moral stabilite risque pib recettes depenses
                                    sanctions fmi unites effectifs stocks[6] couleur structures */
@@ -37,7 +37,7 @@ G1_API const char* g1_narratif(void);          /* état courant de la machine à
 G1_API void g1_step(float dtReel);             /* accumulateur → ticks fixes de 1/20 s */
 G1_API void g1_tick(void);                     /* un tick exactement (tests, serveur sans rendu) */
 /* entrée TPS : axes (−1..1) relatifs à la caméra, angles de la caméra (rad), position de la caméra (repère local),
-   boutons : bit0 sprint, bit1 accroupi, bit2 tir, bit3 visée, bit4 recharger */
+   boutons : bit0 sprint, bit1 accroupi, bit2 tir, bit3 visée, bit4 recharger, bit5 lancer une grenade */
 G1_API void g1_input(float avant, float cote, float lacetCam, float tangageCam, float camX, float camY, float camZ, unsigned boutons);
 G1_API void g1_mode(int mode);                 /* 0 tactique (1:1), 1 exploration (×10), 2 stratégique (1 s = 1 h) */
 G1_API int g1_decret(int faction, int decret, int actif);
@@ -83,7 +83,8 @@ G1_API int g1_tuiles_count(void);      G1_API const float* g1_tuiles(void);   /*
    10 munitions, 11 réserve, 12 rechargement, 13 enrayé, 14 pv, 15 usure, 16 faction joueur, 17 nb tuiles,
    18..23 prix légaux, 24..29 prix marché noir, 30 ticks (mod 2^24), 31 révision terrain,
    32 météo (0 clair, 1 pluie, 2 brouillard, 3 pluie + brouillard, 4 neige), 33 intensité, 34 unités détaillées (bulle TPS),
-   35 unités en SimLOD, 36 taille d'un chunk (m), 37 rayon d'action (m) */
+   35 unités en SimLOD, 36 taille d'un chunk (m), 37 rayon d'action (m),
+   38 grenades, 39 geste de lancer (s restantes) */
 G1_API const float* g1_etat(void);
 G1_API const char* g1_events(void);            /* événements depuis le dernier appel (JSON), puis vidés */
 G1_API unsigned g1_hash(void);                 /* empreinte de l'état (déterminisme natif ↔ WebAssembly) */

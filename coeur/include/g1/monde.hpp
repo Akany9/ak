@@ -33,7 +33,7 @@ class Monde {
   void avancer(double dtReel);   // accumulateur : appelle tick() à 20 Hz, borne la spirale de la mort à 8 ticks
   void tick();
   // --- entrées du joueur (TPS)
-  struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false; } entree;
+  struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false, grenade = false; } entree;
   bool decreter(int faction, int decret, bool actif);         // refusé au Voyageur (§ 7 module 4.7)
   bool terraformer(int outil, double x, double z, float rayon, float force, bool dev);
   bool ordonner(int escouade, int type, bool discret, bool avecPoint, double x, double z);   // ordre du joueur ; refus : événement « refus »
@@ -86,6 +86,7 @@ class Monde {
   void tickJoueur(Unite& u, double dt);
   void tickMacro(Unite& u, double dt);   // SimLOD
   void tirer(Unite& u, float lacet, float tangage);
+  bool armerGrenade(Unite& u, double x, double z); void lancerGrenade(Unite& u); void tickGrenade(Projectile& p, double h); int armeGrenade(const Unite& u) const;   // −1 : aucune
   void degatsStructure(int s, float degats, int faction, double x, double z);
   void explosion(double x, double y, double z, const Arme& a, int faction, int tireur);
   void tickLogistique(double dtJeu);                   // logistique.cpp (4.11)

@@ -174,7 +174,7 @@ void Combat::tirer(int id, const Contact& c, float dt) {
 
 void Combat::decider(int id, float dt) {
   Soldat& s = S[size_t(id)]; Intention& i = s.intention; Escouade* e = s.escouade >= 0 ? &E[size_t(s.escouade)] : nullptr; const Contact* m = menace(id); const Point ancien = i.regard;
-  i.tir = i.viser = i.recharger = i.accroupi = false; i.vitesse = 0; i.destination = s.pos; i.dispersion = R.dispersion + R.dispMouvement * std::min(1.f, s.vitesse / R.course) + R.dispStress * s.stress;
+  i.tir = i.viser = i.recharger = i.accroupi = i.grenade = false; i.vitesse = 0; i.destination = s.pos; i.dispersion = R.dispersion + R.dispMouvement * std::min(1.f, s.vitesse / R.course) + R.dispStress * s.stress;
   s.phaseTir -= dt; if (s.phaseTir <= 0) { s.enRafale = !s.enRafale; s.phaseTir = (s.enRafale ? R.rafale * (1 - 0.6f * s.stress) : R.pause * (1 + s.stress)) * (0.7f + 0.6f * tirage(s.alea)); }
   Point cap = ancien; const Contact* indice = nullptr; for (const Contact& c : s.contacts) if (c.vuA > -1e8f && (!indice || c.vuA > indice->vuA)) indice = &c; if (m) cap = vers(s.pos, m->pos); else if (indice) cap = vers(s.pos, indice->pos);
   const auto suivreCap = [&] { i.regard = i.vitesse > 0 ? vers(s.pos, i.destination) : cap; };
@@ -193,6 +193,8 @@ void Combat::decider(int id, float dt) {
     i.geste = Geste::Clouer; if (!s.aAbri) chercherAbri(id, s.pos, 10, danger, false); if (s.aAbri && dist(s.pos, s.abri.pos) > 0.8f) rejoindre(s.abri.pos, R.course); i.accroupi = true; suivreCap(); return; }
   if (s.munitions < R.rechargeSeuil && !(dansPorte && s.munitions > 0)) {
     i.geste = Geste::Recharger; if (feu && !s.aAbri) chercherAbri(id, s.pos, 12, danger, false); if (s.aAbri && dist(s.pos, s.abri.pos) > 0.8f) rejoindre(s.abri.pos, R.course); i.recharger = i.vitesse == 0; i.accroupi = true; suivreCap(); return; }
+
+  if (m && s.grenades > 0 && !dansPorte && grenader(id, *m)) return;
 
   if (!m && tacheCorps(id)) return;
   if (e && e->effectif == TypeOrdre::Nettoyer && tachePiece(id, m, dt)) return;
@@ -305,7 +307,7 @@ bool chargerReglages(Reglages& out, const std::string& txt, std::string& err) {
     {"succession", &r.succession}, {"abri_rayon", &r.abriRayon}, {"bond", &r.bond}, {"flanc", &r.flanc}, {"portee", &r.portee}, {"rafale", &r.rafale}, {"pause", &r.pause}, {"recharge_seuil", &r.rechargeSeuil}, {"marche", &r.marche}, {"course", &r.course}, {"tactique", &r.tactique},
     {"dispersion", &r.dispersion}, {"disp_mouvement", &r.dispMouvement}, {"disp_stress", &r.dispStress}, {"ligne_allie", &r.ligneAllie}, {"lod_proche", &r.lodProche}, {"lod_moyen", &r.lodMoyen},
     {"ronde_ecart", &r.rondeEcart}, {"releve", &r.releve}, {"releve_retard", &r.releveRetard}, {"corps_vue", &r.corpsVue}, {"corps_pres", &r.corpsPres}, {"corps_examen", &r.corpsExamen}, {"corps_regard", &r.corpsRegard}, {"qui_vive", &r.quiVive}, {"fouille_rayon", &r.fouilleRayon},
-    {"fouille_duree", &r.fouilleDuree}, {"fouille_regard_min", &r.fouilleRegardMin}, {"fouille_regard_max", &r.fouilleRegardMax}, {"piece_ecart", &r.pieceEcart}, {"piece_attente", &r.pieceAttente}, {"piece_duree", &r.pieceDuree}, {"explosif_marge", &r.explosifMarge}, {"explosif_suite", &r.explosifSuite}};
+    {"fouille_duree", &r.fouilleDuree}, {"fouille_regard_min", &r.fouilleRegardMin}, {"fouille_regard_max", &r.fouilleRegardMax}, {"piece_ecart", &r.pieceEcart}, {"piece_attente", &r.pieceAttente}, {"piece_duree", &r.pieceDuree}, {"explosif_marge", &r.explosifMarge}, {"explosif_suite", &r.explosifSuite}, {"grenade_min", &r.grenadeMin}, {"grenade_max", &r.grenadeMax}, {"grenade_pause", &r.grenadePause}};
   for (const auto& [k, v] : J["combat"].items()) { if (k[0] == '_') continue; float* d = nullptr; for (const auto& c : champs) if (k == c.first) d = c.second;
     if (!d) { err = "champ inconnu : " + k; return false; } if (!v.is_number() || !(v.get<float>() >= 0) || !std::isfinite(v.get<float>())) { err = k + " : nombre positif attendu"; return false; } *d = v.get<float>(); }
   if (r.vueMax < 1 || r.vueMax > 400 || r.ballePres <= 0 || r.reactionMin > r.reactionMax || r.radioMin > r.radioMax || r.vueCone > r.vueNette || r.vueNette > 1 || r.cloue > 1 || r.decloue > r.cloue || r.corpsRegard <= 0 || r.fouilleRegardMin > r.fouilleRegardMax || r.rupture > 1) { err = "combat : valeur hors bornes"; return false; }

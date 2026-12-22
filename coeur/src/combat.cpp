@@ -18,7 +18,7 @@ static bool vivant(const Unite& u) { return u.etat != EtatUnite::Mort; }
 
 int Monde::creerUnite(int faction, double x, double z, int arme, bool humain) {
   Unite u; u.id = int(unites.size()); u.faction = faction; u.x = x; u.z = z; u.y = hauteur(x, z); u.arme = arme; u.humain = humain;
-  const Arme& a = D.armes[size_t(arme) % D.armes.size()]; u.munitions = a.chargeur; u.reserve = a.chargeur * 4;
+  const Arme& a = D.armes[size_t(arme) % D.armes.size()]; u.munitions = a.chargeur; u.reserve = a.chargeur * 4; if (armeGrenade(u) >= 0) u.grenades = std::max(0, factions.empty() ? 0 : factions[size_t(faction)].c.grenades);
   u.objX = x; u.objZ = z; u.percevoir = rng.unif() * D.reglages.delaiPerception; u.etat = humain ? EtatUnite::Joueur : EtatUnite::Patrouille;
   unites.push_back(u); return u.id;
 }
@@ -100,13 +100,15 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
     if (!vivant(u)) continue; double d = std::sqrt((u.x - x) * (u.x - x) + (u.y + 1 - y) * (u.y + 1 - y) + (u.z - z) * (u.z - z));
     if (d > a.rayonExplosion * 2) continue;
     const float avant = u.pv; u.suppression = std::min(1.f, u.suppression + 0.8f); if (ia) ia->souffle(u);
+    if (d < a.rayonExplosion && a.delai > 0 && physique) {   // éclats : un mur arrête tout
+      const float dx = float(u.x - x), dy = float(u.y + (u.couvert ? 0.6 : 1.1) - y - 0.3), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz); if (l > 0.1f && physique->raycast(float(x), float(y + 0.3), float(z), dx, dy, dz, l, r, b)) continue; }
     if (d < a.rayonExplosion) {
       float k = float(1 - d / a.rayonExplosion); u.pv -= a.degats * k * k; u.jambe = std::min(1.f, u.jambe + 0.5f * k);
       if (u.pv <= 0 && u.etat != EtatUnite::Mort) { u.etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(u.id) + ",\"par\":" + std::to_string(tireur) + "}"); }
       if (ia) ia->blesse(u, avant, tireur);
     }
   }
-  for (size_t i = 0; i < structures.size(); ++i) {
+  if (a.impulsion > 0) for (size_t i = 0; i < structures.size(); ++i) {
     const Structure& s = structures[i]; double d = std::max(0.0, dhypot(s.c.x - x, s.c.z - z) - std::max(s.c.l, s.c.p) * 0.5);
     if (d < a.rayonExplosion) degatsStructure(int(i), a.impulsion * float(1 - d / a.rayonExplosion), faction, x, z);
   }
@@ -137,12 +139,42 @@ void Monde::tirer(Unite& u, float lacet, float tangage) {
   if (projectiles.size() < 1024) projectiles.push_back(p);
 }
 
+// --------------------------------------------------------------------------------------------- grenades
+int Monde::armeGrenade(const Unite& u) const { if (size_t(u.faction) >= D.factions.size() || D.factions[size_t(u.faction)].grenade.empty()) return -1; return D.arme(D.factions[size_t(u.faction)].grenade); }
+bool Monde::armerGrenade(Unite& u, double x, double z) {
+  if (u.grenades <= 0 || u.lancer != 0 || u.recharge > 0 || armeGrenade(u) < 0) return false; u.lancer = D.reglages.grenadeGeste; u.lancerX = x; u.lancerZ = z; return true;
+}
+void Monde::lancerGrenade(Unite& u) {   // cloche à 45°, à la vitesse qu'il faut pour tomber sur le point, bornée par ce que le bras peut donner
+  const int arme = armeGrenade(u); if (arme < 0 || u.grenades <= 0) return; const Arme& a = D.armes[size_t(arme)]; --u.grenades;
+  const double dx = u.lancerX - u.x, dz = u.lancerZ - u.z, d = std::max(1.0, dhypot(dx, dz)), haut = u.y + (u.couvert ? 1.2 : 1.8), dy = hauteur(u.lancerX, u.lancerZ) - haut, g = D.reglages.gravite, eL = rng.gauss() * 0.03, eV = 1 + rng.gauss() * 0.04;
+  const double v = std::min(double(a.v0), std::sqrt(g * d * d / std::max(1.0, d - dy)) * eV) * 0.70710678118655, c = datan2(dx, dz) + eL;
+  Projectile p{}; p.x = u.x + dsin(c) * 0.4; p.y = haut; p.z = u.z + dcos(c) * 0.4; p.vx = v * dsin(c); p.vy = v; p.vz = v * dcos(c); p.vie = a.delai; p.tireur = u.id; p.faction = u.faction; p.arme = arme; p.actif = true;
+  emettre("{\"type\":\"grenade\",\"unite\":" + std::to_string(u.id) + "}");
+  for (auto& q : projectiles) if (!q.actif) { q = p; return; }
+  if (projectiles.size() < 1024) projectiles.push_back(p);
+}
+void Monde::tickGrenade(Projectile& p, double h) {   // rebonds amortis, puis arrêt ; éclate au bout du délai, où qu'elle soit
+  const Arme& a = D.armes[size_t(p.arme) % D.armes.size()]; p.vie -= float(h); if (p.vie <= 0) { p.actif = false; explosion(p.x, p.y, p.z, a, p.faction, p.tireur); return; }
+  double v = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz); if (p.signale == 2) return;                                          // à l'arrêt
+  p.vx -= p.vx * a.traineeK * v * h; p.vz -= p.vz * a.traineeK * v * h; p.vy -= (D.reglages.gravite + p.vy * a.traineeK * v) * h; const double dx = p.vx * h, dy = p.vy * h, dz = p.vz * h, L = std::sqrt(dx * dx + dy * dy + dz * dz); if (L < 1e-9) return;
+  Touche T; if (!lancer(p.x, p.y, p.z, dx, dy, dz, L, p.tireur, T)) { p.x += dx; p.y += dy; p.z += dz; return; }
+  double nx = 0, ny = 1, nz = 0;
+  if (T.structure >= 0) { const Boite b = boiteDe(structures[size_t(T.structure)]); const double s = dsin(b.lacet), c = dcos(b.lacet), rx = T.x - b.cx, rz = T.z - b.cz, lx = rx * c - rz * s, lz = rx * s + rz * c, ex = std::fabs(lx) - b.hx, ez = std::fabs(lz) - b.hz, ey = T.y - b.cy - b.hy;
+    if (ey < std::max(ex, ez)) { ny = 0; const double qx = ex > ez ? (lx > 0 ? 1 : -1) : 0, qz = ex > ez ? 0 : (lz > 0 ? 1 : -1); nx = qx * c + qz * s; nz = -qx * s + qz * c; } }
+  else if (T.terrain) { nx = hauteur(T.x - 0.5, T.z) - hauteur(T.x + 0.5, T.z); nz = hauteur(T.x, T.z - 0.5) - hauteur(T.x, T.z + 0.5); const double l = std::sqrt(nx * nx + 1 + nz * nz); nx /= l; ny = 1 / l; nz /= l; }
+  else { ny = 0; nx = -dx / L; nz = -dz / L; const double l = dhypot(nx, nz); if (l > 1e-6) { nx /= l; nz /= l; } }                    // un homme : elle retombe à ses pieds
+  const double vn = p.vx * nx + p.vy * ny + p.vz * nz; if (vn < 0) { const double tx = p.vx - vn * nx, ty = p.vy - vn * ny, tz = p.vz - vn * nz; p.vx = tx * 0.55 - vn * nx * 0.3; p.vy = ty * 0.55 - vn * ny * 0.3; p.vz = tz * 0.55 - vn * nz * 0.3; }
+  p.x = T.x + nx * 0.05; p.y = T.y + ny * 0.05; p.z = T.z + nz * 0.05; v = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz); const bool sol = ny > 0.5, arret = sol && v < 0.8;
+  if (sol && (p.signale == 0 || arret)) { p.signale = arret ? 2 : 1; if (ia) ia->grenade(p.x, p.z, a.rayonExplosion, p.vie); }
+}
+
 void Monde::tickProjectiles(double dt) {
   const double g = D.reglages.gravite;
   for (double t = 0; t < dt - 1e-9; t += SOUS_PAS_BALISTIQUE) {
     double h = std::min(SOUS_PAS_BALISTIQUE, dt - t);
     for (auto& p : projectiles) {
       if (!p.actif) continue; const Arme& a = D.armes[size_t(p.arme) % D.armes.size()];
+      if (a.delai > 0) { tickGrenade(p, h); continue; }
       double v = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz), k = a.traineeK * v;
       p.vx -= p.vx * k * h; p.vz -= p.vz * k * h; p.vy -= (g + p.vy * k) * h;
       double dx = p.vx * h, dy = p.vy * h, dz = p.vz * h, L = std::sqrt(dx * dx + dy * dy + dz * dz);
@@ -254,7 +286,9 @@ void Monde::tickJoueur(Unite& u, double dt) {
   else if (L > 0.1) u.lacet = float(u.lacet + ang(datan2(mx, mz) - u.lacet) * std::min(1.0, dt * 10));
   u.tangage = e.tangageCam;
   if (e.recharger && u.recharge <= 0 && (u.munitions < D.armes[size_t(u.arme) % D.armes.size()].chargeur || u.enraye) && u.reserve > 0) u.recharge = D.armes[size_t(u.arme) % D.armes.size()].rechargement * (1 + u.bras);
-  if (e.tir) {   // visée TPS : le rayon de la caméra donne le point visé, l'arme tire de l'épaule vers ce point
+  if (e.grenade && u.lancer == 0) {   // là où regarde la caméra, à portée de bras
+    double x = 0, z = 0; if (!pointVise(x, z)) { x = u.x + dsin(e.lacetCam) * 40; z = u.z + dcos(e.lacetCam) * 40; } if (armerGrenade(u, x, z) && statut != Statut::Commandant) suspicion = 1; }
+  if (e.tir && u.lancer <= 0) {   // visée TPS : le rayon de la caméra donne le point visé, l'arme tire de l'épaule vers ce point
     double dx = dsin(e.lacetCam) * dcos(e.tangageCam), dy = dsin(e.tangageCam), dz = dcos(e.lacetCam) * dcos(e.tangageCam);
     Touche T; double portee = D.armes[size_t(u.arme) % D.armes.size()].portee;
     double px = e.camX + dx * portee, py = e.camY + dy * portee, pz = e.camZ + dz * portee;
@@ -287,6 +321,8 @@ double Monde::porteeVue() const {
 }
 void Monde::ravitailler(Unite& u) {   // aux avant-postes amis (stocks physiques, alimentés par les convois)
   const Reglages& R = D.reglages; const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
+  const bool grenades = armeGrenade(u) >= 0 && u.grenades < factions[size_t(u.faction)].c.grenades && ticks % 20 == 0;
+  if (grenades) for (auto& s : structures) if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG) && s.c.faction == u.faction && s.etat != 2 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) { u.grenades = factions[size_t(u.faction)].c.grenades; break; }
   if (u.reserve < a.chargeur * 2)
     for (auto& s : structures)
       if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) {
@@ -418,6 +454,7 @@ void Monde::tickCombat(double dt) {
     ++nbDetaillees;
     const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
     u.cadence = std::max(0.f, u.cadence - float(dt));
+    if (u.lancer > 0) { u.lancer -= float(dt); if (u.lancer <= 0) { lancerGrenade(u); u.lancer = -1; } } else if (u.lancer < 0) u.lancer = std::min(0.f, u.lancer + float(dt));
     if (u.recharge > 0) { u.recharge -= float(dt); if (u.recharge <= 0) { int pris = std::min(u.reserve, a.chargeur - u.munitions); u.munitions += pris; u.reserve -= pris; u.enraye = false; u.recharge = 0; } }
     if (u.humain) tickJoueur(u, dt); else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }

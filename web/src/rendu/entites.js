@@ -56,6 +56,7 @@ export class Entites {
     // traceurs (projectiles), convois, routes
     this.traceurs = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.85 }));
     this.traceurs.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(1024 * 6), 3)); this.traceurs.frustumCulled = false; scene.add(this.traceurs);
+    this.grenades = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshStandardMaterial({ color: 0x3b4030 }), 64); this.grenades.count = 0; this.grenades.frustumCulled = false; scene.add(this.grenades);
     this.camions = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 2.2, 6.5).translate(0, 1.1, 0), new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), 64);
     this.camions.castShadow = true; scene.add(this.camions);
     this.routes = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd8d0c0, transparent: true, opacity: 0.5 })); scene.add(this.routes);
@@ -122,11 +123,13 @@ export class Entites {
   }
 
   majProjectiles() {
-    const { n, d } = this.coeur.projectiles(), a = this.traceurs.geometry.attributes.position; let m = 0;
-    for (let i = 0; i < n && m < 1024; i++, m++) {
-      const o = i * STRIDE.projectile, v = Math.hypot(d[o + 3], d[o + 4], d[o + 5]) || 1, L = Math.min(12, v * 0.02);
-      a.array.set([d[o], d[o + 1], d[o + 2], d[o] - d[o + 3] / v * L, d[o + 1] - d[o + 4] / v * L, d[o + 2] - d[o + 5] / v * L], m * 6);
+    const { n, d } = this.coeur.projectiles(), a = this.traceurs.geometry.attributes.position, M = new THREE.Matrix4(); let m = 0, g = 0;
+    for (let i = 0; i < n && m < 1024; i++) {
+      const o = i * STRIDE.projectile; if (d[o + 6] === 2) { if (g < 64) this.grenades.setMatrixAt(g++, M.makeTranslation(d[o], d[o + 1], d[o + 2])); continue; }
+      const v = Math.hypot(d[o + 3], d[o + 4], d[o + 5]) || 1, L = Math.min(12, v * 0.02);
+      a.array.set([d[o], d[o + 1], d[o + 2], d[o] - d[o + 3] / v * L, d[o + 1] - d[o + 4] / v * L, d[o + 2] - d[o + 5] / v * L], m * 6); m++;
     }
+    this.grenades.count = g; this.grenades.instanceMatrix.needsUpdate = true;
     this.traceurs.geometry.setDrawRange(0, m * 2); a.needsUpdate = true;
   }
 

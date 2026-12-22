@@ -193,4 +193,11 @@ bool Combat::fuirExplosif(int id) {                               // un abri att
   if (!s.aAbri) for (float g : {0.f, 0.6f, -0.6f, 1.5f, -1.5f}) { const Point p = s.pos + biais(loin, g) * (zone - d + 2); if (vue(oeil(s.pos, true), oeil(p, true))) { but = p; break; } }
   if (dist(but, s.but) > 2) { s.route.clear(); s.replanifier = 0; } aller(id, but, R.course, nullptr); if (i.vitesse == 0) { i.destination = but; i.vitesse = R.course; } i.regard = vers(s.pos, i.destination); return true;
 }
+bool Combat::grenader(int id, const Contact& c) {                 // sur un ennemi repéré puis perdu derrière un abri : jamais au hasard, jamais près d'un des siens
+  Soldat& s = S[size_t(id)]; if (s.escouade < 0) return false; Escouade& e = E[size_t(s.escouade)]; const float d = dist(s.pos, c.pos);
+  if (c.visible || !c.confirme || temps - c.vuA < 1.5f || temps - c.vuA > 10 || temps - e.grenadeA < R.grenadePause || d < R.grenadeMin || d > R.grenadeMax || e.ordre.posture == Posture::Discrete) return false;
+  for (size_t k = 0; k < S.size(); ++k) { const Soldat& a = S[k]; if (int(k) != id && a.vivant() && !ennemis(s.camp, a.camp) && dist(a.pos, c.pos) < R.grenadeMin) return false; }
+  Point haut = (s.pos + c.pos) * 0.5f; haut.y = d * 0.25f + 1.5f; if (!vue(oeil(s.pos, false), haut) || !vue(haut, {c.pos.x, c.pos.y + 1.5f, c.pos.z})) return false;                                                        // la cloche doit passer : flèche d'un quart de la portée à 45°
+  e.grenadeA = temps; Intention& i = s.intention; i.geste = Geste::Appuyer; i.grenade = i.viser = true; i.regard = vers(s.pos, c.pos); i.tirSur = c.pos; ++compteurs.grenades; return true;
+}
 }  // namespace wr::ai

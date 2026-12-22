@@ -172,7 +172,7 @@ async function demarrer(fichier) {
     const vue = cam.maj(dt, pl, hauteur);
     const tactique = !cam.strategique;
     coeur.input(tactique ? k("KeyW") - k("KeyS") : 0, tactique ? k("KeyD") - k("KeyA") : 0, vue.lacet, vue.tangage, camera.position,
-      (k("ShiftLeft") && BOUTONS.sprint) | (k("KeyC") && BOUTONS.accroupi) | (tir && cam.verrouille && BOUTONS.tir) | (vise && BOUTONS.visee) | (k("KeyR") && BOUTONS.recharger));
+      (k("ShiftLeft") && BOUTONS.sprint) | (k("KeyC") && BOUTONS.accroupi) | (tir && cam.verrouille && BOUTONS.tir) | (vise && BOUTONS.visee) | (k("KeyR") && BOUTONS.recharger) | (k("KeyG") && BOUTONS.grenade));
     coeur.step(dt); evenements();
     entites.majUnites(dt, j, Math.max(1, cam.distance / 60), { flir: params.flir, contours: params.contours, terrain, origine });
     entites.majProjectiles(); entites.majConvois(params.flir); entites.majStructures(params.flir); entites.majEffets(dt);

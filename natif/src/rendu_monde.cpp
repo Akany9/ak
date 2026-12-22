@@ -243,7 +243,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   }
   const float* P = g1_projectiles(); const int nP = g1_projectiles_count();
   for (int i = 0; i < nP; ++i) {
-    const float* p = P + i * G1_STRIDE_PROJECTILE; float v = std::max(1.f, std::sqrt(p[3] * p[3] + p[4] * p[4] + p[5] * p[5])), l = std::min(12.f, v * 0.02f);
+    const float* p = P + i * G1_STRIDE_PROJECTILE; float v = std::max(1.f, std::sqrt(p[3] * p[3] + p[4] * p[4] + p[5] * p[5])), l = p[6] > 1.5f ? 0.15f : std::min(12.f, v * 0.02f);
     L.push_back({p[0], p[1], p[2], o.flir ? 0xffffffffu : 0xff7ad2ffu}); L.push_back({p[0] - p[3] / v * l, p[1] - p[4] / v * l, p[2] - p[5] / v * l, o.flir ? 0x80ffffffu : 0x407ad2ffu});
   }
   if (!L.empty() && bgfx::getAvailTransientVertexBuffer(uint32_t(L.size()), lCouleur_) >= L.size()) {

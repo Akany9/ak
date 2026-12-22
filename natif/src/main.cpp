@@ -188,7 +188,7 @@ int main(int argc, char** argv) {
     const bool* K = SDL_GetKeyboardState(nullptr); cam.vise = viser; cam.maj(dt, rendu.joueur, rendu);
     float avantAxe = (K[SDL_SCANCODE_W] ? 1.f : 0.f) - (K[SDL_SCANCODE_S] ? 1.f : 0.f), cote = (K[SDL_SCANCODE_D] ? 1.f : 0.f) - (K[SDL_SCANCODE_A] ? 1.f : 0.f);
     if (cam.mode() == 2 || io.WantCaptureKeyboard) avantAxe = cote = 0;
-    unsigned b = (K[SDL_SCANCODE_LSHIFT] ? 1u : 0u) | (K[SDL_SCANCODE_C] ? 2u : 0u) | (tir && souris ? 4u : 0u) | (viser ? 8u : 0u) | (K[SDL_SCANCODE_R] ? 16u : 0u);
+    unsigned b = (K[SDL_SCANCODE_LSHIFT] ? 1u : 0u) | (K[SDL_SCANCODE_C] ? 2u : 0u) | (tir && souris ? 4u : 0u) | (viser ? 8u : 0u) | (K[SDL_SCANCODE_R] ? 16u : 0u) | (K[SDL_SCANCODE_G] && !io.WantCaptureKeyboard ? 32u : 0u);
     g1_input(avantAxe, cote, cam.lacet, cam.visee, cam.eye[0], cam.eye[1], cam.eye[2], b);
     g1_step(dt);
     // événements du cœur → fil d'actualité (le texte détaillé est construit comme dans web/src/main.js)
@@ -240,7 +240,7 @@ int main(int argc, char** argv) {
     ImGui::End();
     ImGui::SetNextWindowPos({float(pw) - 12, float(ph) - 12}, 0, {1, 1}); ImGui::SetNextWindowBgAlpha(0.6f);
     ImGui::Begin("vitals", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
-    ImGui::Text("%d / %d %s", int(E[10]), int(E[11]), E[13] ? "ENRAYÉ — R" : E[12] > 0 ? "rechargement…" : ""); ImGui::ProgressBar(std::max(0.f, E[14]) / 100.f, {180, 6}, "");
+    ImGui::Text("%d / %d · %d grenades (G) %s", int(E[10]), int(E[11]), int(E[38]), E[39] > 0 ? "lancer…" : E[13] ? "ENRAYÉ — R" : E[12] > 0 ? "rechargement…" : ""); ImGui::ProgressBar(std::max(0.f, E[14]) / 100.f, {180, 6}, "");
     ImGui::End();
     if (cam.mode() < 2) ImGui::GetForegroundDrawList()->AddCircle({pw * 0.5f, ph * 0.5f}, 8, IM_COL32(255, 255, 255, 200));
     ImGui::SetNextWindowPos({float(pw) - 12, 12}, ImGuiCond_FirstUseEver, {1, 0}); ImGui::SetNextWindowSize({340, 0}, ImGuiCond_FirstUseEver);

@@ -9,10 +9,10 @@
   "aplanir": [[640, 640, 1600, 1600, 25], [-1400, -1300, -1150, -1050, 260]],
   "decor": {"_note": "rendu seulement : modèles du manifeste assets/ (outils/importer_assets.sh) par rôle ; volumes provisoires si absents", "residentiel": ["Casa brasileira 3", "Mexican House Pack 08 MXHP", "Mexican House Pack 10 MXHP", "Mediterranean House 1", "Mediterranean House 7", "Cuba High Residential House 2", "Meditterranean old town - 3.1"], "banque": ["kz_habana_libre"], "usine": ["Edificio Salvador Dali 2", "8 Floor Residential Guantanamo", "18 plantas B Santiago"], "hopital": ["Escuela_PeterBar3", "Government Secondary School v1"], "qg": ["Mediterranean Fire Station"], "arbres": ["Sabal Palmetto 2 13m", "Sabal Palmetto 2 20m", "Cocos Nucifera 10m bent 2", "Cocos Nucifera 10m pruned", "W Filifera 15m", "PH California Palm"], "vehicules": ["Dodge_Panel_Truck_Farm"]},
   "factions": [
-    { "id": "regime", "nom": "Régime de Batista", "type": "etat", "couleur": "#2c3e50",
+    { "id": "regime", "grenade": "grenade_mk2", "grenades": 2, "nom": "Régime de Batista", "type": "etat", "couleur": "#2c3e50",
       "tresor": 3000000, "masse_monetaire": 40000000, "impot": 0.18, "budget": { "education": 0.1, "defense": 0.45, "sante": 0.08, "infrastructures": 0.12, "dette": 0.05 },
       "doctrine": "contre_guerilla", "agressivite": 0.5, "prudence": 0.5, "corruption": 0.4, "moral": 0.45, "stabilite": 0.45, "ia": true },
-    { "id": "m26j", "nom": "Mouvement du 26 Juillet", "type": "insurge", "couleur": "#c0392b",
+    { "id": "m26j", "grenade": "grenade_mk2", "grenades": 1, "nom": "Mouvement du 26 Juillet", "type": "insurge", "couleur": "#c0392b",
       "tresor": 60000, "masse_monetaire": 200000, "impot": 0.05, "budget": { "education": 0.1, "defense": 0.6, "sante": 0.15, "infrastructures": 0.0, "dette": 0 },
       "doctrine": "guerre_de_maquis", "agressivite": 0.6, "prudence": 0.6, "corruption": 0.02, "moral": 0.8, "stabilite": 0.6, "ia": false },
     { "id": "mafia", "nom": "Syndicats des casinos", "type": "mafia", "couleur": "#d4ac0d",

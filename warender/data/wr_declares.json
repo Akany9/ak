@@ -50,6 +50,7 @@
     "qui_vive": 120, "fouille_duree": 40, "_fouille_duree": "s",
     "fouille_rayon": 25, "fouille_regard_min": 1, "fouille_regard_max": 3, "_fouille": "m ; s ; s (EXTRAIT, Crysis PipeManagerCover2 cv_seek_target_random)",
     "piece_ecart": 0.5, "piece_attente": 10, "piece_duree": 45, "_piece": "s entre deux entrées ; s au plus devant la porte ; s au plus dans la pièce. Aucun des jeux lus ne contient ce comportement",
-    "explosif_marge": 3, "explosif_suite": 2, "_explosif": "m au-delà du rayon ; s à l'abri après l'éclatement (EXTRAIT, Watch Dogs 2, arbre GrenadeReaction : 2 s d'attente une fois la menace passée ; la marge est DÉCLARÉE)"
+    "explosif_marge": 3, "explosif_suite": 2, "_explosif": "m au-delà du rayon ; s à l'abri après l'éclatement (EXTRAIT, Watch Dogs 2, arbre GrenadeReaction : 2 s d'attente une fois la menace passée ; la marge est DÉCLARÉE)",
+    "grenade_min": 13, "grenade_max": 30, "grenade_pause": 20, "_grenade": "m ; m ; s entre deux grenades d'une escouade. L'ennemi est perdu de vue depuis 1,5 à 10 s"
   }
 }

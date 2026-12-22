@@ -248,6 +248,7 @@ void App::frame() {
     sx::newScoreDialog(*this);
     projectWindows(*this);
     loopWindows(*this);
+    plugins::windows(*this);
     drawToast();
     glassDecorate();
 

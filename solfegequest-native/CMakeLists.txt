@@ -101,7 +101,7 @@ endif()
 add_library(sq_test_sine_vst3 MODULE tests/plugins/test_synth_vst3.cpp)
 set_target_properties(sq_test_sine_vst3 PROPERTIES PREFIX "" SUFFIX ${SQ_VST3_SUFFIX} OUTPUT_NAME "sq_test_sine"
   LIBRARY_OUTPUT_DIRECTORY ${SQ_PLUGDIR}/sq_test_sine.vst3/Contents/${SQ_VST3_ARCH} CXX_VISIBILITY_PRESET hidden)
-add_executable(test_plugin_host tests/plugin_host.cpp src/plugin_host.cpp)
+add_executable(test_plugin_host tests/plugin_host.cpp src/plugin_host.cpp src/builtin_plugins.cpp)
 target_link_libraries(test_plugin_host PRIVATE sq_audio_engine ${CMAKE_DL_LIBS})
 target_include_directories(test_plugin_host PRIVATE src)
 target_compile_definitions(test_plugin_host PRIVATE SQ_TEST_CLAP="${SQ_PLUGDIR}/sq_test_sine.clap"

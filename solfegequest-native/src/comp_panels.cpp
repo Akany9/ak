@@ -2553,6 +2553,23 @@ void App::mixerPanel(bool large) {
             ImFont* tf = theme().f.tiny;
             ImGui::GetWindowDrawList()->AddText(tf, tf->FontSize, ImVec2(x + 8 * s, origin.y + 8 * s), col::accent, "AUTO");
         }
+        if (int nfx = plugins::insertCount(t)) {   // effets insérés : pastille cliquable (ouvre Smart Controls)
+            ImFont* tf = theme().f.tiny;
+            char b[16];
+            std::snprintf(b, sizeof b, "FX %d", nfx);
+            ImVec2 ts = tf->CalcTextSizeA(tf->FontSize, FLT_MAX, 0, b);
+            ImVec2 pa(x + stripW - ts.x - 14 * s, origin.y + 8 * s), pb(x + stripW - 6 * s, origin.y + 10 * s + ts.y);
+            ImDrawList* fdl = ImGui::GetWindowDrawList();
+            fdl->AddRectFilled(pa, pb, IM_COL32(64, 156, 255, 60), 4 * s);
+            fdl->AddText(tf, tf->FontSize, ImVec2(pa.x + 4 * s, pa.y + 1 * s), IM_COL32(150, 200, 255, 255), b);
+            ImVec2 keep = ImGui::GetCursorScreenPos();
+            ImGui::SetCursorScreenPos(pa);
+            ImGui::PushID(int(i));
+            if (ImGui::InvisibleButton("##fxb", ImVec2(pb.x - pa.x, pb.y - pa.y))) { doc.selTrack = tid; panels.show(P_Smart); }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%d effet(s) inséré(s) — cliquer pour les régler", nfx);
+            ImGui::PopID();
+            ImGui::SetCursorScreenPos(keep);
+        }
 
         x += stripW + gap;
     }

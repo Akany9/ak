@@ -18,6 +18,8 @@ std::string openFileDialog(const char* title);
 std::string openFileDialogOf(const char* title, const char* kind);   // + "wav", "midi", "score" (PDF / image), "plugin", "exe"
 std::string saveFileDialogOf(const char* title, const std::string& suggested, const char* kind);
 std::string saveFileDialog(const char* title, const std::string& suggested);
+std::string pickFolderDialog(const char* title);                 // sélecteur de dossier natif ; vide si annulé
+void revealInFileManager(const std::string& path);               // ouvre le dossier (fichier sélectionné) dans l'explorateur
 void messageBox(const std::string& text, bool error);
 
 std::string pitchName(int midi, bool flats = false);  // « Sol4 »

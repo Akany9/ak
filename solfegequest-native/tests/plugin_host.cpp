@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "plugin_host.hpp"
+#include "builtin_plugins.hpp"
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -147,7 +148,66 @@ static void check(const std::string& path, Format fmt, const std::string& binary
     std::printf("ok\n");
 }
 
+// instruments et effets intégrés : clé, chargement, son, silence après relâchement, état, valeurs finies
+static void checkBuiltins() {
+    auto all = builtin::list();
+    assert(all.size() >= 9);
+    const uint32_t N = 512;
+    std::vector<float> L(N), R(N);
+    for (auto& i : all) {
+        Info k;
+        assert(parseKey(key(i), &k) && k.fmt == Format::Builtin && k.id == i.id);
+        std::string err;
+        auto inst = load(k, &err);
+        assert(inst && err.empty());
+        assert(inst->activate(44100, N));
+        auto ps = inst->params();
+        assert(!ps.empty());
+        Transport tp;
+        tp.tempo = 120;
+        tp.playing = true;
+        if (i.instrument) {
+            for (auto& pr : builtin::presets(i.id)) {
+                builtin::applyPreset(inst.get(), pr.second);
+                Ev on{0, 0x90, 60, 100}, off{0, 0x80, 60, 0}, cut{0, 0xB0, 120, 0};
+                double e = 0;
+                inst->process(&on, 1, L.data(), R.data(), N, false, &tp);
+                for (int b = 0; b < 20; ++b) {
+                    inst->process(nullptr, 0, L.data(), R.data(), N, false, &tp);
+                    for (uint32_t j = 0; j < N; ++j) { assert(std::isfinite(L[j]) && std::isfinite(R[j])); e += L[j] * L[j] + R[j] * R[j]; }
+                }
+                std::printf("  %s / %s : énergie %.2f\n", i.name.c_str(), pr.first.c_str(), e);
+                assert(e > 0.01);
+                inst->process(&off, 1, L.data(), R.data(), N, false, &tp);
+                inst->process(&cut, 1, L.data(), R.data(), N, false, &tp);
+                inst->process(nullptr, 0, L.data(), R.data(), N, false, &tp);
+                for (uint32_t j = 0; j < N; ++j) assert(L[j] == 0 && R[j] == 0);
+            }
+        } else {
+            uint32_t rng = 1;
+            for (int b = 0; b < 40; ++b) {
+                for (uint32_t j = 0; j < N; ++j) {
+                    rng = rng * 1664525u + 1013904223u;
+                    L[j] = R[j] = (float(rng >> 9) / 4194304.f - 1.f) * 0.5f;
+                }
+                inst->process(nullptr, 0, L.data(), R.data(), N, false, &tp);
+                for (uint32_t j = 0; j < N; ++j) assert(std::isfinite(L[j]) && std::isfinite(R[j]) && std::fabs(L[j]) < 8);
+            }
+        }
+        // état : sauvegarde puis rechargement dans une autre instance
+        inst->setParam(ps[0].id, ps[0].max);
+        inst->process(nullptr, 0, L.data(), R.data(), N, false, &tp);
+        auto st = inst->saveState();
+        auto inst2 = load(k, &err);
+        assert(inst2->loadState(st));
+        assert(std::fabs(inst2->param(ps[0].id) - ps[0].max) < 1e-9);
+        inst->deactivate();
+        std::printf("intégré %s : ok\n", i.name.c_str());
+    }
+}
+
 int main() {
+    checkBuiltins();
     assert(isPluginKey("plug:clap|x|/a/b.clap"));
     assert(!isPluginKey("grand"));
     assert(b64({}) == "");

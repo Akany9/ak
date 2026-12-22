@@ -157,6 +157,7 @@ struct Snapshot {
     struct Tr { std::string inst; float gl = 1, gr = 1; bool audible = true; std::shared_ptr<fx::ChainDesc> fx; uint64_t fxHash = 0;
                 std::shared_ptr<const audio::bank::MappedSoundBank> bank;
                 std::shared_ptr<plug::Instance> plug;   // instrument plug-in (CLAP, VST3)
+                std::vector<plugins::InsertRt> ins;     // effets insérés (plug-ins VST3 / CLAP / intégrés), après la chaîne
                 // bus : la piste est rendue dans son propre tampon (effets, égaliseur ou automation)
                 bool bus = false, fader = false, eqOn = false, stripAuto = false;
                 float vol = 0.78f, pan = 0;
@@ -280,6 +281,7 @@ struct Audio::PlugRt {
     size_t n = 0;
     std::array<plug::Ev, 1024> blk{};   // événements du bloc, triés
     std::array<float, Audio::kMaxFrames> L{}, R{};
+    std::array<float, Audio::kMaxFrames> dL{}, dR{};   // son direct (dosage des effets insérés)
     plug::Instance* cur = nullptr;
     bool push(int64_t at, uint8_t st, uint8_t d1, uint8_t d2) {
         if (n >= q.size()) return false;
@@ -1146,7 +1148,8 @@ void Audio::update(const Project& p) {
             }
         }
         if (tr.fader) tr.gl = tr.gr = 1;   // gain et panoramique appliqués après les effets (fader automatisé)
-        tr.bus = tr.fx || tr.eqOn || tr.fader || tr.sp.active() || tr.sp.sends() || tr.stripAuto;
+        tr.ins = plugins::insertsFor(t.id);
+        tr.bus = tr.fx || tr.eqOn || tr.fader || tr.sp.active() || tr.sp.sends() || tr.stripAuto || !tr.ins.empty();
         s->tracks.push_back(tr);
         for (auto& r : t.regions)
             if (r.extra.contains("wav") && r.extra["wav"].is_string())
@@ -1206,7 +1209,11 @@ std::vector<float> Audio::renderProject(const Project& src, const RenderJob& job
     std::vector<std::shared_ptr<plug::Instance>> held;
     if (a.snap_)
         for (auto& t : a.snap_->tracks)
+        {
             if (t.plug && std::find(held.begin(), held.end(), t.plug) == held.end()) { held.push_back(t.plug); t.plug->beginExclusive(); }
+            for (auto& x : t.ins)
+                if (x.inst && std::find(held.begin(), held.end(), x.inst) == held.end()) { held.push_back(x.inst); x.inst->beginExclusive(); }
+        }
     struct Release {
         std::vector<std::shared_ptr<plug::Instance>>& h;
         ~Release() {
@@ -1783,6 +1790,25 @@ void Audio::render(float* out, uint32_t frames) {
                     chains_[size_t(t)]->setParam(-1, l.tgt.knob, autom::eval(l.lane, bEnd, tr.fx->amp.p[size_t(l.tgt.knob)]));
             }
             chains_[size_t(t)]->process(b, frames, kRate);
+        }
+        // effets insérés (console façon FL Studio) : chaîne de plug-ins, chacun dosé (son direct / traité)
+        if (!tr.ins.empty() && prt_) {
+            auto& P = (*prt_)[size_t(t)];
+            for (uint32_t i = 0; i < frames; ++i) { P.L[i] = b[2 * i]; P.R[i] = b[2 * i + 1]; }
+            for (auto& x : tr.ins) {
+                if (!x.inst) continue;
+                const float m = std::clamp(x.mix, 0.f, 1.f);
+                if (m < 0.999f) { std::copy_n(P.L.begin(), frames, P.dL.begin()); std::copy_n(P.R.begin(), frames, P.dR.begin()); }
+                x.inst->process(nullptr, 0, P.L.data(), P.R.data(), frames, offline_, &ptp);
+                for (uint32_t i = 0; i < frames; ++i) {
+                    float l = P.L[i], r = P.R[i];
+                    if (!std::isfinite(l) || !std::isfinite(r)) { l = r = 0; }   // effet défaillant : pas de NaN
+                    if (m < 0.999f) { l = P.dL[i] + (l - P.dL[i]) * m; r = P.dR[i] + (r - P.dR[i]) * m; }
+                    P.L[i] = l;
+                    P.R[i] = r;
+                }
+            }
+            for (uint32_t i = 0; i < frames; ++i) { b[2 * i] = P.L[i]; b[2 * i + 1] = P.R[i]; }
         }
         if (tr.fader) {
             // rampe linéaire par segment entre les valeurs de début et de fin (pas de saut audible)

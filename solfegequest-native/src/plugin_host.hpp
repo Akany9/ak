@@ -16,7 +16,8 @@
 
 namespace sq::plug {
 
-enum class Format : uint8_t { Clap, Vst3, App };   // App : application autonome (.exe) intégrée dans une fenêtre
+enum class Format : uint8_t { Clap, Vst3, App, Builtin };   // App : application autonome (.exe) intégrée dans une fenêtre ;
+                                                            // Builtin : instrument ou effet intégré (builtin_plugins.hpp)
 
 struct Info {
     Format fmt = Format::Clap;

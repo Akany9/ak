@@ -235,6 +235,14 @@ void App::smartPanel() {
         ImGui::Spacing();
         ImGui::Separator();
     }
+    // effets insérés (VST3 / CLAP / intégrés) : chaîne de 10 emplacements, façon console FL Studio
+    if (const Track* T2 = doc.P.track(tid)) {
+        plugins::insertsPanel(*this, *T2);
+        ImGui::Spacing();
+        ImGui::Separator();
+    }
+    T = P.track(tid);
+    if (!T) return;
 
     // valeurs courantes
     json p = T->extra.contains("p") && T->extra["p"].is_object() ? T->extra["p"] : json::object();

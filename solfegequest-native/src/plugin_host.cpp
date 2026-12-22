@@ -1,5 +1,6 @@
 // Hôte de plug-ins CLAP et VST3 (voir plugin_host.hpp).
 #include "plugin_host.hpp"
+#include "builtin_plugins.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -181,10 +182,10 @@ const clap_plugin_entry* clapEntry(const std::shared_ptr<Lib>& L, const std::str
 }  // namespace
 
 // ======================================================================== clés, base64
-const char* formatName(Format f) { return f == Format::Clap ? "CLAP" : f == Format::Vst3 ? "VST3" : "Application"; }
+const char* formatName(Format f) { return f == Format::Clap ? "CLAP" : f == Format::Vst3 ? "VST3" : f == Format::Builtin ? "Intégré" : "Application"; }
 
 std::string key(const Info& i) {
-    const char* f = i.fmt == Format::Clap ? "clap" : i.fmt == Format::Vst3 ? "vst3" : "app";
+    const char* f = i.fmt == Format::Clap ? "clap" : i.fmt == Format::Vst3 ? "vst3" : i.fmt == Format::Builtin ? "int" : "app";
     return std::string("plug:") + f + "|" + i.id + "|" + i.path;
 }
 bool isPluginKey(const std::string& s) { return s.rfind("plug:", 0) == 0; }
@@ -195,7 +196,7 @@ bool parseKey(const std::string& s, Info* out) {
     size_t b = s.find('|', a + 1);
     if (b == std::string::npos) return false;
     std::string f = s.substr(5, a - 5);
-    out->fmt = f == "clap" ? Format::Clap : f == "vst3" ? Format::Vst3 : Format::App;
+    out->fmt = f == "clap" ? Format::Clap : f == "vst3" ? Format::Vst3 : f == "int" ? Format::Builtin : Format::App;
     out->id = s.substr(a + 1, b - a - 1);
     out->path = s.substr(b + 1);
     if (out->name.empty()) out->name = pathStr(u8path(out->path).stem());
@@ -1732,6 +1733,7 @@ std::unique_ptr<Instance> load(const Info& i, std::string* err) {
         if (!v->init(i)) { if (err) *err = v->error(); return nullptr; }
         return v;
     }
+    if (i.fmt == Format::Builtin) return builtin::create(i, err);
     if (err) *err = "les applications autonomes ne se chargent pas comme plug-in";
     return nullptr;
 }

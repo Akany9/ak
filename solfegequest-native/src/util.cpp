@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <shlobj.h>
+#include <shellapi.h>
 #else
 #include <sys/stat.h>
 #endif
@@ -150,6 +151,28 @@ std::string openFileDialog(const char* title) { return fileDialog(false, title, 
 std::string openFileDialogOf(const char* title, const char* kind) { return fileDialog(false, title, "", kind); }
 std::string saveFileDialogOf(const char* title, const std::string& suggested, const char* kind) { return fileDialog(true, title, suggested, kind); }
 std::string saveFileDialog(const char* title, const std::string& suggested) { return fileDialog(true, title, suggested); }
+std::string pickFolderDialog(const char* title) {
+    std::wstring t = widen(title);
+    BROWSEINFOW bi{};
+    bi.hwndOwner = GetActiveWindow();
+    bi.lpszTitle = t.c_str();
+    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_EDITBOX;
+    PIDLIST_ABSOLUTE id = SHBrowseForFolderW(&bi);
+    if (!id) return {};
+    wchar_t buf[MAX_PATH * 4] = {};
+    BOOL ok = SHGetPathFromIDListEx(id, buf, MAX_PATH * 4, GPFIDL_DEFAULT);
+    CoTaskMemFree(id);
+    return ok ? narrow(buf) : std::string();
+}
+void revealInFileManager(const std::string& path) {
+    DWORD at = GetFileAttributesW(widen(path).c_str());
+    if (at != INVALID_FILE_ATTRIBUTES && (at & FILE_ATTRIBUTE_DIRECTORY) && path.size() > 5 && path.substr(path.size() - 5) != ".vst3")
+        ShellExecuteW(nullptr, L"open", widen(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    else {
+        std::wstring args = L"/select,\"" + widen(path) + L"\"";
+        ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(), nullptr, SW_SHOWNORMAL);
+    }
+}
 void messageBox(const std::string& text, bool error) {
     MessageBoxW(GetActiveWindow(), widen(text).c_str(), L"Music Learning", MB_OK | (error ? MB_ICONERROR : MB_ICONINFORMATION));
 }
@@ -183,6 +206,19 @@ std::string saveFileDialog(const char* title, const std::string& suggested) {
     return runZenity(std::string("--save --confirm-overwrite --title=\"") + title + "\" --filename=\"" + suggested + "\"");
 }
 void messageBox(const std::string& text, bool) { std::fprintf(stderr, "%s\n", text.c_str()); }
+std::string pickFolderDialog(const char* title) { return runZenity(std::string("--directory --title=\"") + title + "\""); }
+void revealInFileManager(const std::string& path) {
+    struct stat st{};
+    std::string dir = path;
+    if (stat(path.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+        auto k = path.find_last_of('/');
+        dir = k == std::string::npos ? "." : path.substr(0, k);
+    }
+    std::string q;
+    for (char c : dir) { if (c == '\'') q += "'\\''"; else q += c; }
+    std::string cmd = "xdg-open '" + q + "' >/dev/null 2>&1 &";
+    if (std::system(cmd.c_str()) != 0) std::fprintf(stderr, "xdg-open : échec\n");
+}
 #endif
 
 const char* const* frenchSteps() {

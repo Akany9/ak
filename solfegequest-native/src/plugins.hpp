@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace sq {
 class App;
@@ -26,7 +27,14 @@ void libraryRows(App& a, const std::function<bool(const std::string&)>& match); 
 void smartPanel(App& a, const Track& t);                        // Smart Controls d'une piste plug-in
 void testAction(App& a, const std::string& k, const std::string& v);   // SQ_TEST : plugadd=<fichier>, plugui=1
 
+void insertsPanel(App& a, const Track& t);                      // effets de la piste (10 emplacements, façon console FL)
+void windows(App& a);                                           // fenêtres ImGui : réglages des plug-ins intégrés, gestionnaire
+void openManager();                                             // Gestionnaire de plug-ins (dossiers, chemins, analyse, .exe)
+int insertCount(const Track& t);                                // emplacements occupés
+
 // ---- tout fil (sous verrou) : instance d'une piste, lue par Audio::update
 std::shared_ptr<plug::Instance> forTrack(const std::string& trackId);
+struct InsertRt { std::shared_ptr<plug::Instance> inst; float mix = 1; };
+std::vector<InsertRt> insertsFor(const std::string& trackId);   // effets actifs, dans l'ordre de la chaîne
 
 }  // namespace sq::plugins

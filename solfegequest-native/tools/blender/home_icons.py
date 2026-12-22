@@ -941,55 +941,112 @@ def _pill(name, cx, cz, hy, hz, depth, m, n=2.8, dome=0.0, side=1, flare=0.06, b
     return o
 
 
-def m_ch_oreille():        # casque circum-auriculaire bleu ciel (coques alu, coussins et arceau en maille), sans logo
+def knit_mat(name, color, scale=420.0, strength=0.35):
+    """maille tricotée : deux trames d'ondes croisées (coordonnées objet) → relief et légère variation de teinte"""
+    m = mat(name, color, rough=0.92)
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    w1 = nt.nodes.new("ShaderNodeTexWave")
+    w2 = nt.nodes.new("ShaderNodeTexWave")
+    w2.bands_direction = "Y"
+    w1.bands_direction = "Z"
+    for w in (w1, w2):
+        w.inputs["Scale"].default_value = scale
+        w.inputs["Distortion"].default_value = 0.6
+        w.inputs["Detail"].default_value = 1.0
+        nt.links.new(tc.outputs["Object"], w.inputs["Vector"])
+    mul = nt.nodes.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    nt.links.new(w1.outputs["Fac"], mul.inputs[0])
+    nt.links.new(w2.outputs["Fac"], mul.inputs[1])
+    bp = nt.nodes.new("ShaderNodeBump")
+    bp.inputs["Strength"].default_value = strength
+    bp.inputs["Distance"].default_value = 0.01
+    nt.links.new(mul.outputs[0], bp.inputs["Height"])
+    nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+    mix = nt.nodes.new("ShaderNodeMixRGB")
+    mix.inputs["Color1"].default_value = (*[c * 0.62 for c in color], 1)
+    mix.inputs["Color2"].default_value = (*color, 1)
+    nt.links.new(mul.outputs[0], mix.inputs["Fac"])
+    nt.links.new(mix.outputs[0], b.inputs["Base Color"])
+    return m
+
+
+def _about_y(objs, pivot, ang):
+    """fait pivoter des objets autour d'un axe y passant par `pivot` (angle en degrés)"""
+    a = math.radians(ang)
+    for o in objs:
+        x, y, z = o.location
+        dx, dz = x - pivot[0], z - pivot[2]
+        o.location = (pivot[0] + dx * math.cos(a) + dz * math.sin(a), y, pivot[2] - dx * math.sin(a) + dz * math.cos(a))
+        o.rotation_euler[1] += a
+
+
+def m_ch_oreille():        # casque circum-auriculaire bleu ciel, aux cotes du plan (1 unité = 100 mm), sans logo
     alu = bump(mat("alu", (0.50, 0.66, 0.78), metal=1.0, rough=0.36), scale=600, strength=0.03, detail=4)
-    knit = bump(mat("knit", (0.36, 0.47, 0.54), rough=0.9), scale=520, strength=1.0, detail=4, voronoi=True)
-    rub = mat("rubber", (0.26, 0.35, 0.42), rough=0.55)
-    inner = mat("inner", (0.12, 0.16, 0.19), rough=0.9)
-    X, Z = 0.50, 0.55
+    knit = knit_mat("knit", (0.40, 0.52, 0.60))
+    knitD = knit_mat("knitD", (0.16, 0.21, 0.25))
+    rub = mat("rubber", (0.30, 0.40, 0.47), rough=0.55)
+    inner = mat("inner", (0.10, 0.13, 0.15), rough=0.9)
+    HX, HZ = 0.80, 0.93           # charnières (haut des coques), d'après la vue de face
+    TILT = 20                     # les coques au repos rentrent vers le bas
     for sx in (-1, 1):
-        _pill("cup%d" % sx, sx * (X + 0.05), Z, 0.27, 0.31, 0.17, alu, dome=0.04, side=sx, bev=0.06, seg=8)
-        _pill("cush%d" % sx, sx * (X - 0.13), Z, 0.255, 0.29, 0.20, knit, side=-sx, flare=0.05, bev=0.08, seg=8)
-        _pill("rec%d" % sx, sx * (X - 0.235), Z, 0.12, 0.17, 0.02, inner, side=-sx, flare=0.0, bev=0.008, seg=2)
-        # tige courte en acier et bague
-        cyl((sx * (X + 0.05), 0, Z + 0.37), 0.022, 0.13, M["chrome"], seg=24)
-        cyl((sx * (X + 0.05), 0, Z + 0.315), 0.034, 0.03, M["chrome"], seg=24)
-    # couronne crantée et bouton sur la coque droite
-    cx = X + 0.06
-    cyl((cx, -0.12, Z + 0.305), 0.045, 0.05, alu, seg=40, bev=0.006)
-    for k in range(20):
-        a = math.radians(k * 18)
-        box((cx + 0.046 * math.cos(a), -0.12 + 0.046 * math.sin(a), Z + 0.305), (0.005, 0.005, 0.035), alu, bev=0)
-    box((cx, 0.13, Z + 0.30), (0.05, 0.11, 0.025), alu, bev=0.01)
-    # arceau : bras unique au-dessus de chaque tige, puis fourche en Y dont les deux branches portent la maille
-    R, C, V = X + 0.05, Z + 0.43, 0.56
+        objs = []
+        cz = HZ - 0.47            # centre de la coque (hauteur 87 mm, profondeur 84 mm)
+        objs.append(_pill("cup%d" % sx, sx * (HX + 0.02), cz, 0.42, 0.44, 0.17, alu, n=3.0, dome=0.05, side=sx, flare=0.04, bev=0.07, seg=8))
+        objs.append(_pill("cush%d" % sx, sx * (HX - 0.19), cz, 0.40, 0.42, 0.24, knit, n=3.0, side=-sx, flare=0.04, bev=0.11, seg=10))
+        objs.append(_pill("rec%d" % sx, sx * (HX - 0.30), cz, 0.20, 0.27, 0.03, knitD, n=2.6, side=-sx, flare=0.0, bev=0.015, seg=3))
+        t = torus((sx * (HX - 0.31), 0, cz), 0.24, 0.03, knit, rot=(0, 90, 0))
+        t.scale = (1, 1, 1.28)
+        objs.append(t)
+        # micro-perforations (fentes) en haut et en bas de la coque
+        objs.append(box((sx * (HX + 0.02), 0.22, cz + 0.445), (0.03, 0.07, 0.02), inner, bev=0.008))
+        objs.append(box((sx * (HX + 0.02), -0.02, cz - 0.455), (0.03, 0.07, 0.02), inner, bev=0.008))
+        if sx > 0:   # couronne crantée (avant) et bouton oblong (arrière)
+            cr = cyl((HX + 0.02, -0.22, cz + 0.455), 0.065, 0.05, alu, seg=48, bev=0.008)
+            objs.append(cr)
+            for k in range(24):
+                a = math.radians(k * 15)
+                objs.append(box((HX + 0.02 + 0.066 * math.cos(a), -0.22 + 0.066 * math.sin(a), cz + 0.455), (0.006, 0.006, 0.04), alu, bev=0))
+            objs.append(box((HX + 0.02, 0.10, cz + 0.45), (0.06, 0.13, 0.03), alu, bev=0.014))
+        # rotule et tige en acier
+        objs.append(cyl((sx * (HX + 0.02), 0, HZ + 0.005), 0.05, 0.04, M["chrome"], seg=32))
+        _about_y(objs, (sx * HX, 0, HZ), sx * TILT)
+        cyl((sx * HX, 0, HZ + 0.06), 0.028, 0.11, M["chrome"], seg=24)
+        cyl((sx * HX, 0, HZ + 0.125), 0.05, 0.03, rub, seg=32)
+    # arceau : superellipse (largeur hors tout 168,6 mm, hauteur 187,3 mm), fourche en Y de 40 mm
+    R, C, V, n = HX + 0.02, HZ + 0.12, 1.873 - (HZ + 0.12) - 0.03, 2.6
     def P(t):
-        return R * math.cos(math.radians(t)), C + V * math.sin(math.radians(t))
+        c, s_ = math.cos(math.radians(t)), math.sin(math.radians(t))
+        return math.copysign(abs(c) ** (2 / n), c) * R, C + abs(s_) ** (2 / n) * V
     def off(t):
         u = min(t, 180 - t)
-        k = max(0.0, min(1.0, (u - 6) / 22))
-        return 0.13 * (k * k * (3 - 2 * k))
+        k = max(0.0, min(1.0, (u - 2) / 16))
+        return 0.20 * (k * k * (3 - 2 * k))
     for sg in (-1, 1):
         pts = []
-        for t in range(0, 181, 2):
+        for t in range(0, 181, 1):
             x, z = P(t)
             pts.append((x, sg * off(t), z))
-        tube("rail%d" % sg, pts, 0.03, rub)
+        tube("rail%d" % sg, pts, 0.032, rub)
     vs, fs = [], []
-    ts = list(range(22, 159, 2))
+    ts = list(range(10, 171, 2))
     for i, t in enumerate(ts):
         x, z = P(t)
-        k = 0.985
-        w = max(0.0, off(t) - 0.02)
+        w = max(0.0, off(t) - 0.01)
+        k = 0.99
         vs += [(x * k, -w, C + (z - C) * k), (x * k, w, C + (z - C) * k)]
         if i:
-            j = 2 * i
-            fs.append((j - 2, j - 1, j + 1, j))
+            jj = 2 * i
+            fs.append((jj - 2, jj - 1, jj + 1, jj))
     me = bpy.data.meshes.new("canopy")
     me.from_pydata(vs, [], fs)
     o = bpy.data.objects.new("canopy", me)
     bpy.context.scene.collection.objects.link(o)
-    o.modifiers.new("s", "SOLIDIFY").thickness = 0.025
+    sd = o.modifiers.new("s", "SOLIDIFY")
+    sd.thickness = 0.035
+    sd.offset = 0.0
     for pl in me.polygons:
         pl.use_smooth = True
     me.materials.append(knit)
@@ -1010,7 +1067,7 @@ VIEW = {
     "instruments": (20, 24), "pedalier": (22, 36), "enregistreur": (20, 18), "boite": (18, 38), "console": (14, 40),
     "pistes": (14, 44), "pianoroll": (16, 44), "partition": (14, 34), "mixeur": (12, 44), "accords": (10, 40),
     "ch_bases": (18, 10), "ch_rythme": (16, 10), "ch_mesure": (18, 10), "ch_alter": (20, 12), "ch_gammes": (14, 40),
-    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (16, 8),
+    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (18, 24),
 }
 EXPOSURE = {"ch_oreille": -0.3, "partitions": 0.0, "partition": 0.05, "cours": 0.1, "exercices": 0.15}
 ACCENT = {

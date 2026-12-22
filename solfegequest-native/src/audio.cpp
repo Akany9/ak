@@ -12,6 +12,7 @@
 #endif
 
 #include "audio.hpp"
+#include "core/pedal.hpp"
 #include "core/glide.hpp"
 
 #include <algorithm>
@@ -1182,10 +1183,23 @@ void Audio::update(const Project& p) {
                 }
         const Instrument* in = catalog().inst(t.inst);
         if (in && !in->pack.empty()) bank().want(in->pack);
+        int pedSus = pedal::Off;
+        bool pedSoft = false;
+        if (t.extra.contains("pedal") && t.extra["pedal"].is_object()) {
+            pedSus = std::clamp(t.extra["pedal"].value("sus", 0), 0, 3);
+            pedSoft = t.extra["pedal"].value("soft", false);
+        }
         for (auto& r : t.regions) {
             end = std::max(end, r.s + r.len);
             double inner = r.loop && r.ll > 0.01 ? r.ll : r.len;
-            const std::vector<Note> rn = regionNotes(p, r);
+            std::vector<Note> rn = regionNotes(p, r);
+            // pédales de piano de la piste : sustain (notes prolongées jusqu'au relevé) et una corda (nuance adoucie)
+            if (pedSus != pedal::Off) {
+                double inner0 = r.loop && r.ll > 0.01 ? std::min(r.ll, r.len) : r.len;
+                pedal::applySustain(rn, pedSus, p.barBeats(), inner0);
+            }
+            if (pedSoft)
+                for (auto& n : rn) n.v = pedal::softVelocity(n.v);
             const int hand = montage::handMode(t);   // clé de Sol / clé de Fa seule (solo par portée)
             const bool pitched = !isDrummer(r) && !(in && in->drum);   // calques de réglage : pas de transposition des percussions
             for (double off = 0; off < r.len - 1e-9; off += inner) {

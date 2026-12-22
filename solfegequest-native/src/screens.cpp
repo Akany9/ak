@@ -1313,13 +1313,15 @@ void App::homeScreen() {
     const float barH = 38 * s;
     {
         const float lg = 30 * s;
-        // marque Bauhaus : cercle, carré et triangle dans une tuile sombre
+        // marque : l'icône de l'application (piano à queue) ; à défaut, cercle, carré et triangle dans une tuile sombre
         ImVec2 la(X0, std::round(y + (barH - lg) / 2));
-        dl->AddRectFilled(la, ImVec2(la.x + lg, la.y + lg), IM_COL32(18, 16, 15, 255), 8 * s);
-        dl->AddCircleFilled(ImVec2(la.x + lg * 0.34f, la.y + lg * 0.36f), lg * 0.17f, col::rgb(232, 176, 60), 24);
-        dl->AddRectFilled(ImVec2(la.x + lg * 0.56f, la.y + lg * 0.2f), ImVec2(la.x + lg * 0.82f, la.y + lg * 0.46f), col::rgb(226, 72, 86));
-        dl->AddTriangleFilled(ImVec2(la.x + lg * 0.2f, la.y + lg * 0.82f), ImVec2(la.x + lg * 0.5f, la.y + lg * 0.56f), ImVec2(la.x + lg * 0.8f, la.y + lg * 0.82f),
-                              col::rgb(80, 120, 230));
+        if (!art::drawLogo(dl, ImVec2(la.x - 3 * s, la.y - 3 * s), lg + 6 * s)) {
+            dl->AddRectFilled(la, ImVec2(la.x + lg, la.y + lg), IM_COL32(18, 16, 15, 255), 8 * s);
+            dl->AddCircleFilled(ImVec2(la.x + lg * 0.34f, la.y + lg * 0.36f), lg * 0.17f, col::rgb(232, 176, 60), 24);
+            dl->AddRectFilled(ImVec2(la.x + lg * 0.56f, la.y + lg * 0.2f), ImVec2(la.x + lg * 0.82f, la.y + lg * 0.46f), col::rgb(226, 72, 86));
+            dl->AddTriangleFilled(ImVec2(la.x + lg * 0.2f, la.y + lg * 0.82f), ImVec2(la.x + lg * 0.5f, la.y + lg * 0.56f), ImVec2(la.x + lg * 0.8f, la.y + lg * 0.82f),
+                                  col::rgb(80, 120, 230));
+        }
         float fs = bf->FontSize * 1.12f;
         sharpText(dl, bf, fs, ImVec2(la.x + lg + 10 * s, std::round(y + (barH - fs) / 2 - 1)), col::ink, "Music Learning");
     }

@@ -14,6 +14,7 @@
 #define SQ_RES_EDU 109
 #define SQ_RES_INSTART 110
 #define SQ_RES_HOMEART 111
+#define SQ_RES_LOGO 112
 
 #define SQ_VERSION_STR "1.7.0"
 #define SQ_VERSION_RC 1, 7, 0, 0

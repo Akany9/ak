@@ -715,6 +715,11 @@ bool drawHome(ImDrawList* dl, Home h, ImVec2 a, float size, ImU32 tint) {
     return drawCell(dl, loadAtlas(A, Asset::HomeArt), int(h), a, size, 1.f, 0, tint);
 }
 
+bool drawLogo(ImDrawList* dl, ImVec2 a, float size, ImU32 tint) {
+    static Atlas A;
+    return drawCell(dl, loadAtlas(A, Asset::Logo), 0, a, size, 1.f, 0, tint);
+}
+
 Home chapterArt(int i) {
     static const Home k[] = {Home::ChBases, Home::ChRythme, Home::ChMesure, Home::ChAlter, Home::ChGammes, Home::ChInter,
                              Home::ChHarm, Home::ChNuances, Home::Partition, Home::ChOreille, Home::Instruments};

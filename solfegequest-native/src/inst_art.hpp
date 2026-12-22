@@ -38,5 +38,7 @@ enum class Home {
 Home chapterArt(int i);
 // faux si l'atlas est absent (l'appelant dessine alors l'icône vectorielle)
 bool drawHome(ImDrawList* dl, Home h, ImVec2 a, float size, ImU32 tint = IM_COL32_WHITE);
+// icône de l'application (piano à queue, tools/blender/app_icon.py → assets/logo.bin) ; faux si absente
+bool drawLogo(ImDrawList* dl, ImVec2 a, float size, ImU32 tint = IM_COL32_WHITE);
 
 }  // namespace sq::art

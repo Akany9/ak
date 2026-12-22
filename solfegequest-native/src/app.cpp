@@ -307,6 +307,7 @@ void App::frame() {
             setTitle(t.c_str());
         }
     }
+    drawSplash();   // écran de chargement par-dessus tout (premières secondes)
 }
 
 float& screenScale(int m) { return gScale[std::clamp(m, 0, 3)]; }

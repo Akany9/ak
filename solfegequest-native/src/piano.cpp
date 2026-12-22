@@ -13,6 +13,7 @@
 #include "midi_out.hpp"
 #include "midi_file_ui.hpp"
 #include "notation.hpp"
+#include "core/pedal.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
 #include "util.hpp"
@@ -44,12 +45,18 @@ void App::pianoPress(int midi, bool on) {
         if (doc.P.tracks[i].id == doc.selTrack) ti = int(i);
     if (on) {
         if (it != piano.held.end()) return;
+        // corde encore tenue par une pédale : on la relâche avant de la rejouer
+        if (auto su = std::find(piano.sustained.begin(), piano.sustained.end(), midi); su != piano.sustained.end()) {
+            piano.sustained.erase(su);
+            pianoRelease(midi);
+        }
         piano.held.push_back(midi);
+        const int vel = piano.pedal[0] ? pedal::softVelocity(piano.vel) : piano.vel;   // una corda
         midiFileStudentKey(midi, true);
-        montage_ui::recNote(*this, midi, piano.vel, true);   // overdub en cours : la note est enregistrée
+        montage_ui::recNote(*this, midi, vel, true);   // overdub en cours : la note est enregistrée
         auto& mo = midiOut();
-        if (mo.internalEnabled()) audio().liveOn(inst, midi, piano.vel, ti);
-        if (mo.externalEnabled()) mo.port.sendNoteOn(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)), uint8_t(std::clamp(piano.vel, 1, 127)));
+        if (mo.internalEnabled()) audio().liveOn(inst, midi, vel, ti);
+        if (mo.externalEnabled()) mo.port.sendNoteOn(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)), uint8_t(std::clamp(vel, 1, 127)));
         // saisie pas à pas : la note est écrite à la position courante (les notes simultanées forment un accord)
         if (piano.step && !doc.selRegion.empty()) {
             Region* r = doc.P.region(doc.selRegion);
@@ -68,15 +75,45 @@ void App::pianoPress(int midi, bool on) {
         if (it == piano.held.end()) return;
         piano.held.erase(it);
         midiFileStudentKey(midi, false);
-        montage_ui::recNote(*this, midi, 0, false);
-        audio().liveOff(midi);   // sans effet si la note n'a pas été jouée en interne
-        auto& mo = midiOut();
-        if (mo.port.isOpen()) mo.port.sendNoteOff(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)));
+        const bool bySost = piano.pedal[1] && std::find(piano.sostenuto.begin(), piano.sostenuto.end(), midi) != piano.sostenuto.end();
+        if (piano.pedal[2] || bySost) {   // pédale enfoncée : la note continue de sonner
+            if (std::find(piano.sustained.begin(), piano.sustained.end(), midi) == piano.sustained.end()) piano.sustained.push_back(midi);
+        } else
+            pianoRelease(midi);
         if (piano.held.empty() && piano.chordAdded) {  // accord terminé : on avance d'une durée
             piano.chordAdded = false;
             piano.stepPos += ed.noteLen;
         }
     }
+}
+
+void App::pianoRelease(int midi) {
+    montage_ui::recNote(*this, midi, 0, false);   // enregistrement : la note dure jusqu'au relevé de la pédale
+    audio().liveOff(midi);   // sans effet si la note n'a pas été jouée en interne
+    auto& mo = midiOut();
+    if (mo.port.isOpen()) mo.port.sendNoteOff(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)));
+}
+
+void App::pianoPedal(int which, bool down) {
+    if (which < 0 || which > 2 || piano.pedal[which] == down) return;
+    piano.pedal[which] = down;
+    auto& mo = midiOut();   // contrôleurs MIDI : 67 una corda, 66 sostenuto, 64 sustain
+    static const uint8_t cc[3] = {67, 66, 64};
+    if (mo.externalEnabled()) mo.port.sendControlChange(uint8_t(mo.channel), cc[which], down ? 127 : 0);
+    if (which == 1) {   // sostenuto : saisit les notes enfoncées à cet instant
+        piano.sostenuto = down ? piano.held : std::vector<int>{};
+        if (down)
+            for (int m : piano.sustained) piano.sostenuto.push_back(m);
+    }
+    if (down || which == 0) return;
+    // pédale relevée : les notes qui ne sont plus tenues par rien s'éteignent
+    std::vector<int> keep;
+    for (int m : piano.sustained) {
+        bool bySost = piano.pedal[1] && std::find(piano.sostenuto.begin(), piano.sostenuto.end(), m) != piano.sostenuto.end();
+        if (piano.pedal[2] || bySost) keep.push_back(m);
+        else pianoRelease(m);
+    }
+    piano.sustained = keep;
 }
 
 bool App::pianoKey(ImGuiKey k, bool down, bool mods) {
@@ -97,13 +134,14 @@ bool App::pianoKey(ImGuiKey k, bool down, bool mods) {
 void App::pianoWindow() {
     if (!piano.open) {
         for (int m : std::vector<int>(piano.held)) pianoPress(m, false);
+        for (int k = 0; k < 3; ++k) { piano.pedalLatch[k] = false; pianoPedal(k, false); }
         return;
     }
     float s = theme().scale;
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowSize(ImVec2(std::min(980 * s, vp->WorkSize.x * 0.9f), 236 * s), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(std::min(980 * s, vp->WorkSize.x * 0.9f), 290 * s), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x / 2, vp->WorkPos.y + vp->WorkSize.y - 24 * s), ImGuiCond_FirstUseEver, ImVec2(0.5f, 1));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(420 * s, 170 * s), ImVec2(FLT_MAX, 420 * s));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(420 * s, 230 * s), ImVec2(FLT_MAX, 460 * s));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
@@ -258,8 +296,9 @@ void App::pianoWindow() {
         }
     }
 
-    // ---- touches
-    float kx0 = a.x + 12 * s + staffW + 10 * s, kx1 = b.x - 12 * s, ky0 = ry + hh + (piano.step ? 22 : 10) * s, ky1 = b.y - 12 * s;
+    // ---- touches (au-dessus de la lyre et de ses trois pédales)
+    const float pedH = 56 * s;
+    float kx0 = a.x + 12 * s + staffW + 10 * s, kx1 = b.x - 12 * s, ky0 = ry + hh + (piano.step ? 22 : 10) * s, ky1 = b.y - 12 * s - pedH;
     float wkW = std::clamp((kx1 - kx0) / 21.f, 22 * s, 40 * s);
     int nWhite = std::max(7, int((kx1 - kx0) / wkW));
     wkW = (kx1 - kx0) / nWhite;
@@ -339,6 +378,62 @@ void App::pianoWindow() {
     if (!ImGui::IsItemActive() && piano.mouseNote >= 0) {
         pianoPress(piano.mouseNote, false);
         piano.mouseNote = -1;
+    }
+
+    // ---- lyre et pédales (laiton) : una corda, sostenuto, sustain — clic maintenu = enfoncée, clic droit = verrouillée,
+    // touche Tab maintenue = sustain ; une pédale MIDI branchée (CC 64) agit aussi
+    {
+        static const char* kName[3] = {"una corda", "sostenuto", "sustain"};
+        static const char* kTip[3] = {"Pédale douce (una corda) : son plus feutré, nuance adoucie",
+                                      "Sostenuto : prolonge seulement les notes enfoncées au moment où on l'appuie",
+                                      "Sustain (forte) : les notes continuent de sonner après le relâchement des touches (Tab)"};
+        const float cx = (kx0 + kx1) / 2, py0 = ky1 + 8 * s, py1 = b.y - 12 * s;
+        const float pw = 36 * s, gap = 74 * s;
+        // lyre : planche de laque noire et montants
+        dl->AddRectFilled(ImVec2(cx - gap * 1.5f - 20 * s, py0 + 2 * s), ImVec2(cx + gap * 1.5f + 20 * s, py1 - 2 * s), IM_COL32(12, 12, 14, 235), 8 * s);
+        dl->AddRectFilledMultiColor(ImVec2(cx - gap * 1.5f - 18 * s, py0 + 3 * s), ImVec2(cx + gap * 1.5f + 18 * s, py0 + 10 * s), IM_COL32(255, 255, 255, 28),
+                                    IM_COL32(255, 255, 255, 28), IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 0));
+        for (float dx : {-gap * 1.5f - 6 * s, gap * 1.5f + 6 * s})
+            dl->AddRectFilled(ImVec2(cx + dx - 3 * s, ky1 + 2 * s), ImVec2(cx + dx + 3 * s, py0 + 4 * s), IM_COL32(18, 18, 20, 255), 2 * s);
+        // Tab réservée à la pédale tant que le piano est ouvert (sinon la navigation au clavier la prend)
+        const ImGuiID tabOwner = ImGui::GetID("##pedaltab");
+        bool tab = false;
+        if (!ImGui::GetIO().WantTextInput) {
+            ImGui::SetKeyOwner(ImGuiKey_Tab, tabOwner);
+            tab = ImGui::IsKeyDown(ImGuiKey_Tab, tabOwner);
+        }
+        ImFont* sf3 = theme().f.small;
+        std::string active;
+        for (int k = 0; k < 3; ++k) {
+            const float x = cx + (k - 1) * gap;
+            ImGui::SetCursorScreenPos(ImVec2(x - pw / 2 - 8 * s, py0));
+            ImGui::PushID(k);
+            ImGui::InvisibleButton("##pedal", ImVec2(pw + 16 * s, py1 - py0));
+            const bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) piano.pedalLatch[k] = !piano.pedalLatch[k];
+            if (hov) ImGui::SetTooltip("%s\nClic maintenu : enfoncer · clic droit : verrouiller%s", kTip[k], piano.pedalLatch[k] ? " (verrouillée)" : "");
+            ImGui::PopID();
+            const bool down = act || piano.pedalLatch[k] || (k == 2 && tab);
+            pianoPedal(k, down);
+            // pédale : languette de laiton qui s'enfonce (plus courte, plus sombre)
+            const float top = py0 + (down ? 9 : 5) * s, bot = py1 - (down ? 6 : 4) * s;
+            ImVec2 p0(x - pw / 2, top), p1(x + pw / 2, bot);
+            dl->AddRectFilled(ImVec2(p0.x + 1 * s, p0.y + 3 * s), ImVec2(p1.x + 1 * s, p1.y + 3 * s), IM_COL32(0, 0, 0, 120), 7 * s);   // ombre
+            gradientRect(dl, p0, p1, down ? IM_COL32(176, 128, 52, 255) : IM_COL32(246, 210, 128, 255), down ? IM_COL32(110, 74, 24, 255) : IM_COL32(178, 128, 46, 255),
+                         7 * s);
+            dl->AddRectFilled(ImVec2(p0.x + 4 * s, p0.y + 2 * s), ImVec2(p1.x - 4 * s, p0.y + 7 * s), IM_COL32(255, 248, 220, down ? 40 : 110), 4 * s);   // reflet
+            dl->AddRect(p0, p1, IM_COL32(80, 52, 14, 255), 7 * s);
+            if (piano.pedalLatch[k]) dl->AddCircleFilled(ImVec2(x, p1.y - 6 * s), 2.5f * s, IM_COL32(255, 90, 60, 255));
+            if (down) active += std::string(active.empty() ? "" : " · ") + kName[k];
+        }
+        // pédales enfoncées, écrites à droite de la lyre
+        {
+            std::string t = active.empty() ? "Pédales relevées" : active;
+            ImVec2 ts = sf3->CalcTextSizeA(sf3->FontSize, FLT_MAX, 0, t.c_str());
+            dl->AddText(sf3, sf3->FontSize, ImVec2(std::round(cx + gap * 1.5f + 30 * s), std::round((py0 + py1 - ts.y) / 2)),
+                        active.empty() ? IM_COL32(255, 255, 255, 90) : IM_COL32(255, 210, 130, 240), t.c_str());
+            (void)ts;
+        }
     }
 
     // ---- clavier d'ordinateur

@@ -58,6 +58,11 @@ struct PianoState {
     std::vector<int> held;    // notes tenues (souris + clavier)
     int mouseNote = -1;
     bool chordAdded = false;  // un accord est en cours de saisie
+    // pédales (0 una corda, 1 sostenuto, 2 sustain) : enfoncée par la souris / Tab, ou verrouillée (clic droit)
+    bool pedal[3] = {false, false, false};
+    bool pedalLatch[3] = {false, false, false};
+    std::vector<int> sustained;   // notes relâchées mais tenues par une pédale
+    std::vector<int> sostenuto;   // notes saisies par la sostenuto au moment où elle a été enfoncée
 };
 
 class App {
@@ -71,6 +76,10 @@ public:
     int homeCard = 0;           // accueil : filtre des tuiles (0 tout, 1 Éducation, 2 Studio, 3 Composition)
     float homeScroll = -1;      // position animée du carrousel
     bool quit = false;
+    bool splash = true;         // écran de chargement des premières secondes (coupé par les tests automatiques)
+    double splashT0 = -1;
+    double splashHold = -1;     // tests : instant figé de l'écran de chargement (s)
+    bool drawSplash();          // vrai tant qu'il est affiché
     std::string toast;
     double toastUntil = 0;
     std::function<void(const char*)> setTitle;
@@ -142,6 +151,8 @@ public:
     void studioDrums();
     void studioMidiPlayer();                  // midi_file_ui.cpp
     void pianoPress(int midi, bool on);
+    void pianoPedal(int which, bool down);   // 0 una corda, 1 sostenuto, 2 sustain
+    void pianoRelease(int midi);             // fin réelle du son d'une note (pédales relevées)
 
 private:
     void shortcuts();

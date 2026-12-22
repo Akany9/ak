@@ -16,6 +16,7 @@
 #include "skeuo.hpp"
 #include "theme.hpp"
 #include "util.hpp"
+#include "core/pedal.hpp"
 
 namespace sq {
 extern int gBrowserTab;
@@ -314,6 +315,32 @@ void App::smartPanel() {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Douceur de l'attaque : %s\nAdoucit l'entrée de chaque note (cordes, vents, pianos, synthés).\n"
                                                           "Double-clic : attaque d'origine.", sb);
             if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+        }
+        // pédales des pianos : sustain (forte) et una corda, appliquées à la lecture et à l'export
+        if (pedal::hasPedals(T->inst)) {
+            const json pd = T->extra.contains("pedal") && T->extra["pedal"].is_object() ? T->extra["pedal"] : json::object();
+            int sus = std::clamp(pd.value("sus", 0), 0, 3);
+            bool soft = pd.value("soft", false);
+            auto setPed = [&](const char* label, int nsus, bool nsoft) {
+                doc.edit(label, [&](Project& Q) {
+                    if (Track* t = Q.track(tid)) {
+                        if (nsus == 0 && !nsoft) t->extra.erase("pedal");
+                        else t->extra["pedal"] = {{"sus", nsus}, {"soft", nsoft}};
+                    }
+                });
+            };
+            ImGui::Spacing();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled(ICON_PIANO "  Pédales");
+            ImGui::SameLine(0, 8 * s);
+            ImGui::SetNextItemWidth(230 * s);
+            if (ImGui::Combo("##sus", &sus, pedal::kSustainNames, 4)) setPed("Pédale de sustain", sus, soft);
+            tooltip("Pédale de sustain (forte) : les notes résonnent jusqu'au relevé de la pédale.\n"
+                    "À chaque mesure, à chaque accord (changement de basse) ou tenue jusqu'à la fin de la région.");
+            ImGui::SameLine(0, 6 * s);
+            if (skeuo::glossButton(("unacorda" + tid).c_str(), "Una corda", soft, ImVec2(ImGui::CalcTextSize("Una corda").x + 22 * s, ImGui::GetFrameHeight()), false,
+                                   "Pédale douce (una corda) : son plus feutré, nuance adoucie"))
+                setPed("Una corda", sus, !soft);
         }
         ImGui::Spacing();
     }

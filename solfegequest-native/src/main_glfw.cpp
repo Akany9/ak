@@ -84,6 +84,9 @@ static void runTest(const std::string& script, ImVec2* hover) {
             if (const char* pn = std::getenv("SQ_PATCH"))   // son prêt à jouer (nom partiel)
                 for (auto& pt : sq::catalog().patches)
                     if (pt.name.find(pn) != std::string::npos) { sq::applyPatch(t, pt); t.inst = pt.inst; break; }
+            if (const char* pd = std::getenv("SQ_PEDAL")) t.extra["pedal"] = {{"sus", std::atoi(pd)}, {"soft", std::getenv("SQ_UNACORDA") != nullptr}};
+            if (std::getenv("SQ_STACC"))   // notes piquées (pour entendre la pédale)
+                for (auto& n : r.notes) n.d = 0.25;
             if (std::getenv("SQ_GLIDE"))   // glissement d'un ton sur la 2e moitié de chaque note
                 for (auto& n : r.notes) { n.gl = 2; n.gs = 0.4f; n.gc = 1; }
             t.regions.push_back(r);
@@ -169,6 +172,7 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "play") sq::audio().play();
         if (k == "home") a.homeCard = std::atoi(v.c_str());
         if (k == "piano") a.piano.open = true;
+        if (k == "pedal") { int w = std::atoi(v.c_str()); if (w >= 0 && w < 3) a.piano.pedalLatch[w] = true; }   // pédale verrouillée
         if (k == "edutab") a.eduTab = std::atoi(v.c_str());
         if (k == "chapter") a.eduChapter = std::atoi(v.c_str());
         if (k == "lesson") { a.eduChapter = std::atoi(v.c_str()); a.eduLesson = std::atoi(v.substr(v.find(',') + 1).c_str()); }
@@ -331,6 +335,8 @@ int main(int argc, char** argv) {
     sq::midiFileArgs(std::vector<std::string>(argv + 1, argv + std::max(1, argc)));
 
     const char* test = std::getenv("SQ_TEST");
+    a.splash = !(test || std::getenv("SQ_SHOT") || std::getenv("SQ_WAV")) || std::getenv("SQ_SPLASH");
+    if (const char* h = std::getenv("SQ_SPLASH")) a.splashHold = std::atof(h);
     const char* shot = std::getenv("SQ_SHOT");
     int frames = std::getenv("SQ_FRAMES") ? std::atoi(std::getenv("SQ_FRAMES")) : 30;
     ImVec2 hover(-1, -1);

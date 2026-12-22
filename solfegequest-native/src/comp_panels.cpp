@@ -14,6 +14,7 @@
 #include "core/accomp.hpp"
 #include "core/automation.hpp"
 #include "core/glide.hpp"
+#include "core/pedal.hpp"
 #include "core/rhythm_input.hpp"
 #include "icons.hpp"
 #include "skeuo.hpp"
@@ -553,6 +554,25 @@ void App::playlistPanel() {
                                 }
                             });
                         }
+                    ImGui::EndMenu();
+                }
+                if (pedal::hasPedals(t.inst) && ImGui::BeginMenu("Pédales du piano")) {
+                    const json pd = t.extra.contains("pedal") && t.extra["pedal"].is_object() ? t.extra["pedal"] : json::object();
+                    const int sus = std::clamp(pd.value("sus", 0), 0, 3);
+                    const bool soft = pd.value("soft", false);
+                    std::string id = t.id;
+                    auto setPed = [&](const char* label, int nsus, bool nsoft) {
+                        doc.edit(label, [id, nsus, nsoft](Project& Q) {
+                            if (Track* q = Q.track(id)) {
+                                if (nsus == 0 && !nsoft) q->extra.erase("pedal");
+                                else q->extra["pedal"] = {{"sus", nsus}, {"soft", nsoft}};
+                            }
+                        });
+                    };
+                    for (int k = 0; k < 4; ++k)
+                        if (ImGui::MenuItem(pedal::kSustainNames[k], nullptr, sus == k)) setPed("Pédale de sustain", k, soft);
+                    ImGui::Separator();
+                    if (ImGui::MenuItem("Una corda (pédale douce)", nullptr, soft)) setPed("Una corda", sus, !soft);
                     ImGui::EndMenu();
                 }
                 trackMidiMenu(*this, t.id);

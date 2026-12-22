@@ -1,0 +1,17 @@
+{
+  "_doc": "Valeurs DÉCLARÉES de wr_anim et wr_ai : aucune ne vient d'un fichier de jeu. Rechargeables à chaud (chargerDeclares, chargerPoids). Champ inconnu ou de mauvais type : fichier refusé, valeurs en cours conservées.",
+  "anim": {
+    "fondu_entree": 0.10, "_fondu_entree": "s : locomotion → action",
+    "fondu_sortie": 0.15, "fondu_sortie_min": 0.12, "fondu_sortie_max": 0.18, "_fondu_sortie": "s : action → cellule d'Animetable, borné entre min et max",
+    "fondu_boucle": 0.20, "fondu_transition": 0.15, "_fondu_boucle": "s : mêmes valeurs que reglages_declares.json (clips) de gameplay_cpp",
+    "virage_angle_min": 67, "_virage_angle_min": "° : même valeur que virageAngleMin de gameplay_cpp",
+    "pivot_angle_min": 60, "_pivot_angle_min": "° : même valeur que faceAngleMin de gameplay_cpp",
+    "appui_hauteur": 0.10, "appui_vitesse": 1.8, "appui_images_min": 3, "_appui": "détection des pieds posés : m au-dessus du point le plus bas, m/s, images. Seuils réglés sur une moitié des clips PES contre PivotInfo, vérifiés sur l'autre (wr_anim_unifier --appuis --moitie)"
+  },
+  "ia": {
+    "portee_utile": 60, "distance_contact": 12, "abri_max": 20, "allie_max": 25, "_distances": "m",
+    "fragilite": 0.6, "flanc_seul": 0.35, "tir_sans_besoin": 0.6, "avance_seul": 0.5, "_parts": "0..1, voir wr_ai.hpp",
+    "inertie": 0.10, "engagement": 0.8, "urgence": 0.6, "_stabilite": "bonus de l'action en cours ; durée minimale (s) ; suppression qui force la mise à couvert",
+    "flanqueurs_max": 0.34, "_flanqueurs_max": "part de l'escouade, au moins un agent"
+  }
+}

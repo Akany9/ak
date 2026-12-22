@@ -70,6 +70,11 @@ Commandes : `ZQSD`/`WASD` (touches physiques), souris, clic gauche tirer, clic d
 accroupi, `R` recharger, **molette : zoom continu** de la vue TPS jusqu'à la carte stratégique, `M` carte,
 `T` terraformation (vue carte), `Échap` libérer la souris.
 
+## Modules Warender (`warender/`)
+
+`wr_anim` (clips unifiés PES / MGS2 / Watch Dogs 2, graphe à trois couches) et `wr_ai` (scores d'utilité d'escouade) : modules C++20
+autonomes, à copier dans le dépôt du moteur Warender. Ils ne sont pas branchés sur le cœur de Game 1. Voir `warender/LISEZMOI.md`.
+
 ## Assets 3D (Cities: Skylines → glTF)
 
 `outils/crp2glb` convertit les paquets d'assets Cities: Skylines (`.crp`, format « Colossal Raw Package » décodé par

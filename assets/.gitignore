@@ -1,3 +1,8 @@
 *
 !LISEZMOI.md
 !.gitignore
+# modèle original (aucun contenu tiers) : versionné, sauf le .glb régénérable
+!haussmann/
+!haussmann/**
+haussmann/*.glb
+haussmann/*.blend1

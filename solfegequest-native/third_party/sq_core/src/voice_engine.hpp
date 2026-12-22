@@ -12,6 +12,19 @@
 namespace audio::engine {
 
 constexpr size_t MAX_VOICES = 64;
+
+// Jeu de l'instrumentiste (Smart Controls) appliqué aux voix échantillonnées.
+struct Expression {
+    float attackMs = 2.0f;      // montée de l'enveloppe à l'attaque
+    float releaseScale = 1.0f;  // multiplie le relâchement de la zone (pédale, résonance)
+    float vibCents = 0.0f;      // vibrato ajouté (profondeur crête, en cents), installé progressivement
+    float vibHz = 5.5f;
+    float tremDepth = 0.0f;     // trémolo d'amplitude (soufflet), 0…1
+    float tremHz = 5.0f;
+    float breath = 0.0f;        // souffle : bruit qui suit le niveau joué, 0…1
+    float musette = 0.0f;       // anches désaccordées ajoutées (mélange 0…1)
+    float musetteCents = 12.0f;
+};
 static_assert(MAX_VOICES == TELEMETRY_MAX_VOICES, "la telemetrie doit couvrir toutes les voix");
 
 class Voice {
@@ -24,27 +37,35 @@ public:
 
     void start(const bank::MappedSoundBank* bk, const bank::SampleZone* z,
                std::span<const int16_t> preload, uint8_t note,
-               double increment, float gain, double hostRate) noexcept {
+               double increment, float gain, double hostRate, float attackMs = 2.0f) noexcept {
         bank_ = bk; zone_ = z; preload_ = preload; note_ = note; inc_ = increment;
         channels_ = (z->channels == 2) ? 2 : 1;
         framesPerBlock_ = codec::FRAME_SLOTS / channels_;
         pos_ = 0.0; env_ = 0.0f; peak_ = gain;
         // Pas d'enveloppe en millisecondes reelles, independant de la frequence hote.
-        attackStep_ = gain / float(0.002 * hostRate);
+        hostRate_ = hostRate;
+        attackStep_ = gain / float(std::max(0.5, double(attackMs)) * 0.001 * hostRate);
         releaseStep_ = gain / float(double(z->releaseMs()) * 0.001 * hostRate);
         cacheValid_ = false; curBlock_ = UINT32_MAX;
         blocks_ = z->compressedFrameCount;
         stage_ = Stage::Attack; active_ = true; age_ = 0; sustainedByPedal_ = false;
     }
 
-    void release() noexcept { if (active_) { stage_ = Stage::Release; sustainedByPedal_ = false; } }
+    void release(float scale = 1.0f) noexcept {
+        if (!active_) return;
+        if (zone_ && stage_ != Stage::Release)
+            releaseStep_ = peak_ / float(double(zone_->releaseMs()) * 0.001 * hostRate_ * double(std::clamp(scale, 0.05f, 40.0f)));
+        stage_ = Stage::Release; sustainedByPedal_ = false;
+    }
     // Pédale de sustain : la voix ignore son note-off et reste tenue jusqu'au relâchement de la pédale.
     void holdByPedal() noexcept { if (active_ && stage_ != Stage::Release) sustainedByPedal_ = true; }
     bool sustainedByPedal() const noexcept { return sustainedByPedal_; }
     bool releasing() const noexcept { return stage_ == Stage::Release; }
 
     // Avance d'une frame et produit les deux canaux (mono duplique en L/R).
-    void render(float& l, float& r) noexcept {
+    // pitch : multiplicateur de hauteur instantané (vibrato) ; vibrato installé sur les 350 premières ms
+    float vibRamp() const noexcept { return std::min(1.0f, float(double(age_) / (0.35 * hostRate_))); }
+    void render(float& l, float& r, float pitch = 1.0f) noexcept {
         l = r = 0.0f;
         if (!active_ || !zone_) return;
         if (stage_ == Stage::Attack) {
@@ -59,7 +80,7 @@ public:
         const float s1 = (channels_ == 2) ? interp(1) : s0;
         l = s0 * env_;
         r = s1 * env_;
-        pos_ += inc_;
+        pos_ += inc_ * double(pitch);
         if (zone_->loopMode == 1 && zone_->loopEndFrame > zone_->loopStartFrame &&
             pos_ >= double(zone_->loopEndFrame))
             pos_ -= double(zone_->loopEndFrame - zone_->loopStartFrame);
@@ -132,7 +153,7 @@ private:
     size_t framesPerBlock_ = codec::FRAME_SLOTS;
     uint32_t blocks_ = 0;
     uint8_t note_ = 0;
-    double pos_ = 0.0, inc_ = 1.0;
+    double pos_ = 0.0, inc_ = 1.0, hostRate_ = 48000.0;
     float env_ = 0.0f, peak_ = 1.0f, attackStep_ = 1.0f, releaseStep_ = 1.0f;
     Stage stage_ = Stage::Attack;
     bool active_ = false;
@@ -153,8 +174,6 @@ public:
         if (!bank_) return;
         const bank::SampleZone* z = lookup_.find(note, vel);
         if (!z) return;
-        Voice* v = allocate();
-        if (!v) return;
         const double ratio = double(bank_->header().sampleRate) / rate_;
         const double inc = ratio * std::pow(2.0, (double(note) - double(z->rootNote)) / 12.0);
         float gain = (float(vel) / 127.0f) * (float(vel) / 127.0f);
@@ -164,14 +183,23 @@ public:
             const float t = std::clamp((float(vel) - float(z->lowVel)) / span, 0.0f, 1.0f);
             gain = 0.62f + 0.38f * t;
         }
-        v->start(bank_, z, bank_->getPreloadBuffer(*z), note, inc, gain, rate_);
+        const auto pre = bank_->getPreloadBuffer(*z);
+        if (Voice* v = allocate()) v->start(bank_, z, pre, note, inc, gain, rate_, expr_.attackMs);
+        if (expr_.musette > 0.01f)   // musette : deux anches de part et d'autre, légèrement désaccordées
+            for (float sgn : {1.0f, -1.0f})
+                if (Voice* v = allocate())
+                    v->start(bank_, z, pre, note, inc * std::pow(2.0, double(sgn * expr_.musetteCents) / 1200.0),
+                             gain * 0.55f * expr_.musette, rate_, expr_.attackMs);
     }
+
+    void setExpression(const Expression& e) noexcept { expr_ = e; }
+    const Expression& expression() const noexcept { return expr_; }
 
     void noteOff(uint8_t note) noexcept {
         for (Voice& v : voices_)
             if (v.active() && v.note() == note && !v.releasing()) {
                 if (sustainPedal_) v.holdByPedal();   // CC 64 enfoncé : la voix reste tenue
-                else v.release();
+                else v.release(expr_.releaseScale);
             }
     }
 
@@ -181,7 +209,7 @@ public:
             const bool down = value >= 64;
             if (sustainPedal_ && !down)
                 for (Voice& v : voices_)
-                    if (v.active() && v.sustainedByPedal()) v.release();
+                    if (v.active() && v.sustainedByPedal()) v.release(expr_.releaseScale);
             sustainPedal_ = down;
         } else if (cc == 120 || cc == 123) {
             allNotesOff();
@@ -197,13 +225,50 @@ public:
     void processAudio(std::span<float> left, std::span<float> right) noexcept {
         std::fill(left.begin(), left.end(), 0.0f);
         std::fill(right.begin(), right.end(), 0.0f);
-        for (Voice& v : voices_) {
-            if (!v.active()) continue;
+        const bool vib = expr_.vibCents > 0.05f;
+        const double twoPi = 6.283185307179586;
+        const float kc = expr_.vibCents * 0.000577623f;   // ln 2 / 1200 : cents → écart relatif
+        std::array<float, 64> lfo{};
+        for (size_t c0 = 0; c0 < left.size(); c0 += lfo.size()) {   // par paquets de 64 trames
+            const size_t n = std::min(lfo.size(), left.size() - c0);
+            if (vib)
+                for (size_t i = 0; i < n; ++i) {
+                    lfo[i] = float(std::sin(vibPh_));
+                    vibPh_ += twoPi * double(expr_.vibHz) / rate_;
+                }
+            if (vibPh_ > twoPi) vibPh_ -= twoPi * std::floor(vibPh_ / twoPi);
+            for (Voice& v : voices_) {
+                if (!v.active()) continue;
+                const float depth = vib ? kc * v.vibRamp() : 0.0f;
+                for (size_t i = 0; i < n; ++i) {
+                    float l = 0.0f, r = 0.0f;
+                    v.render(l, r, 1.0f + depth * lfo[i]);
+                    left[c0 + i] += l;
+                    right[c0 + i] += r;
+                }
+            }
+        }
+        if (expr_.tremDepth > 0.001f)   // trémolo du soufflet
             for (size_t i = 0; i < left.size(); ++i) {
-                float l = 0.0f, r = 0.0f;
-                v.render(l, r);
-                left[i] += l;
-                right[i] += r;
+                const float g = 1.0f - expr_.tremDepth * 0.5f * (1.0f + float(std::sin(tremPh_)));
+                tremPh_ += twoPi * double(expr_.tremHz) / rate_;
+                left[i] *= g;
+                right[i] *= g;
+            }
+        if (tremPh_ > twoPi) tremPh_ -= twoPi * std::floor(tremPh_ / twoPi);
+        if (expr_.breath > 0.001f) {   // souffle : bruit filtré (1,5–8 kHz) qui suit le niveau joué
+            const float aHp = float(std::exp(-twoPi * 1500.0 / rate_)), aLp = 1.0f - float(std::exp(-twoPi * 8000.0 / rate_));
+            const float aEnv = 1.0f - float(std::exp(-1.0 / (0.02 * rate_)));
+            for (size_t i = 0; i < left.size(); ++i) {
+                seed_ = seed_ * 1664525u + 1013904223u;
+                const float w = float(int32_t(seed_)) * (1.0f / 2147483648.0f);
+                hpX_ = aHp * (hpX_ + w - hpPrev_);
+                hpPrev_ = w;
+                lp_ += aLp * (hpX_ - lp_);
+                follow_ += aEnv * (0.5f * (std::fabs(left[i]) + std::fabs(right[i])) - follow_);
+                const float b = lp_ * follow_ * expr_.breath;
+                left[i] += b;
+                right[i] += b;
             }
         }
     }
@@ -234,6 +299,10 @@ private:
     const bank::MappedSoundBank* bank_ = nullptr;
     double rate_ = 48000.0;
     bool sustainPedal_ = false;
+    Expression expr_{};
+    double vibPh_ = 0.0, tremPh_ = 0.0;
+    uint32_t seed_ = 0x9E3779B9u;
+    float hpX_ = 0.0f, hpPrev_ = 0.0f, lp_ = 0.0f, follow_ = 0.0f;
 };
 
 } // namespace audio::engine

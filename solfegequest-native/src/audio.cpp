@@ -167,7 +167,9 @@ struct Snapshot {
                 int midiCh = -1, midiProg = -1; uint8_t cc7 = 100, cc10 = 64;
                 // sons de la 1.6 : réglages d'instrument (track.p) et de mixage (track.fx)
                 strip::Params sp;
-                float relScale = 1, atkScale = 1; };
+                float relScale = 1, atkScale = 1;
+                audio::engine::Expression hx;   // Smart Controls appliqués aux voix échantillonnées (sons HD)
+                };
     // région audio : srcBpm = tempo d'origine (la boucle suit le tempo du projet, comme un vinyle accéléré) ;
     // ll > 0 : la région répète ses ll premières noires
     struct AReg { double s, len; int track; std::shared_ptr<const std::vector<float>> pcm; double srcBpm = 0, ll = 0; };
@@ -366,6 +368,25 @@ struct Audio::FileRt {
     static int tag(int ch, uint8_t n) { return 1000 + ch * 128 + n; }
 };
 
+// Smart Controls → jeu des voix échantillonnées. Au-dessus du réglage par défaut on ajoute (vibrato, souffle) ;
+// attaque, relâchement et résonance s'allongent ou se raccourcissent autour de la valeur enregistrée.
+static void hdExpression(const std::string& inst, const std::string& key, float v, float def, audio::engine::Expression& e) {
+    const float up = std::clamp((v - def) / std::max(0.05f, 1 - def), 0.f, 1.f);
+    if (key == "atk") e.attackMs = 2 + 900 * up * up;
+    else if (key == "rel" || key == "sus") e.releaseScale *= std::pow(4.f, (v - def) / 0.5f);
+    else if (key == "breath") e.breath = 0.05f + 0.6f * up;
+    else if (key == "musette") { e.musette = std::clamp(v * 1.4f, 0.f, 1.f); e.musetteCents = 6 + 14 * v; }
+    else if (key == "vib") {
+        if (inst == "accordion") { e.tremDepth = 0.45f * v * v; e.tremHz = 4 + 3 * v; }   // soufflet : trémolo d'amplitude
+        else {
+            // enregistrements sans vibrato (cuivres) : profondeur absolue ; avec vibrato enregistré : seulement l'ajout
+            const bool recorded = inst != "trumpet" && inst != "trombone" && inst != "brass";
+            e.vibCents = recorded ? 35 * up : 30 * v;
+            e.vibHz = 5 + 1.2f * v;
+        }
+    }
+}
+
 void Audio::bankNote(int slot, const std::shared_ptr<const void>& bankV, int midi, int vel, uint32_t delay, int64_t holdFrames) {
     auto bank = std::static_pointer_cast<const audio::bank::MappedSoundBank>(bankV);
     if (!bank || !brt_) return;
@@ -395,6 +416,7 @@ void Audio::renderBanks(const Snapshot* s, float* out, uint32_t frames, float* t
         if (!S.smp || !S.live) continue;
         float gl = 0.8f, gr = 0.8f;
         float* dst = out;
+        S.smp->setExpression(s && slot < kMaxTracks && slot < int(s->tracks.size()) ? s->tracks[size_t(slot)].hx : audio::engine::Expression{});
         if (s && slot < kMaxTracks && slot < int(s->tracks.size())) {
             gl = s->tracks[size_t(slot)].gl;
             gr = s->tracks[size_t(slot)].gr;
@@ -1070,6 +1092,7 @@ void Audio::update(const Project& p) {
                 for (auto& c : ins->ctl) {
                     float v;
                     pv(c.key.c_str(), v, c.def);
+                    hdExpression(t.inst, c.key, v, c.def, tr.hx);
                     if (c.key == "bright") { tr.sp.bright = v; tr.sp.brightDef = c.def; }
                     else if (c.key == "trem") tr.sp.trem = v;
                     else if (c.key == "rot") tr.sp.rot = v;

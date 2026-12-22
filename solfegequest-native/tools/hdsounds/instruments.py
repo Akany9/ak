@@ -83,8 +83,8 @@ INSTRUMENTS = {
                    parts=[dict(sfz=f'{FP}/EGuitarFSBS-clean SFZ+FLAC-20260807/EGuitarFSBS-clean bridge 20260807.sfz', maxLayers=4)]),
     'edrive': dict(name='Guitare saturée', src=S_FP, release=300, maxSec=(6, 4), peak=0.6,
                    parts=[dict(sfz=f'{FP}/EGuitarFSBS-dist2 SFZ+FLAC-20220911/EGuitarFSBS-dist2 bridge 20220911.sfz', maxLayers=3)]),
-    'ebass': dict(name='Basse électrique', src=S_FP, release=250, maxSec=(5, 3), peak=0.72,
-                  parts=[dict(sfz=f'{FP}/FingerBassYR SFZ+FLAC-20190930/FingerBassYR 20190930.sfz', fill=(21, 62))]),
+    'ebass': dict(name='Basse électrique', src='Black And Blue Basses, Karoryfer Samples (CC0)', release=220, maxSec=(5, 3),
+                  parts=[dict(sfz='karoryfer.black-and-blue-basses/Programs/05-darkblack_pluck.sfz', maxLayers=4, transpose=-12, fill=(21, 72))]),  # notée à l'octave
     # ---------------------------------------------------------------- batterie
     'kit-acoustic': dict(name='Batterie acoustique', src=S_VIRT, release=2500, maxSec=(5, 5), peak=0.8,
                          parts=[dict(sfz='virtuosity_drums/Programs/01-basic-kit.sfz', mix=True, maxLayers=6)]),
@@ -100,8 +100,9 @@ Cordes, bois, cuivres : VSCO 2 Community Edition, Versilian Studios LLC, CC0 1.0
 Piano droit, clavecin, orgue d'église, vibraphone, marimba, kalimba, harpe, saxophone ténor :
   Versilian Community Sample Library (VCSL), Versilian Studios LLC, CC0 1.0
 Contrebasse pizzicato : Meatbass, Karoryfer Samples, CC0 1.0
+Basse électrique : Black And Blue Basses, Karoryfer Samples, CC0 1.0
 Batterie acoustique : Virtuosity Drums, Karoryfer Samples, CC0 1.0
-Guitare classique, guitares électriques, basse électrique, accordéon : projet FreePats
+Guitare classique, guitares électriques, accordéon : projet FreePats
   (freepats.zenvoid.org), CC0 1.0
 
 Les échantillons ont été rééchantillonnés en 44,1 kHz, recadrés, mis à niveau et bouclés pour Solfège Quest.

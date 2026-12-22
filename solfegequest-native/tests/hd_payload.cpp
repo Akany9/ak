@@ -101,6 +101,80 @@ int main() {
     assert(soft > 0.05 && soft < 0.25);   // couche douce (0,2) × gain 0,62…1
     assert(loud > 0.6);                   // couche forte (0,8)
     assert(relLoud > 0.2);                // relâchement de 500 ms : encore audible au début
+
+    // Smart Controls : attaque, relâchement, vibrato, trémolo, musette, souffle
+    auto render = [&](const audio::engine::Expression& e, double holdSec, double totalSec) {
+        audio::engine::PolyphonicSampler smp;
+        smp.setSampleRate(44100);
+        smp.setSoundBank(bk.get(), 0);
+        smp.setExpression(e);
+        smp.noteOn(69, 120);
+        std::vector<float> out, L(441), R(441);
+        for (int b = 0; b < int(totalSec * 100); ++b) {
+            if (b == int(holdSec * 100)) smp.noteOff(69);
+            smp.processAudio(std::span<float>(L), std::span<float>(R));
+            out.insert(out.end(), L.begin(), L.end());
+        }
+        return out;
+    };
+    auto peakIn = [](const std::vector<float>& x, double a, double b) {
+        double p = 0;
+        for (size_t i = size_t(a * 44100); i < size_t(b * 44100) && i < x.size(); ++i) p = std::max(p, double(std::fabs(x[i])));
+        return p;
+    };
+    auto envSpread = [&](const std::vector<float>& x) {   // écart du niveau crête par tranches de 10 ms (0,4–1,4 s)
+        double lo = 9, hi = 0;
+        for (double t = 0.4; t < 1.4; t += 0.01) { double p = peakIn(x, t, t + 0.01); lo = std::min(lo, p); hi = std::max(hi, p); }
+        return hi / std::max(lo, 1e-6);
+    };
+    auto periods = [](const std::vector<float>& x) {   // écart entre la plus courte et la plus longue période (0,5–1,4 s)
+        double prev = -1, lo = 1e9, hi = 0;
+        for (size_t i = size_t(0.5 * 44100); i < size_t(1.4 * 44100); ++i)
+            if (x[i - 1] < 0 && x[i] >= 0) {
+                double z = double(i - 1) + double(-x[i - 1]) / double(x[i] - x[i - 1]);
+                if (prev > 0) { lo = std::min(lo, z - prev); hi = std::max(hi, z - prev); }
+                prev = z;
+            }
+        return 1200 * std::log2(hi / lo);   // en cents
+    };
+    auto hf = [](const std::vector<float>& x) {   // énergie de la différence première (aigus)
+        double e = 0;
+        for (size_t i = size_t(0.5 * 44100); i < size_t(1.4 * 44100); ++i) e += double(x[i] - x[i - 1]) * (x[i] - x[i - 1]);
+        return e;
+    };
+    const audio::engine::Expression base{};
+    const auto ref = render(base, 1.5, 1.9);
+    audio::engine::Expression e = base;
+    e.attackMs = 400;
+    const auto slow = render(e, 1.5, 1.9);
+    std::printf("attaque : 40 ms %.3f → %.3f\n", peakIn(ref, 0.03, 0.04), peakIn(slow, 0.03, 0.04));
+    assert(peakIn(slow, 0.03, 0.04) < peakIn(ref, 0.03, 0.04) * 0.2 && peakIn(slow, 0.6, 0.7) > 0.6);
+    e = base;
+    e.releaseScale = 3;
+    const auto longRel = render(e, 0.5, 1.9);
+    const auto shortRel = render(base, 0.5, 1.9);
+    std::printf("relâchement : 0,6 s après %.3f → %.3f\n", peakIn(shortRel, 1.1, 1.15), peakIn(longRel, 1.1, 1.15));
+    assert(peakIn(shortRel, 1.1, 1.15) < 0.01 && peakIn(longRel, 1.1, 1.15) > 0.2);
+    e = base;
+    e.vibCents = 40;
+    const double vr = periods(ref), vv = periods(render(e, 1.5, 1.9));
+    std::printf("vibrato : %.1f → %.1f cents\n", vr, vv);
+    assert(vr < 5 && vv > 40);
+    e = base;
+    e.tremDepth = 0.4f;
+    e.musette = 0;
+    const double tr0 = envSpread(ref), tr1 = envSpread(render(e, 1.5, 1.9));
+    e = base;
+    e.musette = 0.6f;
+    const double mu = envSpread(render(e, 1.5, 1.9));
+    std::printf("trémolo %.2f → %.2f, musette %.2f\n", tr0, tr1, mu);
+    assert(tr0 < 1.05 && tr1 > 1.4 && mu > 1.3);
+    e = base;
+    e.breath = 0.6f;
+    const double h0 = hf(ref), h1 = hf(render(e, 1.5, 1.9));
+    std::printf("souffle : aigus ×%.1f\n", h1 / h0);
+    assert(h1 > h0 * 1.5);
+
     fs::remove_all(dir);
     std::printf("ok\n");
     return 0;

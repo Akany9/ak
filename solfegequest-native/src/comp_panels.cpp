@@ -19,6 +19,7 @@
 #include "skeuo.hpp"
 #include "inst_art.hpp"
 #include "hdsounds.hpp"
+#include "montage.hpp"
 #include "montage_ui.hpp"
 #include "plugins.hpp"
 #include "svgicons.hpp"
@@ -2173,6 +2174,42 @@ void App::scorePanel() {
         return barX(bar) + 1.2f * sp + float(inb / bb) * (barW - 2.4f * sp);
     };
     auto lineOf = [&](double beat) { return std::clamp(int(std::floor(beat / bb + 1e-9)), 0, nBars - 1) / perLine; };
+    // reprises (1re / 2e fois) : barres de reprise et crochets au-dessus de la portée
+    for (auto& v : montage::voltas(P)) {
+        const double ls = v.s - r->s, le = v.e - r->s, l1 = le - v.v1, l2 = le + v.v1;
+        if (l2 <= 0 || ls >= nBars * bb) continue;
+        auto barLine = [&](double beat, bool start) {   // x et ligne d'une barre de mesure
+            int bar = int(std::lround(beat / bb));
+            if (!start && bar > 0 && bar % perLine == 0) return std::pair<float, int>(barX(bar - 1) + barW, (bar - 1) / perLine);
+            bar = std::clamp(bar, 0, nBars);
+            return std::pair<float, int>(bar >= nBars ? barX(nBars - 1) + barW : barX(bar), std::min(bar, nBars - 1) / perLine);
+        };
+        auto repeatSign = [&](double beat, bool start) {
+            if (beat < -1e-9 || beat > nBars * bb + 1e-9) return;
+            auto [x, L] = barLine(beat, start);
+            float y0 = lineY(L), dir = start ? 1.f : -1.f;
+            dl->AddLine(ImVec2(x, y0), ImVec2(x, y0 + 4 * sp), ink, 3.f * s);
+            dl->AddLine(ImVec2(x + dir * 0.5f * sp, y0), ImVec2(x + dir * 0.5f * sp, y0 + 4 * sp), ink, 1.f);
+            for (float k : {1.5f, 2.5f}) dl->AddCircleFilled(ImVec2(x + dir * 0.95f * sp, y0 + k * sp), 0.22f * sp, ink);
+        };
+        auto bracket = [&](double a0, double a1, const char* lab, bool closed) {
+            int b0 = std::max(0, int(std::floor(a0 / bb + 1e-9))), b1 = std::min(nBars, int(std::ceil(a1 / bb - 1e-9)));
+            for (int b = b0; b < b1; ++b) {
+                float x0 = barX(b) + (b == b0 ? 0.3f * sp : 0), x1 = barX(b) + barW - (b == b1 - 1 && closed ? 0.3f * sp : 0);
+                float y = lineY(b / perLine) - 2.4f * sp;
+                dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), ink, 1.2f * s);
+                if (b == b0) {
+                    dl->AddLine(ImVec2(x0, y), ImVec2(x0, y + 1.4f * sp), ink, 1.2f * s);
+                    smallText(dl, ImVec2(x0 + 0.4f * sp, y + 0.15f * sp), ink, lab);
+                }
+                if (b == b1 - 1 && closed) dl->AddLine(ImVec2(x1, y), ImVec2(x1, y + 1.4f * sp), ink, 1.2f * s);
+            }
+        };
+        if (ls > 1e-9) repeatSign(ls, true);
+        repeatSign(le, false);
+        bracket(l1, le, "1.", true);
+        bracket(le, l2, "2.", false);
+    }
     auto drawNote = [&](double beat, double dur, int midi, ImU32 c, int accOverride, bool forceAcc) {
         int acc = 0;
         int d = diatonic(midi, flats, &acc);

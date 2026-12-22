@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cstring>
 
+#include "montage_ui.hpp"
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
 #include "inst_art.hpp"
@@ -462,7 +463,7 @@ void App::transportBar(bool full) {
         rightStart = p1.x - 14 * s - wsv0 - 8 * s - sq.x * 2 - 4 * s - 18 * s;
     }
     const float lcdH = 46 * s;
-    float tw = bh * 5 + 4 * s * 4 + 14 * s;
+    float tw = bh * 6 + 4 * s * 5 + 14 * s;
     const float lcdW = std::clamp(rightStart - leftEnd - tw, 260 * s, 520 * s);
     float groupW = tw + lcdW;
     float gx = std::round(p0.x + (p1.x - p0.x - groupW) / 2);
@@ -474,6 +475,8 @@ void App::transportBar(bool full) {
     if (skeuo::glossButton("play", au.playing() ? ICON_PAUSE : ICON_PLAY, au.playing(), sq, false, "Lecture / pause (Espace)")) au.toggle();
     ImGui::SameLine(0, 4 * s);
     if (skeuo::glossButton("stop", ICON_STOP, false, sq, false, "Arrêt")) { au.stop(); au.seek(0); }
+    ImGui::SameLine(0, 4 * s);
+    montage_ui::recButton(*this, sq);   // enregistrement en overdub (clic droit : quantification)
     ImGui::SameLine(0, 4 * s);
     if (skeuo::glossButton("loop", ICON_REPEAT, doc.P.loopOn, sq, false, "Boucle — sur la région sélectionnée ou les 4 premières mesures")) {
         doc.edit("Boucle", [&](Project& P) {

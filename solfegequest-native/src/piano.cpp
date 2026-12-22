@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "montage_ui.hpp"
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
 #include "audio.hpp"
@@ -45,6 +46,7 @@ void App::pianoPress(int midi, bool on) {
         if (it != piano.held.end()) return;
         piano.held.push_back(midi);
         midiFileStudentKey(midi, true);
+        montage_ui::recNote(*this, midi, piano.vel, true);   // overdub en cours : la note est enregistrée
         auto& mo = midiOut();
         if (mo.internalEnabled()) audio().liveOn(inst, midi, piano.vel, ti);
         if (mo.externalEnabled()) mo.port.sendNoteOn(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)), uint8_t(std::clamp(piano.vel, 1, 127)));
@@ -66,6 +68,7 @@ void App::pianoPress(int midi, bool on) {
         if (it == piano.held.end()) return;
         piano.held.erase(it);
         midiFileStudentKey(midi, false);
+        montage_ui::recNote(*this, midi, 0, false);
         audio().liveOff(midi);   // sans effet si la note n'a pas été jouée en interne
         auto& mo = midiOut();
         if (mo.port.isOpen()) mo.port.sendNoteOff(uint8_t(mo.channel), uint8_t(std::clamp(midi, 0, 127)));

@@ -201,7 +201,7 @@ void App::shortcuts() {
     }
     if (mode == Mode::Comp) {
         panels.shortcuts();
-        montage_ui::shortcuts(*this);   // M, I / O, Maj+Suppr, Ctrl+Maj+K, Ctrl+L, Alt+D, Ctrl+Maj+I
+        montage_ui::shortcuts(*this);   // M, I / O, R, Maj+Suppr, Ctrl+Maj+K, Ctrl+L, Alt+D, Ctrl+Maj+I
     }
 }
 
@@ -237,6 +237,7 @@ void App::frame() {
         k[ImGuiCol_ButtonActive] = ImVec4(1, 1, 1, 0.24f);
     }
     shortcuts();
+    montage_ui::recTick(*this);   // prise en overdub : entrée MIDI matérielle, fin de prise
     syncAudio();
 
     switch (mode) {

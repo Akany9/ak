@@ -153,6 +153,10 @@ public:
     // Entrée de l'élève (clavier à l'écran, AZERTY, souris) : même file que l'entrée MIDI matérielle.
     void studentInput(uint8_t status, uint8_t d1, uint8_t d2, bool alreadyAudible = false);
     midisched::SpscRing<uint32_t, 1024>* midiInRing() { return &midiInRing_; }  // pour MidiInPort::openPort
+    // enregistrement (overdub) : messages de l'entrée MIDI matérielle datés en noires, relevés par l'interface
+    struct RecEv { uint32_t m = 0; double beat = 0; };
+    std::atomic<bool> recCapture{false};
+    bool popRec(RecEv& e) { return recRing_.pop(e); }
     void setInputInstrument(const std::string& inst);               // instrument joué par l'entrée de l'élève
     std::atomic<bool> midiThru{false};                               // entrée renvoyée vers la sortie MIDI
     std::atomic<int> liveTrack{-1};                                  // piste sélectionnée (entrée MIDI → son plug-in)
@@ -256,6 +260,8 @@ private:
     std::atomic<int64_t> refNs_{0};
     std::atomic<uint32_t> midiDrops_{0};
     bool midiWasPlaying_ = false;
+    uint8_t repPass_[8] = {};      // reprises (1re / 2e fois) : passage en cours de chacune
+    bool repWasPlaying_ = false;
     uint32_t midiTag_ = 0;
     // lecteur de fichiers MIDI
     struct FileRt;
@@ -271,6 +277,7 @@ private:
     std::atomic<uint64_t> fileLoopA_{0}, fileLoopB_{0};
     alignas(64) midisched::SpscRing<uint32_t, 1024> midiInRing_;   // MidiInPort (rappel système)
     alignas(64) midisched::SpscRing<uint32_t, 1024> uiInRing_;     // clavier / souris (fil UI)
+    alignas(64) midisched::SpscRing<RecEv, 1024> recRing_;        // prise MIDI (fil audio → interface)
     TripleBuffer<FileTelem> fileTelem_;
     void renderFile(const Snapshot* s, float* out, uint32_t frames, float bpm);
     void fileNote(int ch, uint8_t n, uint8_t vel, uint32_t delay, const Snapshot* s, float bpm);

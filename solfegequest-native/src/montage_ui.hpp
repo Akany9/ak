@@ -14,6 +14,14 @@ struct Track;
 
 namespace sq::montage_ui {
 
+// ---- enregistrement en overdub (les notes s'ajoutent aux régions existantes, quantifiées à la volée)
+struct RecSettings { int grid = 3; float strength = 1.f; };   // grid : 0 brut, 1 noire, 2 croche, 3 double, 4 triolet de croches
+bool recording();
+void recToggle(App& a);                                   // R / bouton du transport
+void recNote(App& a, int midi, int vel, bool on);         // clavier à l'écran / d'ordinateur
+void recTick(App& a);                                     // chaque image : entrée MIDI matérielle, fin de prise
+void recButton(App& a, ImVec2 size);                      // bouton rouge du transport (clic droit : quantification)
+void voltaMenu(App& a, double beat);                      // menu de la règle : reprise 1re / 2e fois
 void shortcuts(App& a);                                   // M, Maj+M, Alt+M, I, O, Maj+Suppr, Ctrl+Maj+K, Ctrl+L, Alt+D, Ctrl+Maj+I
 // Marqueurs + points I/O sur une règle. off : temps du bord gauche (0 pour les pistes, début de région pour le piano roll)
 void drawRuler(App& a, ImDrawList* dl, ImVec2 origin, float ppb, float yTop, float rulerH, float yBottom, double off, const char* id);

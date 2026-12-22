@@ -179,6 +179,9 @@ struct Snapshot {
     std::vector<Tr> tracks;
     double bpm = 110, end = 32, loopS = 0, loopE = 8, bar = 4;
     bool loopOn = false;
+    struct Rep { double s, e, v1; };   // reprises avec 1re / 2e fois (8 au plus)
+    Rep reps[8] = {};
+    int nrep = 0;
     float master = 0.85f;
 };
 
@@ -647,7 +650,10 @@ void Audio::renderFile(const Snapshot* s, float* out, uint32_t frames, float bpm
         }
     };
     uint32_t m;
-    while (midiInRing_.pop(m)) input(m);
+    while (midiInRing_.pop(m)) {
+        if (recCapture.load(std::memory_order_relaxed) && !recRing_.push({m, pos_.load()})) midiDrops_.fetch_add(1);
+        input(m);
+    }
     while (uiInRing_.pop(m)) input(m);
 
     int64_t sk = fileSeek_.exchange(-1);
@@ -1063,6 +1069,8 @@ void Audio::update(const Project& p) {
     s->loopE = p.loopE;
     s->bar = p.barBeats();
     s->master = p.masterVol;
+    for (auto& v : montage::voltas(p))
+        if (s->nrep < 8) s->reps[s->nrep++] = {v.s, v.e, v.v1};
     bool anySolo = false;
     for (auto& t : p.tracks) anySolo = anySolo || t.solo;
     double end = 0;
@@ -1232,7 +1240,7 @@ std::vector<float> Audio::renderProject(const Project& src, const RenderJob& job
     a.seekTo_ = job.start;
     a.playing_ = true;
     const double spb = 60.0 / std::max(20.0, p.bpm) * kRate;
-    const size_t mainN = size_t((job.end - job.start) * spb);
+    const size_t mainN = size_t(montage::playedLength(montage::voltas(p), job.start, job.end) * spb);   // reprises comprises
     const size_t tailN = job.tail ? size_t(job.tailMax * kRate) : 0;
     out.reserve((mainN + tailN) * 2);
     std::vector<float> blk(512 * 2);
@@ -1533,7 +1541,9 @@ void Audio::render(float* out, uint32_t frames) {
     }
 
     double sk = seekTo_.exchange(-1);
-    if (sk >= 0) pos_ = sk;
+    if (sk >= 0) { pos_ = sk; std::memset(repPass_, 0, sizeof repPass_); }
+    if (playing_ && !repWasPlaying_) std::memset(repPass_, 0, sizeof repPass_);   // nouvelle lecture : reprises à refaire
+    repWasPlaying_ = playing_;
     // transport pour les plug-ins : état au début du bloc
     plug::Transport ptp;
     if (s) {
@@ -1572,10 +1582,18 @@ void Audio::render(float* out, uint32_t frames) {
             uint32_t n = frames - done;
             double segEnd = pos + n * bps;
             bool wrap = false;
-            if (s->loopOn && pos < s->loopE && segEnd > s->loopE) {
-                n = uint32_t(std::max(1.0, std::ceil((s->loopE - pos) / bps)));
+            double bnd = segEnd, to = 0;
+            int hit = -1;   // -2 : boucle du projet ; ≥ 0 : reprise
+            if (s->loopOn && pos < s->loopE && segEnd > s->loopE) { bnd = s->loopE; to = s->loopS; hit = -2; }
+            for (int i = 0; i < s->nrep; ++i) {   // 1er passage : retour au début à la fin de la 1re fois ; 2e : saut à la 2e fois
+                const auto& rp = s->reps[i];
+                double b = repPass_[i] == 0 ? rp.e : repPass_[i] == 1 ? rp.e - rp.v1 : -1;
+                if (b > pos + 1e-9 && b < bnd) { bnd = b; to = repPass_[i] == 0 ? rp.s : rp.e; hit = i; }
+            }
+            if (hit != -1) {
+                n = uint32_t(std::max(1.0, std::ceil((bnd - pos) / bps)));
                 n = std::min(n, frames - done);
-                segEnd = s->loopE;
+                segEnd = bnd;
                 wrap = true;
             }
             auto it = std::lower_bound(s->evs.begin(), s->evs.end(), pos, [](auto& e, double b) { return e.b < b; });
@@ -1604,7 +1622,11 @@ void Audio::render(float* out, uint32_t frames) {
                 }
             }
             if (nseg < 16) segs[nseg++] = {done, n, pos};
-            pos = wrap ? s->loopS : segEnd;
+            if (wrap && hit >= 0) ++repPass_[hit];
+            if (wrap && hit == -2)   // la boucle repasse par les reprises qu'elle contient
+                for (int i = 0; i < s->nrep; ++i)
+                    if (s->reps[i].s >= s->loopS - 1e-9) repPass_[i] = 0;
+            pos = wrap ? to : segEnd;
             done += n;
         }
         if (!s->loopOn && pos > std::max(s->end, 1.0) + s->bar) playing_ = false;

@@ -43,6 +43,192 @@ const char* kSharp[] = {"Do", "Do#", "Ré", "Ré#", "Mi", "Fa", "Fa#", "Sol", "S
 const char* kFlat[] = {"Do", "Réb", "Ré", "Mib", "Mi", "Fa", "Solb", "Sol", "Lab", "La", "Sib", "Si"};
 }  // namespace
 
+// ======================================================================== enregistrement en overdub
+namespace {
+struct Rec {
+    bool on = false, sawPlay = false;
+    std::string tid, rid;                 // piste enregistrée ; région créée par la prise
+    double open[128] = {};                // attaque (noires) des notes tenues
+    int vel[128] = {};
+    bool held[128] = {};
+    int count = 0;
+    RecSettings set;
+} gRec;
+const double kGrid[] = {0, 1, 0.5, 0.25, 1.0 / 3};
+const char* kGridName[] = {"Brut (aucune)", "Noire", "Croche", "Double-croche", "Triolet de croches"};
+
+void commitNote(App& a, int midi, double t, double d, int vel) {
+    Project& P = a.doc.P;
+    montage::quantizeTake(t, d, kGrid[gRec.set.grid], gRec.set.strength);
+    const double bb = P.barBeats();
+    std::string tid = gRec.tid, created = gRec.rid, chosen;
+    a.doc.editCoalesced("rec:" + tid, [&](Project& Q) {
+        Track* T = Q.track(tid);
+        if (!T) return;
+        Region* tgt = nullptr;
+        for (auto& r : T->regions)   // région qui contient l'attaque (superposition)
+            if (t >= r.s - 1e-9 && t < r.s + r.len - 1e-9 && !r.extra.contains("wav") && !isDrummer(r)) { tgt = &r; break; }
+        if (!tgt && !created.empty())   // la région de la prise s'allonge mesure par mesure
+            for (auto& r : T->regions)
+                if (r.id == created && t >= r.s) {
+                    r.len = std::max(r.len, std::ceil((t + d - r.s) / bb - 1e-9) * bb);
+                    if (!r.loop) r.ll = r.len;
+                    tgt = &r;
+                }
+        if (!tgt) {
+            Region r;
+            r.id = newId('r');
+            r.name = "Prise";
+            r.s = std::floor(t / bb + 1e-9) * bb;
+            r.len = std::max(bb, std::ceil((t + d - r.s) / bb - 1e-9) * bb);
+            r.ll = r.len;
+            T->regions.push_back(r);
+            tgt = &T->regions.back();
+            created = r.id;
+        }
+        double loc = t - tgt->s;
+        if (tgt->loop && tgt->ll > 0.01) loc = std::fmod(loc, tgt->ll);   // clip de boucle : dans le motif
+        double inner = tgt->loop && tgt->ll > 0.01 ? tgt->ll : tgt->len;
+        d = std::min(d, std::max(0.03, inner - loc));
+        // même hauteur au même endroit (2e tour de boucle) : remplacée plutôt que doublée
+        auto& ns = tgt->notes;
+        ns.erase(std::remove_if(ns.begin(), ns.end(), [&](const Note& n) { return n.m == midi && std::fabs(n.t - loc) < 1e-3; }), ns.end());
+        ns.push_back({loc, d, midi, std::clamp(vel, 1, 127)});
+        std::sort(ns.begin(), ns.end(), [](auto& x, auto& y) { return x.t < y.t || (x.t == y.t && x.m < y.m); });
+        chosen = tgt->id;
+    });
+    gRec.rid = created;
+    if (!chosen.empty()) a.doc.selRegion = chosen;
+    ++gRec.count;
+}
+
+void noteOff(App& a, int midi, double beat) {
+    if (midi < 0 || midi > 127 || !gRec.held[midi]) return;
+    gRec.held[midi] = false;
+    const Project& P = a.doc.P;
+    double t = gRec.open[midi], d = beat - t;
+    if (d < 0) d = P.loopOn ? (P.loopE - t) + (beat - P.loopS) : 0.25;   // relâchée après le retour de boucle
+    commitNote(a, midi, t, std::max(0.05, d), gRec.vel[midi]);
+}
+
+void noteOn(int midi, int vel, double beat) {
+    if (midi < 0 || midi > 127) return;
+    gRec.held[midi] = true;
+    gRec.open[midi] = beat;
+    gRec.vel[midi] = vel;
+}
+
+void stopRec(App& a) {
+    double pos = audio().position();
+    for (int m = 0; m < 128; ++m) noteOff(a, m, pos);
+    gRec.on = false;
+    audio().recCapture = false;
+    Audio::RecEv e;
+    while (audio().popRec(e)) {}
+    a.doc.endCoalesce();
+    a.notify(gRec.count ? "Prise terminée : " + std::to_string(gRec.count) + " note(s) ajoutée(s) — Ctrl+Z pour l'annuler"
+                        : std::string("Prise terminée : aucune note jouée"));
+}
+}  // namespace
+
+bool recording() { return gRec.on; }
+
+void recToggle(App& a) {
+    if (gRec.on) { stopRec(a); audio().stop(); return; }
+    Track* t = a.doc.P.track(a.doc.selTrack);
+    if (!t || t->kind == "audio") { a.notify("Choisissez d'abord une piste d'instrument à enregistrer"); return; }
+    gRec = Rec{true, false, t->id, "", {}, {}, {}, 0, gRec.set};
+    a.doc.endCoalesce();
+    Audio::RecEv e;
+    while (audio().popRec(e)) {}
+    audio().recCapture = true;
+    if (!audio().playing()) audio().play();
+    a.notify(std::string("Enregistrement sur « ") + t->name + " » — quantification : " + kGridName[gRec.set.grid]);
+}
+
+void recNote(App& a, int midi, int vel, bool on) {
+    if (!gRec.on || !audio().playing()) return;
+    if (on) noteOn(midi, vel, audio().position());
+    else noteOff(a, midi, audio().position());
+}
+
+void recTick(App& a) {
+    Audio::RecEv e;
+    while (audio().popRec(e)) {
+        if (!gRec.on) continue;
+        uint8_t st = uint8_t(e.m & 0xF0), d1 = uint8_t((e.m >> 8) & 0x7F), d2 = uint8_t((e.m >> 16) & 0x7F);
+        if (st == 0x90 && d2 > 0) noteOn(d1, d2, e.beat);
+        else if (st == 0x80 || st == 0x90) noteOff(a, d1, e.beat);
+    }
+    if (!gRec.on) return;
+    if (audio().playing()) gRec.sawPlay = true;
+    else if (gRec.sawPlay) stopRec(a);   // arrêt du transport : fin de la prise
+    if (!a.doc.P.track(gRec.tid)) stopRec(a);
+}
+
+void recButton(App& a, ImVec2 size) {
+    const float s = theme().scale;
+    bool blink = gRec.on && std::fmod(ImGui::GetTime(), 1.0) < 0.6;
+    bool clicked = skeuo::glossButton("rec", "", gRec.on, size, false, nullptr);
+    {   // pastille rouge (blanche clignotante pendant la prise)
+        ImVec2 c((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) / 2, (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) / 2);
+        ImU32 dc = gRec.on ? (blink ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 110)) : IM_COL32(255, 69, 58, 255);
+        ImGui::GetWindowDrawList()->AddCircleFilled(c, 5.5f * s, dc, 24);
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Enregistrer en overdub (R) : les notes s'ajoutent aux régions de la piste choisie,\n"
+                          "quantifiées à la volée (%s, %.0f %%). Boucle I/O active : chaque tour ajoute une couche.\n"
+                          "Clic droit : quantification.", kGridName[gRec.set.grid], gRec.set.strength * 100);
+    if (clicked) recToggle(a);
+    if (ImGui::BeginPopupContextItem("##recset")) {
+        ImGui::SeparatorText("Quantification à la volée");
+        for (int i = 0; i < 5; ++i)
+            if (ImGui::RadioButton(kGridName[i], gRec.set.grid == i)) gRec.set.grid = i;
+        ImGui::SetNextItemWidth(200 * s);
+        float pc = gRec.set.strength * 100;
+        if (ImGui::SliderFloat("Force", &pc, 0, 100, "%.0f %%")) gRec.set.strength = pc / 100;
+        ImGui::TextDisabled("100 %% : calé net sur la grille ; moins : garde une part du jeu");
+        ImGui::EndPopup();
+    }
+}
+
+// ======================================================================== reprises (1re / 2e fois)
+void voltaMenu(App& a, double beat) {
+    Project& P = a.doc.P;
+    const double bb = P.barBeats();
+    auto vs = montage::voltas(P);
+    auto in = std::find_if(vs.begin(), vs.end(), [&](auto& v) { return beat >= v.s && beat < v.e + v.v1; });
+    if (in != vs.end()) {
+        if (ImGui::MenuItem(ICON_TRASH "  Supprimer la reprise")) a.doc.edit("Supprimer la reprise", [&](Project& Q) { montage::removeVoltaAt(Q, beat); });
+        if (ImGui::BeginMenu("Longueur de la 1re fois")) {
+            for (int k = 1; k <= 4; ++k) {
+                std::string lab = std::to_string(k) + (k == 1 ? " mesure" : " mesures");
+                double v1 = k * bb;
+                bool ok = in->e - v1 > in->s + 1e-9;
+                if (ImGui::MenuItem(lab.c_str(), nullptr, std::fabs(in->v1 - v1) < 1e-6, ok)) {
+                    double s0 = in->s;
+                    a.doc.edit("1re fois", [&](Project& Q) { auto v = montage::voltas(Q); for (auto& x : v) if (std::fabs(x.s - s0) < 1e-9) x.v1 = v1; montage::setVoltas(Q, v); });
+                }
+            }
+            ImGui::EndMenu();
+        }
+        return;
+    }
+    // zone I → O si elle existe, sinon les 4 mesures autour du clic
+    double s0 = P.loopOn && P.loopE > P.loopS ? P.loopS : std::floor(beat / bb + 1e-9) * bb;
+    double e0 = P.loopOn && P.loopE > P.loopS ? P.loopE : s0 + 4 * bb;
+    double v1 = e0 - s0 > bb * 1.5 ? bb : (e0 - s0) / 2;
+    char lab[96];
+    std::snprintf(lab, sizeof lab, ICON_REPEAT "  Reprise avec 1re / 2e fois (mes. %d à %d)", int(s0 / bb) + 1, int(std::ceil(e0 / bb - 1e-9)));
+    if (ImGui::MenuItem(lab)) {
+        bool ok = false;
+        a.doc.edit("Reprise 1re / 2e fois", [&](Project& Q) { ok = montage::addVolta(Q, s0, e0, v1); });
+        a.notify(ok ? "Reprise ajoutée : la dernière mesure est la 1re fois, la suivante la 2e fois"
+                    : "Impossible : la zone chevauche une autre reprise");
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("La zone est jouée deux fois : 1re fois à la fin du premier passage,\n2e fois juste après au second passage (sans recopier les notes).");
+}
+
 // ======================================================================== raccourcis
 void shortcuts(App& a) {
     ImGuiIO& io = ImGui::GetIO();
@@ -51,6 +237,7 @@ void shortcuts(App& a) {
     const double pos = audio().position();
     const bool ctrl = io.KeyCtrl, shift = io.KeyShift, alt = io.KeyAlt;
     auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
+    if (!ctrl && !shift && !alt && pressed(ImGuiKey_R)) recToggle(a);   // enregistrer en overdub
     // M : marqueur à la volée (pendant la lecture : à l'endroit entendu)
     if (!ctrl && !shift && !alt && pressed(ImGuiKey_M)) {
         double at = snapTo(pos, 0.125);
@@ -148,6 +335,32 @@ void drawRuler(App& a, ImDrawList* dl, ImVec2 o, float ppb, float yTop, float ru
             dl->AddText(f, f->FontSize, ImVec2(p0.x + 3 * s, p0.y + (12 * s - f->FontSize) / 2), IM_COL32(40, 30, 0, 255), k ? "O" : "I");
         }
     }
+    // reprises : |: … [1. … :|] [2. …
+    {
+        ImFont* f = theme().f.tiny;
+        const ImU32 vc = IM_COL32(120, 200, 255, 235);
+        for (auto& v : montage::voltas(P)) {
+            float xs = o.x + float(v.s - off) * ppb, x1 = o.x + float(v.e - v.v1 - off) * ppb, xe = o.x + float(v.e - off) * ppb,
+                  x2 = o.x + float(v.e + v.v1 - off) * ppb;
+            float yb = yTop + rulerH * 0.5f, yt = yTop + 2 * s;
+            for (float x : {xs, xe}) dl->AddLine(ImVec2(x, yTop), ImVec2(x, yBottom), (vc & 0x00FFFFFF) | 0x60000000, 2 * s);
+            dl->AddText(f, f->FontSize, ImVec2(xs + 2 * s, yb - f->FontSize / 2), vc, "|:");
+            dl->AddText(f, f->FontSize, ImVec2(xe - 10 * s, yb - f->FontSize / 2), vc, ":|");
+            auto bracket = [&](float a0, float a1, const char* t, bool closed) {
+                dl->AddLine(ImVec2(a0 + 1 * s, yb), ImVec2(a0 + 1 * s, yt), vc, 1.4f * s);
+                dl->AddLine(ImVec2(a0 + 1 * s, yt), ImVec2(a1 - 2 * s, yt), vc, 1.4f * s);
+                if (closed) dl->AddLine(ImVec2(a1 - 2 * s, yt), ImVec2(a1 - 2 * s, yb), vc, 1.4f * s);
+                dl->AddText(f, f->FontSize, ImVec2(a0 + 4 * s, yt + 1 * s), vc, t);
+            };
+            bracket(x1, xe, "1.", true);
+            bracket(xe, x2, "2.", false);
+        }
+    }
+    // prise en cours : bande rouge du début de l'enregistrement à la tête de lecture
+    if (gRec.on) {
+        float xp = o.x + float(audio().position() - off) * ppb;
+        dl->AddRectFilled(ImVec2(xp - 3 * s, yTop), ImVec2(xp + 3 * s, yTop + rulerH), IM_COL32(255, 59, 48, 200), 2 * s);
+    }
     auto ms = montage::markers(P);
     int hover = -1;
     for (size_t i = 0; i < ms.size(); ++i) {
@@ -171,6 +384,21 @@ void drawRuler(App& a, ImDrawList* dl, ImVec2 o, float ppb, float yTop, float ru
             menuT = ms[size_t(hover)].t;
             ImGui::OpenPopup(id);
         }
+    }
+    // clic droit ailleurs sur la règle : marqueur ici, reprise 1re / 2e fois
+    static double rulerBeat = 0;
+    std::string rid = std::string(id) + "r";
+    if (hover < 0 && ImGui::IsWindowHovered() && mp.y >= yTop && mp.y <= yTop + rulerH && mp.x >= o.x && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        rulerBeat = std::max(0.0, off + (mp.x - o.x) / ppb);
+        ImGui::OpenPopup(rid.c_str());
+    }
+    if (ImGui::BeginPopup(rid.c_str())) {
+        if (ImGui::MenuItem(ICON_PIN "  Marqueur ici", "M")) {
+            double at = snapTo(rulerBeat, 0.25);
+            a.doc.edit("Marqueur", [&](Project& Q) { montage::addMarker(Q, at); });
+        }
+        voltaMenu(a, rulerBeat);
+        ImGui::EndPopup();
     }
     if (ImGui::BeginPopup(id)) {
         auto m = montage::markers(P);
@@ -441,6 +669,48 @@ void testAction(App& a, const std::string& k, const std::string& v) {
     if (k == "mtglink" && !a.doc.selRegion.empty()) {
         std::string rid = a.doc.selRegion, nid = newId('r'), lid = newId('l');
         a.doc.edit("Dupliquer en motif lié", [&](Project& Q) { montage::duplicateLinked(Q, rid, nid, lid); });
+    }
+    if (k == "mtgvolta") {   // mtgvolta=début,fin,1re
+        double s0 = std::atof(v.c_str());
+        size_t c1 = v.find(','), c2 = v.find(',', c1 + 1);
+        double e0 = std::atof(v.substr(c1 + 1).c_str()), v1 = std::atof(v.substr(c2 + 1).c_str());
+        a.doc.edit("Reprise", [&](Project& Q) { montage::addVolta(Q, s0, e0, v1); });
+    }
+    if (k == "mtgrec") {   // mtgrec=1 : simule une prise (do-mi-sol joués légèrement en décalé)
+        recToggle(a);
+        double p0 = audio().position();
+        int ms[] = {60, 64, 67};
+        for (int i = 0; i < 3; ++i) { noteOn(ms[i], 90, p0 + i * 1.07); noteOff(a, ms[i], p0 + i * 1.07 + 0.83); }
+        stopRec(a);
+        audio().stop();
+    }
+    if (k == "mtgrender") {   // reprise 0–12 (1re fois 9–12) : notes à 9 (1re fois) et 12 (2e fois) ; attaques entendues
+        Project P;
+        P.bpm = 120;
+        P.tsNum = 3;
+        Track t;
+        t.id = "t";
+        t.inst = a.doc.P.tracks.empty() ? std::string("grand") : a.doc.P.tracks[0].inst;
+        Region r;
+        r.id = "r";
+        r.len = r.ll = 15;
+        r.notes = {{9, 0.5, 72, 100}, {12, 0.5, 60, 100}};
+        t.regions.push_back(r);
+        P.tracks.push_back(t);
+        montage::addVolta(P, 0, 12, 3);
+        Audio::RenderJob job;
+        job.end = 15;
+        job.tail = 0;
+        auto pcm = Audio::renderProject(P, job);
+        const double spb = 60.0 / P.bpm * Audio::kRate;
+        std::string on;
+        size_t quiet = size_t(Audio::kRate);
+        for (size_t i = 0; i < pcm.size() / 2; ++i) {
+            bool loud = std::fabs(pcm[i * 2]) > 0.01f;
+            if (loud && quiet > size_t(Audio::kRate) / 4) on += std::to_string(int(std::lround(double(i) / spb))) + " ";
+            quiet = loud ? 0 : quiet + 1;
+        }
+        std::fprintf(stderr, "mtgrender: %.2f noires (attendu 24), attaques : %s(attendu 9 21)\n", double(pcm.size() / 2) / spb, on.c_str());
     }
     if (k == "mtgnote") a.ed.prSel = {std::atoi(v.c_str())};
     if (k == "mtghand") a.doc.edit("Mains", [&](Project& Q) { if (Track* t = Q.track(a.doc.selTrack)) t->extra["hand"] = std::atoi(v.c_str()); });

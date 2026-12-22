@@ -62,6 +62,81 @@ double nextMarker(const Project& P, double beat, int dir) {
     return best;
 }
 
+// ======================================================================== reprises (1re / 2e fois)
+std::vector<Volta> voltas(const Project& P) {
+    std::vector<Volta> v;
+    auto it = P.extra.find("voltas");
+    if (it == P.extra.end() || !it->is_array()) return v;
+    for (auto& j : *it)
+        if (j.is_object()) v.push_back({j.value("s", 0.0), j.value("e", 0.0), j.value("v1", 0.0)});
+    return v;
+}
+
+void setVoltas(Project& P, std::vector<Volta> v) {
+    std::sort(v.begin(), v.end(), [](auto& x, auto& y) { return x.s < y.s; });
+    std::vector<Volta> ok;
+    for (auto& x : v) {
+        if (x.s < 0 || x.v1 <= kEps || x.e - x.v1 <= x.s + kEps) continue;
+        if (!ok.empty() && x.s < ok.back().e + ok.back().v1 - kEps) continue;   // la 2e fois précédente n'est pas finie
+        ok.push_back(x);
+    }
+    if (ok.empty()) { P.extra.erase("voltas"); return; }
+    nlohmann::json a = nlohmann::json::array();
+    for (auto& x : ok) a.push_back({{"s", x.s}, {"e", x.e}, {"v1", x.v1}});
+    P.extra["voltas"] = a;
+}
+
+bool addVolta(Project& P, double s0, double e0, double v1) {
+    auto v = voltas(P);
+    size_t n = v.size();
+    v.push_back({s0, e0, v1});
+    setVoltas(P, v);
+    return voltas(P).size() == n + 1;
+}
+
+bool removeVoltaAt(Project& P, double beat) {
+    auto v = voltas(P);
+    auto it = std::find_if(v.begin(), v.end(), [&](auto& x) { return beat >= x.s - kEps && beat < x.e + x.v1 + kEps; });
+    if (it == v.end()) return false;
+    v.erase(it);
+    setVoltas(P, v);
+    return true;
+}
+
+std::vector<PlaySeg> playOrder(const std::vector<Volta>& v, double from, double end) {
+    std::vector<PlaySeg> out;
+    std::vector<int> pass(v.size(), 0);
+    double pos = from;
+    for (int guard = 0; pos < end - kEps && guard < 1000; ++guard) {
+        double bnd = end, to = -1;
+        size_t hit = v.size();
+        for (size_t i = 0; i < v.size(); ++i) {
+            double b = pass[i] == 0 ? v[i].e : pass[i] == 1 ? v[i].e - v[i].v1 : -1;
+            if (b > pos + kEps && b < bnd) { bnd = b; to = pass[i] == 0 ? v[i].s : v[i].e; hit = i; }
+        }
+        out.push_back({pos, bnd});
+        if (hit == v.size()) break;
+        ++pass[hit];
+        pos = to;
+    }
+    return out;
+}
+
+double playedLength(const std::vector<Volta>& v, double from, double end) {
+    double t = 0;
+    for (auto& g : playOrder(v, from, end)) t += g.b - g.a;
+    return t;
+}
+
+void quantizeTake(double& t, double& d, double grid, double strength) {
+    if (grid <= 0) return;
+    strength = std::clamp(strength, 0.0, 1.0);
+    double q = std::round(t / grid) * grid;
+    t = std::max(0.0, t + (q - t) * strength);
+    double qd = std::max(grid, std::round(d / grid) * grid);
+    d = std::max(0.03, d + (qd - d) * strength);
+}
+
 // ======================================================================== montage temporel
 void rippleInsert(Project& P, double at, double beats) {
     if (beats <= 0) return;
@@ -83,6 +158,15 @@ void rippleInsert(Project& P, double at, double beats) {
     setMarkers(P, m);
     if (P.loopS >= at - kEps) P.loopS += beats;
     if (P.loopE >= at - kEps) P.loopE += beats;
+    auto vv = voltas(P);
+    for (auto& x : vv) {
+        double v1s = x.e - x.v1;
+        if (x.s >= at - kEps) x.s += beats;
+        if (v1s >= at - kEps) v1s += beats;
+        if (x.e >= at - kEps) x.e += beats;
+        x.v1 = x.e - v1s;
+    }
+    setVoltas(P, vv);
 }
 
 void rippleDelete(Project& P, double a, double b) {
@@ -126,6 +210,15 @@ void rippleDelete(Project& P, double a, double b) {
     mv(P.loopS);
     mv(P.loopE);
     if (P.loopE <= P.loopS + kEps) P.loopE = P.loopS + P.barBeats();
+    auto vv = voltas(P);
+    for (auto& x : vv) {   // une reprise touchée par la coupe est réajustée (supprimée si elle devient invalide)
+        double v1s = x.e - x.v1;
+        mv(x.s);
+        mv(v1s);
+        mv(x.e);
+        x.v1 = x.e - v1s;
+    }
+    setVoltas(P, vv);
 }
 
 int razorNotes(Region& r, double local) {

@@ -11,6 +11,21 @@
 
 namespace sq::montage {
 
+// ---- reprises avec 1re / 2e fois (P.extra["voltas"] = [{s, e, v1}])
+//   |: s … [1. e − v1 … e :|] [2. e …   lecture : s → e, retour à s, s → e − v1, saut à e, la suite
+struct Volta { double s = 0, e = 0, v1 = 0; };
+std::vector<Volta> voltas(const Project& P);
+void setVoltas(Project& P, std::vector<Volta> v);          // triées ; invalides ou chevauchantes retirées
+bool addVolta(Project& P, double s, double e, double v1);  // false si invalide ou chevauche une autre
+bool removeVoltaAt(Project& P, double beat);               // celle qui contient beat (2e fois comprise)
+struct PlaySeg { double a = 0, b = 0; };
+std::vector<PlaySeg> playOrder(const std::vector<Volta>& v, double from, double end);   // ordre réel de lecture
+double playedLength(const std::vector<Volta>& v, double from, double end);
+
+// ---- enregistrement en overdub : quantification à la volée
+// grid ≤ 0 : brut ; strength 0..1 (1 = calé net) ; la durée est arrondie à la grille (au moins un pas)
+void quantizeTake(double& t, double& d, double grid, double strength);
+
 // ---- marqueurs (P.extra["markers"] = [{t, c, n}])
 struct Marker { double t = 0; int c = 0; std::string n; };
 constexpr int kMarkerColors = 6;

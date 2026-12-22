@@ -145,6 +145,38 @@ int main() {
         auto c = clipPitch(r);
         assert(c.semis == 3.5 && !c.lockTempo && clipPitch(Region{}).lockTempo);
     }
+    {   // reprises : |: 0 … [1. 12–16 :|] [2. 16 …  (mesures de 4)
+        Project P;
+        assert(addVolta(P, 0, 16, 4));
+        assert(!addVolta(P, 8, 20, 4));   // chevauche
+        assert(!addVolta(P, 30, 32, 4));  // 1re fois plus longue que la reprise
+        auto o = playOrder(voltas(P), 0, 24);
+        assert(o.size() == 3 && o[0].a == 0 && o[0].b == 16 && o[1].a == 0 && o[1].b == 12 && o[2].a == 16 && o[2].b == 24);
+        assert(std::fabs(playedLength(voltas(P), 0, 24) - 36) < 1e-9);
+        // départ dans la 2e fois : aucune reprise
+        assert(playOrder(voltas(P), 17, 24).size() == 1);
+        // deux reprises à la suite
+        assert(addVolta(P, 20, 28, 2));
+        assert(std::fabs(playedLength(voltas(P), 0, 32) - (32 + 12 + 6)) < 1e-9);
+        // insérer une mesure dans la 1re reprise : tout glisse
+        rippleInsert(P, 4, 4);
+        auto v = voltas(P);
+        assert(v.size() == 2 && v[0].s == 0 && v[0].e == 20 && v[0].v1 == 4 && v[1].s == 24 && v[1].e == 32);
+        rippleDelete(P, 24, 34);   // coupe la seconde reprise : invalide, retirée
+        assert(voltas(P).size() == 1);
+        assert(removeVoltaAt(P, 21) && voltas(P).empty());
+    }
+    {   // quantification de la prise
+        double t = 1.07, d = 0.43;
+        quantizeTake(t, d, 0.25, 1);
+        assert(std::fabs(t - 1.0) < 1e-9 && std::fabs(d - 0.5) < 1e-9);
+        t = 1.1; d = 0.1;
+        quantizeTake(t, d, 0.5, 0.5);
+        assert(std::fabs(t - 1.05) < 1e-9 && std::fabs(d - 0.3) < 1e-9);
+        t = 2.13; d = 0.2;
+        quantizeTake(t, d, 0, 1);
+        assert(t == 2.13 && d == 0.2);
+    }
     std::printf("montage : ok\n");
     return 0;
 }

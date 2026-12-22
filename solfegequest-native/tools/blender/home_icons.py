@@ -1019,26 +1019,23 @@ def m_ch_oreille():        # casque circum-auriculaire bleu ciel, aux cotes du p
         cyl((sx * HX, 0, HZ + 0.06), 0.028, 0.11, M["chrome"], seg=24)
         cyl((sx * HX, 0, HZ + 0.125), 0.05, 0.03, rub, seg=32)
     # arceau : superellipse (largeur hors tout 168,6 mm, hauteur 187,3 mm), fourche en Y de 40 mm
-    # ellipse continue qui s'évase au-delà des tiges (t de -E à 180 + E degrés), sans partie verticale
-    E = 14
-    sx0 = HX + 0.02
-    R = sx0 / math.cos(math.radians(E))
-    V = (1.873 - 0.03 - (HZ + 0.12)) / (1 + math.sin(math.radians(E)))
-    C = HZ + 0.12 + V * math.sin(math.radians(E))
+    # arceau : superellipse (largeur hors tout 168,6 mm, hauteur 187,3 mm), fourche en Y de 40 mm
+    R, C, V, n = HX + 0.02, HZ + 0.12, 1.873 - (HZ + 0.12) - 0.03, 1.85
     def P(t):
-        return R * math.cos(math.radians(t)), C + V * math.sin(math.radians(t))
+        c, s_ = math.cos(math.radians(t)), math.sin(math.radians(t))
+        return math.copysign(abs(c) ** (2 / n), c) * R, C + abs(s_) ** (2 / n) * V
     def off(t):
-        u = min(t + E, 180 + E - t)
-        k = max(0.0, min(1.0, (u - 2) / 18))
+        u = min(t, 180 - t)
+        k = max(0.0, min(1.0, (u - 2) / 16))
         return 0.20 * (k * k * (3 - 2 * k))
     for sg in (-1, 1):
         pts = []
-        for t in range(-E, 181 + E, 1):
+        for t in range(0, 181, 1):
             x, z = P(t)
             pts.append((x, sg * off(t), z))
         tube("rail%d" % sg, pts, 0.032, rub)
     vs, fs = [], []
-    ts = list(range(-E + 12, 181 + E - 12, 2))
+    ts = list(range(10, 171, 2))
     for i, t in enumerate(ts):
         x, z = P(t)
         w = max(0.0, off(t) - 0.01)

@@ -41,7 +41,7 @@ void g1_input(float avant, float cote, float lacet, float tangage, float cx, flo
   if (!pret()) return; auto& e = g_m->entree;
   e.avant = std::clamp(avant, -1.f, 1.f); e.cote = std::clamp(cote, -1.f, 1.f); e.lacetCam = lacet; e.tangageCam = std::clamp(tangage, -1.4f, 1.4f);
   e.camX = cx + g_m->origineX; e.camY = cy; e.camZ = cz + g_m->origineZ;
-  e.sprint = b & 1; e.accroupi = b & 2; e.tir = b & 4; e.visee = b & 8; e.recharger = b & 16; e.grenade = b & 32;
+  e.sprint = b & 1; e.accroupi = b & 2; e.tir = b & 4; e.visee = b & 8; e.recharger = b & 16; e.grenade = b & 32; e.franchir = b & 64;
 }
 void g1_mode(int m) { if (pret()) g_m->definirEchelle(Mode(std::clamp(m, 0, 2))); }
 int g1_decret(int f, int d, int a) { return pret() && g_m->decreter(f, d, a != 0); }
@@ -110,6 +110,7 @@ const float* g1_unites(void) {
     const Unite& u = U[i]; float* o = &b_unites[i * G1_STRIDE_UNITE];
     o[0] = float(u.x - g_m->origineX); o[1] = float(u.y); o[2] = float(u.z - g_m->origineZ); o[3] = u.lacet; o[4] = u.tangage; o[5] = std::sqrt(u.vx * u.vx + u.vz * u.vz);
     o[6] = u.pv; o[7] = float(u.faction); o[8] = float(u.etat); o[9] = float(u.arme); o[10] = float(u.munitions); o[11] = u.jambe; o[12] = u.bras; o[13] = u.humain; o[14] = u.couvert; o[15] = float(u.id); o[16] = u.macro; o[17] = u.chaleur; o[18] = u.recharge; o[19] = std::max(0.f, u.lancer); o[20] = std::max(u.stress, std::min(1.f, u.suppression)); o[21] = u.alerte; o[22] = u.adosse && !u.macro; o[23] = u.mur;
+    o[24] = u.saut.t; o[25] = float(datan2(u.saut.bx - u.saut.ax, u.saut.bz - u.saut.az)); o[26] = u.saut.avant; o[27] = u.saut.course; o[28] = u.radio > 0;
   }
   return b_unites.data();
 }

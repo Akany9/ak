@@ -51,7 +51,7 @@ coeur/build/g1_sim coeur/data cuba_1958.json 720 2 --evenements    # 30 jours en
 ```
 
 Commandes : `ZQSD`/`WASD` (touches physiques), souris, clic gauche tirer, clic droit épauler, `Maj` sprint, `C`
-accroupi, `R` recharger, `G` grenade, **molette : zoom continu** de la vue TPS jusqu'à la carte stratégique, `M` carte,
+accroupi, `R` recharger, `G` grenade, `Espace` enjamber l'appui de fenêtre devant soi, **molette : zoom continu** de la vue TPS jusqu'à la carte stratégique, `M` carte,
 `Échap` libérer la souris.
 
 Escouades : `Tab` choisir, `1` tenir, `2` avancer, `3` / `4` déborder par la gauche / la droite, `5` fixer par le feu, `6` se replier,

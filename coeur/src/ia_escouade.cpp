@@ -149,7 +149,7 @@ void IaEscouade::nettoyerSeul(Groupe& g) {   // un ennemi confirmé s'est caché
 void IaEscouade::tenirOrdre(int k, double dt) {
   Groupe& g = G[size_t(k)]; const wr::ai::Escouade& e = C.E[size_t(g.esc)]; const int c = chef(g); if (c < 0) { g.parJoueur = false; g.etat = EtatOrdre::Aucun; return; } const Unite &u = m_.unites[size_t(c)], &J = m_.unites[size_t(m_.joueur)];
   if (g.etat == EtatOrdre::Transmis) {
-    if (e.ordre.accuse && e.ordre.emisA >= g.emis) { g.etat = EtatOrdre::EnCours; for (int q : g.u) { m_.unites[size_t(q)].objX = g.ordre.cible.x; m_.unites[size_t(q)].objZ = g.ordre.cible.z; } if (g.designe && g.detail) C.signaler(c, -1, g.vise); annoncer(k, "recu"); }
+    if (e.ordre.accuse && e.ordre.emisA >= g.emis) { g.etat = EtatOrdre::EnCours; for (int q : g.u) { m_.unites[size_t(q)].objX = g.ordre.cible.x; m_.unites[size_t(q)].objZ = g.ordre.cible.z; } if (g.designe && g.detail) C.signaler(c, -1, g.vise); m_.unites[size_t(c)].radio = 2.5f; annoncer(k, "recu"); }
     else if (C.temps - g.emis > 1.5f) { annoncer(k, "sans_reponse"); g.parJoueur = g.suit = g.muet = g.designe = false; g.etat = EtatOrdre::SansReponse; g.objX = 1e30; reprendre(g); }   // le chef est tombé avant de l'entendre
     return; }
   if (g.ordre.type == TypeOrdre::Nettoyer) { int claires = 0, faites = 0; for (int q : g.ordre.pieces) { claires += C.pieces[size_t(q)].etat == wr::ai::EtatPiece::Claire; faites += C.pieces[size_t(q)].etat != wr::ai::EtatPiece::Inconnue; }
@@ -193,7 +193,7 @@ void IaEscouade::viser(Unite& u, const wr::ai::Intention& i, double dt) {
 bool IaEscouade::suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt) {   // itinéraire hors combat, refait si le but change
   v.refaire -= float(dt); if (dhypot(x - v.butX, z - v.butZ) > 3 || (v.route.empty() && v.refaire <= 0)) { v.butX = x; v.butZ = z; v.etape = 0; v.refaire = 3; if (!nav.chemin({float(u.x), 0, float(u.z)}, {float(x), 0, float(z)}, v.route)) v.route.clear(); }
   while (v.etape < v.route.size() && dhypot(v.route[v.etape].x - u.x, v.route[v.etape].z - u.z) < 0.8) ++v.etape; if (v.etape >= v.route.size()) { v.route.clear(); deplacer(m_, u, 0, 0, dt); return false; }
-  const double dx = v.route[v.etape].x - u.x, dz = v.route[v.etape].z - u.z, d = dhypot(dx, dz), k = vitesse * (1 - 0.6 * u.jambe); deplacer(m_, u, float(dx / d * k), float(dz / d * k), dt); u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION * dt, ROTATION * dt)); return true;
+  const double dx = v.route[v.etape].x - u.x, dz = v.route[v.etape].z - u.z, d = dhypot(dx, dz), k = vitesse * (1 - 0.6 * u.jambe); if (d > 1) m_.franchir(u, dx, dz); deplacer(m_, u, float(dx / d * k), float(dz / d * k), dt); u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION * dt, ROTATION * dt)); return true;
 }
 
 void IaEscouade::replier(Unite& u, Suivi& v, double dt) {   // plus une cartouche, ou grièvement blessé hors du combat : vers l'avant-poste ami le plus proche
@@ -221,8 +221,8 @@ void IaEscouade::agir(Unite& u, double dt) {
   const wr::ai::Contact* c = C.menace(u.id); u.cible = c && c->visible ? c->cible : -1; u.couvert = i.accroupi;
   switch (i.geste) { case Geste::Decrocher: case Geste::Fuir: u.etat = EtatUnite::Repli; break; case Geste::Couvrir: case Geste::Clouer: case Geste::Recharger: u.etat = EtatUnite::Couverture; break; case Geste::Appuyer: case Geste::Nettoyer: u.etat = EtatUnite::Engagement; break;
     case Geste::Manoeuvrer: u.etat = c ? EtatUnite::Engagement : EtatUnite::Patrouille; break; default: u.etat = EtatUnite::Patrouille; }
-  const double dx = i.destination.x - u.x, dz = i.destination.z - u.z, d = dhypot(dx, dz); const float vit = d > 0.05 ? std::min(i.vitesse * (1 - 0.6f * u.jambe), float(d / dt)) : 0.f; u.adosse = adosser(u, v, s); if (!u.adosse) deplacer(m_, u, d > 0.05 ? float(dx / d) * vit : 0.f, d > 0.05 ? float(dz / d) * vit : 0.f, dt);
-  if (!u.adosse && vit > 0.5f && d > 1) { v.fige += float(dt); if (dhypot(u.x - v.x, u.z - v.z) > 0.6) { v.fige = 0; v.x = u.x; v.z = u.z; } else if (v.fige > 2) { v.fige = 0; ++bloques; s.route.clear(); s.but = {1e9f, 0, 0}; s.replanifier = 0; } } else v.fige = 0;      // coincé : un autre itinéraire
+  const double dx = i.destination.x - u.x, dz = i.destination.z - u.z, d = dhypot(dx, dz); const float vit = d > 0.05 ? std::min(i.vitesse * (1 - 0.6f * u.jambe), float(d / dt)) : 0.f; u.adosse = adosser(u, v, s); if (!u.adosse && vit > 0.5f && d > 1) m_.franchir(u, dx, dz); if (!u.adosse) deplacer(m_, u, d > 0.05 ? float(dx / d) * vit : 0.f, d > 0.05 ? float(dz / d) * vit : 0.f, dt);
+  if (u.saut.t > 0) return; if (!u.adosse && vit > 0.5f && d > 1) { v.fige += float(dt); if (dhypot(u.x - v.x, u.z - v.z) > 0.6) { v.fige = 0; v.x = u.x; v.z = u.z; } else if (v.fige > 2) { v.fige = 0; ++bloques; s.route.clear(); s.but = {1e9f, 0, 0}; s.replanifier = 0; } } else v.fige = 0;      // coincé : un autre itinéraire
   if (i.viser && (i.tir || (c && c->visible))) viser(u, i, dt); else if (i.regard.x != 0 || i.regard.z != 0) { u.lacet = float(u.lacet + std::clamp(angle(datan2(i.regard.x, i.regard.z) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.tangage = 0; }
 }
 

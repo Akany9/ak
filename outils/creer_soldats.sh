@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fabrique les soldats et les civils articulés du jeu avec Warender Studio, d'après les recettes d'assets/soldats.json.
-#   outils/creer_soldats.sh <wr_studio> <donnees du Studio> <g1_cuire_soldats> <squelette.glb> <clips.json> <anim.bin> [sortie = assets/personnages] [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>]
+#   outils/creer_soldats.sh <wr_studio> <donnees du Studio> <g1_cuire_soldats> <squelette.glb> <clips.json> <anim.bin> [sortie = assets/personnages] [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>] [--franchir <clips.json> <anim.bin>]
 # 1. le Studio exporte chaque corps habillé (.wrchar, 3 niveaux de détail, textures) ; 2. g1_cuire_soldats réduit le squelette aux 20 os du jeu,
 # ferme les mains, compose le visage, teint les tenues, ajoute casque et équipement, et écrit <modele>.wrpm et mouvements.wrmv.
 # Tout le résultat reste LOCAL (assets/personnages est ignoré par git) : il dérive des données d'EA, de Konami et d'Ubisoft.

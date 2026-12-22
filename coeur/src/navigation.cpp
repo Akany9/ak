@@ -5,10 +5,12 @@
 #include <queue>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
+#include <wr/anim_scheduler.hpp>
 
 namespace g1 {
 using wr::ai::Abri; using wr::ai::Point;
 namespace {
+constexpr float DETOUR = 8;                    // m, DÉCLARÉ : ce que coûte de passer par une fenêtre plutôt que par une porte
 constexpr double MARGE = 0.65, PENTE = 0.9;   // m entre l'axe du corps et un mur (0,35 de corps + 0,3) ; montée admise, sous la limite de 1 du déplacement
 struct Local { double x, z; };
 Local dans(const Structure& s, double x, double z) { double c = dcos(double(s.c.lacet)), n = dsin(double(s.c.lacet)); return {(x - s.c.x) * c - (z - s.c.z) * n, (x - s.c.x) * n + (z - s.c.z) * c}; }
@@ -84,12 +86,14 @@ bool Navigation::dansSalle(const Monde& m, Point& p) {
 // À l'intérieur, les salles sont convexes et se suivent : on va tout droit d'une porte à la suivante. Dehors, la grille.
 bool Navigation::chemin(Point a, Point b, std::vector<Point>& r) const {
   int sa = -1, sb = -1; const Interieur *ia = m_.interieurDe(a.x, a.z, sa), *ib = m_.interieurDe(b.x, b.z, sb); if (!ia && !ib) return parDehors(a, b, r); if (ib) dansSalle(m_, b);
-  const auto franchir = [&](const Interieur& q, const Passage& p, bool entre, std::vector<Point>& v) { const Structure& s = m_.structures[size_t(q.structure)]; for (float t : {-1.f, 1.f}) { const double e = (entre ? t : -t) * 1.1; double x, z; Monde::versMonde(s, p.x + p.dx * e, p.z + p.dz * e, x, z); v.push_back({float(x), 0, float(z)}); } };
+  const auto franchir = [&](const Interieur& q, const Passage& p, bool entre, std::vector<Point>& v, double recul = 1.1) { const Structure& s = m_.structures[size_t(q.structure)]; for (float t : {-1.f, 1.f}) { const double e = (entre ? t : -t) * recul; double x, z; Monde::versMonde(s, p.x + p.dx * e, p.z + p.dz * e, x, z); v.push_back({float(x), 0, float(z)}); } };
   const auto suite = [&](const Interieur& q, int de, int vers, std::vector<Point>& v) { for (int k = de; k != vers; k += vers > de ? 1 : -1) for (const Passage& p : q.portes) if (p.a >= 0 && p.a == std::min(k, vers > de ? k : k - 1) && p.b == p.a + 1) { franchir(q, p, vers > de, v); break; } };
   const auto longueur = [](Point o, const std::vector<Point>& v) { float l = 0; for (Point p : v) { l += wr::anim::norme(p - Point{o.x, 0, o.z}); o = p; } return l; };
   r.clear(); if (ia && ia == ib) { suite(*ia, sa, sb, r); r.push_back({b.x, 0, b.z}); return true; }
   struct Bout { std::vector<Point> v; float l; }; const auto portes = [&](const Interieur* q, Point ici, int salle, bool entre, Point autre) { std::vector<Bout> w; if (!q) { w.push_back({{}, 0}); return w; }
     for (const Passage& p : q->portes) if (p.a < 0) { Bout o; if (entre) { franchir(*q, p, true, o.v); suite(*q, p.b, salle, o.v); o.v.push_back({ici.x, 0, ici.z}); o.l = longueur(o.v[0], o.v) + wr::anim::norme(o.v[0] - Point{autre.x, 0, autre.z}); } else { suite(*q, salle, p.b, o.v); franchir(*q, p, false, o.v); o.l = longueur(ici, o.v) + wr::anim::norme(o.v.back() - Point{autre.x, 0, autre.z}); } w.push_back(std::move(o)); }
+    for (const Passage& p : q->fenetres) { Bout o; const double recul = wr::anim::VAULT_BEFORE_M; if (entre) { franchir(*q, p, true, o.v, recul); suite(*q, p.b, salle, o.v); o.v.push_back({ici.x, 0, ici.z}); o.l = longueur(o.v[0], o.v) + wr::anim::norme(o.v[0] - Point{autre.x, 0, autre.z}); } else { suite(*q, salle, p.b, o.v); franchir(*q, p, false, o.v, recul); o.l = longueur(ici, o.v) + wr::anim::norme(o.v.back() - Point{autre.x, 0, autre.z}); }
+      o.l += DETOUR; w.push_back(std::move(o)); }                                            // par la fenêtre : seulement si la porte fait faire un vrai détour
     std::stable_sort(w.begin(), w.end(), [](const Bout& x, const Bout& y) { return x.l < y.l; }); return w; };
   std::vector<Point> milieu; for (const Bout& s : portes(ia, a, sa, false, b)) for (const Bout& e : portes(ib, b, sb, true, a)) { const Point de = s.v.empty() ? a : s.v.back(), vers = e.v.empty() ? b : e.v[0]; if (!parDehors(de, vers, milieu)) continue;
     r = s.v; r.insert(r.end(), milieu.begin(), milieu.end()); r.insert(r.end(), e.v.begin(), e.v.end()); return true; }

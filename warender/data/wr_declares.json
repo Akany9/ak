@@ -6,7 +6,18 @@
     "fondu_boucle": 0.20, "fondu_transition": 0.15, "_fondu_boucle": "s : mêmes valeurs que reglages_declares.json (clips) de gameplay_cpp",
     "virage_angle_min": 67, "_virage_angle_min": "° : même valeur que virageAngleMin de gameplay_cpp",
     "pivot_angle_min": 60, "_pivot_angle_min": "° : même valeur que faceAngleMin de gameplay_cpp",
-    "appui_hauteur": 0.10, "appui_vitesse": 1.8, "appui_images_min": 3, "_appui": "détection des pieds posés : m au-dessus du point le plus bas, m/s, images. Seuils réglés sur une moitié des clips PES contre PivotInfo, vérifiés sur l'autre (wr_anim_unifier --appuis --moitie)"
+    "appui_hauteur": 0.10, "appui_vitesse": 1.8, "appui_images_min": 3, "_appui": "détection des pieds posés : m au-dessus du point le plus bas, m/s, images. Seuils réglés sur une moitié des clips PES contre PivotInfo, vérifiés sur l'autre (wr_anim_unifier --appuis --moitie)",
+    "fondus": [
+      { "de": "contextuelle", "vers": "locomotion", "courbe": "lisse", "pied": true },
+      { "de": "tactique", "vers": "locomotion", "courbe": "lisse", "pied": true },
+      { "de": "locomotion", "vers": "locomotion" },
+      { "de": "*", "vers": "*", "courbe": "lisse" }
+    ], "_fondus": "première règle qui convient ; sélecteurs : *, rien, locomotion, tactique, contextuelle, famille:<nom> ; « duree » (s) facultative, remplace la durée générale ; « pied » : la boucle reprend sur le pied posé"
+  },
+  "buste": {
+    "part": 0.35, "max": 10, "_part": "part de l'angle d'équilibre atan(accélération / g) ; ° au plus",
+    "temps": 0.12, "_temps": "s : temps de réponse",
+    "souffle_angle": 0.8, "souffle_epaules": 0.004, "souffle_periode": 3.5, "_souffle": "° ; m ; s"
   },
   "ia": {
     "portee_utile": 60, "distance_contact": 12, "abri_max": 20, "allie_max": 25, "_distances": "m",

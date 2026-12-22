@@ -1,6 +1,7 @@
 #include <wr/wr_wd2.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace wr::wd2 {
@@ -50,5 +51,29 @@ bool decompresser(std::span<const uint8_t> s, size_t taille, std::vector<uint8_t
     for (size_t k = 0; k < m; ++k) d.push_back(d[d.size() - o]);
   }
   return d.size() == taille;
+}
+
+bool lireEnteteMab(std::span<const uint8_t> b, EnteteMab& e, std::string& err) {
+  uint32_t magie; float v[2]; if (b.size() < 128 || (std::memcpy(&magie, b.data(), 4), magie != 0x46AF)) { err = ".mab attendu"; return false; }
+  std::memcpy(v, b.data() + 40, 8); const float n = v[0] * v[1];
+  if (!(v[0] > 0 && v[0] < 3600 && v[1] >= 1 && v[1] <= 240) || std::fabs(n - std::round(n)) > 0.01f) { err = ".mab : durée ou cadence inattendue"; return false; }
+  e = {v[0], v[1], int(std::lround(n)) + 1}; return true;
+}
+
+bool lireNomFranchissement(const std::string& chemin, NomFranchissement& r) {
+  const size_t s = chemin.find_last_of("\\/") + 1, p = chemin.rfind(".mab"); if (p == std::string::npos || p < s) return false;
+  NomFranchissement n; n.nom = chemin.substr(s, p - s);
+  const auto couper = [](const std::string& t, char c) { std::vector<std::string> v; size_t a = 0; for (;;) { const size_t f = t.find(c, a); v.push_back(t.substr(a, f - a)); if (f == std::string::npos) return v; a = f + 1; } };
+  const std::vector<std::string> P = couper(n.nom, '_'); if (P.size() < 6) return false;
+  const std::vector<std::string> M = couper(P[1], '-'); if (M[0] != "vaultover" || P[3] != "000f") return false;   // sorties de couverture et prises : autres règles
+  n.posture = P[4]; n.arme = P[5];
+  const auto allure = [](const std::string& m) { return m == "idle" || m == "jog" || m == "sprint"; };
+  for (size_t i = 1; i < M.size(); ++i) { const std::string& m = M[i]; int cm = 0; size_t k = 0; while (k < m.size() && k < 4 && m[k] >= '0' && m[k] <= '9') cm = cm * 10 + (m[k++] - '0');
+    if (k && m.compare(k, m.npos, "cm") == 0) (n.obstacleCm ? n.descenteCm : n.obstacleCm) = cm;
+    else if (allure(m)) (n.entree.empty() ? n.entree : n.sortie) = m;
+    else if (m != "long" && m != "vaultover" && m != "to" && m != "climbdown" && m != "tranout" && m != "tranindown") n.variante += (n.variante.empty() ? "" : "-") + m; }
+  if (n.entree.empty() || !n.obstacleCm) return false;
+  if (n.sortie.empty()) n.sortie = n.entree;
+  r = std::move(n); return true;
 }
 }  // namespace wr::wd2

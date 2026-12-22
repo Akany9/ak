@@ -75,7 +75,24 @@ Graphe::Graphe(const Banque& b, const Declares& d) : B_(b), D_(d) { jouer(corps_
 
 float Graphe::fonduSortie() const { return std::max(D_.fonduSortieMin, std::min(D_.fonduSortieMax, D_.fonduSortie)); }
 
-void Graphe::jouer(Voie& v, int c, float fondu, float image) { v.prec = v.cur; v.cur = {c, image}; v.ecoule = 0; v.duree = v.prec.clip < 0 && &v == &corps_ ? 0 : fondu; }
+const RegleFondu* Graphe::regle(int de, int vers) const {
+  static constexpr const char* COUCHES[] = {"locomotion", "tactique", "contextuelle"};
+  const auto va = [&](const std::string& s, int i) { if (s == "*") return true; if (i < 0) return s == "rien"; const Clip& c = clip(i); return s == COUCHES[size_t(c.couche)] || (s.starts_with("famille:") && s.compare(8, s.npos, c.famille) == 0); };
+  for (const RegleFondu& r : D_.fondus) if (va(r.de, de) && va(r.vers, vers)) return &r;
+  return nullptr;
+}
+
+float Graphe::imageSurAppui(int b) const {
+  if (b < 0 || corps_.cur.clip < 0) return 0;
+  const Clip& c = clip(corps_.cur.clip); const bool g = c.ancre(0, corps_.cur.image), d = c.ancre(1, corps_.cur.image); if (g == d) return 0;
+  for (const Appui& a : clip(b).appuis) if (a.pied == int(d)) return float(a.debut);
+  return 0;
+}
+
+void Graphe::jouer(Voie& v, int c, float fondu, float image) {
+  const RegleFondu* r = regle(v.cur.clip, c); v.lisse = r && r->lisse; if (r && r->duree >= 0) fondu = r->duree;
+  v.prec = v.cur; v.cur = {c, image}; v.ecoule = 0; v.duree = v.prec.clip < 0 && &v == &corps_ ? 0 : fondu;
+}
 
 bool Graphe::enAction() const { return corps_.cur.clip >= 0 && clip(corps_.cur.clip).couche != Couche::Locomotion; }
 
@@ -118,6 +135,7 @@ void Graphe::rendreMain(float fondu) {
   if (t >= 0) { jouer(corps_, t, fondu); return; }
   const int b = B_.boucles[size_t(v)]; float image = 0;
   if (c && b >= 0 && c->couche == Couche::Locomotion && c->boucle) image = corps_.cur.image / float(c->images) * float(clip(b).images);   // même pied d'appui
+  else if (const RegleFondu* r = regle(corps_.cur.clip, b); r && r->pied) image = imageSurAppui(b);
   jouer(corps_, b, fondu, image);
 }
 
@@ -126,7 +144,7 @@ void Graphe::locomotion() {
   if (v == 0 && but_ == 0 && c && c->boucle && std::fabs(cmd_.angleDeg) >= D_.pivotAngleMin) {   // pivot sur place
     const int t = B_.cellule(B_.lignes.pivot, cmd_.angleDeg); if (t >= 0 && t != B_.boucles[0]) { jouer(corps_, t, D_.fonduTransition); return; } }
   if (!c || c->boucle) { if (v != but_ || (v > 0 && std::fabs(cmd_.angleDeg) >= D_.virageAngleMin && B_.cellule(B_.lignes.virage[v], cmd_.angleDeg) >= 0)) rendreMain(D_.fonduBoucle); return; }
-  if (corps_.cur.image >= float(c->sortie)) { but_ = v; jouer(corps_, B_.boucles[size_t(v)], D_.fonduBoucle); }
+  if (corps_.cur.image >= float(c->sortie)) { but_ = v; const int b = B_.boucles[size_t(v)]; const RegleFondu* r = regle(corps_.cur.clip, b); jouer(corps_, b, D_.fonduBoucle, r && r->pied ? imageSurAppui(b) : 0); }
   else if (interruptible(corps_) && (v == 0) != (but_ == 0)) rendreMain(D_.fonduTransition);   // arrêt demandé pendant un départ, et l'inverse
 }
 
@@ -145,6 +163,11 @@ void Graphe::tick(float dt, const Commande& c) {
 }
 
 float Graphe::poidsHaut() const { const float w = haut_.poids(); return (haut_.cur.clip >= 0 ? w : 0.f) + (haut_.prec.clip >= 0 ? 1.f - w : 0.f); }
+
+float Graphe::poidsBoucles() const {
+  const float w = corps_.poids(); const auto l = [&](const Lecture& x) { return x.clip >= 0 && clip(x.clip).boucle && clip(x.clip).couche == Couche::Locomotion ? 1.f : 0.f; };
+  return l(corps_.cur) * w + l(corps_.prec) * (1 - w);
+}
 
 bool Graphe::piedAncre(int pied) const {   // clip dominant du fondu
   const Lecture& l = corps_.poids() >= 0.5f || corps_.prec.clip < 0 ? corps_.cur : corps_.prec;

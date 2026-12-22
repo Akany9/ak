@@ -47,7 +47,20 @@ build_wr/wr_anim_unifier donnees/gameplay/clips_jeu.json clips_unifies.json --ap
 5. À l'image de sortie, l'action rend la main à la cellule (allure, angle) : départ, arrêt, virage ou boucle. Fondu borné entre 0,12 et 0,18 s.
 6. Les postures tenues (visée, couverture) sont des boucles : le jeu les termine par `relacherHaut` / `relacherCorps`.
 
+7. La règle de fondu est choisie dans `fondus` (`wr_declares.json`) d'après la couche ou la famille du clip quitté et du clip joué. Elle fixe la courbe, la durée si besoin, et la reprise sur le pied posé : après un franchissement fini sur le pied droit, la course repart à son appui droit. Sans appui connu, la boucle repart à l'image 0.
+8. Un fondu interrompu par un autre abandonne la pose la plus ancienne : au moteur de lisser l'à-coup.
+
 Le graphe donne les clips, images et poids. Le mélange des os, l'IK du verrou de pied et le motion warping restent au moteur.
+
+## Buste procédural (`Buste`)
+
+Penche le buste vers l'intérieur du virage et dans les accélérations, par ressort sans dépassement. À doser avec `poidsBoucles()` et `poidsHaut()` :
+
+- **MESURÉ sur PES** : à 90°, les clips de virage penchent déjà de 11 à 28°, contre 5° au plus dans les boucles de course. L'effet ne s'ajoute donc qu'aux boucles.
+- **MESURÉ sur MGS2** : les poses tenues ne sont pas figées (la main droite bouge de 27 mm en visée et de 14 mm au mur). `souffle` reste à 0 pour ces clips ; il sert aux poses vraiment fixes.
+- Une arme tenue supprime le tangage, pour que la visée ne pique pas. Le roulis reste.
+
+L'angle (35 % de l'équilibre, 10° au plus) et le temps de réponse (0,12 s) sont DÉCLARÉS, pas encore réglés en jeu.
 
 ## Appuis automatiques
 
@@ -84,10 +97,23 @@ build_wr/wr_anim_unifier donnees/gameplay/clips_jeu.json clips_unifies.json --aj
 
 Recalage : directions de la source, longueurs de la cible, chevilles placées par IK deux os, main gauche gardée à sa place sur l'arme. Les rotations d'os (`anim_clips.bin`) ne sont pas produites : il faut `squelette.glb`, qui n'était pas dans l'archive.
 
-**Watch Dogs 2 : aucun clip.** `wr_wd2_extrait` lit les index `.fat` v11, retrouve un fichier par son chemin et décompresse LZ4LW. Il reste deux obstacles au franchissement :
+**Watch Dogs 2 : catalogue, sans mouvement.**
+
+```sh
+build_wr/wr_wd2_extrait --catalogue noms.txt wd2_catalogue.json san_francisco_preload.fat -
+```
+
+`noms.txt` est la liste des chemins `.mab` relevés dans les archives. Le catalogue (non versionné) donne 24 franchissements : allure d'entrée et de sortie, obstacle de 100 ou 200 cm, descente de 300 cm, figure. `choisirFranchissement` retient le geste adapté ; avec `jouables`, seulement parmi les clips présents dans la banque.
+
+- **EXTRAIT** : ce que disent les noms, et leur présence dans l'archive.
+- **DÉDUIT** : « 100cm-long » pris comme longueur de l'obstacle ; sans allure de sortie dans le nom, celle d'entrée.
+- **DÉCLARÉ** : sprint = allure 4, jog = 3 ; descente à partir de 1,5 m.
+- **INCONNU** : durée, appuis, marqueurs et fenêtre d'annulation des franchissements. Ils sont dans le `.dat` manquant. Avec lui, la même commande (chemin du `.dat` au lieu de `-`) ajoute la durée ; appuis et courbes attendront le décodage.
+
+`wr_wd2_extrait` lit aussi les index `.fat` v11, retrouve un fichier par son chemin et décompresse LZ4LW. Il reste deux obstacles au mouvement :
 
 1. Les clips `vaultover` sont dans `san_francisco_preload.dat` (868 446 543 octets), absent du Drive : seul son `.fat` y est. Clip visé : `animations\locomotion\generic_interactions\a00-000-00_vaultover-sprint-100cm-long-vaultover_male_000f_norm_nowep.mab`.
-2. Le corps des `.mab` n'est pas décodé. L'en-tête l'est en partie (durée, 30 images par seconde, 58 os, sections), mais les pistes sont un flux de bits dont le codage varie par os. Le squelette de référence reste aussi à trouver.
+2. Le corps des `.mab` n'est pas décodé. L'en-tête l'est en partie (durée, 30 images par seconde, 58 os, sections), mais les pistes sont un flux de bits dont la quantification n'est pas connue : rien n'est décodé à l'aveugle. Le squelette de référence reste aussi à trouver.
 
 ## Scores de `wr_ai`
 
@@ -103,4 +129,4 @@ Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.
 
 ## Valeurs déclarées
 
-`data/wr_declares.json`, relu à chaud par `chargerDeclares` et `chargerPoids`. Les poids de l'IA n'ont pas été réglés en jeu.
+`data/wr_declares.json`, relu à chaud par `chargerDeclares`, `chargerReglagesBuste` et `chargerPoids`. Les poids de l'IA n'ont pas été réglés en jeu.

@@ -125,14 +125,49 @@ std::string ecrireUnifie(const Banque& b) {
   return J.dump(1);
 }
 
+static bool lireFondus(const json& L, std::vector<RegleFondu>& r, std::string& err) {
+  if (!L.is_array()) { err = "fondus : liste attendue"; return false; }
+  std::vector<RegleFondu> v;
+  for (const json& j : L) { RegleFondu f; std::string courbe = "lineaire"; const std::string n = "fondus : règle " + std::to_string(v.size()) + " : ";
+    if (!j.is_object() || !texte(j, "de", f.de) || !texte(j, "vers", f.vers) || !texte(j, "courbe", courbe) || !booleen(j, "pied", f.pied) || !reel(j, "duree", f.duree)) { err = n + "champ de mauvais type"; return false; }
+    for (const auto& [k, x] : j.items()) if (k[0] != '_' && k != "de" && k != "vers" && k != "courbe" && k != "pied" && k != "duree") { err = n + "champ inconnu " + k; return false; }
+    const auto ok = [](const std::string& s) { return s == "*" || s == "rien" || s == "locomotion" || s == "tactique" || s == "contextuelle" || (s.starts_with("famille:") && s.size() > 8); };
+    if (!ok(f.de) || !ok(f.vers)) { err = n + "sélecteur inconnu"; return false; }
+    if ((courbe != "lisse" && courbe != "lineaire") || (j.contains("duree") && (f.duree < 0 || f.duree > 2))) { err = n + "courbe ou durée invalide"; return false; }
+    f.lisse = courbe == "lisse"; v.push_back(std::move(f)); }
+  r = std::move(v); return true;
+}
+
+bool chargerReglagesBuste(ReglagesBuste& r, const std::string& txt, std::string& err) {
+  const json J = json::parse(txt, nullptr, false); if (!J.is_object() || !J.contains("buste") || !J["buste"].is_object()) { err = "section « buste » absente"; return false; }
+  const json& A = J["buste"]; ReglagesBuste v = r;
+  const std::pair<const char*, float*> champs[] = {{"part", &v.part}, {"max", &v.max}, {"temps", &v.temps}, {"souffle_angle", &v.souffleAngle}, {"souffle_epaules", &v.souffleEpaules}, {"souffle_periode", &v.soufflePeriode}};
+  for (const auto& [k, x] : A.items()) { if (k[0] == '_') continue; bool connu = false; for (const auto& c : champs) connu |= k == c.first; if (!connu) { err = "champ inconnu : " + k; return false; } }
+  for (const auto& [k, p] : champs) if (!reel(A, k, *p) || *p < 0) { err = std::string(k) + " : nombre positif attendu"; return false; }
+  if (v.max > 45 || v.temps < 0.01f || v.soufflePeriode < 0.5f) { err = "buste : max ≤ 45, temps ≥ 0,01 et souffle_periode ≥ 0,5 attendus"; return false; }
+  r = v; return true;
+}
+
+bool chargerFranchissements(std::vector<Franchissement>& f, const Banque& b, const std::string& txt, std::string& err) {
+  const json J = json::parse(txt, nullptr, false);
+  if (!J.is_object() || J.value("format", json()) != "wr_wd2.catalogue/1" || !J.contains("franchissements") || !J["franchissements"].is_array()) { err = "format attendu : wr_wd2.catalogue/1"; return false; }
+  std::vector<Franchissement> v;
+  for (const json& j : J["franchissements"]) { Franchissement x;
+    if (!j.is_object() || !texte(j, "nom", x.nom) || x.nom.empty() || !texte(j, "variante", x.variante) || !entier(j, "allure_entree", x.allureEntree) || !entier(j, "allure_sortie", x.allureSortie) || !entier(j, "obstacle_cm", x.obstacleCm) || !entier(j, "descente_cm", x.descenteCm)
+        || x.allureEntree < 0 || x.allureEntree > 4 || x.allureSortie < 0 || x.allureSortie > 4 || x.obstacleCm < 0 || x.descenteCm < 0) { err = "franchissement " + std::to_string(v.size()) + " illisible"; return false; }
+    x.clip = b.trouver(x.nom); v.push_back(std::move(x)); }
+  f = std::move(v); return true;
+}
+
 bool chargerDeclares(Declares& d, const std::string& txt, std::string& err) {
   const json J = json::parse(txt, nullptr, false); if (!J.is_object() || !J.contains("anim") || !J["anim"].is_object()) { err = "section « anim » absente"; return false; }
   const json& A = J["anim"]; Declares r = d;
   const std::pair<const char*, float*> champs[] = {{"fondu_entree", &r.fonduEntree}, {"fondu_sortie", &r.fonduSortie}, {"fondu_sortie_min", &r.fonduSortieMin}, {"fondu_sortie_max", &r.fonduSortieMax}, {"fondu_boucle", &r.fonduBoucle},
     {"fondu_transition", &r.fonduTransition}, {"virage_angle_min", &r.virageAngleMin}, {"pivot_angle_min", &r.pivotAngleMin}, {"appui_hauteur", &r.appuiHauteur}, {"appui_vitesse", &r.appuiVitesse}};
-  for (const auto& [k, v] : A.items()) { if (k[0] == '_') continue; bool connu = k == "appui_images_min"; for (const auto& c : champs) connu |= k == c.first; if (!connu) { err = "champ inconnu : " + k; return false; } }
+  for (const auto& [k, v] : A.items()) { if (k[0] == '_') continue; bool connu = k == "appui_images_min" || k == "fondus"; for (const auto& c : champs) connu |= k == c.first; if (!connu) { err = "champ inconnu : " + k; return false; } }
   for (const auto& [k, p] : champs) if (!reel(A, k, *p) || *p < 0) { err = std::string(k) + " : nombre positif attendu"; return false; }
   if (!entier(A, "appui_images_min", r.appuiImagesMin) || r.appuiImagesMin < 1) { err = "appui_images_min : entier ≥ 1 attendu"; return false; }
+  if (const auto f = A.find("fondus"); f != A.end() && !lireFondus(*f, r.fondus, err)) return false;
   if (r.fonduSortieMin > r.fonduSortieMax) { err = "fondu_sortie_min > fondu_sortie_max"; return false; }
   d = r; return true;
 }

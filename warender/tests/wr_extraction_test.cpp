@@ -66,4 +66,10 @@ static void testWD2() {
   V f(28); std::memcpy(f.data(), "5TAF", 4); mets(f, 4, 11u); mets(f, 24, 1u); const uint64_t h = hacher("a\\b.mab"); mets(f, 28, h); mets(f, 36, uint32_t(2u << 30 | 77)); mets(f, 40, 0x40000001u); mets(f, 44, uint32_t(500 << 2 | 2)); std::vector<Entree> E;
   VERIFIER(lireFat(f, E, e) && trouver(E, h) && E[0].position == 0x100000006ull && E[0].stocke == 77 && E[0].taille == 500 && E[0].compresse && !trouver(E, h + 1), ".fat : position au-delà de 4 Go, tailles, recherche"); f.resize(40); VERIFIER(!lireFat(f, E, e), ".fat tronqué refusé");
 }
-int main() { testMGS2(); testWD2(); std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0; }
+static void testMab() {
+  using namespace wr::wd2; std::string e; EnteteMab m; V b(128); mets(b, 0, 0x46AFu); mets(b, 40, 3.5f); mets(b, 44, 30.f); VERIFIER(lireEnteteMab(b, m, e) && m.images == 106 && m.fps == 30, ".mab : durée, cadence et nombre d'images"); mets(b, 40, 3.51f); VERIFIER(!lireEnteteMab(b, m, e) && !lireEnteteMab(V(40), m, e), ".mab : durée non entière en images ou fichier court refusés");
+  NomFranchissement n; VERIFIER(lireNomFranchissement("a\\a00-000-00_vaultover-sprint-200cm-long-to-idle-vaultover_male_000f_norm_nowep.mab", n) && n.entree == "sprint" && n.sortie == "idle" && n.obstacleCm == 200 && !n.descenteCm && n.variante.empty(), "nom : sprint, 200 cm, arrêt derrière");
+  VERIFIER(lireNomFranchissement("a00-000-00_vaultover-100cm-jog-300cm-climbdown_male_000f_norm_nowep.mab", n) && n.obstacleCm == 100 && n.descenteCm == 300 && n.sortie == "jog", "nom : descente de 300 cm"); VERIFIER(lireNomFranchissement("b07-008-06_vaultover-sprint-200cm-long-handstand_male_000f_norm_nowep.mab", n) && n.variante == "handstand", "nom : figure reconnue");
+  VERIFIER(!lireNomFranchissement("a00-000-00_walk_male_000f_norm_nowep.mab", n) && !lireNomFranchissement("vaultover", n) && !lireNomFranchissement("", n) && !lireNomFranchissement("b00-000-00_vaultover-kong_mplyr_000f_norm_nowep.mab", n), "autres noms, ou sans dimension : ignorés");
+}
+int main() { testMGS2(); testWD2(); testMab(); std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0; }

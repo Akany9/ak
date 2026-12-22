@@ -45,7 +45,7 @@ static void testAnim(const std::string& declares) {
   VERIFIER(chargerPES(B, pes(), false, e) && B.clips.size() == 11, "PES : clips et table lus");
   VERIFIER(chargerUnifie(B, ACTIONS, e), "MGS2 / WD2 : clips au schéma unifié ajoutés"); if (!e.empty()) std::printf("      %s\n", e.c_str());
   const auto id = [&](const char* n) { return B.trouver(n); }; const auto nom = [&](const Voie& v) { return v.cur.clip < 0 ? std::string() : B.clips[size_t(v.cur.clip)].nom; };
-  VERIFIER(B.cellule(2235, 80) == id("depart_090") && B.cellule(2235, -80) == id("depart_090~m") && B.cellule(2235, 5) == id("depart_000"), "Animetable : colonne la plus proche, côté gauche en miroir");
+  VERIFIER(B.cellule(2235, 80) == id("depart_090") && B.cellule(2235, -80) == id("depart_090~m") && B.cellule(2235, 5) == id("depart_000"), "Animetable : colonne la plus proche, angles négatifs (droite, −x) en miroir");
   VERIFIER(B.cellule(2325, 5) < 0 && B.cellule(2325, 90) == id("virage_090") && B.cellule(9999, 0) < 0, "Animetable : colonne 0° vide et ligne absente → aucun clip");
   VERIFIER(B.clips[size_t(id("depart_090~m"))].ancre(1, 3) && !B.clips[size_t(id("depart_090~m"))].ancre(0, 3), "PivotInfo : le miroir échange les pieds");
   VERIFIER(B.clips[size_t(id("virage_090"))].cancel.ouverture == 7 && B.clips[size_t(id("arret"))].cancel.ouverture == 20, "cancel : première image, sinon blend_start");
@@ -86,6 +86,44 @@ static void testAnim(const std::string& declares) {
   const auto a = detecterAppuis(G, R, 30, Declares{}); VERIFIER(a.size() == 2 && a[0].pied == 0 && a[0].debut == 0 && a[0].fin >= 8 && a[1].debut >= 19 && a[1].debut <= 21, "appuis détectés : deux poses du pied gauche, aucun appui en l'air");
 }
 
+static void testFondus(const std::string& declares) {
+  using namespace wr::anim; std::string e; Banque B; Declares D; chargerPES(B, pes(), false, e); chargerUnifie(B, ACTIONS, e); const auto id = [&](const char* n) { return B.trouver(n); };
+  { Clip c; c.nom = "vault_pied"; c.famille = "vault"; c.source = Source::WD2; c.couche = Couche::Contextuelle; c.images = 30; c.sortie = 24; c.allureSortie = 3; c.appuis = {{20, 29, 1}}; B.ajouter(c); }
+  const Commande course{3.8f, 0}; const auto sortir = [&](Graphe& g) { for (int i = 0; i < 90; ++i) g.tick(DT, course); g.demander(id("vault_pied")); int n = 0; while (g.enAction() && n++ < 200) g.tick(DT, course); return g.corps().cur; };
+  { Graphe g(B, D); const Lecture l = sortir(g); VERIFIER(l.clip == id("run_3_3") && l.image == 0, "sans règle : la boucle reprend à l'image 0"); }
+  VERIFIER(chargerDeclares(D, declares, e) && D.fondus.size() == 4, "wr_declares.json : règles de fondu lues");
+  { Graphe g(B, D); const Lecture l = sortir(g); VERIFIER(l.clip == id("run_3_3") && l.image == 12 && g.piedAncre(1), "sortie du vault sur le pied droit : la course reprend sur l'appui droit (image 12)"); VERIFIER(g.corps().lisse && g.corps().duree >= 0.12f && g.corps().duree <= 0.18f, "sortie d'action : fondu lissé, durée bornée");
+    bool monte = true, borne = true, un = true; float avant = 0; VERIFIER(g.poidsBoucles() < 0.1f, "début de fondu : le buste procédural est presque éteint"); for (int i = 0; i < 12; ++i) { g.tick(DT, course); const float w = g.corps().poids(); monte &= w >= avant; borne &= w >= 0 && w <= 1; un &= std::fabs(g.poidsBoucles() - w) < 1e-6f; avant = w; }
+    VERIFIER(monte && borne && avant == 1.f && un, "fondu lissé : croissant de 0 à 1, comme la part des boucles"); }
+  { Voie v; v.duree = 1; v.lisse = true; v.ecoule = 0.1f; const float a = v.poids(); v.ecoule = 0.9f; VERIFIER(std::fabs(a - 0.028f) < 1e-4f && std::fabs(v.poids() - 0.972f) < 1e-4f, "courbe lisse : départ et arrivée progressifs"); }
+  { const size_t n = D.fondus.size(); bool refus = true; for (const char* s : {R"({"anim":{"fondus":3}})", R"({"anim":{"fondus":[{"de":"course"}]}})", R"({"anim":{"fondus":[{"courbe":"molle"}]}})", R"({"anim":{"fondus":[{"duree":-1}]}})", R"({"anim":{"fondus":[{"dure":1}]}})"}) refus &= !chargerDeclares(D, s, e) && D.fondus.size() == n; VERIFIER(refus, "règle de fondu invalide : fichier refusé, règles conservées"); }
+  VERIFIER(chargerDeclares(D, R"({"anim":{"fondus":[{"vers":"famille:vault","duree":0.05},{"duree":0.4}]}})", e), "règle par famille lue"); { Graphe g(B, D); g.demander(id("vault_pied")); const float a = g.corps().duree; Graphe h(B, D); h.demander(id("mgs2_visee")); VERIFIER(a == 0.05f && h.haut().duree == 0.4f, "première règle qui convient : 0,05 s pour la famille vault, 0,4 s sinon"); }
+}
+
+static void testBuste(const std::string& declares) {
+  using namespace wr::anim; std::string e; ReglagesBuste R; VERIFIER(chargerReglagesBuste(R, declares, e), "wr_declares.json : section buste lue"); VERIFIER(!chargerReglagesBuste(R, R"({"buste":{"temps":0}})", e) && !chargerReglagesBuste(R, R"({"buste":{"par":1}})", e) && R.temps > 0, "buste : réglage invalide refusé");
+  const auto jouer = [&](EntreeBuste x, float dt, float duree) { Buste b; for (int i = 0; i < int(std::lround(duree / dt)); ++i) b.tick(dt, x, R); return b; };
+  EntreeBuste v; v.vitesse = 4; v.lacetVitesse = 1.2f; const float attendu = std::atan(4.8f / 9.81f) * R.part; const Buste g = jouer(v, DT, 2); VERIFIER(std::fabs(g.roulis() - attendu) < 1e-4f && g.tangage() == 0, "virage à gauche : penche à gauche, à la part voulue de l'angle d'équilibre");
+  v.lacetVitesse = -1.2f; VERIFIER(std::fabs(jouer(v, DT, 2).roulis() + attendu) < 1e-4f, "virage à droite : symétrique"); VERIFIER(std::fabs(jouer(v, 1 / 30.f, 0.2f).roulis() - jouer(v, 1 / 240.f, 0.2f).roulis()) < 1e-5f, "même réponse à 30 et à 240 images par seconde");
+  { Buste b; float avant = 0; bool monte = true; for (int i = 0; i < 240; ++i) { b.tick(DT, v, R); monte &= b.roulis() <= avant + 1e-6f && b.roulis() >= -attendu - 1e-5f; avant = b.roulis(); } VERIFIER(monte, "aucun dépassement"); }
+  { EntreeBuste x = v; x.dosage = 0; VERIFIER(jouer(x, DT, 1).roulis() == 0, "clip de virage (dosage 0) : aucune inclinaison ajoutée"); x = {}; x.acceleration = 5; VERIFIER(jouer(x, DT, 1).tangage() > 0.02f, "accélération : buste vers l'avant"); x.visee = 1; VERIFIER(jouer(x, DT, 1).tangage() == 0, "arme tenue : pas de tangage, la visée ne pique pas"); }
+  { EntreeBuste x; x.vitesse = 7; x.lacetVitesse = 50; VERIFIER(jouer(x, DT, 2).roulis() <= R.max * 3.1416f / 180 + 1e-5f, "virage extrême : angle borné"); x.vitesse = std::numeric_limits<float>::quiet_NaN(); x.souffle = 1; VERIFIER(std::isfinite(jouer(x, DT, 1).roulis()), "mesure NaN : angle fini"); }
+  std::array<Point, 15> P; for (size_t i = 0; i < 15; ++i) P[i] = {float(i % 3) * 0.1f, 1 + float(i) * 0.05f, float(i % 4) * 0.05f}; auto Q = P; g.appliquer(Q);
+  const auto dist = [](Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }; bool jambes = true, longueurs = true; for (size_t i : {0, 3, 4, 5, 6, 7, 8}) jambes &= dist(P[i], Q[i]) == 0; const int os[][2] = {{0, 1}, {1, 2}, {1, 9}, {9, 10}, {10, 11}, {1, 12}, {12, 13}, {13, 14}}; for (const auto& o : os) longueurs &= std::fabs(dist(P[size_t(o[0])], P[size_t(o[1])]) - dist(Q[size_t(o[0])], Q[size_t(o[1])])) < 1e-5f;
+  VERIFIER(jambes && longueurs && Q[2].x > P[2].x, "pose : jambes et bassin intacts, longueurs gardées, tête du côté du virage");
+}
+
+static void testFranchir() {
+  using namespace wr::anim; std::string e; Banque B; { Clip c; c.nom = "jog100"; c.couche = Couche::Contextuelle; c.images = 30; c.sortie = 29; B.ajouter(c); } std::vector<Franchissement> F;
+  const std::string J = R"({"format":"wr_wd2.catalogue/1","franchissements":[
+{"nom":"figure100","allure_entree":4,"allure_sortie":4,"obstacle_cm":100,"variante":"handstand"},{"nom":"sprint200","allure_entree":4,"allure_sortie":4,"obstacle_cm":200},{"nom":"sprint100","allure_entree":4,"allure_sortie":4,"obstacle_cm":100},{"nom":"sprint200arret","allure_entree":4,"allure_sortie":0,"obstacle_cm":200},
+{"nom":"jog100","allure_entree":3,"allure_sortie":3,"obstacle_cm":100},{"nom":"idle100","obstacle_cm":100},{"nom":"sprint100bas","allure_entree":4,"allure_sortie":4,"obstacle_cm":100,"descente_cm":300}]})";
+  VERIFIER(chargerFranchissements(F, B, J, e) && F.size() == 7 && F[4].clip == 0 && F[1].clip == -1, "catalogue WD2 : clip présent relié, clip manquant à −1"); VERIFIER(!chargerFranchissements(F, B, R"({"format":"wr_wd2.catalogue/1","franchissements":[{"nom":"x","allure_entree":9}]})", e) && F.size() == 7, "catalogue invalide refusé, précédent conservé");
+  const auto c = [&](Obstacle o, bool j = false) { const int i = choisirFranchissement(F, o, j); return i < 0 ? std::string() : F[size_t(i)].nom; };
+  VERIFIER(c({0.8f, 0, 4, false}) == "sprint100" && c({1.5f, 0, 4, false}) == "sprint200" && c({2.5f, 0, 4, false}).empty(), "longueur : le plus court qui suffit, rien au-delà de 2 m"); VERIFIER(c({0.8f, 0, 4, true}) == "sprint200arret", "s'arrêter derrière l'obstacle"); VERIFIER(c({0.8f, 3, 4, false}) == "sprint100bas" && c({0.8f, 9, 4, false}).empty(), "vide derrière : descente de 3 m, refus à 9 m");
+  VERIFIER(c({0.8f, 0, 0, false}) == "idle100" && c({0.8f, 0, 2, false}) == "jog100", "allure : arrêt, puis la plus proche"); VERIFIER(c({0.8f, 0, 4, false}, true) == "jog100" && c({1.5f, 0, 4, false}, true).empty(), "clips jouables seulement : repli sur le jog, sinon aucun");
+}
+
 static void testIA(const std::string& declares) {
   using namespace wr::ai; Poids P; std::string e; VERIFIER(chargerPoids(P, declares, e), "wr_declares.json : section ia lue");
   const auto premier = [&](const Situation& s) { const Scores r = evaluer(s, P); return Action(std::max_element(r.begin(), r.end()) - r.begin()); };
@@ -113,5 +151,5 @@ static void testIA(const std::string& declares) {
 
 int main(int argc, char** argv) {
   std::ifstream f(argc > 1 ? argv[1] : "data/wr_declares.json"); std::stringstream s; s << f.rdbuf();
-  testAnim(s.str()); testIA(s.str()); std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0;
+  testAnim(s.str()); testFondus(s.str()); testBuste(s.str()); testFranchir(); testIA(s.str()); std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0;
 }

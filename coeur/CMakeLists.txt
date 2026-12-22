@@ -12,7 +12,7 @@ option(R88_ENABLE_HAVOK "Adaptateur Havok Physics (nécessite le SDK propriétai
 file(GLOB LUA_SRC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua/*.c)
 add_library(g1_lua STATIC ${LUA_SRC})
 target_include_directories(g1_lua PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua)
-target_compile_definitions(g1_lua PRIVATE "luai_makeseed(L)=0" "l_randomizePivot()=0")
+target_compile_options(g1_lua PRIVATE "-Dluai_makeseed(L)=0" "-Dl_randomizePivot()=0")   # en option : CMake retire des définitions les macros à parenthèses
 
 file(GLOB G1_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 set(WARENDER ${CMAKE_CURRENT_SOURCE_DIR}/../warender)   # IA de combat, partagée avec le moteur

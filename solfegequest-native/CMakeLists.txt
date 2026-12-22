@@ -1,4 +1,4 @@
-# Solfège Quest (version native C++20) — construction CMake.
+# Music Learning (version native C++20) — construction CMake.
 #
 #   Noyau + tests seuls, sous sanitizers :
 #     cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DSQ_SANITIZE=ON -DSQ_BUILD_UI=OFF

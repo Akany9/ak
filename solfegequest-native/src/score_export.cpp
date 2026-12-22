@@ -190,7 +190,7 @@ std::string musicXml(const Project& P, const std::vector<Part>& parts, const std
                     "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" \"http://www.musicxml.org/dtds/partwise.dtd\">\n"
                     "<score-partwise version=\"4.0\">\n";
     x += "  <work><work-title>" + xmlEsc(title) + "</work-title></work>\n";
-    x += "  <identification><encoding><software>Solfège Quest</software></encoding></identification>\n  <part-list>\n";
+    x += "  <identification><encoding><software>Music Learning</software></encoding></identification>\n  <part-list>\n";
     for (size_t i = 0; i < parts.size(); ++i)
         x += "    <score-part id=\"P" + std::to_string(i + 1) + "\"><part-name>" + xmlEsc(parts[i].name) + "</part-name></score-part>\n";
     x += "  </part-list>\n";

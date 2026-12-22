@@ -160,8 +160,9 @@ std::vector<SeqEv> toSeq(const Score& sc, double* len) {
     return out;
 }
 
+float gTempo = 1.f;   // vitesse des exemples (Lent 0.75 · Normal 1 · Rapide 1.3), comme le HTML
 void playEvs(const std::string& key, std::vector<SeqEv> evs, double len, double bpm, int countIn = 0, const std::string& inst = "grand") {
-    audio().playSeq(std::move(evs), bpm, len, inst, countIn);
+    audio().playSeq(std::move(evs), bpm * gTempo, len, inst, countIn);
     gPlay.key = key;
     gPlay.id = audio().seqId();
 }
@@ -1642,19 +1643,37 @@ void block(App& a, const json& b, const std::string& key) {
         for (auto& x : b["x"]) h += std::string("<br>" ICON_CHECK "  ") + x.get<std::string>();
         noteBox("memo", h);
     } else if (t == "defs") {
-        for (auto& it : b["items"]) {
-            ImVec2 p = ImGui::GetCursorScreenPos();
-            float tw = std::min(190 * s, W * 0.3f);
-            ImGui::BeginGroup();
-            richText("<b>" + it[0].get<std::string>() + "</b>", tw - 10 * s, col::accentHi, 1.0f);
-            ImGui::EndGroup();
-            float h1 = ImGui::GetItemRectSize().y;
-            ImGui::SetCursorScreenPos(ImVec2(p.x + tw, p.y));
-            richText(it[1].get<std::string>(), W - tw, col::ink, 1.0f);
-            float h2 = ImGui::GetItemRectSize().y;
-            ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + std::max(h1, h2) + 6 * s));
-            ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y + std::max(h1, h2) + 3 * s), ImVec2(p.x + W, p.y + std::max(h1, h2) + 3 * s), col::sep);
+        // cartes de définition (grille de 3, comme le HTML) : titre en couleur d'accent, texte dessous
+        const auto& items = b["items"];
+        int cols = W > 760 * s ? 3 : W > 480 * s ? 2 : 1;
+        float gap = 12 * s, cw = (W - gap * float(cols - 1)) / float(cols), pad = 14 * s;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImVec2 o = ImGui::GetCursorScreenPos();
+        float y = o.y;
+        for (size_t r0 = 0; r0 < items.size(); r0 += size_t(cols)) {
+            dl->ChannelsSplit(2);
+            dl->ChannelsSetCurrent(1);
+            float rowH = 0;
+            for (size_t k = r0; k < std::min(items.size(), r0 + size_t(cols)); ++k) {
+                float x = o.x + float(k - r0) * (cw + gap);
+                ImGui::SetCursorScreenPos(ImVec2(x + pad, y + pad - 2 * s));
+                ImGui::BeginGroup();
+                richText("<b>" + items[k][0].get<std::string>() + "</b>", cw - 2 * pad, col::accentHi, 1.12f);
+                ImGui::Dummy(ImVec2(1, 2 * s));
+                richText(items[k][1].get<std::string>(), cw - 2 * pad, col::ink, 1.0f);
+                ImGui::EndGroup();
+                rowH = std::max(rowH, ImGui::GetItemRectSize().y + 2 * pad);
+            }
+            dl->ChannelsSetCurrent(0);
+            for (size_t k = r0; k < std::min(items.size(), r0 + size_t(cols)); ++k) {
+                float x = o.x + float(k - r0) * (cw + gap);
+                dl->AddRectFilled(ImVec2(x, y), ImVec2(x + cw, y + rowH), col::rgb(255, 255, 255, 12), 12 * s);
+                dl->AddRect(ImVec2(x, y), ImVec2(x + cw, y + rowH), col::rgb(255, 255, 255, 18), 12 * s);
+            }
+            dl->ChannelsMerge();
+            y += rowH + gap;
         }
+        ImGui::SetCursorScreenPos(ImVec2(o.x, y));
         ImGui::Dummy(ImVec2(W, 1));
     } else if (t == "table") tableBlock(b);
     else if (t == "staff") {
@@ -1815,7 +1834,9 @@ void lessonPage(App& a, int ch, int* lesson) {
     ImGui::BeginGroup();
     ImGui::PushItemWidth(W);
     ImGui::PushFont(theme().f.tiny);
-    std::string hd = "CHAPITRE " + std::to_string(ch + 1) + " · LEÇON " + std::to_string(li + 1) + " / " + std::to_string(ls.size()) + " · " + std::to_string(l.value("min", 0)) + " MIN";
+    std::string chn = c.value("n", "");
+    for (auto& ch8 : chn) ch8 = char(std::toupper(static_cast<unsigned char>(ch8)));
+    std::string hd = "CHAPITRE " + std::to_string(ch + 1) + " · " + chn + " · LEÇON " + std::to_string(li + 1) + "/" + std::to_string(ls.size());
     ImGui::TextDisabled("%s", hd.c_str());
     ImGui::PopFont();
     ImGui::PushFont(theme().f.hero);
@@ -1823,22 +1844,46 @@ void lessonPage(App& a, int ch, int* lesson) {
     ImGui::TextWrapped("%s", l.value("n", "").c_str());
     ImGui::PopTextWrapPos();
     ImGui::PopFont();
-    ImGui::Dummy(ImVec2(1, 6 * s));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col::ink3));
+    ImGui::Text("≈ %d min de lecture", l.value("min", 0));
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(1, 14 * s));
     int k = 0;
     ImGui::BeginChild("##lessonbody", ImVec2(W, 0), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
     for (auto& b : l["b"]) block(a, b, id + "#" + std::to_string(k++));
     ImGui::EndChild();
     ImGui::Dummy(ImVec2(1, 10 * s));
     bool done = prog().done.count(id) > 0;
-    if (skeuo::glossButton("done", done ? ICON_CHECK "  Leçon terminée" : ICON_CHECK "  Marquer comme terminée", !done, ImVec2(230 * s, 34 * s)) && !done) {
+    ImGui::GetWindowDrawList()->AddLine(ImGui::GetCursorScreenPos(), ImVec2(ImGui::GetCursorScreenPos().x + W, ImGui::GetCursorScreenPos().y), col::sep);
+    ImGui::Dummy(ImVec2(1, 14 * s));
+    const char* dl1 = done ? ICON_CHECK "  Leçon terminée" : ICON_CHECK "  Marquer comme terminée (+10 XP)";
+    if (skeuo::glossButton("done", dl1, !done, ImVec2(labelSize(dl1).x + 32 * s, 34 * s)) && !done) {
         prog().done.insert(id);
         prog().addXP(10, "leçon terminée");
     }
-    ImGui::SameLine();
-    if (li > 0 && skeuo::glossButton("prev", ICON_CHEVRON_LEFT "  Précédente", false, ImVec2(140 * s, 34 * s))) { *lesson = li - 1; audio().stopSeq(); ImGui::SetScrollY(0); }
-    ImGui::SameLine();
-    if (li + 1 < int(ls.size()) && skeuo::glossButton("next", "Suivante  " ICON_CHEVRON_RIGHT, false, ImVec2(140 * s, 34 * s))) {
-        *lesson = li + 1;
+    // leçon précédente / suivante, au-delà des chapitres (comme le HTML)
+    int pc = ch, pl = li - 1, nc = ch, nl = li + 1;
+    if (pl < 0 && ch > 0) { pc = ch - 1; pl = int(chapters()[size_t(pc)]["lessons"].size()) - 1; }
+    if (nl >= int(ls.size())) { nc = ch + 1; nl = 0; }
+    bool hasPrev = pl >= 0, hasNext = nc < int(chapters().size());
+    auto nm = [&](int cc, int ll, bool next) {
+        std::string n = chapters()[size_t(cc)]["lessons"][size_t(ll)].value("n", "");
+        if (n.size() > 34) n = n.substr(0, 32) + "…";
+        return next ? n + "  " ICON_CHEVRON_RIGHT : std::string(ICON_CHEVRON_LEFT "  ") + n;
+    };
+    std::string pn = hasPrev ? nm(pc, pl, false) : "", nn = hasNext ? nm(nc, nl, true) : "";
+    float wn = hasNext ? labelSize(nn.c_str()).x + 32 * s : 0, wp = hasPrev ? labelSize(pn.c_str()).x + 32 * s : 0;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX(), W - wn - wp - 10 * s + off));
+    if (hasPrev && skeuo::glossButton("prev", pn.c_str(), false, ImVec2(wp, 34 * s))) {
+        a.eduChapter = pc;
+        *lesson = pl;
+        audio().stopSeq();
+        ImGui::SetScrollY(0);
+    }
+    if (hasPrev) ImGui::SameLine();
+    if (hasNext && skeuo::glossButton("next", nn.c_str(), true, ImVec2(wn, 34 * s))) {
+        a.eduChapter = nc;
+        *lesson = nl;
         audio().stopSeq();
         ImGui::SetScrollY(0);
     }
@@ -1848,6 +1893,8 @@ void lessonPage(App& a, int ch, int* lesson) {
 }
 
 // ======================================================================== onglets Exercices, Outils, Partitions
+static const char* lucide(const std::string& n);
+const char* lucideIcon(const std::string& n) { return lucide(n); }
 static const char* lucide(const std::string& n) {
     if (n == "eye") return ICON_EYE;
     if (n == "headphones") return ICON_HEADPHONES;
@@ -1908,6 +1955,11 @@ static void cardGrid(const json& items, std::string* sel, const char* kind) {
 
 static std::string gDrillSel, gToolSel;
 static int gPieceSel = -1;
+std::string& drillSel() { return gDrillSel; }
+std::string& toolSel() { return gToolSel; }
+int& pieceSel() { return gPieceSel; }
+float& tempo() { return gTempo; }
+
 void testSelect(const std::string& v) {
     if (v.rfind("d:", 0) == 0) gDrillSel = v.substr(2);
     if (v.rfind("t:", 0) == 0) gToolSel = v.substr(2);

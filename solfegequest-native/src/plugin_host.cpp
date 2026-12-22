@@ -483,8 +483,8 @@ struct ClapInst final : Instance {
         if (!f) { err_ = "fabrique CLAP absente"; return false; }
         host.clap_version = CLAP_VERSION;
         host.host_data = this;
-        host.name = "Solfège Quest";
-        host.vendor = "Solfège Quest";
+        host.name = "Music Learning";
+        host.vendor = "Music Learning";
         host.url = "";
         host.version = "1.6";
         host.get_extension = getExt;
@@ -1547,7 +1547,7 @@ struct Vst3Inst final : Instance {
             [](void*) SMTG_STDMETHODCALLTYPE -> Steinberg_uint32 { return 1; },
             [](void*) SMTG_STDMETHODCALLTYPE -> Steinberg_uint32 { return 1; },
             [](void*, Steinberg_Vst_String128 name) SMTG_STDMETHODCALLTYPE -> tresult {
-                u8to16("Solfège Quest", name, 128);
+                u8to16("Music Learning", name, 128);
                 return Steinberg_kResultOk;
             },
             [](void*, Steinberg_TUID cid, Steinberg_TUID iid, void** o) SMTG_STDMETHODCALLTYPE -> tresult {

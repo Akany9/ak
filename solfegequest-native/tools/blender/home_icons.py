@@ -17,7 +17,9 @@ from inst_icons import M, box, cyl, sph, torus, lathe, slab, tube, bez_pts, mat 
 ORDER = ["edu", "studio", "comp",
          "cours", "exercices", "outils", "partitions", "glossaire",
          "instruments", "pedalier", "enregistreur", "boite", "console",
-         "pistes", "pianoroll", "partition", "mixeur", "accords"]
+         "pistes", "pianoroll", "partition", "mixeur", "accords",
+         # chapitres du cours (volet Éducation)
+         "ch_bases", "ch_rythme", "ch_mesure", "ch_alter", "ch_gammes", "ch_inter", "ch_harm", "ch_nuances", "ch_oreille"]
 
 
 def bump(m, scale=80.0, strength=0.15, detail=8.0, dist=0.02, voronoi=False):
@@ -779,11 +781,146 @@ def m_accords():
         box((-0.12 + k * 0.12, 0.48, 0.182), (0.08, 0.06, 0.003), M["lcd"], bev=0)
 
 
+# ----------------------------------------------------------------------------- chapitres du cours
+BRAVURA = str(pathlib.Path(__file__).resolve().parents[2] / "assets" / "Bravura.ttf")
+
+
+def glyph(ch, c, h, m, depth=0.05, bevel=0.012, rot_z=0.0):
+    """Symbole SMuFL (police Bravura, OFL) extrudé, debout face à la caméra, hauteur h, centré en c."""
+    font = bpy.data.fonts.load(BRAVURA, check_existing=True)
+    bpy.ops.object.text_add(location=(0, 0, 0))
+    t = bpy.context.active_object
+    t.data.body = ch
+    t.data.font = font
+    t.data.size = 1.0
+    t.data.extrude = depth
+    t.data.bevel_depth = bevel
+    t.data.bevel_resolution = 4
+    t.rotation_euler = (math.radians(90), 0, rot_z)
+    bpy.ops.object.convert(target="MESH")
+    o = bpy.context.active_object
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
+    k = h / max(1e-6, o.dimensions.z)
+    o.scale = (k, k, k)
+    o.location = c
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    o.data.materials.clear()
+    o.data.materials.append(m)
+    bpy.ops.object.shade_smooth()
+    return o
+
+
+def staff_v(x0, x1, z0, gap, y=0.06, r=0.008):
+    """Portée verticale : cinq fines tiges chromées derrière les symboles."""
+    for k in range(5):
+        cyl(((x0 + x1) / 2, y, z0 + k * gap), r, x1 - x0, M["chrome"], rot=(0, 90, 0), seg=16)
+    for x in (x0, x1):           # montants qui portent la portée
+        cyl((x, y, (0.1 + z0 + 4 * gap) / 2), r * 1.6, z0 + 4 * gap - 0.1, M["chrome"], seg=16)
+
+
+def note(x, z, h, m, kind="quarter", stem=0.72, y=-0.03):
+    """Note composée (la police embarquée n'a que les têtes, hampes et crochets) : tête, hampe, crochet."""
+    hd = glyph("\uE0A3" if kind == "half" else "\uE0A4", (x, y, z), h, m, depth=0.08)
+    w = hd.dimensions.x
+    r = max(0.012, h * 0.07)
+    sx = x + w / 2 - r
+    cyl((sx, y, z + stem / 2), r, stem, m, seg=16)
+    if kind == "eighth":
+        fl = glyph("\uE240", (0, y, 0), stem * 0.62, m, depth=0.07)
+        fl.location = (sx - r + fl.dimensions.x / 2, y, z + stem - fl.dimensions.z / 2)
+    return hd
+
+
+def plinth(w, d=0.5, h=0.1, m=None):
+    box((0, 0.05, h / 2), (w, d, h), m or M["lacq"], bev=0.03)
+
+
+def m_ch_bases():          # clé de sol dorée sur sa portée
+    plinth(1.5)
+    staff_v(-0.7, 0.7, 0.42, 0.17)
+    glyph("\uE050", (0, -0.02, 0.86), 1.55, M["gold"], depth=0.07)
+
+
+def m_ch_rythme():         # blanche, noire, croche
+    plinth(1.9)
+    staff_v(-0.9, 0.9, 0.3, 0.17)
+    for i, (k, m) in enumerate((("half", M["lacq"]), ("quarter", M["gold"]), ("eighth", M["lacq"]))):
+        note(-0.56 + i * 0.56, 0.385 + 0.085 * i, 0.17, m, k, stem=0.6)
+
+
+def m_ch_mesure():         # chiffrage 4/4 en laiton
+    plinth(1.3)
+    staff_v(-0.6, 0.6, 0.35, 0.2)
+    glyph("\uE084", (0, -0.03, 0.95), 0.42, M["brass"], depth=0.09)
+    glyph("\uE084", (0, -0.03, 0.55), 0.42, M["brass"], depth=0.09)
+
+
+def m_ch_alter():          # dièse laqué rouge et bémol chromé
+    plinth(1.5)
+    glyph("\uE262", (-0.28, -0.05, 0.7), 1.05, M["red"], depth=0.1)
+    glyph("\uE260", (0.36, 0.12, 0.66), 0.95, M["chrome"], depth=0.08)
+
+
+def m_ch_gammes():         # xylophone : la gamme en lames de bois
+    n = 8
+    for side in (-1, 1):
+        box((0, side * 0.32 + 0.0, 0.05), (1.95, 0.07, 0.1), M["woodd"], bev=0.02)
+    for i in range(n):
+        L = 0.95 - i * 0.06
+        x = -0.84 + i * 0.24
+        box((x, 0, 0.14 + 0.0), (0.2, L, 0.07), M["rose"], bev=0.015)
+        o = bpy.context.active_object
+        o.scale[1] = 1.0
+    for k, (x, a) in enumerate(((0.25, 18), (0.6, -14))):
+        tube("mallet%d" % k, [(x - 0.1, -0.7, 0.42), (x + 0.05, -0.05, 0.26)], 0.016, M["woodl"])
+        sph((x + 0.07, 0.03, 0.25), 0.07, M["cream"])
+
+
+def m_ch_inter():          # deux notes : un intervalle
+    plinth(1.4)
+    staff_v(-0.65, 0.65, 0.32, 0.15)
+    note(-0.3, 0.395, 0.15, M["lacq"], "quarter", stem=0.55)
+    note(0.3, 0.77, 0.15, M["gold"], "quarter", stem=0.55)
+
+
+def m_ch_harm():           # accord parfait : trois têtes de note superposées (Do – Mi – Sol)
+    plinth(1.3)
+    staff_v(-0.6, 0.6, 0.32, 0.16)
+    hd = None
+    for k in range(3):
+        hd = glyph("\uE0A4", (0, -0.03, 0.48 + k * 0.16), 0.155, M["gold"] if k == 1 else M["lacq"], depth=0.09)
+    w = hd.dimensions.x
+    cyl((w / 2 - 0.013, -0.03, 0.48 + 0.5), 0.013, 1.0, M["lacq"], seg=16)
+
+
+def m_ch_nuances():        # mezzo-forte et soufflet de crescendo
+    plinth(1.8)
+    glyph("\uE52D", (-0.4, -0.03, 0.5), 0.7, M["lacq"], depth=0.09)
+    for sgn in (-1, 1):
+        tube("hp%d" % sgn, [(0.12, -0.02, 0.5), (0.85, -0.02, 0.5 + sgn * 0.22)], 0.022, M["chrome"])
+
+
+def m_ch_oreille():        # casque d'écoute
+    R = 0.62
+    pts = [(R * math.cos(math.radians(a)), 0, 0.85 + R * math.sin(math.radians(a))) for a in range(0, 181, 10)]
+    tube("band", pts, 0.06, M["brushed"])
+    tube("band2", [(x, -0.0, z - 0.06) for x, _, z in pts[4:-4]], 0.05, M["dark"])
+    for sx in (-1, 1):
+        cyl((sx * R, 0, 0.62), 0.27, 0.16, M["dark"], rot=(0, 90, 0), bev=0.03)
+        cyl((sx * (R + 0.09), 0, 0.62), 0.2, 0.03, M["brushed"], rot=(0, 90, 0))
+        torus((sx * (R - 0.1), 0, 0.62), 0.2, 0.07, M["dark"], rot=(0, 90, 0))
+        cyl((sx * R, 0, 0.9), 0.03, 0.22, M["chrome"], seg=16)
+
+
 BUILDERS = {
     "edu": m_edu, "studio": m_studio, "comp": m_comp,
     "cours": m_cours, "exercices": m_exercices, "outils": m_outils, "partitions": m_partitions, "glossaire": m_glossaire,
     "instruments": I.m_grand, "pedalier": m_pedalier, "enregistreur": I.m_mic, "boite": I.m_drummachine, "console": m_console,
     "pistes": m_pistes, "pianoroll": m_pianoroll, "partition": m_partition, "mixeur": m_mixeur, "accords": m_accords,
+    "ch_bases": m_ch_bases, "ch_rythme": m_ch_rythme, "ch_mesure": m_ch_mesure, "ch_alter": m_ch_alter,
+    "ch_gammes": m_ch_gammes, "ch_inter": m_ch_inter, "ch_harm": m_ch_harm, "ch_nuances": m_ch_nuances,
+    "ch_oreille": m_ch_oreille,
 }
 # angle de vue (azimut, élévation)
 VIEW = {
@@ -791,6 +928,8 @@ VIEW = {
     "cours": (0, 48), "exercices": (24, 12), "outils": (24, 10), "partitions": (8, 52), "glossaire": (40, 12),
     "instruments": (20, 24), "pedalier": (22, 36), "enregistreur": (20, 18), "boite": (18, 38), "console": (14, 40),
     "pistes": (14, 44), "pianoroll": (16, 44), "partition": (14, 34), "mixeur": (12, 44), "accords": (10, 40),
+    "ch_bases": (18, 10), "ch_rythme": (16, 10), "ch_mesure": (18, 10), "ch_alter": (20, 12), "ch_gammes": (14, 40),
+    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (20, 14),
 }
 EXPOSURE = {"partitions": 0.0, "partition": 0.05, "cours": 0.1, "exercices": 0.15}
 ACCENT = {

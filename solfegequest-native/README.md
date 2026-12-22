@@ -1,7 +1,7 @@
-# Solfège Quest 1.7.0 — version native C++20 / Dear ImGui
+# Music Learning 1.7.0 — version native C++20 / Dear ImGui
 
 Application de bureau **entièrement en C++** : aucun navigateur, aucun Chromium, aucun HTML. Une fenêtre Win32 + Direct3D 11,
-interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `SolfegeQuest.exe` est autonome (≈ 8 Mo) :
+interface Dear ImGui (branche *docking*), audio miniaudio (WASAPI). `MusicLearning.exe` est autonome (≈ 8 Mo) :
 échantillons, polices et données sont embarqués en ressources.
 
 
@@ -53,7 +53,7 @@ Ce qui reprend la 1.6 :
 
 ## Version 1.6.9 : lecteur MIDI natif, analyse harmonique et mode Wait-for-Note
 
-**Studio › Lecteur MIDI** (ou `SolfegeQuest [banque.sqbank] [morceau.mid]` en ligne de commande).
+**Studio › Lecteur MIDI** (ou `MusicLearning [banque.sqbank] [morceau.mid]` en ligne de commande).
 
 - **Parseur SMF format 0/1** (`src/core/smf_sequencer.hpp`, `audio::midi::SmfSequence`) : statut courant, méta-événements tempo (0x51), chiffrage (0x58), armure (0x59), noms de pistes, fichiers RIFF RMID. Chaque événement est daté à l'échantillon près (tempo variable).
 - **Séquenceur dans le moteur audio** (`Audio::renderFile`, `src/audio.cpp`) :
@@ -256,7 +256,7 @@ La disposition est enregistrée dans `workspace-1.6.json` (celle de la 2.0 n'est
 
 ## Construire
 
-- Windows x64 depuis Linux/WSL (MinGW-w64) : `./build.sh` → `dist/SolfegeQuest.exe`
+- Windows x64 depuis Linux/WSL (MinGW-w64) : `./build.sh` → `dist/MusicLearning.exe`
 - Version Linux (GLFW + OpenGL 3, sert aux tests) : `./build.sh --linux` → `dist/solfegequest`
 - CMake (noyau, outils, tests, application Linux) : `cmake -S . -B build/cm -DSQ_BUILD_UI=ON && cmake --build build/cm && (cd build/cm && ctest)`
   — 12 tests : ncw_roundtrip, ui_atlas, telemetry, auto_slicer, auto_sampler, music, omr, automation, rhythm_input, score_markdown, fx_chain, user_loops ;

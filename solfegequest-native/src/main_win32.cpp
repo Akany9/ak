@@ -137,11 +137,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     w = std::min(w, int(wa.right - wa.left));
     h = std::min(h, int(wa.bottom - wa.top));
-    HWND hwnd = CreateWindowW(wc.lpszClassName, L"Solfège Quest", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2,
+    HWND hwnd = CreateWindowW(wc.lpszClassName, L"Music Learning", WS_OVERLAPPEDWINDOW, wa.left + (wa.right - wa.left - w) / 2,
                               wa.top + (wa.bottom - wa.top - h) / 2, w, h, nullptr, nullptr, inst, nullptr);
     if (!createDevice(hwnd)) {
         destroyDevice();
-        MessageBoxW(nullptr, L"Direct3D 11 est indisponible sur cet ordinateur.", L"Solfège Quest", MB_ICONERROR);
+        MessageBoxW(nullptr, L"Direct3D 11 est indisponible sur cet ordinateur.", L"Music Learning", MB_ICONERROR);
         return 1;
     }
     ShowWindow(hwnd, SW_SHOWDEFAULT);

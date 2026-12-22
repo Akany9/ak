@@ -715,4 +715,10 @@ bool drawHome(ImDrawList* dl, Home h, ImVec2 a, float size, ImU32 tint) {
     return drawCell(dl, loadAtlas(A, Asset::HomeArt), int(h), a, size, 1.f, 0, tint);
 }
 
+Home chapterArt(int i) {
+    static const Home k[] = {Home::ChBases, Home::ChRythme, Home::ChMesure, Home::ChAlter, Home::ChGammes, Home::ChInter,
+                             Home::ChHarm, Home::ChNuances, Home::Partition, Home::ChOreille, Home::Instruments};
+    return k[size_t(std::clamp(i, 0, int(std::size(k)) - 1))];
+}
+
 }  // namespace sq::art

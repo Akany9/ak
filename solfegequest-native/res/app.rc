@@ -31,13 +31,13 @@ BEGIN
     BEGIN
         BLOCK "040c04b0"
         BEGIN
-            VALUE "CompanyName", "Solfège Quest"
-            VALUE "FileDescription", "Solfège Quest — solfège, studio et composition (C++)"
+            VALUE "CompanyName", "Music Learning"
+            VALUE "FileDescription", "Music Learning — solfège, studio et composition (C++)"
             VALUE "FileVersion", SQ_VERSION_RC_STR
-            VALUE "InternalName", "SolfegeQuest"
+            VALUE "InternalName", "MusicLearning"
             VALUE "LegalCopyright", "Échantillons et polices : voir LISEZMOI"
-            VALUE "OriginalFilename", "SolfegeQuest.exe"
-            VALUE "ProductName", "Solfège Quest"
+            VALUE "OriginalFilename", "MusicLearning.exe"
+            VALUE "ProductName", "Music Learning"
             VALUE "ProductVersion", SQ_VERSION_RC_STR
         END
     END

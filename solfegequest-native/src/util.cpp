@@ -128,16 +128,16 @@ static std::string fileDialog(bool save, const char* title, const std::string& s
                      : k == "savemidi" ? L"Fichier MIDI (*.mid)\0*.mid\0"
                      : k == "flac" ? L"Audio FLAC sans perte (*.flac)\0*.flac\0"
                      : k == "song" ? L"Audio (*.wav, *.mp3, *.flac)\0*.wav;*.mp3;*.flac\0Tous les fichiers\0*.*\0"
-                     : k == "loop" ? L"Boucles (*.wav, *.mid, *.midi, *.sqloop)\0*.wav;*.mid;*.midi;*.sqloop\0Audio WAV (*.wav)\0*.wav\0MIDI (*.mid, *.midi)\0*.mid;*.midi\0Boucle Solfège Quest (*.sqloop)\0*.sqloop\0Tous les fichiers\0*.*\0"
-                     : k == "sqloop" ? L"Boucle Solfège Quest (*.sqloop)\0*.sqloop\0"
-                     : k == "sqbank" ? L"Banque de sons Solfège Quest (*.sqbank)\0*.sqbank\0Tous les fichiers\0*.*\0"
+                     : k == "loop" ? L"Boucles (*.wav, *.mid, *.midi, *.sqloop)\0*.wav;*.mid;*.midi;*.sqloop\0Audio WAV (*.wav)\0*.wav\0MIDI (*.mid, *.midi)\0*.mid;*.midi\0Boucle Music Learning (*.sqloop)\0*.sqloop\0Tous les fichiers\0*.*\0"
+                     : k == "sqloop" ? L"Boucle Music Learning (*.sqloop)\0*.sqloop\0"
+                     : k == "sqbank" ? L"Banque de sons Music Learning (*.sqbank)\0*.sqbank\0Tous les fichiers\0*.*\0"
                      : k == "plugin" ? L"Plug-ins (*.vst3, *.clap)\0*.vst3;*.clap\0Tous les fichiers\0*.*\0"
                      : k == "exe" ? L"Applications (*.exe)\0*.exe\0"
                      : k == "svg" ? L"Image vectorielle SVG (*.svg)\0*.svg\0"
                      : k == "png" ? L"Image PNG (*.png)\0*.png\0"
                      : k == "zip" ? L"Archive ZIP (*.zip)\0*.zip\0"
                      : k == "musicxml" ? L"MusicXML (*.musicxml, *.xml, *.mxl)\0*.musicxml;*.xml;*.mxl\0Tous les fichiers\0*.*\0"
-                                     : L"Projet Solfège Quest (*.sqproj)\0*.sqproj\0Tous les fichiers\0*.*\0";
+                                     : L"Projet Music Learning (*.sqproj)\0*.sqproj\0Tous les fichiers\0*.*\0";
     of.lpstrFile = buf;
     of.nMaxFile = MAX_PATH * 4;
     of.lpstrTitle = t.c_str();
@@ -151,7 +151,7 @@ std::string openFileDialogOf(const char* title, const char* kind) { return fileD
 std::string saveFileDialogOf(const char* title, const std::string& suggested, const char* kind) { return fileDialog(true, title, suggested, kind); }
 std::string saveFileDialog(const char* title, const std::string& suggested) { return fileDialog(true, title, suggested); }
 void messageBox(const std::string& text, bool error) {
-    MessageBoxW(GetActiveWindow(), widen(text).c_str(), L"Solfège Quest", MB_OK | (error ? MB_ICONERROR : MB_ICONINFORMATION));
+    MessageBoxW(GetActiveWindow(), widen(text).c_str(), L"Music Learning", MB_OK | (error ? MB_ICONERROR : MB_ICONINFORMATION));
 }
 #else
 static std::string runZenity(const std::string& args) {

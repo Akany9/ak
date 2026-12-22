@@ -35,7 +35,12 @@ void toolsTab(App& a);
 void piecesTab(App& a);
 void toolWidget(App& a, const std::string& id);       // aussi utilisé par le Studio (accordeur)
 std::string firstUnfinished(int* ch, int* lesson);    // prochaine leçon à faire
-void testSelect(const std::string& v);                // banc d'essai : « d:read », « t:circle », « p:3 »
+void testSelect(const std::string& v);
+std::string& drillSel();                              // exercice ouvert (vide : la grille)
+std::string& toolSel();                               // outil ouvert
+int& pieceSel();                                      // morceau ouvert (-1 : la liste)
+float& tempo();
+const char* lucideIcon(const std::string& n);          // icône Iconoir d'après le nom d'icône de la 1.6                                       // vitesse des exemples : 0.75, 1, 1.3                // banc d'essai : « d:read », « t:circle », « p:3 »
 
 }  // namespace edu
 }  // namespace sq

@@ -1,4 +1,4 @@
-# Solfège Quest (C++20 / Dear ImGui) — make linux | make win   (make -j8 recommandé)
+# Music Learning (C++20 / Dear ImGui) — make linux | make win   (make -j8 recommandé)
 IMGUI   := third_party/imgui
 SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio banks importers omr midi_out midi_player automation_ui loops_ui score_text_ui midi_in midi_file_ui drummer_ui glass smart_ui export_ui project_ui inst_art plugin_host plugins_ui plugin_window_win32 plugin_window_glfw hdsounds score_export
 IMSRC   := imgui imgui_draw imgui_tables imgui_widgets
@@ -46,8 +46,8 @@ WCXX    := $(CROSS)-g++
 WFLAGS  := $(FLAGS) -DUNICODE -D_UNICODE -DNOMINMAX -DWIN32_LEAN_AND_MEAN
 WOBJ    := $(SRC:%=build/w/%.o) $(IMSRC:%=build/w/im_%.o) build/w/main_win32.o build/w/im_win32.o build/w/im_dx11.o build/w/miniz.o build/w/res.o \
            build/w/im_freetype.o $(addprefix build/w/ft_,$(notdir $(FTSRC:.c=.o)))
-win: dist/SolfegeQuest.exe
-dist/SolfegeQuest.exe: $(WOBJ)
+win: dist/MusicLearning.exe
+dist/MusicLearning.exe: $(WOBJ)
 	@mkdir -p dist
 	$(WCXX) -municode -mwindows -static -static-libgcc -static-libstdc++ -s $^ \
 	  -ld3d11 -ld3dcompiler -ldxgi -ldwmapi -lgdi32 -lole32 -lshell32 -lcomdlg32 -luuid -lwinmm -o $@

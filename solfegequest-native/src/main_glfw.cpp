@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
     int W = std::getenv("SQ_W") ? std::atoi(std::getenv("SQ_W")) : 1440, H = std::getenv("SQ_H") ? std::atoi(std::getenv("SQ_H")) : 900;
-    GLFWwindow* win = glfwCreateWindow(W, H, "Solfège Quest", nullptr, nullptr);
+    GLFWwindow* win = glfwCreateWindow(W, H, "Music Learning", nullptr, nullptr);
     if (!win) return 1;
     glfwMakeContextCurrent(win);
     glfwSwapInterval(1);

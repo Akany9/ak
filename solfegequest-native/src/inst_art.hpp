@@ -29,8 +29,13 @@ enum class Home {
     Edu, Studio, Comp,
     Cours, Exercices, Outils, Partitions, Glossaire,
     Instruments, Pedalier, Enregistreur, Boite, Console,
-    Pistes, PianoRoll, Partition, Mixeur, Accords, Count
+    Pistes, PianoRoll, Partition, Mixeur, Accords,
+    // chapitres du cours (volet Éducation)
+    ChBases, ChRythme, ChMesure, ChAlter, ChGammes, ChInter, ChHarm, ChNuances, ChOreille, Count
 };
+// illustration du chapitre n° i du cours (les chapitres « Lire une partition » et « Formes, instruments »
+// reprennent les modèles Partition et Instruments)
+Home chapterArt(int i);
 // faux si l'atlas est absent (l'appelant dessine alors l'icône vectorielle)
 bool drawHome(ImDrawList* dl, Home h, ImVec2 a, float size, ImU32 tint = IM_COL32_WHITE);
 

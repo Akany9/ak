@@ -169,7 +169,7 @@ void helpWindow() {
     float s = theme().scale;
     beginImportModal(ICON_HELP "  Aide rapide###help", &gHelp, ImVec2(720, 640));
     ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted("Solfège Quest réunit trois volets : Éducation musicale (cours de solfège interactif), Studio (console, pédales, "
+    ImGui::TextUnformatted("Music Learning réunit trois volets : Éducation musicale (cours de solfège interactif), Studio (console, pédales, "
                            "enregistrement) et Composition (pistes, piano roll, partition). Studio et Composition partagent le même projet.");
     ImGui::PopTextWrapPos();
     auto section = [&](const char* t, std::initializer_list<std::pair<const char*, const char*>> rows) {

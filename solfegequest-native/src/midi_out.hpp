@@ -1,4 +1,4 @@
-// Sortie MIDI native : Solfège Quest devient un contrôleur maître pour tout instrument virtuel externe
+// Sortie MIDI native : Music Learning devient un contrôleur maître pour tout instrument virtuel externe
 // (en mode Standalone, via un port virtuel loopMIDI sous Windows, IAC sous macOS, snd-virmidi sous Linux).
 //   Windows : winmm (midiOutGetNumDevs, midiOutGetDevCapsA, midiOutOpen, midiOutShortMsg, midiOutClose).
 //   Linux   : périphériques ALSA « rawmidi » /dev/snd/midiC*D* (noms lus dans /proc/asound), sans bibliothèque.

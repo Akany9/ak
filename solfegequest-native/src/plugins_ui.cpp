@@ -202,7 +202,7 @@ bool launchApp(App& a, const std::string& path) {
     w.proc = pi.hProcess;
     w.pid = pi.dwProcessId;
     w.t0 = ImGui::GetTime();
-    w.w = plugwin::create(w.name + " — Solfège Quest", 1000, 680, true);
+    w.w = plugwin::create(w.name + " — Music Learning", 1000, 680, true);
     gApps.push_back(w);
     a.notify("Lancement de « " + w.name + " »…");
     return true;

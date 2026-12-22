@@ -123,7 +123,7 @@ void App::loadDemo() {
 }
 
 void App::openProject() {
-    std::string f = openFileDialog("Ouvrir un projet Solfège Quest");
+    std::string f = openFileDialog("Ouvrir un projet Music Learning");
     if (f.empty()) return;
     std::string err;
     if (!doc.loadFile(f, &err)) {
@@ -289,7 +289,7 @@ void App::frame() {
     }
     if (setTitle) {
         static std::string lastTitle;
-        std::string t = doc.P.name + (doc.dirty ? " •" : "") + " — Solfège Quest";
+        std::string t = doc.P.name + (doc.dirty ? " •" : "") + " — Music Learning";
         if (t != lastTitle) {
             lastTitle = t;
             setTitle(t.c_str());

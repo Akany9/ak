@@ -205,7 +205,28 @@ void Panels::toggleBar() {
         ImGui::PopID();
         ImGui::SameLine();
     }
-    if (skeuo::glossButton("reset", ICON_RESET, false, ImVec2(30 * theme().scale, 30 * theme().scale), false, "Disposition de la 1.6 (réinitialiser)")) resetLayout();
+    // « Rétablir » : rouvre les volets fermés (croix d'un onglet) ; clic droit = choisir lequel
+    int closed = 0;
+    for (auto& s : p)
+        if (s.defVisible && !s.visible) ++closed;
+    std::string lab = closed ? std::string(ICON_RESET "  Rétablir (") + std::to_string(closed) + ")" : std::string(ICON_RESET "  Rétablir");
+    float bw = ImGui::CalcTextSize(lab.c_str()).x + 26 * theme().scale;
+    if (skeuo::glossButton("reset", lab.c_str(), closed > 0, ImVec2(bw, 30 * theme().scale), false,
+                           "Rétablir les volets fermés et la disposition par défaut (clic droit : choisir un volet)"))
+        resetLayout();
+    if (ImGui::BeginPopupContextItem("##rest")) {
+        ImGui::TextDisabled("Volets");
+        for (int i = 0; i < P_Count; ++i) {
+            PanelState& s = p[i];
+            if (ImGui::MenuItem(s.title, s.shortcut, s.visible)) toggle(PanelId(i));
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem(ICON_RESET "  Disposition par défaut")) resetLayout();
+        if (ImGui::MenuItem("Rouvrir tous les volets fermés", nullptr, false, closed > 0))
+            for (int i = 0; i < P_Count; ++i)
+                if (p[i].defVisible && !p[i].visible) show(PanelId(i));
+        ImGui::EndPopup();
+    }
     ImGui::PopStyleVar();
 }
 

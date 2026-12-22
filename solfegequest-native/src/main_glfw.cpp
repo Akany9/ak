@@ -60,6 +60,12 @@ static void runTest(const std::string& script, ImVec2* hover) {
                 a.doc.edit("Style", [&](Project& P) { if (Region* x = P.region(a.doc.selRegion)) setDrummerParams(*x, q); });
             }
         }
+        if (k == "aud") sq::audio().audition(v.empty() ? "grand" : v, 60, 90, 1.5);   // préécoute (comme l'Éducation)
+        if (k == "audseq") {   // séquence indépendante (comme l'Éducation)
+            std::vector<sq::Audio::SeqEv> evs;
+            for (int i = 0; i < 8; ++i) { sq::Audio::SeqEv e; e.b = i * 0.5; e.m = 60 + i; e.v = 90; e.d = 0.5; evs.push_back(e); }
+            sq::audio().playSeq(evs, 120, 4, v.empty() ? "grand" : v, 0);
+        }
         if (k == "hideall") for (auto& p : a.panels.p) p.visible = false;
         if (k == "reset") a.panels.resetLayout();
         if (k == "select") {  // select=indexPiste

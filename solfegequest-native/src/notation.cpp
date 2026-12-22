@@ -1075,6 +1075,7 @@ bool widget(const char* id, const Score& sc, DrawOpt o, float width) {
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImVec2 box(width, sz.y + pad);
     ImGui::PushID(id);
+    ImGui::SetNextItemAllowOverlap();   // les boutons posés par-dessus (« Écouter ») restent cliquables
     bool clicked = ImGui::InvisibleButton("##score", box);
     ImGui::PopID();
     ImDrawList* dl = ImGui::GetWindowDrawList();

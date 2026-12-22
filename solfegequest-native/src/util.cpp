@@ -127,16 +127,21 @@ static std::string fileDialog(bool save, const char* title, const std::string& s
                      : k == "score" ? L"Partitions (*.pdf, *.png, *.jpg, *.bmp)\0*.pdf;*.png;*.jpg;*.jpeg;*.bmp\0Tous les fichiers\0*.*\0"
                      : k == "savemidi" ? L"Fichier MIDI (*.mid)\0*.mid\0"
                      : k == "flac" ? L"Audio FLAC sans perte (*.flac)\0*.flac\0"
+                     : k == "song" ? L"Audio (*.wav, *.mp3, *.flac)\0*.wav;*.mp3;*.flac\0Tous les fichiers\0*.*\0"
                      : k == "loop" ? L"Boucles (*.wav, *.mid, *.midi, *.sqloop)\0*.wav;*.mid;*.midi;*.sqloop\0Audio WAV (*.wav)\0*.wav\0MIDI (*.mid, *.midi)\0*.mid;*.midi\0Boucle Solfège Quest (*.sqloop)\0*.sqloop\0Tous les fichiers\0*.*\0"
                      : k == "sqloop" ? L"Boucle Solfège Quest (*.sqloop)\0*.sqloop\0"
                      : k == "sqbank" ? L"Banque de sons Solfège Quest (*.sqbank)\0*.sqbank\0Tous les fichiers\0*.*\0"
                      : k == "plugin" ? L"Plug-ins (*.vst3, *.clap)\0*.vst3;*.clap\0Tous les fichiers\0*.*\0"
                      : k == "exe" ? L"Applications (*.exe)\0*.exe\0"
+                     : k == "svg" ? L"Image vectorielle SVG (*.svg)\0*.svg\0"
+                     : k == "png" ? L"Image PNG (*.png)\0*.png\0"
+                     : k == "zip" ? L"Archive ZIP (*.zip)\0*.zip\0"
+                     : k == "musicxml" ? L"MusicXML (*.musicxml, *.xml, *.mxl)\0*.musicxml;*.xml;*.mxl\0Tous les fichiers\0*.*\0"
                                      : L"Projet Solfège Quest (*.sqproj)\0*.sqproj\0Tous les fichiers\0*.*\0";
     of.lpstrFile = buf;
     of.nMaxFile = MAX_PATH * 4;
     of.lpstrTitle = t.c_str();
-    of.lpstrDefExt = k == "sqbank" ? L"sqbank" : k == "sqloop" ? L"sqloop" : k == "loop" ? L"wav" : k == "audio" || k == "wav" ? L"wav" : k == "midi" || k == "savemidi" ? L"mid" : k == "flac" ? L"flac" : k == "score" ? L"pdf" : L"sqproj";
+    of.lpstrDefExt = k == "sqbank" ? L"sqbank" : k == "sqloop" ? L"sqloop" : k == "loop" ? L"wav" : k == "audio" || k == "wav" ? L"wav" : k == "midi" || k == "savemidi" ? L"mid" : k == "flac" ? L"flac" : k == "score" ? L"pdf" : k == "svg" ? L"svg" : k == "png" ? L"png" : k == "zip" ? L"zip" : k == "musicxml" ? L"musicxml" : L"sqproj";
     of.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     BOOL ok = save ? GetSaveFileNameW(&of) : GetOpenFileNameW(&of);
     return ok ? narrow(buf) : std::string();
@@ -165,9 +170,9 @@ std::string openFileDialog(const char* title) {
 }
 std::string openFileDialogOf(const char* title, const char* kind) {
     std::string k = kind;
-    const char* f = k == "audio" ? "*.wav *.WAV *.ncw *.NCW" : k == "wav" ? "*.wav *.WAV" : k == "midi" ? "*.mid *.midi *.MID *.kar *.rmi"
+    const char* f = k == "audio" ? "*.wav *.WAV *.ncw *.NCW" : k == "song" ? "*.wav *.WAV *.mp3 *.MP3 *.flac *.FLAC" : k == "wav" ? "*.wav *.WAV" : k == "midi" ? "*.mid *.midi *.MID *.kar *.rmi"
                     : k == "score" ? "*.pdf *.PDF *.png *.jpg *.jpeg *.bmp" : k == "loop" ? "*.wav *.WAV *.mid *.midi *.MID *.sqloop"
-                    : k == "plugin" ? "*.vst3 *.clap *.so" : k == "exe" ? "*" : "*.sqbank";
+                    : k == "plugin" ? "*.vst3 *.clap *.so" : k == "exe" ? "*" : k == "musicxml" ? "*.musicxml *.xml *.mxl *.MXL" : "*.sqbank";
     return runZenity(std::string("--title=\"") + title + "\" --file-filter=\"" + f + "\"");
 }
 std::string saveFileDialogOf(const char* title, const std::string& suggested, const char* kind) {

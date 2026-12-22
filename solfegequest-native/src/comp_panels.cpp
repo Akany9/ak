@@ -6,6 +6,7 @@
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
+#include "score_export.hpp"
 #include "midi_out.hpp"
 #include "importers.hpp"
 #include "audio.hpp"
@@ -123,6 +124,227 @@ bool addButton(ImVec2 c) {
     dl->AddLine(ImVec2(std::round(c.x - k), std::round(c.y)), ImVec2(std::round(c.x + k), std::round(c.y)), pc, w);
     dl->AddLine(ImVec2(std::round(c.x), std::round(c.y - k)), ImVec2(std::round(c.x), std::round(c.y + k)), pc, w);
     return clicked;
+}
+
+void applyPatch(Track& t, const Patch& pt);   // smart_ui.cpp
+
+// transposition d'une boucle vers la tonalité du projet (loopShift de la 1.6) ; 0 pour la batterie
+int loopShift(const Loop& l, const Project& P) {
+    const Instrument* in = catalog().inst(l.inst);
+    if (in && in->drum) return 0;
+    auto pc = [](int x) { return ((x % 12) + 12) % 12; };
+    int q = l.mode == "min" ? 9 : 0;
+    int g = l.mode == P.keyMode ? P.keyRoot : l.mode == "maj" ? pc(P.keyRoot + 3) : pc(P.keyRoot - 3);
+    int e = pc(g - q);
+    return e > 6 ? e - 12 : e;
+}
+
+// boucle prête à l'emploi → piste (loopToTrack de la 1.6) : piste sélectionnée compatible et libre, sinon nouvelle piste
+// avec le son, le volume et le panoramique de la boucle ; projet vide + boucle de style : tempo du style
+void insertBuiltinLoop(App& a, const Loop& l) {
+    Project& P = a.doc.P;
+    const double bb = P.barBeats(), at = snapDown(audio().position(), bb), len = l.bars * bb;
+    const int sh = loopShift(l, P);
+    const Instrument* in = catalog().inst(l.inst);
+    const bool drum = in && in->drum;
+    bool empty = true;
+    for (auto& t : P.tracks) empty = empty && t.regions.empty();
+    std::string tid;
+    if (Track* sel = P.track(a.doc.selTrack)) {
+        const Instrument* si = catalog().inst(sel->inst);
+        bool free = true;
+        for (auto& r : sel->regions) free = free && !(r.s < at + len - 1e-9 && r.s + r.len > at + 1e-9);
+        if (free && sel->kind != "audio" && bool(si && si->drum) == drum && (sel->inst == "kit-perc") == (l.inst == "kit-perc") &&
+            (l.style.empty() || sel->inst == l.inst))
+            tid = sel->id;
+    }
+    const std::string base = l.name.substr(0, l.name.find(" — "));
+    const std::string rid = newId('r');
+    const bool newTrack = tid.empty();
+    if (newTrack) tid = newId('t');
+    a.doc.edit("Ajouter une boucle", [&](Project& Q) {
+        Track* t = Q.track(tid);
+        if (!t) {
+            Track nt;
+            nt.id = tid;
+            nt.inst = l.inst;
+            nt.kind = drum ? "drum" : "inst";
+            for (auto& pt : catalog().patches)
+                if (pt.inst == l.inst) { applyPatch(nt, pt); break; }
+            nt.name = base;
+            if (l.vol >= 0) nt.vol = l.vol;
+            if (l.hasPan) nt.pan = l.pan;
+            if (l.p.is_object()) {
+                if (!nt.extra.contains("p") || !nt.extra["p"].is_object()) nt.extra["p"] = json::object();
+                for (auto& [k, v] : l.p.items()) nt.extra["p"][k] = v;
+            }
+            Q.tracks.push_back(nt);
+            t = &Q.tracks.back();
+        }
+        Region r;
+        r.id = rid;
+        r.name = l.name;
+        r.s = at;
+        r.len = r.ll = len;
+        for (auto n : l.notes) { n.m = std::clamp(n.m + sh, 0, 127); r.notes.push_back(n); }
+        t->regions.push_back(r);
+        if (empty && !l.style.empty() && l.bpm > 0) Q.bpm = l.bpm;
+    });
+    a.doc.selTrack = tid;
+    a.doc.selRegion = rid;
+    std::string msg = "« " + l.name + " » ajoutée";
+    if (!l.style.empty() && l.bpm > 0) {
+        if (empty) msg += " · tempo réglé sur " + std::to_string(int(l.bpm)) + " bpm";
+        else if (std::lround(P.bpm) != std::lround(l.bpm))
+            msg += " · tempo du style : " + std::to_string(int(l.bpm)) + " bpm (projet : " + std::to_string(int(std::lround(P.bpm))) + ")";
+    }
+    a.notify(msg);
+}
+
+namespace {
+std::string gLoopPlaying;   // boucle intégrée en cours d'écoute
+}
+std::string gLoopStyle = "all";   // filtre de style du navigateur de boucles (banc d'essai : loopstyle=)
+
+void previewBuiltinLoop(const Loop& l, const Project& P) {
+    audio().stopSeq();
+    audio().stopPreview();
+    if (gLoopPlaying == l.id) { gLoopPlaying.clear(); return; }
+    gLoopPlaying = l.id;
+    const int sh = loopShift(l, P);
+    std::vector<Audio::SeqEv> ev;
+    for (auto& n : l.notes) ev.push_back({n.t, n.d, std::clamp(n.m + sh, 0, 127), n.v, 0});
+    audio().playSeq(ev, !l.style.empty() && l.bpm > 0 ? l.bpm : P.bpm, l.bars * P.barBeats(), l.inst, 0, true);
+}
+
+// navigateur des boucles intégrées (Comp.ed_loops de la 1.6) : styles, catégories, recherche, écoute en boucle,
+// tempo du style, ajout à la tête de lecture
+void builtinLoops(App& a, const std::string& query) {
+    const float s = theme().scale;
+    const Catalog& cat = catalog();
+    Project& P = a.doc.P;
+    std::string& style = gLoopStyle;
+    static std::string lcat = "all";
+    static const char* noteFr[] = {"Do", "Do♯", "Ré", "Mi♭", "Mi", "Fa", "Fa♯", "Sol", "La♭", "La", "Si♭", "Si"};
+    auto keyShort = [&](int root, const std::string& mode) { return std::string(noteFr[((root % 12) + 12) % 12]) + (mode == "min" ? " mineur" : " majeur"); };
+    // style
+    const LoopStyle* st = nullptr;
+    for (auto& x : cat.loopStyles) if (x.id == style) st = &x;
+    std::string cur = style == "all" ? "Tous les styles" : style == "std" ? "Boucles classiques" : st ? st->name + " — " + st->from : "Tous les styles";
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo("##lstyle", cur.c_str(), ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::Selectable("Tous les styles", style == "all")) style = "all";
+        if (ImGui::Selectable("Boucles classiques", style == "std")) style = "std";
+        ImGui::Separator();
+        for (auto& x : cat.loopStyles)
+            if (ImGui::Selectable((x.name + " — " + x.from).c_str(), style == x.id)) style = x.id;
+        ImGui::EndCombo();
+    }
+    tooltip("Styles du monde : chaque style propose une batterie, des percussions, une basse, des claviers, des guitares… au même tempo");
+    // catégories (puces)
+    {
+        static const char* cats[][2] = {{"all", "Tout"}, {"Batterie", "Batterie"}, {"Percussions", "Percussions"}, {"Basse", "Basse"},
+                                         {"Clavier", "Clavier"}, {"Guitare", "Guitare"}, {"Synthé", "Synthé"}, {"Cordes", "Cordes"},
+                                         {"Vents", "Vents"}, {"Voix", "Voix"}, {"Monde", "Monde"}};
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7 * s, 2 * s));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 10 * s);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4 * s, 4 * s));
+        float x = 0, avail = ImGui::GetContentRegionAvail().x;
+        for (auto& c : cats) {
+            float w = ImGui::CalcTextSize(c[1]).x + 14 * s;
+            if (x > 0 && x + w <= avail) ImGui::SameLine();
+            else x = 0;
+            x += w + 4 * s;
+            bool on = lcat == c[0];
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(col::accent));
+            if (ImGui::Button(c[1])) lcat = c[0];
+            if (on) ImGui::PopStyleColor();
+        }
+        ImGui::PopStyleVar(3);
+    }
+    // fiche du style
+    if (st) {
+        ImGui::Dummy(ImVec2(1, 2 * s));
+        ImVec2 p0 = ImGui::GetCursorScreenPos();
+        float w = ImGui::GetContentRegionAvail().x;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->ChannelsSplit(2);
+        dl->ChannelsSetCurrent(1);
+        ImGui::Indent(8 * s);
+        ImGui::Dummy(ImVec2(1, 2 * s));
+        ImGui::PushFont(theme().f.bold);
+        ImGui::TextUnformatted(st->name.c_str());
+        ImGui::PopFont();
+        ImGui::TextDisabled("%s · %d bpm · %s", st->from.c_str(), int(st->bpm), keyShort(st->mode == "min" ? 9 : 0, st->mode).c_str());
+        ImGui::PushTextWrapPos(p0.x + w - 8 * s - ImGui::GetWindowPos().x);
+        ImGui::PushFont(theme().f.small);
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(col::ink2), "%s", st->info.c_str());
+        ImGui::PopFont();
+        ImGui::PopTextWrapPos();
+        bool same = std::lround(P.bpm) == std::lround(st->bpm);
+        if (ImGui::SmallButton(same ? ICON_CLOCK "  Tempo du style appliqué" : (std::string(ICON_CLOCK "  Régler le projet sur ") + std::to_string(int(st->bpm)) + " bpm").c_str()) && !same) {
+            double b = st->bpm;
+            a.doc.edit("Tempo", [&](Project& Q) { Q.bpm = b; });
+            a.notify("Tempo du projet : " + std::to_string(int(b)) + " bpm");
+        }
+        ImGui::Dummy(ImVec2(1, 4 * s));
+        ImGui::Unindent(8 * s);
+        dl->ChannelsSetCurrent(0);
+        ImVec2 p1(p0.x + w, ImGui::GetCursorScreenPos().y);
+        dl->AddRectFilled(p0, p1, col::rgb(255, 255, 255, 12), 8 * s);
+        dl->AddRect(p0, p1, col::rgb(255, 255, 255, 26), 8 * s);
+        dl->ChannelsMerge();
+    }
+    ImGui::TextDisabled("Tonalité %s · %d bpm", keyShort(P.keyRoot, P.keyMode).c_str(), int(std::lround(P.bpm)));
+    // liste
+    std::string ql = query;
+    for (auto& c : ql) c = char(std::tolower(static_cast<unsigned char>(c)));
+    if (!gLoopPlaying.empty() && !audio().seqPlaying()) gLoopPlaying.clear();
+    int shown = 0;
+    for (auto& l : cat.loops) {
+        if (lcat != "all" && l.cat != lcat) continue;
+        if (style == "std" ? !l.style.empty() : style != "all" && l.style != style) continue;
+        if (!ql.empty()) {
+            std::string hay = l.name + " " + l.tags + " " + l.cat;
+            for (auto& c : hay) c = char(std::tolower(static_cast<unsigned char>(c)));
+            if (hay.find(ql) == std::string::npos) continue;
+        }
+        ++shown;
+        ImGui::PushID(l.id.c_str());
+        const bool playing = gLoopPlaying == l.id;
+        const float rowH = 40 * s;
+        ImVec2 rp = ImGui::GetCursorScreenPos();
+        float rw = ImGui::GetContentRegionAvail().x;
+        if (ImGui::Selectable("##lp", playing, ImGuiSelectableFlags_AllowOverlap, ImVec2(rw - 30 * s, rowH))) previewBuiltinLoop(l, P);
+        tooltip(playing ? "Arrêter l'écoute" : "Écouter (en boucle, transposée dans la tonalité du projet)");
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        art::tile(dl, l.inst, ImVec2(rp.x + 2 * s, rp.y + 4 * s), rowH - 8 * s, col::accent, 7 * s);
+        if (playing) {   // pastille lecture
+            ImVec2 c(rp.x + 2 * s + (rowH - 8 * s) / 2, rp.y + rowH / 2);
+            dl->AddCircleFilled(c, 9 * s, col::rgb(0, 0, 0, 150));
+            dl->AddRectFilled(ImVec2(c.x - 4 * s, c.y - 4 * s), ImVec2(c.x + 4 * s, c.y + 4 * s), IM_COL32_WHITE, 1 * s);
+        }
+        const float tx = rp.x + rowH + 4 * s, tw = rw - rowH - 40 * s;
+        ImFont* bf = theme().f.ui;
+        ImFont* sf = theme().f.small;
+        std::string nm = style != "all" && style != "std" && !l.style.empty() ? l.name.substr(0, l.name.find(" — ")) : l.name;
+        dl->AddText(bf, bf->FontSize, ImVec2(tx, rp.y + 3 * s), playing ? IM_COL32_WHITE : col::ink, ellipsize(bf, nm, tw).c_str());
+        char meta[96];
+        int sh = loopShift(l, P);
+        if (sh) std::snprintf(meta, sizeof meta, "%s · %d mes. · %+d demi-tons", l.cat.c_str(), l.bars, sh);
+        else std::snprintf(meta, sizeof meta, "%s · %d mes.", l.cat.c_str(), l.bars);
+        std::string ms = meta;
+        if (!l.style.empty() && l.bpm > 0) ms += " · " + std::to_string(int(l.bpm)) + " bpm";
+        dl->AddText(sf, sf->FontSize, ImVec2(tx, rp.y + 5 * s + bf->FontSize), col::ink3, ellipsize(sf, ms, tw).c_str());
+        ImGui::SameLine();
+        if (addButton(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - 24 * s, rp.y + rowH / 2))) {
+            if (playing) { audio().stopSeq(); gLoopPlaying.clear(); }
+            insertBuiltinLoop(a, l);
+        }
+        tooltip("Ajouter au projet à la tête de lecture");
+        ImGui::PopID();
+    }
+    if (!shown) ImGui::TextDisabled("Aucune boucle ne correspond.");
 }
 
 void App::trackColorPopup() {
@@ -1723,8 +1945,11 @@ void App::scorePanel() {
     if (pillButton("♭", ed.scoreAcc == -1, "Bémol")) ed.scoreAcc = ed.scoreAcc == -1 ? 0 : -1;
     ImGui::SameLine(0, 10 * s);
     static const char* inputs[] = {"Note à note", "Motif rythmique"};
+    ImGui::SetNextItemWidth(250 * s);
     skeuo::segmented("scin", inputs, 2, &ed.scoreInput);
     (void)bh;
+    ImGui::SameLine(0, 22 * s);
+    sx::scoreMenu(*this, r ? r->id : std::string(), ed.scoreCaret);
     panels.headerButtons(P_Score);
 
     // ------------------------------------------------ motif rythmique + hauteurs
@@ -1973,13 +2198,16 @@ void App::scorePanel() {
             for (auto& n : r->notes)
                 if (n.t < b1 - 1e-9 && n.t + n.d > b0 + 1e-9) occ.push_back({std::max(b0, q8(n.t)), std::min(b1, std::max(q8(n.t + n.d), q8(n.t) + 0.125))});
             std::sort(occ.begin(), occ.end());
-            double p = b0;
+            double p = b0, prevLen = 0;
             auto gap = [&](double a, double b) {
                 if (b - a < 0.125 - 1e-9) return;
+                // jeu détaché : un blanc plus court qu'une double croche après une note longue n'est pas un silence écrit
+                if (b - a < 0.25 - 1e-9 && b - a <= 0.2 * prevLen + 1e-9) return;
                 for (auto& g : rin::restsFor(a, b, b0, bb)) drawRest(g.t, g.beats, col::rgb(28, 28, 30, 200), std::fabs(g.beats - bb) < 1e-6 && bb != 2);
             };
             for (auto& [a, b] : occ) {
                 if (a > p) gap(p, a);
+                if (b > p) prevLen = b - a;
                 p = std::max(p, b);
             }
             gap(p, b1);
@@ -2433,49 +2661,7 @@ void App::browserPanel() {
     } else if (loopSub != 0) {
         loopsList(*this, loopSub == 2, q);
     } else {
-        static int lc = 0;
-        static const char* cats[] = {"Tout", "Batterie", "Basse", "Clavier", "Guitare", "Synthé", "Cordes", "Monde"};
-        ImGui::SetNextItemWidth(-1);
-        ImGui::Combo("##lc", &lc, cats, 8);
-        for (auto& l : cat.loops) {
-            if (lc && l.cat != cats[lc]) continue;
-            if (!match(l.name)) continue;
-            ImGui::PushID(l.id.c_str());
-            char lab[160];
-            std::snprintf(lab, sizeof lab, "%s  %s  · %d mes.", cat.icon(l.inst), l.name.c_str(), l.bars);
-            if (ImGui::Selectable(lab, false, ImGuiSelectableFlags_AllowOverlap, ImVec2(ImGui::GetContentRegionAvail().x - 30 * s, 0))) {
-                // écoute : les premières notes de la boucle
-                for (auto& n : l.notes)
-                    if (n.t < 0.01) audio().audition(l.inst, n.m, n.v, 0.6, -1);
-            }
-            tooltip("Écouter le début — « + » pour l'ajouter au projet");
-            ImGui::SameLine();
-            if (addButton(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - 24 * s, ImGui::GetItemRectMin().y + ImGui::GetItemRectSize().y / 2))) {
-                double bb = P.barBeats(), at = snapDown(audio().position(), bb);
-                std::string tid = newId('t'), rid = newId('r');
-                const Instrument* in = cat.inst(l.inst);
-                Loop lp = l;
-                doc.edit("Ajouter une boucle", [&](Project& Q) {
-                    Track t;
-                    t.id = tid;
-                    t.inst = lp.inst;
-                    t.kind = in && in->drum ? "drum" : "inst";
-                    t.name = lp.name.substr(0, 28);
-                    Region r;
-                    r.id = rid;
-                    r.name = lp.name;
-                    r.s = at;
-                    r.len = r.ll = lp.bars * bb;
-                    r.notes = lp.notes;
-                    t.regions.push_back(r);
-                    Q.tracks.push_back(t);
-                });
-                doc.selTrack = tid;
-                doc.selRegion = rid;
-                notify("Boucle ajoutée : " + l.name);
-            }
-            ImGui::PopID();
-        }
+        builtinLoops(*this, q);
     }
     ImGui::EndChild();
 }

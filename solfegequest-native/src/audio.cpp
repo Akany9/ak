@@ -1,11 +1,10 @@
 #define MINIAUDIO_IMPLEMENTATION
 #define MA_NO_ENCODING
-#define MA_NO_FLAC
-#define MA_NO_WAV
 #define MA_NO_GENERATION
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-result"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
 #endif
 #include "../third_party/miniaudio.h"
 #if defined(__GNUC__)
@@ -953,6 +952,24 @@ std::vector<float> Audio::recStop() {
 }
 
 // ------------------------------------------------------------------ prises audio (WAV mono 16 bits)
+std::string Audio::decodeFileMono(const std::string& path, std::vector<float>& out) {
+    out.clear();
+    std::string d;
+    if (!readFile(path, d) || d.empty()) return "fichier illisible";
+    ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 1, kRate);
+    ma_decoder dec;
+    if (ma_decoder_init_memory(d.data(), d.size(), &cfg, &dec) != MA_SUCCESS) return "format non pris en charge (WAV, MP3 ou FLAC attendu)";
+    float buf[4096];
+    for (;;) {
+        ma_uint64 got = 0;
+        if (ma_decoder_read_pcm_frames(&dec, buf, 4096, &got) != MA_SUCCESS || got == 0) break;
+        out.insert(out.end(), buf, buf + got);
+        if (out.size() > size_t(kRate) * 60 * 20) break;   // 20 minutes au plus
+    }
+    ma_decoder_uninit(&dec);
+    return out.empty() ? "aucun échantillon audio" : "";
+}
+
 std::string Audio::clipDir() { return joinPath(dataDir(), "audio"); }
 
 std::string Audio::saveClip(const std::vector<float>& pcm) {

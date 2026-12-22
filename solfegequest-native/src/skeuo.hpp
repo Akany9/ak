@@ -29,9 +29,8 @@ void well(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding);
 void tintTop(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, ImU32 col, float frac = 0.5f);  // teinte en haut, fondue vers le bas
 void sheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float alpha = 0.10f);       // lumière douce en haut
 void glossTile(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 top, ImU32 bottom, float rounding);  // tuile d'icône
-// Tuile d'icône skeuomorphe (inspiration Logic Pro / FL Studio, sans reprendre leurs icônes) : ombre portée,
-// corps bombé en dégradé de la couleur, reflet vitré sur la moitié haute, liseré clair en haut, bord sombre,
-// glyphe vectoriel (Lucide) en relief avec ombre gravée. size = côté du carré.
+// Tuile d'icône sobre (direction Braun / Bauhaus) : aplat mat à peine dégradé de la couleur, liseré fin,
+// filet de lumière en haut, icône Iconoir au trait fin sans relief. size = côté du carré.
 void iconTile(ImDrawList* dl, ImVec2 a, float size, const char* icon, ImU32 base, ImU32 fg = IM_COL32_WHITE, float rounding = -1, bool pressed = false);
 // Verre façon macOS 27 : réfraction régulière, bord lumineux, contraste renforcé ; teinté ou clair (theme().glassClear)
 void glass(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float shadow = 1.f);

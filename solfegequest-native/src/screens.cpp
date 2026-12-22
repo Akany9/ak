@@ -8,6 +8,7 @@
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
+#include "inst_art.hpp"
 #include "importers.hpp"
 #include "midi_out.hpp"
 #include "midi_file_ui.hpp"
@@ -22,6 +23,118 @@
 #include "util.hpp"
 
 namespace sq {
+
+// ============================================================================ accueil (tableau de bord)
+// Direction artistique : verre fumé chaud, typographie sobre, cartes de données vivantes (progression, niveau,
+// projet), tuiles hautes en dégradé de couleur avec l'illustration 3D, la donnée qui compte et un bouton rond.
+namespace {
+
+struct HomeTile {
+    int sec;              // 0 Éducation, 1 Studio, 2 Composition
+    int art;              // illustration (art::Home)
+    const char* title;
+    const char* desc;
+};
+const char* kSecName[] = {"Éducation", "Studio", "Composition"};
+const HomeTile kTiles[] = {
+    {0, 3, "Cours", "75 leçons en 11 chapitres, de la portée aux accords."},
+    {0, 4, "Exercices", "Lecture, dictées, intervalles, rythmes : entraînement chronométré."},
+    {0, 5, "Outils", "Cercle des quintes, métronome, accordeur, gammes."},
+    {0, 6, "Partitions", "Morceaux du domaine public à lire et écouter."},
+    {0, 7, "Glossaire", "Tous les termes du solfège, expliqués simplement."},
+    {1, 8, "Instruments", "Piano, cordes, vents, synthés, chœur : jouez-les."},
+    {1, 9, "Pédalier", "Pédales d'effet et amplis à brancher en chaîne."},
+    {1, 10, "Enregistreur", "Micro, niveau, prises et export audio."},
+    {1, 11, "Rythmes", "Boîte à rythmes à 16 pas et styles prêts à jouer."},
+    {1, 12, "Console", "Tranches, départs, effets et bus de mixage."},
+    {2, 13, "Pistes", "Régions, boucles, batteur et automation."},
+    {2, 14, "Piano roll", "Dessinez les notes, vélocités et courbes."},
+    {2, 15, "Partition", "Saisie sur portée, export SVG, PNG, MusicXML."},
+    {2, 16, "Mixeur", "Volume, panoramique, effets par piste."},
+    {2, 17, "Accords", "Grilles d'accords et progressions jouées."},
+};
+
+// dégradé vertical à plusieurs arrêts dans un rectangle arrondi : bandes horizontales (ImGui n'interpole
+// qu'entre les sommets, un seul rectangle arrondi ne donnerait qu'un dégradé linéaire coin à coin)
+template <class F>
+void vgrad(ImDrawList* dl, ImVec2 a, ImVec2 b, float r, F colAt) {
+    a.y = std::round(a.y); b.y = std::round(b.y); r = std::round(r);
+    const float h = b.y - a.y;
+    const int n = 28;
+    auto cy = [&](float y) { return colAt(std::clamp((y - a.y) / h, 0.f, 1.f)); };
+    // bande haute et bande basse arrondies
+    int v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, ImVec2(b.x, a.y + r), cy(a.y), r, ImDrawFlags_RoundCornersTop);   // l'alpha vient de la couleur (KeepAlpha)
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(a.x, a.y + r), cy(a.y), cy(a.y + r));
+    v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(ImVec2(a.x, b.y - r), b, cy(b.y), r, ImDrawFlags_RoundCornersBottom);
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, ImVec2(a.x, b.y - r), ImVec2(a.x, b.y), cy(b.y - r), cy(b.y));
+    for (int i = 0; i < n; ++i) {
+        // bandes jointives alignées sur les pixels (un recouvrement doublerait l'alpha et dessinerait des stries)
+        float y0 = std::round(a.y + r + (h - 2 * r) * float(i) / n), y1 = std::round(a.y + r + (h - 2 * r) * float(i + 1) / n);
+        if (y1 <= y0) continue;
+        ImU32 c0 = cy(y0), c1 = cy(y1);
+        dl->AddRectFilledMultiColor(ImVec2(a.x, y0), ImVec2(b.x, y1), c0, c0, c1, c1);
+    }
+}
+
+// Tuile en verre transparent façon macOS / Logic Pro X : angles à peine arrondis, reflet du verre, halo de
+// lumière doux derrière le modèle 3D. Aucune couleur : le modèle et les données portent l'information.
+void glassCard(ImDrawList* dl, ImVec2 a, ImVec2 b, float hv, ImVec2 spot = ImVec2(-1, -1), float spotR = 0) {
+    const float s = theme().scale;
+    const float r = 6 * s;
+    for (int k = 1; k <= 4; ++k)   // ombre portée douce
+        dl->AddRectFilled(ImVec2(a.x + 2 * s, a.y + float(k) * 2.5f * s), ImVec2(b.x - 2 * s, b.y + float(k) * 2.5f * s), IM_COL32(0, 0, 0, 12), r);
+    vgrad(dl, a, b, r, [&](float t) { return IM_COL32(255, 250, 244, int(20 + 14 * hv - 10 * t)); });
+    dl->AddRectFilled(a, b, IM_COL32(12, 11, 10, 34), r);
+    // reflet diagonal du verre (sans liseré)
+    int v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, b, IM_COL32_WHITE, r);
+    const ImVec2 c((a.x + b.x) / 2, (a.y + b.y) / 2), dir(0.42f, 0.906f);
+    const float half = dir.x * (b.x - a.x) / 2 + dir.y * (b.y - a.y) / 2;
+    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+        ImDrawVert& v = dl->VtxBuffer[i];
+        float t = ((v.pos.x - c.x) * dir.x + (v.pos.y - c.y) * dir.y) / std::max(1.f, 2 * half) + 0.5f;
+        float al = t < 0.4f ? 0.07f * (1 - t / 0.4f) : 0.f;
+        v.col = (v.col & 0x00FFFFFF) | (ImU32(255 * al) << 24);
+    }
+    if (spotR > 0) {   // halo de lumière derrière le modèle
+        dl->PushClipRect(a, b, true);
+        for (int k = 12; k >= 1; --k)
+            dl->AddCircleFilled(spot, spotR * float(k) / 12.f, IM_COL32(255, 246, 232, int((5 + 8 * hv) * (1.f - float(k) / 13.f) + 2)), 48);
+        dl->PopClipRect();
+    }
+}
+
+// texte coupé avec « … » s'il dépasse la largeur
+std::string fitText(ImFont* f, float fs, const std::string& t, float w) {
+    if (f->CalcTextSizeA(fs, FLT_MAX, 0, t.c_str()).x <= w) return t;
+    std::string r = t;
+    while (!r.empty()) {
+        do r.pop_back(); while (!r.empty() && (static_cast<unsigned char>(r.back()) & 0xC0) == 0x80);
+        if (!r.empty()) r.pop_back();
+        if (f->CalcTextSizeA(fs, FLT_MAX, 0, (r + "…").c_str()).x <= w) return r + "…";
+    }
+    return "…";
+}
+
+// pastille arrondie (capsule) avec texte
+void pill(ImDrawList* dl, ImVec2 p, const char* t, ImU32 bg, ImU32 fg, ImFont* f, float fs, float padX, float h, float rad = -1) {
+    ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, t);
+    ImVec2 b(p.x + ts.x + 2 * padX, p.y + h);
+    dl->AddRectFilled(p, b, bg, rad < 0 ? h / 2 : rad);
+    sharpText(dl, f, fs, ImVec2(std::round(p.x + padX), std::round(p.y + (h - fs) / 2 - 1)), fg, t);
+}
+
+// survol animé : renvoie 0..1 (lissé) pour la carte « id »
+float hoverAnim(ImGuiID id, bool hov) {
+    float* v = ImGui::GetStateStorage()->GetFloatRef(id, 0.f);
+    *v += ((hov ? 1.f : 0.f) - *v) * std::min(1.f, ImGui::GetIO().DeltaTime * 14);
+    return *v;
+}
+
+}  // namespace
+
 
 float& screenScale(int mode);  // app.cpp
 
@@ -66,7 +179,7 @@ void capsLabel(ImDrawList* dl, ImVec2 p, const char* t, ImU32 c = col::ink3) {
 
 // carré d'icône (tuile)
 void iconTile(ImDrawList* dl, ImVec2 a, float size, const char* icon, ImU32 bg, ImU32 fg, float rounding) {
-    skeuo::iconTile(dl, a, size, icon, bg, fg, rounding);   // tuile skeuomorphe (relief, reflet vitré)
+    skeuo::iconTile(dl, a, size, icon, bg, fg, rounding);   // tuile sobre (aplat mat, liseré, icône au trait)
 }
 
 // commande d'échelle « − 85 % + » (reprise de la version 2.0)
@@ -157,6 +270,29 @@ static void midiOutSelector(float s) {
         }
         if (mo.port.isOpen() && ImGui::Button("Couper toutes les notes (CC 123)"))
             for (uint8_t c = 0; c < 16; ++c) mo.port.sendAllNotesOff(c);
+        {
+            float off = mo.offsetMs.load();
+            ImGui::SetNextItemWidth(160 * s);
+            if (ImGui::SliderFloat("Compenser la latence", &off, -100.f, 300.f, "%.0f ms")) mo.offsetMs = off;
+            tooltip("Décale l'envoi des notes MIDI si le son de l'instrument externe arrive en avance ou en retard");
+        }
+        if (ImGui::TreeNode("Guide : relier un instrument virtuel externe")) {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 420 * s);
+            ImGui::TextWrapped("Deux possibilités : charger directement un plug-in VST3 ou CLAP dans Solfège Quest (Bibliothèque → Plug-ins), "
+                               "ou envoyer les notes en MIDI à un logiciel qui héberge l'instrument (sa version autonome, ou un hôte : Reaper, "
+                               "Ableton Live, Cubase, FL Studio…).");
+            ImGui::BulletText("Créer un port MIDI virtuel. Windows : le logiciel gratuit loopMIDI (Tobias Erichsen). Mac : "
+                              "Configuration audio et MIDI → studio MIDI → Pilote IAC → « en ligne ».");
+            ImGui::BulletText("Ici : choisir ce port en sortie, puis, par piste, « Sortie MIDI externe » dans le menu de la piste "
+                              "(un canal par piste).");
+            ImGui::BulletText("Dans l'instrument ou l'hôte : choisir ce même port en entrée MIDI. Les instruments multitimbraux "
+                              "reçoivent chaque piste sur son canal.");
+            ImGui::BulletText("Jouer : « MIDI externe uniquement » coupe le son interne ; ajuster « Compenser la latence » si le son "
+                              "externe est décalé.");
+            ImGui::TextDisabled("Clavier MIDI : choisir comme entrée un port différent de la sortie pour éviter l'écho.");
+            ImGui::PopTextWrapPos();
+            ImGui::TreePop();
+        }
         midiProjectSection(app());
         midiInSection();
         ImGui::EndCombo();
@@ -815,7 +951,7 @@ void App::eduScreen() {
         ImGui::Dummy(ImVec2(1, 6 * s));
         // grille des chapitres (3 colonnes)
         int cols = W > 900 * s ? 3 : W > 560 * s ? 2 : 1;
-        float gap = 16 * s, cw = (W - gap * (cols - 1)) / cols, chh = 222 * s;
+        float gap = 16 * s, cw = (W - gap * (cols - 1)) / cols, chh = 236 * s;
         for (size_t i = 0; i < cat.chapters.size(); ++i) {
             const Chapter& c = cat.chapters[i];
             if (i % size_t(cols)) ImGui::SameLine(0, gap);
@@ -824,17 +960,37 @@ void App::eduScreen() {
             if (ImGui::InvisibleButton("card", ImVec2(cw, chh))) { eduChapter = int(i); eduLesson = -1; }
             bool hov = ImGui::IsItemHovered();
             ImGui::PopID();
-            cdl->AddRectFilled(a, b, hov ? col::rgb(42, 42, 44) : col::card, 12 * s);
-            cdl->AddRect(a, b, col::border, 12 * s);
-            iconTile(cdl, ImVec2(a.x + 16 * s, a.y + 16 * s), 46 * s, Catalog::chapterIcon(c.icon), col::accent, IM_COL32_WHITE, 9 * s);
+            // carte de chapitre : verre technique neutre (angles vifs, papier millimétré), grande icône au trait
+            float hv = hoverAnim(ImGui::GetID(("chcard" + std::to_string(i)).c_str()), hov);
+            float lift = std::round(-3 * s * hv);
+            a.y += lift; b.y += lift;
+            const ImVec2 icc(b.x - 50 * s, a.y + 48 * s);
+            glassCard(cdl, a, b, hv, icc, 44 * s);
+            // numéro façon affiche Bauhaus + grande icône
+            char num[8];
+            std::snprintf(num, sizeof num, "%02d", int(i + 1));
+            ImFont* hf2 = theme().f.hero;
+            sharpText(cdl, hf2, hf2->FontSize * 1.05f, ImVec2(a.x + 18 * s, a.y + 10 * s), IM_COL32(255, 255, 255, 60), num);
+            svg::drawCentered(cdl, Catalog::chapterIcon(c.icon), icc, std::round(50 * s), IM_COL32(255, 255, 255, 235), 0.9f);
+            // anneau de progression
+            int dn = edu::prog().chapterDone(i);
+            float t = c.lessons ? float(dn) / float(c.lessons) : 0.f;
+            ImVec2 rc(b.x - 30 * s, b.y - 30 * s);
+            cdl->PathArcTo(rc, 13 * s, 0, 6.2831853f, 40);
+            cdl->PathStroke(IM_COL32(255, 255, 255, 34), 0, 3 * s);
+            if (t > 0) {
+                cdl->PathArcTo(rc, 13 * s, -1.5707963f, -1.5707963f + 6.2831853f * t, 40);
+                cdl->PathStroke(IM_COL32(255, 255, 255, 230), 0, 3 * s);
+            }
             std::string ch = "CHAPITRE " + std::to_string(i + 1);
-            capsLabel(cdl, ImVec2(a.x + 16 * s, a.y + 76 * s), ch.c_str());
-            sharpText(cdl, bigf, bigf->FontSize * 0.86f, ImVec2(a.x + 16 * s, a.y + 92 * s), col::ink, c.name.c_str());
-            sharpText(cdl, theme().f.ui, theme().f.ui->FontSize * 0.93f, ImVec2(a.x + 16 * s, a.y + 122 * s), col::ink2, c.desc.c_str(), nullptr, cw - 32 * s);
-            cdl->AddRectFilled(ImVec2(a.x + 16 * s, b.y - 38 * s), ImVec2(b.x - 16 * s, b.y - 35 * s), col::rgb(255, 255, 255, 20), 2 * s);
-            std::string l = std::to_string(edu::prog().chapterDone(i)) + " / " + std::to_string(c.lessons) + " leçons";
-            if (c.lessons) cdl->AddRectFilled(ImVec2(a.x + 16 * s, b.y - 38 * s), ImVec2(a.x + 16 * s + (cw - 32 * s) * edu::prog().chapterDone(i) / c.lessons, b.y - 35 * s), col::accent, 2 * s);
-            cdl->AddText(sf, sf->FontSize, ImVec2(a.x + 16 * s, b.y - 26 * s), col::ink3, l.c_str());
+            float ty = a.y + chh * 0.47f;
+            capsLabel(cdl, ImVec2(a.x + 18 * s, ty), ch.c_str(), IM_COL32(255, 255, 255, 130));
+            sharpText(cdl, bigf, bigf->FontSize * 0.86f, ImVec2(a.x + 18 * s, ty + 15 * s), col::ink, c.name.c_str());
+            cdl->PushClipRect(ImVec2(a.x, ty + 44 * s), ImVec2(b.x, b.y - 44 * s), true);
+            sharpText(cdl, sf, sf->FontSize, ImVec2(a.x + 18 * s, ty + 46 * s), IM_COL32(255, 255, 255, 140), c.desc.c_str(), nullptr, cw - 36 * s);
+            cdl->PopClipRect();
+            std::string l = std::to_string(dn) + " / " + std::to_string(c.lessons) + " leçons";
+            cdl->AddText(sf, sf->FontSize, ImVec2(a.x + 18 * s, b.y - 30 * s - sf->FontSize / 2), col::ink3, l.c_str());
             if (i % size_t(cols) == size_t(cols - 1)) ImGui::Dummy(ImVec2(1, gap - ImGui::GetStyle().ItemSpacing.y));
         }
     } else if (eduTab == 0 && eduLesson >= 0) {
@@ -913,150 +1069,382 @@ void App::eduScreen() {
 void App::homeScreen() {
     beginRoot("##home");
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    float s = theme().scale;
+    const float s = theme().scale;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    float W = vp->WorkSize.x, H = vp->WorkSize.y;
-    ImVec2 o = vp->WorkPos;
-
-    // logo + titre
+    const float W = vp->WorkSize.x, H = vp->WorkSize.y;
+    const ImVec2 o = vp->WorkPos;
+    ImFont* uf = theme().f.ui;
+    ImFont* bf = theme().f.bold;
+    ImFont* tf = theme().f.tiny;
+    ImFont* smf = theme().f.small;
     ImFont* hf = theme().f.hero;
-    const char* t1 = "Solfège ";
-    const char* t2 = "Quest";
-    ImVec2 s1 = hf->CalcTextSizeA(hf->FontSize, FLT_MAX, 0, t1), s2 = hf->CalcTextSizeA(hf->FontSize, FLT_MAX, 0, t2);
-    float logo = 54 * s, tw = logo + 16 * s + s1.x + s2.x;
-    float tx = std::round(o.x + (W - tw) / 2), ty = std::round(o.y + std::max(28.f * s, H * 0.12f));
-    skeuo::iconTile(dl, ImVec2(tx, ty), logo, ICON_MUSIC, col::blue, IM_COL32_WHITE, 12 * s);
-    float tyText = std::round(ty + (logo - s1.y) / 2);
-    dl->AddText(hf, hf->FontSize, ImVec2(tx + logo + 16 * s, tyText), IM_COL32_WHITE, t1);
-    dl->AddText(hf, hf->FontSize, ImVec2(tx + logo + 16 * s + s1.x, tyText), col::blue, t2);
+    const float maxW = 1420 * s;
+    const float X0 = std::round(o.x + std::max(28 * s, (W - maxW) / 2)), X1 = std::round(o.x + W - std::max(28 * s, (W - maxW) / 2));
+    const float GW = X1 - X0;
+    auto& pg = edu::prog();
+    int nextCh = 0, nextL = 0;
+    const std::string nextLesson = edu::firstUnfinished(&nextCh, &nextL);
+    int totalLessons = 0;
+    for (auto& c : edu::data()["chapters"]) totalLessons += int(c["lessons"].size());
+    size_t nNotes = 0;
+    for (auto& t : doc.P.tracks)
+        for (auto& r : t.regions) nNotes += r.notes.size();
 
-    // cartes
-    struct Card { Mode m; const char* sub; const char* title; const char* desc; const char* icon; const char* sc[5]; const char* scIc[5]; int n; };
-    static const Card cards[] = {
-        {Mode::Edu, "APPRENDRE LE SOLFÈGE", "ÉDUCATION MUSICALE",
-         "Un cours progressif : notes, rythmes, gammes, intervalles, accords, lecture de partitions, exercices et dictées.", ICON_GRAD,
-         {"Cours", "Exercices", "Outils", "Partitions", "Glossaire"}, {ICON_BOOK, ICON_TARGET, ICON_SLIDERS, ICON_SCORE, ICON_LIST}, 5},
-        {Mode::Studio, "ENREGISTRER & FAÇONNER LE SON", "STUDIO",
-         "Console de mixage, pédales d'effet et amplis, instruments, boîte à rythmes, micro et accordeur.", ICON_MIXER,
-         {"Instruments", "Pédalier & amplis", "Enregistreur", "Boîte à rythmes", "Console"}, {ICON_PIANO, ICON_SPEAKER, ICON_MIC, ICON_DRUM, ICON_SLIDERS}, 5},
-        {Mode::Comp, "COMPOSER COMME DANS UNE STATION AUDIO", "COMPOSITION",
-         "Pistes et régions, piano roll, partition, mixeur, bibliothèque de sons et grilles d'accords.", ICON_KEYBOARD,
-         {"Pistes", "Piano roll", "Partition", "Mixeur", "Accords"}, {ICON_PLAYLIST, ICON_GRID, ICON_SCORE, ICON_MIXER, ICON_CHORDS}, 5},
-    };
-    const int N = 3;
-    float cardW = std::min(1140 * s, W * 0.8f), gap = 44 * s;
-    float cy = ty + logo + 26 * s;
-    float cardH = std::min(498 * s, H - (cy - o.y) - 130 * s);
-    if (homeScroll < 0) homeScroll = float(homeCard);
-    homeScroll += (float(homeCard) - homeScroll) * std::min(1.f, ImGui::GetIO().DeltaTime * 12);
-    if (ImGui::IsWindowHovered() && !ImGui::IsAnyItemActive()) {
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) homeCard = std::min(N - 1, homeCard + 1);
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) homeCard = std::max(0, homeCard - 1);
-        if (ImGui::IsKeyPressed(ImGuiKey_Enter)) go(cards[homeCard].m);
+    // ------------------------------------------------------------ barre du haut : marque, navigation, actions
+    float y = std::round(o.y + 20 * s);
+    const float barH = 38 * s;
+    {
+        const float lg = 30 * s;
+        // marque Bauhaus : cercle, carré et triangle dans une tuile sombre
+        ImVec2 la(X0, std::round(y + (barH - lg) / 2));
+        dl->AddRectFilled(la, ImVec2(la.x + lg, la.y + lg), IM_COL32(18, 16, 15, 255), 8 * s);
+        dl->AddCircleFilled(ImVec2(la.x + lg * 0.34f, la.y + lg * 0.36f), lg * 0.17f, col::rgb(232, 176, 60), 24);
+        dl->AddRectFilled(ImVec2(la.x + lg * 0.56f, la.y + lg * 0.2f), ImVec2(la.x + lg * 0.82f, la.y + lg * 0.46f), col::rgb(226, 72, 86));
+        dl->AddTriangleFilled(ImVec2(la.x + lg * 0.2f, la.y + lg * 0.82f), ImVec2(la.x + lg * 0.5f, la.y + lg * 0.56f), ImVec2(la.x + lg * 0.8f, la.y + lg * 0.82f),
+                              col::rgb(80, 120, 230));
+        float fs = bf->FontSize * 1.12f;
+        sharpText(dl, bf, fs, ImVec2(la.x + lg + 10 * s, std::round(y + (barH - fs) / 2 - 1)), col::ink, "Solfège Quest");
     }
-    for (int i = 0; i < N; ++i) {
-        const Card& c = cards[i];
-        float cx = std::round(o.x + W / 2 - cardW / 2 + (float(i) - homeScroll) * (cardW + gap));
-        ImVec2 a(cx, cy), b(cx + cardW, cy + cardH);
-        if (b.x < o.x || a.x > o.x + W) continue;
-        bool cur = i == homeCard;
-        dl->AddRectFilled(a, b, col::rgb(36, 36, 38), 28 * s);
-        // tuile + texte, alignés sur le même axe
-        float tile = std::min(cardH * 0.48f, 232 * s);
-        float midY = a.y + cardH * 0.38f;
-        ImVec2 ta(std::round(a.x + cardW * 0.235f - tile / 2), std::round(midY - tile / 2));
-        {   // grande tuile skeuomorphe, une couleur par carte (comme les icônes d'application de Logic Pro / FL Studio)
-            static const ImU32 tileCols[] = {col::rgb(10, 132, 255), col::rgb(48, 176, 120), col::rgb(255, 69, 98), col::rgb(255, 149, 0),
-                                             col::rgb(175, 82, 222), col::rgb(90, 200, 250)};
-            skeuo::iconTile(dl, ta, tile, c.icon, tileCols[size_t(i) % std::size(tileCols)], IM_COL32_WHITE, tile * 0.22f);
-        }
-        float tx0 = a.x + cardW * 0.44f, tw0 = cardW * 0.5f;
-        ImFont* uf = theme().f.ui;
-        float dfs = uf->FontSize * 1.2f;
-        ImVec2 hs = hf->CalcTextSizeA(hf->FontSize, FLT_MAX, 0, c.title);
-        float tk = std::min(1.f, tw0 / hs.x);
-        float dh = uf->CalcTextSizeA(dfs, FLT_MAX, tw0 * 0.84f, c.desc).y;
-        float blockH = 20 * s + hs.y * tk + 12 * s + dh + 14 * s + ImGui::GetFrameHeight();
-        float yy = std::round(midY - blockH / 2);
-        ImFont* tf = theme().f.tiny;
-        float sfs = tf->FontSize * 1.15f;
-        ImVec2 ss = tf->CalcTextSizeA(sfs, FLT_MAX, 0, c.sub);
-        dl->AddText(tf, sfs, ImVec2(std::round(tx0 + (tw0 - ss.x) / 2), yy), col::ink3, c.sub);
-        dl->AddText(hf, hf->FontSize * tk, ImVec2(std::round(tx0 + (tw0 - hs.x * tk) / 2), yy + 20 * s), IM_COL32_WHITE, c.title);
-        float descH = centeredText(dl, uf, dfs, tx0 + tw0 / 2, yy + 20 * s + hs.y * tk + 12 * s, tw0 * 0.84f, col::ink2, c.desc);
-        ImGui::SetCursorScreenPos(ImVec2(std::round(tx0 + tw0 / 2 - 50 * s), std::round(yy + 20 * s + hs.y * tk + 22 * s + descH)));
-        ImGui::PushID(i);
-        if (ImGui::InvisibleButton("enter", ImVec2(100 * s, ImGui::GetFrameHeight()))) cur ? go(c.m) : (void)(homeCard = i);
-        {
-            ImVec2 ea = ImGui::GetItemRectMin(), eb = ImGui::GetItemRectMax();
-            ImGui::PushFont(theme().f.bold);
-            const char* el = "Entrer " ICON_CHEVRON_RIGHT;
-            ImVec2 es = ImGui::CalcTextSize(el);
-            dl->AddText(ImVec2(std::round((ea.x + eb.x - es.x) / 2), std::round((ea.y + eb.y - es.y) / 2)), ImGui::IsItemHovered() ? col::accentHi : col::link, el);
-            ImGui::PopFont();
-        }
-        // séparateur + raccourcis
-        float sy = std::round(a.y + cardH * 0.73f) + 0.5f;
-        dl->AddLine(ImVec2(a.x + 44 * s, sy), ImVec2(b.x - 44 * s, sy), col::rgb(255, 255, 255, 22));
-        float cellW = (cardW - 88 * s) / c.n;
-        for (int k = 0; k < c.n; ++k) {
-            ImVec2 ca(a.x + 44 * s + k * cellW, sy + 14 * s);
-            ImGui::SetCursorScreenPos(ca);
-            ImGui::PushID(k);
-            bool clicked = ImGui::InvisibleButton("sc", ImVec2(cellW, cardH * 0.22f));
+    {   // navigation en capsule (centrée)
+        static const char* nav[] = {"Accueil", "Éducation", "Studio", "Composition"};
+        static const Mode navM[] = {Mode::Home, Mode::Edu, Mode::Studio, Mode::Comp};
+        float fs = uf->FontSize, padX = 16 * s, ih = 28 * s;
+        float tot = 8 * s;
+        for (auto* n : nav) tot += uf->CalcTextSizeA(fs, FLT_MAX, 0, n).x + 2 * padX;
+        ImVec2 na(std::round(o.x + (W - tot) / 2), std::round(y + (barH - ih - 8 * s) / 2));
+        ImVec2 nb(na.x + tot, na.y + ih + 8 * s);
+        dl->AddRectFilled(na, nb, IM_COL32(255, 248, 240, 18), 4 * s);
+        float x = na.x + 4 * s;
+        for (int i = 0; i < 4; ++i) {
+            float w = uf->CalcTextSizeA(fs, FLT_MAX, 0, nav[i]).x + 2 * padX;
+            ImGui::SetCursorScreenPos(ImVec2(x, na.y + 4 * s));
+            ImGui::PushID(300 + i);
+            bool clk = ImGui::InvisibleButton("nav", ImVec2(w, ih));
             bool hov = ImGui::IsItemHovered();
             ImGui::PopID();
-            float isz = std::round(38 * s);
-            ImVec2 ic(std::round(ca.x + cellW / 2), std::round(ca.y + 14 * s + isz / 2));
-            svg::drawCentered(dl, c.scIc[k], ic, isz, hov ? col::link : IM_COL32_WHITE);
-            ImVec2 ls = uf->CalcTextSizeA(uf->FontSize, FLT_MAX, 0, c.sc[k]);
-            dl->AddText(uf, uf->FontSize, ImVec2(std::round(ca.x + (cellW - ls.x) / 2), std::round(ca.y + 24 * s + isz)), col::ink2, c.sc[k]);
-            if (clicked) {
-                if (!cur) homeCard = i;
-                else {
-                    go(c.m);
-                    if (c.m == Mode::Edu) { eduTab = k; eduChapter = -1; }
-                    if (c.m == Mode::Studio) { static const int pg[] = {0, 1, 2, 3, 4}; studioPage = pg[k]; }
-                    if (c.m == Mode::Comp) { static const PanelId ids[] = {P_Playlist, P_PianoRoll, P_Score, P_Mixer, P_Chords}; panels.show(ids[k]); }
-                }
+            if (i == 0) dl->AddRectFilled(ImVec2(x, na.y + 4 * s), ImVec2(x + w, na.y + 4 * s + ih), IM_COL32(255, 255, 255, 40), 2 * s);
+            else if (hov) dl->AddRectFilled(ImVec2(x, na.y + 4 * s), ImVec2(x + w, na.y + 4 * s + ih), IM_COL32(255, 255, 255, 16), 2 * s);
+            sharpText(dl, uf, fs, ImVec2(std::round(x + padX), std::round(na.y + 4 * s + (ih - fs) / 2 - 1)), i == 0 ? col::ink : col::ink2, nav[i]);
+            if (clk && i > 0) go(navM[i]);
+            x += w;
+        }
+    }
+    {   // à droite : clavier numérique + pastille de niveau
+        float bh = 30 * s, by = std::round(y + (barH - bh) / 2);
+        float av = bh;
+        ImVec2 ac(X1 - av / 2, by + av / 2);
+        dl->AddRectFilled(ImVec2(ac.x - av / 2, ac.y - av / 2), ImVec2(ac.x + av / 2, ac.y + av / 2), IM_COL32(255, 248, 240, 26), 3 * s);
+        char lv[16];
+        std::snprintf(lv, sizeof lv, "%d", pg.level());
+        ImVec2 ls = bf->CalcTextSizeA(bf->FontSize, FLT_MAX, 0, lv);
+        sharpText(dl, bf, bf->FontSize, ImVec2(std::round(ac.x - ls.x / 2), std::round(ac.y - ls.y / 2)), col::ink, lv);
+        const char* kb = ICON_PIANO "  Clavier";
+        float kw = std::round(labelSize(kb).x + 26 * s);
+        ImGui::SetCursorScreenPos(ImVec2(X1 - av - 10 * s - kw, by));
+        if (skeuo::glossButton("homepiano", kb, piano.open, ImVec2(kw, bh), false, "Clavier numérique (Ctrl+K)")) piano.open = !piano.open;
+    }
+    y += barH + 26 * s;
+
+    // ------------------------------------------------------------ titre
+    {
+        const char* t = "Votre atelier musical";
+        dl->AddText(hf, hf->FontSize * 0.78f, ImVec2(X0, y), col::ink, t);
+        y += std::round(hf->FontSize * 0.78f + 6 * s);
+        char sub[200];
+        std::snprintf(sub, sizeof sub, "Niveau %d  ·  %d XP  ·  %d leçons terminées sur %d  ·  projet « %s »", pg.level(), pg.xp, pg.totalDone(),
+                      totalLessons, doc.P.name.c_str());
+        sharpText(dl, uf, uf->FontSize, ImVec2(X0, y), col::ink3, sub);
+        y += std::round(uf->FontSize + 20 * s);
+    }
+
+    // ------------------------------------------------------------ cartes de données
+    {
+        const float ch = 104 * s, g = 16 * s, cw = std::floor((GW - 2 * g) / 3);
+        for (int k = 0; k < 3; ++k) {
+            ImVec2 a(X0 + float(k) * (cw + g), y), b(a.x + cw, y + ch);
+            ImGui::SetCursorScreenPos(a);
+            ImGui::PushID(400 + k);
+            bool clk = ImGui::InvisibleButton("stat", ImVec2(cw, ch));
+            bool hov = ImGui::IsItemHovered();
+            ImGui::PopID();
+            glassCard(dl, a, b, hov ? 1.f : 0.f);
+            const float px = a.x + 18 * s;
+            static const char* lab[] = {"Prochaine leçon", "Niveau", "Projet en cours"};
+            static const char* ic[] = {ICON_BOOK, ICON_AWARD, ICON_MUSIC};
+            sharpText(dl, smf, smf->FontSize, ImVec2(px, a.y + 16 * s), col::ink2, lab[k]);
+            // pastille d'icône en haut à droite
+            ImVec2 icC(b.x - 26 * s, a.y + 26 * s);
+            dl->AddRectFilled(ImVec2(icC.x - 13 * s, icC.y - 13 * s), ImVec2(icC.x + 13 * s, icC.y + 13 * s), IM_COL32(255, 255, 255, 18), 3 * s);
+            svg::drawCentered(dl, ic[k], icC, std::round(15 * s), col::ink2);
+            float vfs = theme().f.big->FontSize * 0.92f;
+            if (k == 0) {
+                std::string v = fitText(theme().f.big, vfs, nextLesson, cw - 70 * s);
+                sharpText(dl, theme().f.big, vfs, ImVec2(px, a.y + 40 * s), col::ink, v.c_str());
+                std::string chn = edu::data()["chapters"].size() > size_t(nextCh) ? edu::data()["chapters"][size_t(nextCh)].value("n", "") : "";
+                char sub[160];
+                std::snprintf(sub, sizeof sub, "Chapitre %d · %s", nextCh + 1, chn.c_str());
+                sharpText(dl, smf, smf->FontSize, ImVec2(px, b.y - 26 * s), col::ink3, fitText(smf, smf->FontSize, sub, cw - 36 * s).c_str());
+                if (clk) { go(Mode::Edu); eduTab = 0; eduChapter = nextCh; eduLesson = nextL; }
+            } else if (k == 1) {
+                char v[32];
+                std::snprintf(v, sizeof v, "%d", pg.level());
+                sharpText(dl, theme().f.big, vfs, ImVec2(px, a.y + 40 * s), col::ink, v);
+                auto [lo, hi] = pg.range();
+                float t = hi > lo ? std::clamp(float(pg.xp - lo) / float(hi - lo), 0.f, 1.f) : 1.f;
+                float bx0 = px + 46 * s, bx1 = b.x - 60 * s, byy = a.y + 40 * s + vfs * 0.55f;
+                dl->AddRectFilled(ImVec2(bx0, byy - 3 * s), ImVec2(bx1, byy + 3 * s), IM_COL32(255, 255, 255, 30), 0);
+                for (int q = 0; q <= 10; ++q)   // graduations
+                    dl->AddLine(ImVec2(bx0 + (bx1 - bx0) * q / 10.f, byy + 5 * s), ImVec2(bx0 + (bx1 - bx0) * q / 10.f, byy + (q % 5 ? 8 : 11) * s), IM_COL32(255, 255, 255, 60));
+                dl->AddRectFilled(ImVec2(bx0, byy - 3 * s), ImVec2(bx0 + (bx1 - bx0) * t, byy + 3 * s), IM_COL32(255, 255, 255, 230), 0);
+                char sub[96];
+                std::snprintf(sub, sizeof sub, "%d / %d XP vers le niveau %d", pg.xp, hi, pg.level() + 1);
+                sharpText(dl, smf, smf->FontSize, ImVec2(px, b.y - 26 * s), col::ink3, sub);
+                if (clk) { go(Mode::Edu); eduTab = 0; eduChapter = -1; }
+            } else {
+                std::string v = fitText(theme().f.big, vfs, doc.P.name, cw - 70 * s);
+                sharpText(dl, theme().f.big, vfs, ImVec2(px, a.y + 40 * s), col::ink, v.c_str());
+                char sub[160];
+                std::snprintf(sub, sizeof sub, "%.0f BPM · %d/%d · %d pistes · %zu notes", doc.P.bpm, doc.P.tsNum, doc.P.tsDen, int(doc.P.tracks.size()), nNotes);
+                sharpText(dl, smf, smf->FontSize, ImVec2(px, b.y - 26 * s), col::ink3, sub);
+                // bouton rond « reprendre »
+                ImVec2 pc(b.x - 26 * s, b.y - 26 * s);
+                dl->AddRectFilled(ImVec2(pc.x - 13 * s, pc.y - 13 * s), ImVec2(pc.x + 13 * s, pc.y + 13 * s), hov ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 225), 2 * s);
+                svg::drawCentered(dl, ICON_PLAY, ImVec2(pc.x + 1 * s, pc.y), std::round(13 * s), col::rgb(20, 18, 16));
+                if (clk) go(Mode::Comp);
             }
         }
-        ImGui::PopID();
-        if (!cur) {
-            dl->AddRectFilled(a, b, IM_COL32(20, 20, 22, 150), 28 * s);
-            ImGui::SetCursorScreenPos(a);
-            ImGui::PushID(100 + i);
-            if (ImGui::InvisibleButton("nb", ImVec2(cardW, cardH))) homeCard = i;
+        y += ch + 22 * s;
+    }
+
+    // ------------------------------------------------------------ filtres
+    int& filt = homeCard;   // 0 tout, 1 Éducation, 2 Studio, 3 Composition
+    filt = std::clamp(filt, 0, 3);
+    {
+        static const char* fl[] = {"Tout", "Éducation", "Studio", "Composition"};
+        static const int cnt[] = {15, 5, 5, 5};
+        float x = X0, h = 28 * s, fs = smf->FontSize;
+        for (int i = 0; i < 4; ++i) {
+            char lab[48];
+            std::snprintf(lab, sizeof lab, "%s", fl[i]);
+            char nb[8];
+            std::snprintf(nb, sizeof nb, "%d", cnt[i]);
+            float tw = smf->CalcTextSizeA(fs, FLT_MAX, 0, lab).x, nw = smf->CalcTextSizeA(fs, FLT_MAX, 0, nb).x;
+            float w = std::round(tw + nw + 34 * s);
+            ImGui::SetCursorScreenPos(ImVec2(x, y));
+            ImGui::PushID(500 + i);
+            bool clk = ImGui::InvisibleButton("flt", ImVec2(w, h));
+            bool hov = ImGui::IsItemHovered();
             ImGui::PopID();
+            bool on = filt == i;
+            dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), on ? IM_COL32(245, 240, 232, 255) : IM_COL32(255, 248, 240, hov ? 30 : 16), 3 * s);
+            ImU32 fg = on ? col::rgb(24, 20, 18) : col::ink2;
+            sharpText(dl, smf, fs, ImVec2(std::round(x + 12 * s), std::round(y + (h - fs) / 2 - 1)), fg, lab);
+            ImVec2 nc(x + 12 * s + tw + 6 * s + nw / 2 + 2 * s, y + h / 2);
+            dl->AddRectFilled(ImVec2(nc.x - 8 * s, nc.y - 7 * s), ImVec2(nc.x + 8 * s, nc.y + 7 * s), on ? col::rgb(24, 20, 18) : IM_COL32(255, 255, 255, 30), 2 * s);
+            sharpText(dl, smf, fs * 0.86f, ImVec2(std::round(nc.x - nw * 0.43f), std::round(nc.y - fs * 0.43f - 1)), on ? IM_COL32_WHITE : col::ink2, nb);
+            if (clk) filt = i;
+            x += w + 8 * s;
         }
+        const char* hint = "Faites défiler pour tout parcourir";
+        float hw = smf->CalcTextSizeA(smf->FontSize, FLT_MAX, 0, hint).x;
+        sharpText(dl, smf, smf->FontSize, ImVec2(X1 - hw, std::round(y + (h - smf->FontSize) / 2 - 1)), col::ink3, hint);
+        y += h + 18 * s;
     }
-    // pagination
-    float dy = cy + cardH + 30 * s;
-    for (int i = 0; i < N; ++i) {
-        ImVec2 c(o.x + W / 2 + (i - 1) * 22 * s, dy);
-        dl->AddCircleFilled(c, 4.5f * s, i == homeCard ? IM_COL32_WHITE : col::rgb(255, 255, 255, 80));
-        ImGui::SetCursorScreenPos(ImVec2(c.x - 9 * s, c.y - 9 * s));
-        ImGui::PushID(200 + i);
-        if (ImGui::InvisibleButton("dot", ImVec2(18 * s, 18 * s))) homeCard = i;
-        ImGui::PopID();
+
+    // ------------------------------------------------------------ grille de tuiles (défilante)
+    const float footH = 40 * s;
+    ImGui::SetCursorScreenPos(ImVec2(X0 - 12 * s, y));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 6 * s);
+    ImGui::BeginChild("##homegrid", ImVec2(GW + 24 * s, std::max(120 * s, o.y + H - footH - y)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    {
+        ImDrawList* gl = ImGui::GetWindowDrawList();
+        const float g = 16 * s;
+        const int cols = std::clamp(int((GW + g) / (176 * s + g)), 3, 8);
+        const float cw = std::floor((GW - float(cols - 1) * g) / float(cols));
+        const float th = std::round(cw * 1.36f);
+        float gx = ImGui::GetCursorScreenPos().x + 12 * s;
+        float gy = ImGui::GetCursorScreenPos().y + 4 * s;
+        const double tm = ImGui::GetTime();
+        for (int sec = 0; sec < 3; ++sec) {
+            if (filt != 0 && filt != sec + 1) continue;
+            static const char* secCap[] = {"ÉDUCATION MUSICALE — apprendre le solfège", "STUDIO — enregistrer et façonner le son",
+                                           "COMPOSITION — une station audio complète"};
+            sharpText(gl, tf, tf->FontSize, ImVec2(gx, gy), col::ink3, secCap[sec]);
+            gy += tf->FontSize + 10 * s;
+            // carte de section : 2 colonnes, donnée visualisée + grande illustration
+            int slot = 0;
+            auto place = [&](int span, ImVec2& a, ImVec2& b) {
+                if (slot + span > cols) { slot = 0; gy += th + g; }
+                a = ImVec2(gx + float(slot) * (cw + g), gy);
+                b = ImVec2(a.x + float(span) * cw + float(span - 1) * g, gy + th);
+                slot += span;
+            };
+            ImVec2 a, b;
+            place(std::min(2, cols), a, b);
+            {
+                ImGui::SetCursorScreenPos(a);
+                ImGui::PushID(600 + sec);
+                bool clk = ImGui::InvisibleButton("sec", ImVec2(b.x - a.x, th));
+                bool hov = ImGui::IsItemHovered();
+                float hv = hoverAnim(ImGui::GetItemID(), hov);
+                ImGui::PopID();
+                float lift = std::round(-4 * s * hv);
+                a.y += lift; b.y += lift;
+                // grande illustration (zoomée) à droite, sur fond technique, données en blanc
+                const float big = std::round(std::min((b.x - a.x) * 0.62f, th * 0.86f) * (1.f + 0.04f * hv));
+                const ImVec2 bic(std::round(b.x - (b.x - a.x) * 0.29f), std::round(a.y + th * 0.47f));
+                glassCard(gl, a, b, hv, bic, th * 0.46f);
+                const ImU32 ink = IM_COL32(255, 255, 255, 235), inkDim = IM_COL32(255, 255, 255, 46);
+                const float px = a.x + 20 * s;
+                pill(gl, ImVec2(px, a.y + 18 * s), kSecName[sec], IM_COL32(0, 0, 0, 90), col::ink2, smf, smf->FontSize, 9 * s, 21 * s, 2 * s);
+                static const char* secT[] = {"Éducation\nmusicale", "Studio", "Composition"};
+                static const char* secD[] = {"Un cours progressif, des exercices et des outils pour lire et entendre la musique.",
+                                             "Instruments, pédales, amplis, micro et console : le son de bout en bout.",
+                                             "Pistes, piano roll, partition et mixeur dans une station audio."};
+                ImFont* ttf = theme().f.title;
+                float tfs = ttf->FontSize * 1.18f;
+                gl->AddText(ttf, tfs, ImVec2(px, a.y + 52 * s), col::ink, secT[sec]);
+                float tH = ttf->CalcTextSizeA(tfs, FLT_MAX, 0, secT[sec]).y;
+                float wrapW = (b.x - a.x) * 0.4f;
+                gl->AddText(smf, smf->FontSize, ImVec2(px, a.y + 60 * s + tH), col::ink3, secD[sec], nullptr, wrapW);
+                // donnée visualisée
+                ImVec2 vz(px, b.y - 86 * s);
+                if (sec == 0) {   // anneau de progression du cours
+                    float t = totalLessons ? float(pg.totalDone()) / float(totalLessons) : 0.f;
+                    ImVec2 c(vz.x + 30 * s, vz.y + 36 * s);
+                    gl->PathArcTo(c, 26 * s, 0, 6.2831853f, 48);
+                    gl->PathStroke(inkDim, 0, 4 * s);
+                    for (int q = 0; q < 24; ++q) {   // graduations de cadran
+                        float an = 6.2831853f * float(q) / 24.f;
+                        gl->AddLine(ImVec2(c.x + std::cos(an) * 31 * s, c.y + std::sin(an) * 31 * s), ImVec2(c.x + std::cos(an) * 34 * s, c.y + std::sin(an) * 34 * s), inkDim);
+                    }
+                    if (t > 0) {
+                        gl->PathArcTo(c, 26 * s, -1.5707963f, -1.5707963f + 6.2831853f * t, 48);
+                        gl->PathStroke(ink, 0, 4 * s);
+                    }
+                    char pc[16];
+                    std::snprintf(pc, sizeof pc, "%d %%", int(std::lround(t * 100)));
+                    ImVec2 ps = bf->CalcTextSizeA(bf->FontSize, FLT_MAX, 0, pc);
+                    sharpText(gl, bf, bf->FontSize, ImVec2(std::round(c.x - ps.x / 2), std::round(c.y - ps.y / 2)), col::ink, pc);
+                    char d[64];
+                    std::snprintf(d, sizeof d, "%d / %d leçons", pg.totalDone(), totalLessons);
+                    sharpText(gl, smf, smf->FontSize, ImVec2(c.x + 38 * s, c.y - smf->FontSize / 2 - 1), col::ink2, d);
+                } else if (sec == 1) {   // vumètre animé
+                    for (int k = 0; k < 9; ++k) {
+                        float v = 0.35f + 0.55f * float(0.5 + 0.5 * std::sin(tm * 2.1 + k * 0.9)) * (1.f - std::fabs(float(k) - 4.f) / 6.f);
+                        float bh2 = 56 * s * v;
+                        ImVec2 ba(vz.x + float(k) * 11 * s, vz.y + 64 * s - bh2), bb(ba.x + 7 * s, vz.y + 64 * s);
+                        gl->AddRectFilled(ba, bb, IM_COL32(255, 255, 255, int(70 + 160 * v)), 1 * s);
+                    }
+                    sharpText(gl, smf, smf->FontSize, ImVec2(vz.x + 108 * s, vz.y + 50 * s - 1), col::ink2, "Entrée −12 dB");
+                } else {   // densité de notes du projet par piste
+                    int nt = std::min<int>(int(doc.P.tracks.size()), 10);
+                    size_t mx = 1;
+                    std::vector<size_t> nn;
+                    for (int k = 0; k < nt; ++k) {
+                        size_t c = 0;
+                        for (auto& rg : doc.P.tracks[size_t(k)].regions) c += rg.notes.size();
+                        nn.push_back(c);
+                        mx = std::max(mx, c);
+                    }
+                    for (int k = 0; k < nt; ++k) {
+                        float v = 0.12f + 0.88f * float(nn[size_t(k)]) / float(mx);
+                        ImVec2 ba(vz.x + float(k) * 12 * s, vz.y + 64 * s - 56 * s * v), bb(ba.x + 8 * s, vz.y + 64 * s);
+                        gl->AddRectFilled(ba, bb, IM_COL32(255, 255, 255, int(90 + 140 * v)), 1 * s);
+                    }
+                    char d[64];
+                    std::snprintf(d, sizeof d, "%d pistes · %zu notes", int(doc.P.tracks.size()), nNotes);
+                    sharpText(gl, smf, smf->FontSize, ImVec2(vz.x + float(std::max(nt, 1)) * 12 * s + 10 * s, vz.y + 50 * s - 1), col::ink2, d);
+                }
+                gl->PushClipRect(ImVec2(a.x + 1, a.y + 1), ImVec2(b.x - 1, b.y - 1), true);
+                art::drawHome(gl, art::Home(sec), ImVec2(std::round(bic.x - big / 2), std::round(bic.y - big / 2)), big);
+                gl->PopClipRect();
+                // bouton « Entrer »
+                const char* el = "Entrer";
+                float ew = bf->CalcTextSizeA(bf->FontSize, FLT_MAX, 0, el).x + 40 * s, eh = 30 * s;
+                ImVec2 ea(b.x - ew - 18 * s, b.y - eh - 18 * s);
+                gl->AddRectFilled(ea, ImVec2(ea.x + ew, ea.y + eh), hov ? IM_COL32_WHITE : IM_COL32(245, 240, 232, 235), 2 * s);
+                sharpText(gl, bf, bf->FontSize, ImVec2(std::round(ea.x + 14 * s), std::round(ea.y + (eh - bf->FontSize) / 2 - 1)), col::rgb(24, 20, 18), el);
+                svg::drawCentered(gl, ICON_ARROW_UR, ImVec2(ea.x + ew - 16 * s, ea.y + eh / 2), std::round(13 * s), col::rgb(24, 20, 18));
+                if (clk) go(sec == 0 ? Mode::Edu : sec == 1 ? Mode::Studio : Mode::Comp);
+            }
+            // tuiles de la section
+            for (int k = 0; k < 5; ++k) {
+                const HomeTile& T = kTiles[sec * 5 + k];
+                place(1, a, b);
+                ImGui::SetCursorScreenPos(a);
+                ImGui::PushID(700 + sec * 5 + k);
+                bool clk = ImGui::InvisibleButton("tile", ImVec2(cw, th));
+                bool hov = ImGui::IsItemHovered();
+                float hv = hoverAnim(ImGui::GetItemID(), hov);
+                ImGui::PopID();
+                float lift = std::round(-5 * s * hv);
+                a.y += lift; b.y += lift;
+                // illustration agrandie, centrée sur la partie haute, sur fond technique
+                const float isz = std::round(std::min(cw * 1.08f, th * 0.66f) * (1.f + 0.05f * hv));
+                const ImVec2 ic(std::round((a.x + b.x) / 2), std::round(a.y + th * 0.37f));
+                glassCard(gl, a, b, hv, ic, cw * 0.5f);
+                // donnée en haut à gauche, pastille en haut à droite
+                std::string chip;
+                char cb[64];
+                switch (sec * 5 + k) {
+                    case 0: std::snprintf(cb, sizeof cb, "%d/%d", pg.totalDone(), totalLessons); chip = cb; break;
+                    case 1: chip = std::to_string(edu::data()["drills"].size()) + " exercices"; break;
+                    case 2: chip = std::to_string(edu::data()["tools"].size()) + " outils"; break;
+                    case 3: chip = std::to_string(edu::data()["pieces"].size()) + " morceaux"; break;
+                    case 4: chip = std::to_string(catalog().gloss.size()) + " termes"; break;
+                    case 5: chip = std::to_string(catalog().patches.size()) + " sons"; break;
+                    case 6: chip = std::to_string(edu::data()["pedals"].size()) + " pédales"; break;
+                    case 7: chip = "Micro"; break;
+                    case 8: chip = "16 pas"; break;
+                    case 9: chip = std::to_string(doc.P.tracks.size()) + " voies"; break;
+                    case 10: chip = std::to_string(doc.P.tracks.size()) + " pistes"; break;
+                    case 11: chip = std::to_string(nNotes) + " notes"; break;
+                    case 12: chip = "MusicXML"; break;
+                    case 13: std::snprintf(cb, sizeof cb, "%.0f BPM", doc.P.bpm); chip = cb; break;
+                    default: chip = "Grilles"; break;
+                }
+                gl->PushClipRect(ImVec2(a.x + 1, a.y + 1), ImVec2(b.x - 1, a.y + th * 0.64f), true);
+                if (!art::drawHome(gl, art::Home(T.art), ImVec2(std::round(ic.x - isz / 2), std::round(ic.y - isz / 2)), isz))
+                    svg::drawCentered(gl, ICON_MUSIC, ic, std::round(40 * s), IM_COL32_WHITE);
+                gl->PopClipRect();
+                // donnée par-dessus le modèle
+                pill(gl, ImVec2(a.x + 14 * s, a.y + 14 * s), chip.c_str(), IM_COL32(20, 18, 16, 170), IM_COL32(255, 255, 255, 235), smf, smf->FontSize * 0.92f, 8 * s,
+                     19 * s, 3 * s);
+                // textes
+                float ty = a.y + th * 0.66f;
+                sharpText(gl, tf, tf->FontSize, ImVec2(a.x + 14 * s, ty), IM_COL32(255, 255, 255, 120), kSecName[T.sec]);
+                ty += tf->FontSize + 4 * s;
+                sharpText(gl, bf, bf->FontSize * 1.08f, ImVec2(a.x + 14 * s, ty), IM_COL32_WHITE, T.title);
+                ty += bf->FontSize * 1.08f + 4 * s;
+                gl->PushClipRect(ImVec2(a.x, ty), ImVec2(b.x - 44 * s, b.y - 8 * s), true);
+                gl->AddText(smf, smf->FontSize, ImVec2(a.x + 14 * s, ty), IM_COL32(255, 255, 255, 140), T.desc, nullptr, cw - 60 * s);
+                gl->PopClipRect();
+                // bouton carré
+                ImVec2 pc(b.x - 24 * s, b.y - 24 * s);
+                gl->AddRectFilled(ImVec2(pc.x - 12 * s, pc.y - 12 * s), ImVec2(pc.x + 12 * s, pc.y + 12 * s), hov ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 30), 2 * s);
+                svg::drawCentered(gl, ICON_ARROW_UR, pc, std::round(13 * s), hov ? col::rgb(20, 18, 16) : IM_COL32_WHITE);
+                if (clk) {
+                    go(sec == 0 ? Mode::Edu : sec == 1 ? Mode::Studio : Mode::Comp);
+                    if (sec == 0) { eduTab = k; eduChapter = -1; }
+                    if (sec == 1) studioPage = k;
+                    if (sec == 2) { static const PanelId ids[] = {P_Playlist, P_PianoRoll, P_Score, P_Mixer, P_Chords}; panels.show(ids[k]); }
+                }
+            }
+            gy += th + 26 * s;
+        }
+        ImGui::SetCursorScreenPos(ImVec2(gx, gy));
+        ImGui::Dummy(ImVec2(1, 1));
     }
-    // pied : reprendre le projet, clavier numérique
-    std::string resume = std::string(ICON_CIRCLE_PLAY "  Reprendre le projet « ") + doc.P.name + " »";
-    const char* kb = ICON_PIANO "  Clavier numérique";
-    float bh = 30 * s, sp = 10 * s;
-    ImGui::PushFont(theme().f.bold);
-    float wRes = std::round(labelSize(resume.c_str()).x + 28 * s), wKb = std::round(labelSize(kb).x + 28 * s);
-    float rowY = dy + 28 * s;
-    ImGui::SetCursorScreenPos(ImVec2(std::round(o.x + (W - wRes - sp - wKb) / 2), rowY));
-    if (skeuo::glossButton("resume", resume.c_str(), false, ImVec2(wRes, bh))) go(Mode::Comp);
-    ImGui::SameLine(0, sp);
-    if (skeuo::glossButton("homepiano", kb, piano.open, ImVec2(wKb, bh), false, "Clavier numérique (Ctrl+K)")) piano.open = !piano.open;
-    ImGui::PopFont();
-    // échelle (en bas à droite) et version
-    ImGui::SetCursorScreenPos(ImVec2(o.x + W - 18 * s - scaleBoxWidth(), o.y + H - 16 * s - ImGui::GetFrameHeight()));
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+
+    // ------------------------------------------------------------ pied : version, échelle
+    ImGui::SetCursorScreenPos(ImVec2(o.x + W - 18 * s - scaleBoxWidth(), o.y + H - 10 * s - ImGui::GetFrameHeight()));
     scaleBox(Mode::Home);
-    ImFont* sf = theme().f.small;
-    dl->AddText(sf, sf->FontSize, ImVec2(o.x + 18 * s, o.y + H - 16 * s - sf->FontSize - 4 * s), col::ink3, "v" SQ_VERSION_STR " · C++ natif");
+    dl->AddText(smf, smf->FontSize, ImVec2(o.x + 18 * s, o.y + H - 12 * s - smf->FontSize - 4 * s), col::ink3, "v" SQ_VERSION_STR " · C++ natif");
     ImGui::End();
 }
 

@@ -345,7 +345,7 @@ Bouton clavier en haut à droite (ou **Ctrl+K**), disponible dans tous les modes
 
 - `tools/extract_assets.py` : extrait de l'ancienne application web (`../solfegequest-app`) les échantillons MP3 (`samples.bin`),
   les polices (Inter, Fraunces, Bravura) et les données (`data.json` : instruments, boucles, progressions, projet de démo, chapitres).
-- `tools/make_icons.py` : icônes Lucide (ISC) → `Icons.ttf` + `src/icons.hpp`.
+- `tools/make_icons.py` : icônes Iconoir (MIT) + dessins maison géométriques (`tools/icons_custom`) → `src/icons.hpp` + `src/icons_svg.inc`.
 - `tools/make_symbols.py` : ♭ ♮ ♯ et flèches (DejaVu Sans) → `Symbols.ttf`.
 
 ## Limites

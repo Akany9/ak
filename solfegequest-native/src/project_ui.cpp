@@ -6,8 +6,10 @@
 
 #include "app.hpp"
 #include "icons.hpp"
+#include "svgicons.hpp"
 #include "hdsounds.hpp"
 #include "importers.hpp"
+#include "score_export.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
 #include "util.hpp"
@@ -30,13 +32,19 @@ bool tile(const char* id, const char* icon, const char* title, const char* sub, 
     ImGui::EndDisabled();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     bool hov = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && enabled;
-    dl->AddRectFilled(a, ImVec2(a.x + sz.x, a.y + sz.y), hov ? col::rgb(58, 58, 62) : col::rgb(42, 42, 46), 10 * s);
-    dl->AddRect(a, ImVec2(a.x + sz.x, a.y + sz.y), col::rgb(255, 255, 255, hov ? 40 : 18), 10 * s);
+    // tuile en verre fumé : pastille ronde teintée (icône au trait fin), flèche au survol
+    const float rr = 14 * s;
+    dl->AddRectFilled(a, ImVec2(a.x + sz.x, a.y + sz.y), hov ? IM_COL32(255, 248, 240, 30) : IM_COL32(255, 248, 240, 14), rr);
+    dl->AddRect(a, ImVec2(a.x + sz.x, a.y + sz.y), IM_COL32(255, 255, 255, hov ? 56 : 24), rr);
+    dl->AddLine(ImVec2(a.x + rr, a.y + 0.5f), ImVec2(a.x + sz.x - rr, a.y + 0.5f), IM_COL32(255, 255, 255, 34));
     float is = 34 * s;
     ImVec2 ic(a.x + 10 * s, a.y + (sz.y - is) / 2);
-    dl->AddRectFilled(ic, ImVec2(ic.x + is, ic.y + is), enabled ? col::accent : col::ink3, 8 * s);
-    ImVec2 ts = ImGui::CalcTextSize(icon);
-    dl->AddText(ImVec2(std::round(ic.x + (is - ts.x) / 2), std::round(ic.y + (is - ts.y) / 2)), IM_COL32_WHITE, icon);
+    ImVec2 cc(ic.x + is / 2, ic.y + is / 2);
+    const ImU32 tint = enabled ? col::accent : col::ink3;
+    dl->AddCircleFilled(cc, is / 2, (tint & 0x00FFFFFF) | (ImU32(hov ? 70 : 46) << 24), 32);
+    dl->AddCircle(cc, is / 2 - 0.5f, (tint & 0x00FFFFFF) | (ImU32(120) << 24), 32, 1.f);
+    svg::drawCentered(dl, icon, cc, std::round(18 * s), enabled ? IM_COL32_WHITE : col::ink3);
+    if (hov) svg::drawCentered(dl, ICON_ARROW_UR, ImVec2(a.x + sz.x - 16 * s, a.y + sz.y / 2), std::round(13 * s), col::ink2);
     ImFont* bf = theme().f.bold;
     ImFont* tf = theme().f.small;
     dl->PushClipRect(a, ImVec2(a.x + sz.x - 6 * s, a.y + sz.y), true);
@@ -88,6 +96,8 @@ void shareWindow(App& A) {
         }
     }
     grid(3, &i, tw);
+    if (tile("sxexp", ICON_SCORE, "Partitions", "SVG, PNG ou MusicXML", tw)) { gShare = false; sx::openDialog(A); }
+    grid(3, &i, tw);
     if (tile("proj", ICON_SAVE, "Projet", "Fichier .sqproj à rouvrir ici", tw)) { gShare = false; A.saveProject(true); }
     grid(3, &i, tw);
     if (tile("stems", ICON_COPY, "Pistes séparées", "Un fichier audio par piste", tw)) {
@@ -103,6 +113,11 @@ void shareWindow(App& A) {
         if (!f.empty()) { gShare = false; openMidiImport(f); }
     }
     grid(3, &i, tw);
+    if (tile("isong", ICON_WAVE, "Audio", "WAV, MP3, FLAC → piste audio", tw)) {
+        std::string f = openFileDialogOf("Importer un audio", "song");
+        if (!f.empty()) { gShare = false; importAudioTrack(A, f); }
+    }
+    grid(3, &i, tw);
     if (tile("iaudio", ICON_ACTIVITY, "Audio → notes", "Détecteur de notes (WAV)", tw)) {
         std::string f = openFileDialogOf("Transcrire un enregistrement", "wav");
         if (!f.empty()) { gShare = false; openAudioTranscription(f); }
@@ -111,6 +126,11 @@ void shareWindow(App& A) {
     if (tile("iscore", ICON_SCORE, "Partition", "PDF ou photo (reconnaissance)", tw)) {
         std::string f = openFileDialogOf("Importer une partition", "score");
         if (!f.empty()) { gShare = false; openOmr(f); }
+    }
+    grid(3, &i, tw);
+    if (tile("ixml", ICON_SCORE, "MusicXML", ".musicxml, .xml, .mxl → pistes", tw)) {
+        std::string f = openFileDialogOf("Importer une partition MusicXML", "musicxml");
+        if (!f.empty()) { gShare = false; sx::importMusicXmlFile(A, f); }
     }
     grid(3, &i, tw);
     if (tile("iproj", ICON_OPEN, "Projet", "Ouvrir un fichier .sqproj", tw)) { gShare = false; A.openProject(); }
@@ -124,7 +144,7 @@ void shareWindow(App& A) {
     grid(3, &i, tw);
     if (tile("new", ICON_NEW, "Nouveau projet", "Repartir de zéro", tw)) gConfirm = 1;
     grid(3, &i, tw);
-    if (tile("demo", ICON_SPARK, "Projet de démonstration", "« Soleil de minuit »", tw)) gConfirm = 2;
+    if (tile("demo", ICON_SPARK, "Projet de démonstration", "« Jesus bleibet meine Freude » (Bach)", tw)) gConfirm = 2;
     grid(3, &i, tw);
     if (tile("help", ICON_HELP, "Aide rapide", "Raccourcis clavier (F1)", tw)) { gShare = false; gHelp = true; }
     ImGui::Spacing();
@@ -206,6 +226,14 @@ void helpWindow() {
     ImGui::Spacing();
     ImGui::TextDisabled("Rendu des polices : FreeType. Portions of this software are copyright © 2024 The FreeType Project "
                         "(www.freetype.org). All rights reserved. Interface : Dear ImGui (MIT).");
+    ImGui::Spacing();
+    ImGui::TextDisabled("Illustrations 3D : modèles originaux rendus avec Blender (Cycles). Textures PBR : Poly Haven et ambientCG "
+                        "(domaine public, CC0) — bois, cuir, toile de reliure, toile de jute, polaire, tôle, papier. Icônes : Iconoir, copyright © 2021 Luca Burgio, licence MIT (iconoir.com) "
+                        "et dessins originaux.");
+    ImGui::Spacing();
+    ImGui::TextDisabled("Projet de démonstration : J.-S. Bach, « Jesus bleibet meine Freude » (cantate BWV 147, 1723, domaine public). "
+                        "Voix d'après la transcription flûte et piano de flutetunes.com (usage personnel, non commercial) ; harmonisation "
+                        "du chœur et orchestration réalisées par l'application.");
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
     if (skeuo::glossButton("hclose", "Fermer", true, ImVec2(120 * s, 30 * s))) gHelp = false;

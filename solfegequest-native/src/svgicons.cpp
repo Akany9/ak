@@ -291,7 +291,7 @@ bool inside(const Poly& p, ImVec2 q) {
 
 void rasterize(const Icon& ic, int S, unsigned char* dst, int stride) {
     float k = S / 24.f;
-    float hw = std::max(0.62f, 1.0f * k);   // demi-épaisseur du trait (trait Lucide = 2 unités)
+    float hw = std::max(0.58f, 0.75f * k);   // demi-épaisseur du trait (trait Iconoir = 1,5 unité)
     for (int y = 0; y < S; ++y)
         for (int x = 0; x < S; ++x) {
             ImVec2 q((x + 0.5f) / k, (y + 0.5f) / k);   // centre du pixel, en unités d'icône
@@ -347,7 +347,7 @@ void draw(ImDrawList* dl, const char* iconStr, ImVec2 o, float size, ImU32 col, 
     auto it = m.find(decode(iconStr));
     if (it == m.end()) return;
     float k = size / 24.f;
-    float th = std::max(1.0f, 2.f * k * stroke);
+    float th = std::max(1.0f, 1.5f * k * stroke);   // trait fin (Iconoir, 1,5 unité)
     std::vector<ImVec2> pts;
     for (auto& p : it->second.polys) {
         pts.clear();

@@ -16,6 +16,7 @@ SQ_RES_DATA 10 "../assets/data.json"
 SQ_RES_SYMBOLS 10 "../assets/Symbols.ttf"
 SQ_RES_EDU 10 "../assets/edu.json"
 SQ_RES_INSTART 10 "../assets/instart.bin"
+SQ_RES_HOMEART 10 "../assets/homeart.bin"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION SQ_VERSION_RC

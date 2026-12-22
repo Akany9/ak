@@ -695,7 +695,12 @@ void loopWindows(App& a) {
 // Banc d'essai : loopcreate=Nom (depuis la région sélectionnée), loopempty=Nom, loopimport=chemin,
 // loopimportok (valide la fenêtre d'import, ajoute au projet), loopwin=create|import (ouvre la fenêtre).
 extern int gBrowserTab, gLoopSub;   // comp_panels.cpp
+extern std::string gLoopStyle;
+void insertBuiltinLoop(App& a, const Loop& l);
 void loopsTestAction(App& a, const std::string& k, const std::string& v) {
+    if (k == "loopstyle") { gBrowserTab = 1; gLoopSub = 0; gLoopStyle = v; }
+    if (k == "loopadd")   // boucle intégrée par son nom exact
+        for (auto& l : catalog().loops) if (l.name == v) insertBuiltinLoop(a, l);
     if (k == "loopsub") { gBrowserTab = 1; gLoopSub = std::atoi(v.c_str()); }
     if (k == "loopcreate" || k == "loopempty") {
         openCreate(a);

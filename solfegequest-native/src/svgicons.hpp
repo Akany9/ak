@@ -1,4 +1,4 @@
-// Icônes SVG (Lucide) rendues sans police intermédiaire, donc toujours nettes :
+// Icônes SVG (Iconoir + dessins maison) rendues sans police intermédiaire, donc toujours nettes :
 //  - en ligne dans le texte : glyphes rastérisés pixel pour pixel à la taille exacte de chaque police
 //    (champ de distance → anticrénelage précis), insérés dans l'atlas de Dear ImGui ;
 //  - en grand (tuiles, raccourcis) : tracés vectoriels redessinés à chaque taille.

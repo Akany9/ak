@@ -1,4 +1,4 @@
-// Généré par tools/make_icons.py — icônes Lucide (licence ISC) au format SVG. Ne pas modifier à la main.
+// Généré par tools/make_icons.py — icônes Iconoir (licence MIT) et dessins maison, au format SVG. Ne pas modifier à la main.
 #pragma once
 #define ICON_MIN 0xea00
 #define ICON_MAX 0xea59

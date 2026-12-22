@@ -65,7 +65,7 @@ public:
     Mode mode = Mode::Home;
     Panels panels;
     EditState ed;
-    int homeCard = 2;           // carte centrée sur l'accueil
+    int homeCard = 0;           // accueil : filtre des tuiles (0 tout, 1 Éducation, 2 Studio, 3 Composition)
     float homeScroll = -1;      // position animée du carrousel
     bool quit = false;
     std::string toast;
@@ -79,7 +79,7 @@ public:
 
     // actions
     void newProject();
-    void loadDemo();       // projet de démonstration « Soleil de minuit »
+    void loadDemo();       // projet de démonstration : Bach, « Jesus bleibet meine Freude » (BWV 147)
     void openProject();
     void saveProject(bool as);
     void addTrack(const std::string& inst, const std::string& name = "");

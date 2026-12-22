@@ -220,6 +220,13 @@ void tooltip(const char* text) {
 
 static bool isIcon(unsigned cp) { return cp >= 0xEA00 && cp < 0xEB00; }
 
+// mesure avec la police réellement dessinée par sharpText (rastérisée à la taille exacte : avances arrondies au pixel)
+static ImVec2 textSizeSharp(ImFont* f, float fs, const char* a, const char* b) {
+    if (a >= b) return ImVec2(0, 0);
+    ImFont* sf = theme().sized(f, fs);
+    return sf ? sf->CalcTextSizeA(sf->FontSize, FLT_MAX, 0, a, b) : f->CalcTextSizeA(fs, FLT_MAX, 0, a, b);
+}
+
 ImVec2 labelSize(const char* label, const char* end) {
     if (!end) end = ImGui::FindRenderedTextEnd(label);
     ImFont* f = ImGui::GetFont();
@@ -227,9 +234,9 @@ ImVec2 labelSize(const char* label, const char* end) {
     unsigned cp = 0;
     int n = label < end ? ImTextCharFromUtf8(&cp, label, end) : 0;
     const ImFontGlyph* g = n && isIcon(cp) ? f->FindGlyph(ImWchar(cp)) : nullptr;
-    if (!g) return f->CalcTextSizeA(fs, FLT_MAX, 0, label, end);
+    if (!g) return textSizeSharp(f, fs, label, end);
     float k = fs / f->FontSize;
-    ImVec2 rs = f->CalcTextSizeA(fs, FLT_MAX, 0, label + n, end);
+    ImVec2 rs = textSizeSharp(f, fs, label + n, end);
     return ImVec2((g->X1 - g->X0) * k + rs.x, fs);
 }
 
@@ -246,14 +253,14 @@ void drawLabel(ImDrawList* dl, ImVec2 c, ImU32 col, const char* label, const cha
     int n = ImTextCharFromUtf8(&cp, label, end);
     const ImFontGlyph* g = isIcon(cp) ? f->FindGlyph(ImWchar(cp)) : nullptr;
     if (!g) {
-        ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0, label, end);
-        put(ImVec2(std::round(c.x - ts.x / 2), std::round(c.y - ts.y / 2)), label, end);
+        ImVec2 ts = textSizeSharp(f, fs, label, end);
+        put(ImVec2(std::round(c.x - ts.x / 2), std::round(c.y - fs / 2)), label, end);
         return;
     }
     float k = fs / f->FontSize;
     const char* rest = label + n;
     float iw = (g->X1 - g->X0) * k;
-    ImVec2 rs = rest < end ? f->CalcTextSizeA(fs, FLT_MAX, 0, rest, end) : ImVec2(0, 0);
+    ImVec2 rs = textSizeSharp(f, fs, rest, end);
     float x0 = c.x - (iw + rs.x) / 2;
     float ty = std::round(c.y - fs / 2);
     // icône seule : centre exact ; avec texte : centre optique des minuscules et capitales (≈ 54 % de la ligne)

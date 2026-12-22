@@ -506,11 +506,10 @@ struct Atlas {
     int w[3] = {}, h[3] = {};
 };
 
-Atlas& atlas() {
-    static Atlas A;
+Atlas& loadAtlas(Atlas& A, Asset which) {
     if (A.tried) return A;
     A.tried = true;
-    Blob b = asset(Asset::InstArt);
+    Blob b = asset(which);
     if (!b.data || b.size < 16 || std::memcmp(b.data, "SQIA", 4) != 0 || !skeuo::createTexture) return A;
     auto u16 = [&](size_t o) { return int(b.data[o] | (b.data[o + 1] << 8)); };
     int count = u16(4), cell = u16(6), cols = u16(8);
@@ -553,17 +552,26 @@ Atlas& atlas() {
     return A;
 }
 
-// dessine le rendu 3D (si disponible) ; zoom > 1 pour rogner les marges sur les petites tuiles
-bool drawRender(ImDrawList* dl, Kind k, ImVec2 a, float size, float zoom, float rounding = 0) {
-    Atlas& A = atlas();
-    if (!A.tex[0] || int(k) >= A.count) return false;
+Atlas& atlas() {
+    static Atlas A;
+    return loadAtlas(A, Asset::InstArt);
+}
+
+// case i d'un atlas dans le carré [a, a + size] : niveau de détail le plus proche au-dessus de la taille affichée
+bool drawCell(ImDrawList* dl, Atlas& A, int i, ImVec2 a, float size, float zoom, float rounding, ImU32 tint = IM_COL32_WHITE) {
+    if (!A.tex[0] || i < 0 || i >= A.count) return false;
     int lv = size * 1.5f >= float(A.cell[0]) || !A.tex[1] ? 0 : (size * 1.5f >= float(A.cell[1]) || !A.tex[2] ? 1 : 2);
-    int i = int(k), cx = i % A.cols, cy = i / A.cols;
+    int cx = i % A.cols, cy = i / A.cols;
     float cw = float(A.cell[lv]) / float(A.w[lv]), ch = float(A.cell[lv]) / float(A.h[lv]);
     float inset = (1 - 1 / zoom) / 2;
     ImVec2 uv0((float(cx) + inset) * cw, (float(cy) + inset) * ch), uv1((float(cx) + 1 - inset) * cw, (float(cy) + 1 - inset) * ch);
-    dl->AddImageRounded(A.tex[lv], a, ImVec2(a.x + size, a.y + size), uv0, uv1, IM_COL32_WHITE, rounding);
+    dl->AddImageRounded(A.tex[lv], a, ImVec2(a.x + size, a.y + size), uv0, uv1, tint, rounding);
     return true;
+}
+
+// dessine le rendu 3D (si disponible) ; zoom > 1 pour rogner les marges sur les petites tuiles
+bool drawRender(ImDrawList* dl, Kind k, ImVec2 a, float size, float zoom, float rounding = 0) {
+    return drawCell(dl, atlas(), int(k), a, size, zoom, rounding);
 }
 
 }  // namespace
@@ -700,6 +708,11 @@ void tile(ImDrawList* dl, Kind k, ImVec2 a, float size, ImU32 tint, float roundi
         }
     }
     dl->AddRect(ImVec2(a.x - 0.5f, a.y - 0.5f), ImVec2(b.x + 0.5f, b.y + 0.5f), IM_COL32(0, 0, 0, 110), rounding + 0.5f, 0, 1.f);
+}
+
+bool drawHome(ImDrawList* dl, Home h, ImVec2 a, float size, ImU32 tint) {
+    static Atlas A;
+    return drawCell(dl, loadAtlas(A, Asset::HomeArt), int(h), a, size, 1.f, 0, tint);
 }
 
 }  // namespace sq::art

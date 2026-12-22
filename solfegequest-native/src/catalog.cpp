@@ -87,6 +87,9 @@ void Catalog::load() {
             pt.fx = j.contains("fx") ? j["fx"] : json::object();
             if (inst(pt.inst)) patches.push_back(pt);
         }
+    if (d.contains("loopStyles"))
+        for (auto& j : d["loopStyles"])
+            loopStyles.push_back({j.value("id", ""), j.value("n", ""), j.value("from", ""), j.value("mode", "maj"), j.value("info", ""), j.value("bpm", 110.0)});
     for (auto& j : d["loops"]) {
         Loop l;
         l.id = j.value("id", "");
@@ -96,6 +99,13 @@ void Catalog::load() {
         l.mode = j.value("mode", "maj");
         l.bars = j.value("bars", 4);
         for (auto& n : j["notes"]) l.notes.push_back({n.value("t", 0.0), n.value("d", 1.0), n.value("m", 60), n.value("v", 92)});
+        l.style = j.value("style", "");
+        l.tags = j.value("tags", "");
+        l.bpm = j.value("bpm", 0.0);
+        l.vol = j.value("vol", -1.0f);
+        l.hasPan = j.contains("pan");
+        l.pan = j.value("pan", 0.0f);
+        if (j.contains("p") && j["p"].is_object()) l.p = j["p"];
         loops.push_back(std::move(l));
     }
     for (auto& j : d["progs"]) {

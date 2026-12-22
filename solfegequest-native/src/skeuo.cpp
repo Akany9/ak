@@ -174,62 +174,19 @@ void iconTile(ImDrawList* dl, ImVec2 a, float size, const char* icon, ImU32 base
         ImVec4 r = k > 0 ? ImVec4(c.x + (1 - c.x) * k, c.y + (1 - c.y) * k, c.z + (1 - c.z) * k, 1) : ImVec4(c.x * (1 + k), c.y * (1 + k), c.z * (1 + k), 1);
         return ImGui::ColorConvertFloat4ToU32(r);
     };
-    // ombre portée douce
+    // Tuile sobre (direction artistique Braun / Bauhaus) : aplat mat à peine dégradé, liseré fin, filet de
+    // lumière en haut, icône au trait fin sans relief. Plus de verre bombé ni de reflet façon app iOS.
     if (!pressed)
-        for (int i = 3; i >= 1; --i)
-            dl->AddRectFilled(ImVec2(a.x - i * 0.5f * s, a.y + i * 0.9f * s), ImVec2(b.x + i * 0.5f * s, b.y + i * 1.3f * s), IM_COL32(0, 0, 0, 34), rounding + i * s);
-    // corps bombé
+        dl->AddRectFilled(ImVec2(a.x, a.y + 1.5f * s), ImVec2(b.x, b.y + 1.5f * s), IM_COL32(0, 0, 0, 60), rounding);
     int v0 = dl->VtxBuffer.Size;
     dl->AddRectFilled(a, b, IM_COL32_WHITE, rounding);
-    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(a.x, b.y), pressed ? shade(-0.25f) : shade(0.22f), pressed ? shade(0.05f) : shade(-0.30f));
-    // reflet vitré : moitié haute, blanc translucide qui s'efface vers le milieu
-    float hy = a.y + size * 0.52f;
-    int v1 = dl->VtxBuffer.Size;
-    dl->AddRectFilled(ImVec2(a.x + 1.5f * s, a.y + 1.5f * s), ImVec2(b.x - 1.5f * s, hy), IM_COL32_WHITE, std::max(0.f, rounding - 1.5f * s), ImDrawFlags_RoundCornersTop);
-    {   // alpha dégressif de haut en bas (le dégradé d'ImGui garde l'alpha d'origine : on le calcule ici)
-        const float a0 = pressed ? 16.f : 46.f, a1 = 0.f, h = std::max(1.f, hy - a.y);
-        for (int i = v1; i < dl->VtxBuffer.Size; ++i) {
-            ImDrawVert& v = dl->VtxBuffer[i];
-            float t = std::clamp((v.pos.y - a.y) / h, 0.f, 1.f);
-            v.col = (v.col & 0x00FFFFFF) | (ImU32(a0 + (a1 - a0) * t) << 24);
-        }
-    }
-    // lueur intérieure en bas (la lumière traverse le verre et ressort par le bas, iOS 27 / verre liquide)
-    {
-        float gy = a.y + size * 0.62f;
-        int v2 = dl->VtxBuffer.Size;
-        dl->AddRectFilled(ImVec2(a.x + 1, gy), ImVec2(b.x - 1, b.y - 1), shade(0.45f), std::max(0.f, rounding - 1), ImDrawFlags_RoundCornersBottom);
-        const float h = std::max(1.f, b.y - gy);
-        for (int i = v2; i < dl->VtxBuffer.Size; ++i) {
-            ImDrawVert& v = dl->VtxBuffer[i];
-            float t = std::clamp((v.pos.y - gy) / h, 0.f, 1.f);
-            v.col = (v.col & 0x00FFFFFF) | (ImU32(70 * t * t) << 24);
-        }
-    }
-    // rebord spéculaire : liseré clair, intense en haut à gauche (source de lumière), effacé en bas à droite
-    {
-        const float lw = std::max(1.f, size * 0.022f);
-        int v3 = dl->VtxBuffer.Size;
-        dl->AddRect(ImVec2(a.x + lw * 0.5f, a.y + lw * 0.5f), ImVec2(b.x - lw * 0.5f, b.y - lw * 0.5f), IM_COL32_WHITE, rounding, 0, lw);
-        for (int i = v3; i < dl->VtxBuffer.Size; ++i) {
-            ImDrawVert& v = dl->VtxBuffer[i];
-            float u = ((v.pos.x - a.x) + (v.pos.y - a.y)) / (2 * size);   // 0 en haut à gauche, 1 en bas à droite
-            float al = u < 0.5f ? 190 * (1 - u * 2) + 30 : 30 + 60 * std::max(0.f, (u - 0.85f) / 0.15f);
-            v.col = (v.col & 0x00FFFFFF) | (ImU32(std::clamp(al, 0.f, 255.f) * (pressed ? 0.5f : 1.f)) << 24);
-        }
-    }
-    dl->AddRect(ImVec2(a.x - 0.5f, a.y - 0.5f), ImVec2(b.x + 0.5f, b.y + 0.5f), IM_COL32(0, 0, 0, 100), rounding + 0.5f, 0, 1.f);
-    // glyphe en relief : ombre douce décalée vers le bas, puis tracé en dégradé (blanc pur → légèrement teinté)
+    ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v0, dl->VtxBuffer.Size, a, ImVec2(a.x, b.y), pressed ? shade(-0.12f) : shade(0.07f),
+                                                  pressed ? shade(-0.02f) : shade(-0.10f));
+    dl->AddRect(a, b, IM_COL32(255, 255, 255, pressed ? 24 : 36), rounding, 0, 1.f);
+    dl->AddLine(ImVec2(a.x + rounding, a.y + 0.5f), ImVec2(b.x - rounding, a.y + 0.5f), IM_COL32(255, 255, 255, pressed ? 20 : 60));
     if (icon && *icon) {
-        ImVec2 ct(a.x + size / 2, a.y + size / 2 + (pressed ? 1 * s : 0));
-        float gs = size * 0.56f;
-        float off = std::clamp(size * 0.035f, 1.f, 3.f * s);
-        svg::drawCentered(dl, icon, ImVec2(ct.x, ct.y + off), gs, IM_COL32(0, 0, 0, 90), 1.f);
-        int v4 = dl->VtxBuffer.Size;
-        svg::drawCentered(dl, icon, ct, gs, fg, 1.f);
-        if (fg == IM_COL32_WHITE)
-            ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, v4, dl->VtxBuffer.Size, ImVec2(ct.x, ct.y - gs / 2), ImVec2(ct.x, ct.y + gs / 2),
-                                                          IM_COL32_WHITE, ImGui::ColorConvertFloat4ToU32(ImVec4(0.86f + 0.14f * c.x, 0.86f + 0.14f * c.y, 0.86f + 0.14f * c.z, 1)));
+        ImVec2 ct(a.x + size / 2, a.y + size / 2 + (pressed ? 0.5f * s : 0));
+        svg::drawCentered(dl, icon, ct, size * 0.56f, fg, 1.f);
     }
 }
 

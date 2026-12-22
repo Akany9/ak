@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "score_export.hpp"
 #include "plugins.hpp"
 #include "midi_out.hpp"
 #include "midi_file_ui.hpp"
@@ -243,6 +244,8 @@ void App::frame() {
     pianoWindow();
     importWindows(*this);
     exportWindow(*this);
+    sx::dialog(*this);
+    sx::newScoreDialog(*this);
     projectWindows(*this);
     loopWindows(*this);
     drawToast();

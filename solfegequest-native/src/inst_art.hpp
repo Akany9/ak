@@ -24,4 +24,14 @@ inline void tile(ImDrawList* dl, const std::string& instId, ImVec2 a, float size
     tile(dl, kindFor(instId, audio), a, size, tint, rounding);
 }
 
+// illustrations 3D du menu d'accueil (tools/blender/home_icons.py → assets/homeart.bin), même ordre que ORDER
+enum class Home {
+    Edu, Studio, Comp,
+    Cours, Exercices, Outils, Partitions, Glossaire,
+    Instruments, Pedalier, Enregistreur, Boite, Console,
+    Pistes, PianoRoll, Partition, Mixeur, Accords, Count
+};
+// faux si l'atlas est absent (l'appelant dessine alors l'icône vectorielle)
+bool drawHome(ImDrawList* dl, Home h, ImVec2 a, float size, ImU32 tint = IM_COL32_WHITE);
+
 }  // namespace sq::art

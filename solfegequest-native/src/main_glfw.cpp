@@ -31,6 +31,7 @@
 #include "audio.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
+#include "score_export.hpp"
 
 using namespace sq;
 
@@ -123,6 +124,7 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "prlane") a.ed.prLane = v;
         if (k == "share") sq::openShare();
         if (k == "help") sq::openHelp();
+        if (k == "share") sq::openShare();
         if (k == "autolane" && !a.doc.selTrack.empty()) a.autoLanes_[a.doc.selTrack].push_back(v);
         if (k == "autolanes") for (auto& t : a.doc.P.tracks) a.autoLanes_[t.id].push_back(v);
         if (k == "score") sq::scoreTestAction(a, v);
@@ -203,6 +205,8 @@ static void runTest(const std::string& script, ImVec2* hover) {
             a.doc.edit("fx", [&](Project& P) { if (ti < int(P.tracks.size())) P.tracks[size_t(ti)].extra["fx"] = json::parse(R"({"pedals":[{"type":"drive","on":true,"p":{"drive":0.7}},{"type":"delay","on":true,"p":{}},{"type":"reverb","on":true,"p":{}},{"type":"chorus","on":true,"p":{}},{"type":"phaser","on":true,"p":{}},{"type":"octave","on":true,"p":{}},{"type":"comp","on":true,"p":{}},{"type":"wah","on":true,"p":{"auto":0.5}},{"type":"trem","on":true,"p":{}},{"type":"fuzz","on":false,"p":{}}],"amp":{"on":true,"type":"british","p":{"rev":0.3,"echo":0.2}}})"); });
         }
         if (k.rfind("loop", 0) == 0) loopsTestAction(a, k, v);
+        if (k.rfind("sx", 0) == 0) sx::testAction(a, k, v);
+        if (k == "importaudio") importAudioTrack(a, v);   // importaudio=chemin : fichier audio → piste
         if (k.rfind("mf", 0) == 0) sq::midiFileTestAction(a, k, v);
         if (k == "edusel") sq::edu::testSelect(v);
         if (k == "step") { a.piano.step = true; }

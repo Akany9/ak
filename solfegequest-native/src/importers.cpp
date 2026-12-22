@@ -17,6 +17,7 @@
 #include "core/wav_auto_slicer.hpp"
 #include "icons.hpp"
 #include "importers.hpp"
+#include "score_export.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
 #include "util.hpp"
@@ -582,6 +583,43 @@ void importWindows(App& a) {
     omrWindow(a);
 }
 
+void importAudioTrack(App& a, const std::string& path) {
+    std::vector<float> pcm;
+    std::string err = Audio::decodeFileMono(path, pcm);
+    if (!err.empty()) { a.notify("Audio : " + err); return; }
+    float pk = 0;
+    for (float x : pcm) pk = std::max(pk, std::fabs(x));
+    if (pk > 1.f) for (float& x : pcm) x /= pk;
+    const std::string clip = Audio::saveClip(pcm);
+    std::string base = std::filesystem::path(u8p(path)).stem().string();
+    if (base.size() > 40) base.resize(40);
+    Project& P = a.doc.P;
+    const double bb = P.barBeats();
+    const double at = std::floor(audio().position() / bb + 1e-6) * bb;
+    const double sec = double(pcm.size()) / Audio::kRate, len = sec * P.bpm / 60.0;
+    const std::string tid = newId('t'), rid = newId('r');
+    a.doc.edit("Importer un audio", [&](Project& Q) {
+        Track t;
+        t.id = tid;
+        t.kind = "audio";
+        t.inst = "mic";
+        t.name = base;
+        Region r;
+        r.id = rid;
+        r.name = base;
+        r.s = at;
+        r.len = r.ll = len;
+        r.extra["wav"] = clip;
+        t.regions.push_back(r);
+        Q.tracks.push_back(t);
+    });
+    a.doc.selTrack = tid;
+    a.doc.selRegion = rid;
+    char msg[160];
+    std::snprintf(msg, sizeof msg, "Audio importé : %s (%.1f s) — nouvelle piste audio", base.c_str(), sec);
+    a.notify(msg);
+}
+
 void importMenuButton(App& a) {
     float s = theme().scale;
     float bh = 30 * s;
@@ -591,6 +629,14 @@ void importMenuButton(App& a) {
         if (ImGui::Selectable("Fichier MIDI…")) {
             std::string f = openFileDialogOf("Importer un fichier MIDI", "midi");
             if (!f.empty()) openMidiImport(f);
+        }
+        if (ImGui::Selectable("Fichier audio → piste (WAV, MP3, FLAC)…")) {
+            std::string f = openFileDialogOf("Importer un audio", "song");
+            if (!f.empty()) importAudioTrack(a, f);
+        }
+        if (ImGui::Selectable("Partition MusicXML (.musicxml, .mxl)…")) {
+            std::string f = openFileDialogOf("Importer une partition MusicXML", "musicxml");
+            if (!f.empty()) sx::importMusicXmlFile(a, f);
         }
         if (ImGui::Selectable("Audio → notes (WAV)…")) {
             std::string f = openFileDialogOf("Transcrire un enregistrement", "wav");

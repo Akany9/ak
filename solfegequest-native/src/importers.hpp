@@ -8,6 +8,7 @@ class App;
 std::string gmInstrument(int program, bool drums);   // programme General MIDI → instrument du catalogue
 void openMidiImport(const std::string& path);
 void openAudioTranscription(const std::string& path);
+void importAudioTrack(App& a, const std::string& path);   // fichier audio (WAV, MP3, FLAC) → nouvelle piste audio
 void openTakeTranscription(const std::string& regionId);
 void openCorrection(const std::string& regionId);
 void openBounceImport();

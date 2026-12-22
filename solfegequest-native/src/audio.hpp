@@ -96,6 +96,8 @@ public:
 
     // Prises audio (enregistrements) : fichiers WAV mono dans le dossier de données « audio »
     static std::string saveClip(const std::vector<float>& pcm);                 // renvoie le nom du fichier
+    // décode un fichier audio (WAV, MP3, FLAC) en mono à kRate ; message d'erreur vide si tout va bien
+    static std::string decodeFileMono(const std::string& path, std::vector<float>& out);
     static std::shared_ptr<const std::vector<float>> clip(const std::string& name);
     static std::string clipDir();
     // Écoute d'une boucle audio de la bibliothèque (hors projet) ; une seule à la fois.

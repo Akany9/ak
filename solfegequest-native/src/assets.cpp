@@ -19,6 +19,7 @@ Blob asset(Asset a) {
         case Asset::Data: id = SQ_RES_DATA; break;
         case Asset::Edu: id = SQ_RES_EDU; break;
         case Asset::InstArt: id = SQ_RES_INSTART; break;
+        case Asset::HomeArt: id = SQ_RES_HOMEART; break;
     }
     Blob b;
     HMODULE mod = GetModuleHandleW(nullptr);
@@ -61,6 +62,7 @@ SQ_INCBIN(sq_symbols, "Symbols.ttf")
 SQ_INCBIN(sq_data, "data.json")
 SQ_INCBIN(sq_edu, "edu.json")
 SQ_INCBIN(sq_instart, "instart.bin")
+SQ_INCBIN(sq_homeart, "homeart.bin")
 
 namespace sq {
 Blob asset(Asset a) {
@@ -75,6 +77,7 @@ Blob asset(Asset a) {
         case Asset::Data: return {sq_data_start, size_t(sq_data_end - sq_data_start)};
         case Asset::Edu: return {sq_edu_start, size_t(sq_edu_end - sq_edu_start)};
         case Asset::InstArt: return {sq_instart_start, size_t(sq_instart_end - sq_instart_start)};
+        case Asset::HomeArt: return {sq_homeart_start, size_t(sq_homeart_end - sq_homeart_start)};
     }
     return {};
 }

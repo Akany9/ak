@@ -514,6 +514,24 @@ void App::playlistPanel() {
                 }
                 if (ImGui::MenuItem("Panneau Automation")) panels.show(P_Automation);
                 if (ImGui::MenuItem("Réglages (Smart Controls)")) panels.show(P_Smart);
+                if (ImGui::BeginMenu("Douceur de l'attaque")) {
+                    const float cur = t.extra.contains("soft") && t.extra["soft"].is_number() ? t.extra["soft"].get<float>() : 0.f;
+                    static const struct { const char* n; float v; } kSoft[] = {
+                        {"Attaque d'origine", 0}, {"Légère (25 ms)", 0.17f}, {"Douce (80 ms)", 0.3f}, {"Très douce (200 ms)", 0.47f},
+                        {"Nappe (500 ms)", 0.745f}, {"Crescendo (900 ms)", 1.f}};
+                    for (auto& o : kSoft)
+                        if (ImGui::MenuItem(o.n, nullptr, std::fabs(cur - o.v) < 0.02f)) {
+                            std::string id = t.id;
+                            float v = o.v;
+                            doc.edit("Douceur de l'attaque", [id, v](Project& Q) {
+                                if (Track* q = Q.track(id)) {
+                                    if (v <= 0) q->extra.erase("soft");
+                                    else q->extra["soft"] = v;
+                                }
+                            });
+                        }
+                    ImGui::EndMenu();
+                }
                 trackMidiMenu(*this, t.id);
                 ImGui::Separator();
                 if (ImGui::MenuItem("Supprimer la piste")) toDelete = t.id;

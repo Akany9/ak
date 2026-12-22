@@ -280,8 +280,8 @@ void App::smartPanel() {
     if (!isAudio) {
         ImGui::TableNextColumn();
         section("Instrument", 0);
-        if (!in || in->ctl.empty()) ImGui::TextDisabled("Cet instrument n'a pas de réglage spécifique.");
-        else
+        size_t nctl = in ? in->ctl.size() : 0;
+        if (in)
             for (size_t i = 0; i < in->ctl.size(); ++i) {
                 const InstCtl& c = in->ctl[i];
                 float v = p.contains(c.key) && p[c.key].is_number() ? p[c.key].get<float>() : c.def;
@@ -297,6 +297,24 @@ void App::smartPanel() {
                 }
                 if (ImGui::IsItemDeactivated()) doc.endCoalesce();
             }
+        // douceur de l'attaque : rampe d'entrée de chaque note, pour tous les instruments (sauf plug-ins externes)
+        {
+            float soft = T->extra.contains("soft") && T->extra["soft"].is_number() ? T->extra["soft"].get<float>() : 0.f;
+            char sb[24];
+            if (soft < 0.005f) std::snprintf(sb, sizeof sb, "Origine");
+            else std::snprintf(sb, sizeof sb, "%d ms", int(std::lround(900 * soft * soft)));
+            flow(int(nctl));
+            if (knobCell("soft", "Douceur att.", &soft, 0, 1, 0, false, sb))
+                doc.editCoalesced("soft" + tid, [&](Project& Q) {
+                    if (Track* t = Q.track(tid)) {
+                        if (soft < 0.005f) t->extra.erase("soft");
+                        else t->extra["soft"] = soft;
+                    }
+                });
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Douceur de l'attaque : %s\nAdoucit l'entrée de chaque note (cordes, vents, pianos, synthés).\n"
+                                                          "Double-clic : attaque d'origine.", sb);
+            if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+        }
         ImGui::Spacing();
     }
 

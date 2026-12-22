@@ -60,6 +60,34 @@ static void runTest(const std::string& script, ImVec2* hover) {
                 a.doc.edit("Style", [&](Project& P) { if (Region* x = P.region(a.doc.selRegion)) setDrummerParams(*x, q); });
             }
         }
+        if (k == "instwav") {   // instwav=<instrument> : phrase rendue hors temps réel, flottants stéréo bruts dans SQ_WAV
+            sq::Project P;
+            P.bpm = 100;
+            sq::Track t;
+            t.id = "t";
+            t.inst = v;
+            if (const char* sf = std::getenv("SQ_SOFT")) t.extra["soft"] = std::atof(sf);
+            sq::Region r;
+            r.id = "r";
+            r.len = r.ll = 8;
+            if (std::getenv("SQ_SWEEP")) {   // gamme chromatique 44–88, une note toutes les 2 noires
+                P.bpm = 120;
+                r.len = r.ll = 2 * 23;
+                for (int m = 44, i = 0; m <= 88; m += 2, ++i) r.notes.push_back({2.0 * i, 1.2, m, 100});
+            } else {
+                int ms[] = {60, 62, 64, 67, 72};
+                for (int i = 0; i < 5; ++i) r.notes.push_back({double(i), 0.9, ms[i], 100});
+                r.notes.push_back({5, 3, 64, 100});
+            }
+            t.regions.push_back(r);
+            P.tracks.push_back(t);
+            sq::Audio::RenderJob job;
+            job.end = r.len;
+            job.tail = 1;
+            auto pcm = sq::Audio::renderProject(P, job);
+            if (const char* o = std::getenv("SQ_WAV"))
+                if (FILE* f = std::fopen(o, "wb")) { std::fwrite(pcm.data(), sizeof(float), pcm.size(), f); std::fclose(f); }
+        }
         if (k == "aud") sq::audio().audition(v.empty() ? "grand" : v, 60, 90, 1.5);   // préécoute (comme l'Éducation)
         if (k == "audseq") {   // séquence indépendante (comme l'Éducation)
             std::vector<sq::Audio::SeqEv> evs;

@@ -61,8 +61,10 @@ INSTRUMENTS = {
     'harp': dict(name='Harpe', src=S_VCSL, release=2000, maxSec=(8, 4), peak=0.66,
                  parts=[dict(dir=f'{VCSL}/Chordophones/Composite Chordophones/Concert Harp', glob='*.wav')]),
     # ---------------------------------------------------------------- vents
-    'sax': dict(name='Saxophone ténor', src=S_VCSL, **WIND,
-                parts=[dict(dir=f'{VCSL}/Aerophones/Reed Aerophones/Tenor Saxophone/Vibrato', glob='*.wav')]),
+    # saxophone : prises sans vibrato (2 nuances), le vibrato vient du Smart Control ; souffle d'entrée retiré,
+    # niveau presque égalisé d'une note à l'autre (les prises varient du simple au double)
+    'sax': dict(name='Saxophone ténor', src=S_VCSL, loop=True, release=160, maxSec=(7, 6), even=0.9, onset=0.12,
+                parts=[dict(dir=f'{VCSL}/Aerophones/Reed Aerophones/Tenor Saxophone/Non-Vibrato', glob='*.wav')]),
     # chœurs : pupitres fabriqués par vocalset_choir.py (sources/choir-vocalset)
     'choir': dict(name='Chœur', src=S_VS, **CHOIR, parts=[dict(dir='choir-vocalset/mixte', glob='*.wav', shift=0)]),
     'choirm': dict(name="Chœur d'hommes", src=S_VS, **CHOIR, parts=[dict(dir='choir-vocalset/hommes', glob='*.wav', shift=0)]),

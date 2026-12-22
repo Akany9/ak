@@ -169,6 +169,7 @@ struct Snapshot {
                 // sons de la 1.6 : réglages d'instrument (track.p) et de mixage (track.fx)
                 strip::Params sp;
                 float relScale = 1, atkScale = 1;
+                float softMs = 0;                // douceur de l'attaque (ms de rampe d'entrée, 0 = attaque d'origine)
                 audio::engine::Expression hx;   // Smart Controls appliqués aux voix échantillonnées (sons HD)
                 };
     // région audio : srcBpm = tempo d'origine (la boucle suit le tempo du projet, comme un vinyle accéléré) ;
@@ -187,7 +188,7 @@ struct Snapshot {
 
 // ======================================================================== voix
 enum class VKind : uint8_t { Off, Sample, Synth, Click };
-enum class Syn : uint8_t { Sine, EPiano, Organ, Pluck, Bell, Saw, Square, Pad, Sub, Choir, Mallet };
+enum class Syn : uint8_t { Sine, EPiano, Organ, Pluck, Bell, Saw, Square, Pad, Sub, Choir, Mallet, Steel };
 
 struct Audio::Voice {
     VKind kind = VKind::Off;
@@ -203,7 +204,8 @@ struct Audio::Voice {
     double pos = 0, step = 1, loopA = 0, loopB = 0;
     // synthèse
     Syn syn = Syn::Sine;
-    double ph = 0, ph2 = 0, freq = 440, t = 0;
+    double ph = 0, ph2 = 0, ph3 = 0, freq = 440, t = 0;
+    float sr = 1, sStep = 0;   // attaque adoucie (rampe d'entrée, réglage « Douceur de l'attaque » de la piste)
     float lp = 0, cut = 1;
     // glissement (core/glide.hpp) : rapport recalculé toutes les 32 trames depuis la hauteur de départ
     float gl = 0, gs = 0.5f;
@@ -216,7 +218,8 @@ static Syn synthFor(const std::string& id) {
     if (id == "epiano") return Syn::EPiano;
     if (id == "organ" || id == "accordion") return Syn::Organ;
     if (id == "harpsichord" || id == "pipa" || id == "kora" || id == "pluck") return Syn::Pluck;
-    if (id == "celesta" || id == "steel" || id == "kalimba") return Syn::Bell;
+    if (id == "steel") return Syn::Steel;
+    if (id == "celesta" || id == "kalimba") return Syn::Bell;
     if (id == "vibes" || id == "marimba") return Syn::Mallet;
     if (id == "lead" || id == "tosc" || id == "bsynth") return Syn::Saw;
     if (id == "sqlead") return Syn::Square;
@@ -1133,6 +1136,12 @@ void Audio::update(const Project& p) {
                     else if (c.key == "atk") tr.atkScale = std::pow(6.f, (v - c.def) / 0.5f);
                     else if (c.key == "cut" && v < c.def - 0.01f) tr.sp.cut = std::min(tr.sp.cut, 0.35f + 0.65f * v);
                 }
+            // douceur de l'attaque (tous les instruments internes et sons HD) : 0 → attaque d'origine, 1 → 900 ms
+            if (auto it = t.extra.find("soft"); it != t.extra.end() && it->is_number()) {
+                const float sv = std::clamp(it->get<float>(), 0.f, 1.f);
+                tr.softMs = sv > 0.005f ? 900.f * sv * sv : 0.f;
+                if (tr.softMs > 0) tr.hx.attackMs = std::max(tr.hx.attackMs, tr.softMs);
+            }
             if (t.extra.contains("fx") && t.extra["fx"].is_object()) {
                 const json& f = t.extra["fx"];
                 auto num = [&](const char* k, float def) { return f.contains(k) && f[k].is_number() ? std::clamp(f[k].get<float>(), 0.f, 1.f) : def; };
@@ -1373,12 +1382,17 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
             if (v.released && v.env < best) { best = v.env; slot = &v; }
         if (!slot) slot = &(*voices_)[0];
     }
-    float relScale = 1, atkScale = 1;
-    if (track >= 0 && track < int(s.tracks.size())) { relScale = s.tracks[size_t(track)].relScale; atkScale = s.tracks[size_t(track)].atkScale; }
+    float relScale = 1, atkScale = 1, softMs = 0;
+    if (track >= 0 && track < int(s.tracks.size())) {
+        relScale = s.tracks[size_t(track)].relScale;
+        atkScale = s.tracks[size_t(track)].atkScale;
+        softMs = s.tracks[size_t(track)].softMs;
+    }
     // Pédale / relâche / attaque de la piste (1.6) : temps multipliés (coefficients exponentiels)
     auto tune = [&](Voice& vv) {
         if (relScale != 1 && vv.rel < 1) vv.rel = std::pow(vv.rel, 1.f / relScale);
         if (atkScale != 1 && vv.att < 1) vv.att = vv.att / atkScale;
+        if (softMs > 0.5f) { vv.sr = 0; vv.sStep = 1.f / (softMs * 0.001f * float(kRate)); }
     };
     Voice v;
     v.live = liveTag;
@@ -1440,6 +1454,7 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
     switch (v.syn) {
         case Syn::Pluck: v.dec = 0.99985f; break;
         case Syn::Bell: case Syn::Mallet: v.dec = 0.99992f; break;
+        case Syn::Steel: v.dec = 0.999965f; v.gain *= 0.8f; break;
         case Syn::EPiano: v.dec = 0.99996f; break;
         case Syn::Sub: v.dec = 0.99997f; v.gain *= 1.6f; break;
         default: v.dec = 1; break;
@@ -1695,7 +1710,30 @@ void Audio::render(float* out, uint32_t frames) {
                         x = float(0.55 * std::sin(2 * kPi * p) + 0.3 * std::sin(4 * kPi * p) + 0.2 * std::sin(6 * kPi * p) + 0.12 * std::sin(16 * kPi * p));
                         break;
                     case Syn::Pluck: x = float(2 * p - 1) * 0.6f + float(std::sin(2 * kPi * p)) * 0.4f; break;
-                    case Syn::Bell: x = float(std::sin(2 * kPi * p) + 0.4 * std::sin(2 * kPi * p * 2.76) + 0.2 * std::sin(2 * kPi * p * 5.4)); break;
+                    case Syn::Bell: {   // partiels inharmoniques : phases propres (pas de saut au bouclage de la phase principale)
+                        v.ph2 += f * 2.76 / kRate;
+                        v.ph3 += f * 5.4 / kRate;
+                        if (v.ph2 >= 1) v.ph2 -= std::floor(v.ph2);
+                        if (v.ph3 >= 1) v.ph3 -= std::floor(v.ph3);
+                        x = float(std::sin(2 * kPi * p) + 0.4 * std::sin(2 * kPi * v.ph2) + 0.2 * std::sin(2 * kPi * v.ph3));
+                        break;
+                    }
+                    case Syn::Steel: {
+                        // steel pan : fondamentale, octave qui « fleurit » juste après la frappe, douzième, frappe métallique
+                        // inharmonique très brève ; les partiels aigus s'éteignent plus vite que la fondamentale
+                        v.ph2 += f * 4.07 / kRate;
+                        v.ph3 += f * 1.003 / kRate;   // léger battement de la tôle
+                        if (v.ph2 >= 1) v.ph2 -= std::floor(v.ph2);
+                        if (v.ph3 >= 1) v.ph3 -= std::floor(v.ph3);
+                        const double tt = v.t;
+                        const double bloom = 1 - 0.6 * std::exp(-tt * 30);
+                        x = float(0.62 * std::sin(2 * kPi * p) + 0.38 * std::sin(2 * kPi * v.ph3) +
+                                  0.72 * bloom * std::exp(-tt * 1.4) * std::sin(4 * kPi * p) +
+                                  0.30 * std::exp(-tt * 4.5) * std::sin(6 * kPi * p) +
+                                  0.10 * std::exp(-tt * 9) * std::sin(8 * kPi * p) +
+                                  0.28 * std::exp(-tt * 40) * std::sin(2 * kPi * v.ph2)) * 0.62f;
+                        break;
+                    }
                     case Syn::Mallet: x = float(std::sin(2 * kPi * p) + 0.25 * std::sin(2 * kPi * p * 4.0)); break;
                     case Syn::Saw: x = float(2 * p - 1); break;
                     case Syn::Square: x = p < 0.5 ? 0.7f : -0.7f; break;
@@ -1729,7 +1767,8 @@ void Audio::render(float* out, uint32_t frames) {
                 v.env *= v.rel;
                 if (v.env < 0.0005f) { v.kind = VKind::Off; break; }
             }
-            float y = x * v.gain * v.env;
+            if (v.sr < 1) v.sr = std::min(1.f, v.sr + v.sStep);
+            float y = x * v.gain * v.env * v.sr;
             dst[2 * i] += y * gl;
             dst[2 * i + 1] += y * gr;
             peak = std::max(peak, std::fabs(y));

@@ -140,10 +140,10 @@ def octave_shift(pairs):
     return int(vals[np.argmax(counts)])
 
 
-def trim(x, ref, max_sec, fade_ms):
+def trim(x, ref, max_sec, fade_ms, onset=0.02):
     a = np.max(np.abs(x), axis=1)
     pk = a.max() + 1e-12
-    on = max(0, int(np.argmax(a > pk * 0.02)) - int(0.002 * RATE))
+    on = max(0, int(np.argmax(a > pk * onset)) - int(0.002 * RATE))   # onset : seuil du début (souffle retiré)
     blk = 1024
     nb = (a.size + blk - 1) // blk
     env = np.array([a[i * blk:(i + 1) * blk].max() for i in range(nb)])
@@ -342,7 +342,7 @@ def build_instrument(iid, cfg, src_root, out_dir, cache):
     total = 0
     for i, (z, x) in enumerate(zip(zones, audio)):
         t = min(1.0, max(0.0, (z['root'] - 21) / 87))
-        y = trim(x * gain, target, max_lo + (max_hi - max_lo) * t, cfg.get('fade', 40))
+        y = trim(x * gain, target, max_lo + (max_hi - max_lo) * t, cfg.get('fade', 40), cfg.get('onset', 0.02))
         ls = le = 0
         if cfg.get('loop'):
             y, ls, le = make_loop(y)

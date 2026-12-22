@@ -148,6 +148,13 @@ int main(int argc, char** argv) {
   const char* MODES[] = {"tactique 1:1", "exploration ×10", "stratégique 1 s = 1 h"}; const char* STATUTS[] = {"Voyageur", "Agent", "Commandant"};
   int heat = 0, modeDemande = -1, image = 0; bool fin = false, tir = false, viser = false, souris = false; float minuteur = 0; std::deque<std::string> fil;
   uint64_t avant = SDL_GetTicksNS(); const int fj = int(g1_etat()[16]);
+  // ordres aux escouades : mêmes touches que web/src/main.js ; le cœur juge (statut, portée de voix, accès)
+  const char* ORDRES[] = {"objectif de l'état-major", "tenir", "fixer par le feu", "déborder par la gauche", "déborder par la droite", "avancer", "se replier", "nettoyer", "me suivre"};
+  const char* ETATS[] = {"", " · transmission…", " · en cours", " · en place", " · ROMPU", " · sans réponse"}; int choix = -1; bool discret = false; float carteX = 0, carteZ = 0; bool carteOk = false;
+  const auto choisir = [&](int sens) { const int n = g1_escouades_count(); if (!n) { choix = -1; return; } const float* e = g1_escouades(); int i = -1; for (int k = 0; k < n; ++k) if (int(e[k * G1_STRIDE_ESCOUADE]) == choix) i = k;
+    if (sens == 0 && i >= 0) return; if (sens == 0) { float best = 1e30f; for (int k = 0; k < n; ++k) { const float* q = e + k * G1_STRIDE_ESCOUADE; const float d = q[16] + (q[13] > 0 ? 0.f : 1e6f); if (d < best) { best = d; choix = int(q[0]); } } return; }   // au départ : la plus proche qui obéit
+    for (int k = 1; k <= n; ++k) { const int j = ((i + sens * k) % n + n) % n; if (e[j * G1_STRIDE_ESCOUADE + 13] > 0) { choix = int(e[j * G1_STRIDE_ESCOUADE]); return; } } };
+  const auto ordonner = [&](int o) { choisir(0); if (choix < 0) return; const bool sans = o == 0 || o == 8 || (o == 6 && cam.mode() < 2); float x = carteX, z = carteZ; bool ok = carteOk; if (cam.mode() < 2) { const float* p = g1_point_vise(); x = p[0]; z = p[1]; ok = p[2] > 0; } g1_ordre(choix, o, discret, !sans && ok, x, z); };
   struct Demande { int de, vers; std::string texte; float utilite; }; std::vector<Demande> demandes; float pinceau = 0;
 
   while (!fin) {
@@ -160,6 +167,9 @@ int main(int argc, char** argv) {
       if (e.type == SDL_EVENT_MOUSE_WHEEL && !io.WantCaptureMouse) cam.cible = std::clamp(cam.cible * std::exp(-e.wheel.y * 0.15f), 2.2f, 3000.f);
       if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F && !io.WantCaptureKeyboard) flir = !flir;
       if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_O && !io.WantCaptureKeyboard) contours = !contours;
+      if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !io.WantCaptureKeyboard) {
+        static const int SUITE[] = {1, 5, 3, 4, 2, 6, 8}; const SDL_Scancode s = e.key.scancode; if (s >= SDL_SCANCODE_1 && s <= SDL_SCANCODE_7) ordonner(SUITE[s - SDL_SCANCODE_1]);
+        if (s == SDL_SCANCODE_0) ordonner(0); if (s == SDL_SCANCODE_TAB) choisir((e.key.mod & SDL_KMOD_SHIFT) ? -1 : 1); if (s == SDL_SCANCODE_V) discret = !discret; }
       if (app.mode() == EngineMode::Editor && cam.mode() == 2 && !io.WantCaptureMouse) {   // éditeur : pinceau de terrain sous la souris
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pinceau = e.button.button == SDL_BUTTON_LEFT ? 1.f : -1.f;
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) pinceau = 0;
@@ -208,10 +218,10 @@ int main(int argc, char** argv) {
                 bgfx::getCaps()->homogeneousDepth, bx::Handedness::Right);
     std::memcpy(O.eye, cam.eye, sizeof O.eye); O.largeur = pw; O.hauteur = ph; O.echelleUnites = std::max(1.f, cam.distance / 60.f); O.toutesTuiles = cam.mode() == 2;
     O.flir = flir; O.contours = contours; O.temps = float(SDL_GetTicks()) * 0.001f;
-    if (pinceau != 0) {   // éditeur : rayon souris → terrain (marche le long du rayon), pinceau gratuit (mode développement du cœur)
+    carteOk = false; if (pinceau != 0 || cam.mode() == 2) {   // rayon souris → terrain (marche le long du rayon) : endroit d'un ordre sur la carte, ou pinceau gratuit de l'éditeur (mode développement du cœur)
       float mx, my; SDL_GetMouseState(&mx, &my); float vp[16], inv[16]; bx::mtxMul(vp, O.view, O.proj); bx::mtxInverse(inv, vp);
       float nx = mx / float(pw) * 2 - 1, ny = 1 - my / float(ph) * 2; bx::Vec3 a0 = bx::mulH({nx, ny, 0.f}, inv), b2 = bx::mulH({nx, ny, 1.f}, inv), d = bx::normalize(bx::sub(b2, a0));
-      for (float t = 0; t < 6000; t += 2) { bx::Vec3 p = bx::mad(d, t, a0); if (p.y < rendu.hauteur(p.x, p.z)) { g1_terraformer(pinceau > 0 ? 0 : 1, p.x, p.z, 40, 0.6f, 1); break; } }
+      for (float t = 0; t < 6000; t += 2) { bx::Vec3 p = bx::mad(d, t, a0); if (p.y < rendu.hauteur(p.x, p.z)) { carteX = p.x; carteZ = p.z; carteOk = true; if (pinceau != 0) g1_terraformer(pinceau > 0 ? 0 : 1, p.x, p.z, 40, 0.6f, 1); break; } }
     }
     rendu.majTerrain(); rendu.dessiner(O, L);
 
@@ -237,6 +247,12 @@ int main(int argc, char** argv) {
     ImGui::Begin("Commandement");
     ImGui::Combo("carte de chaleur", &heat, HEAT, 8);
     if (ImGui::Button("tactique")) cam.cible = 3.2f; ImGui::SameLine(); if (ImGui::Button("exploration")) cam.cible = 200; ImGui::SameLine(); if (ImGui::Button("carte")) cam.cible = 1200;
+    if (ImGui::CollapsingHeader("Escouades (Tab)", ImGuiTreeNodeFlags_DefaultOpen)) {
+      choisir(0); const int n = g1_escouades_count(); const float* e = g1_escouades();
+      for (int k = 0; k < n; ++k) { const float* q = e + k * G1_STRIDE_ESCOUADE; char l[200]; std::snprintf(l, sizeof l, "%d : %d/%d · %.0f m · %s%s%s##e%d", k + 1, int(q[9]), int(q[10]), q[16], ORDRES[std::clamp(int(q[5]), 0, 8)], cam.mode() == 2 && q[6] == 1 ? " · au retour en vue tactique" : ETATS[std::clamp(int(q[6]), 0, 5)], q[12] > 0 ? " · contact" : "", int(q[0]));
+        if (q[13] <= 0) ImGui::PushStyleColor(ImGuiCol_Text, {0.55f, 0.58f, 0.62f, 1}); if (ImGui::Selectable(l, int(q[0]) == choix)) choix = int(q[0]); if (q[13] <= 0) ImGui::PopStyleColor(); }
+      ImGui::TextDisabled("1 tenir · 2 avancer · 3/4 déborder · 5 fixer\n6 se replier · 7 me suivre · 0 état-major"); ImGui::Checkbox("tir à vue seulement (V)", &discret);
+    }
     if (ImGui::CollapsingHeader("Décrets", ImGuiTreeNodeFlags_DefaultOpen)) {
       const float* Dc = g1_decrets(fj);
       for (int d = 0; d < 7; ++d) { bool v = Dc[d] > 0.5f; if (ImGui::Checkbox(DECRETS[d], &v)) g1_decret(fj, d, v); }

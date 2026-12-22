@@ -70,10 +70,13 @@ Commandes : `ZQSD`/`WASD` (touches physiques), souris, clic gauche tirer, clic d
 accroupi, `R` recharger, **molette : zoom continu** de la vue TPS jusqu'à la carte stratégique, `M` carte,
 `T` terraformation (vue carte), `Échap` libérer la souris.
 
+Escouades : `Tab` choisir, `1` tenir, `2` avancer, `3` / `4` déborder par la gauche / la droite, `5` fixer par le feu, `6` se replier,
+`7` me suivre, `0` rendre à l'état-major, `V` tir à vue seulement. L'endroit est celui du viseur, ou de la souris sur la carte.
+
 ## Modules Warender (`warender/`)
 
 `wr_anim` (clips unifiés PES / MGS2 / Watch Dogs 2, graphe à trois couches) et `wr_ai` (scores d'utilité d'escouade) : modules C++20
-autonomes, à copier dans le dépôt du moteur Warender. Ils ne sont pas branchés sur le cœur de Game 1. Voir `warender/LISEZMOI.md`.
+autonomes, à copier dans le dépôt du moteur Warender. `wr_combat`, l'IA de combat, est branchée sur le cœur ; les animations ne le sont pas. Voir `warender/LISEZMOI.md`.
 
 ## Assets 3D (Cities: Skylines → glTF)
 

@@ -39,6 +39,15 @@ static bool rayonOBB(const Structure& s, double ox, double oy, double oz, double
   if (t1 < 0) return false; t = std::max(0.0, t0); sortie = t1; return true;
 }
 
+bool Monde::pointVise(double& x, double& z) const {
+  const float l = entree.lacetCam, t = entree.tangageCam; const double c = dcos(t), dx = dsin(l) * c, dy = dsin(t), dz = dcos(l) * c; float d; int boite; if (!physique || !physique->raycast(float(entree.camX), float(entree.camY), float(entree.camZ), float(dx), float(dy), float(dz), 600, d, boite)) return false;
+  const double k = boite >= 0 ? std::max(0.0, d - 1.5) : double(d); x = entree.camX + dx * k; z = entree.camZ + dz * k; return true;
+}
+bool Monde::ordonner(int escouade, int type, bool discret, bool avecPoint, double x, double z) {
+  std::string refus = "l'IA simple n'exécute pas d'ordres"; const wr::ai::Point p{float(x), 0, float(z)};
+  if (ia && ia->ordre(escouade, type, discret, avecPoint ? &p : nullptr, refus)) return true;
+  emettre("{\"type\":\"refus\",\"raison\":\"" + refus + "\"}"); return false;
+}
 bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, int ignorer, Touche& res) const {
   double L = std::sqrt(dx * dx + dy * dy + dz * dz); if (L < 1e-9) return false; dx /= L; dy /= L; dz /= L;
   double best = maxT; bool touche = false; res = Touche{};

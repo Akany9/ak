@@ -2,7 +2,7 @@
    aucune règle ni décision de jeu ici (même rôle que web/pg_gameplay.js dans PES Hub r88). Elle transmet les textes JSON
    au chargement, l'entrée du joueur à chaque image, et expose l'état (Float32Array partagés avec la mémoire WebAssembly)
    au rendu three.js. Fonctionne dans le navigateur et sous Node (tests). */
-export const STRIDE = { unite: 18, structure: 13, projectile: 7, convoi: 8, faction: 24, route: 5 };   // include/g1/api.h
+export const STRIDE = { unite: 18, structure: 13, projectile: 7, convoi: 8, faction: 24, route: 5, escouade: 18 };   // include/g1/api.h
 export const MODE = { tactique: 0, exploration: 1, strategique: 2 };
 export const DECRETS = ["État d'urgence", "Couvre-feu", "Conscription", "Nationalisation", "Liberté de la presse", "Planche à billets", "Travail forcé"];
 export const POSTES = ["Éducation", "Défense", "Santé", "Infrastructures", "Dette"];
@@ -12,6 +12,9 @@ export const ROLES = ["résidentiel", "hôpital", "usine", "pont", "QG", "avant-
 export const ETATS_UNITE = ["patrouille", "engagement", "couverture", "repli", "mort", "joueur"];
 export const STATUTS = ["Voyageur", "Agent", "Commandant"];
 export const BOUTONS = { sprint: 1, accroupi: 2, tir: 4, visee: 8, recharger: 16 };
+export const ORDRES = { reprendre: 0, tenir: 1, fixer: 2, deborderGauche: 3, deborderDroite: 4, avancer: 5, replier: 6, suivre: 8 };   // api.h, g1_ordre
+export const ORDRES_NOMS = ["objectif de l'état-major", "tenir", "fixer par le feu", "déborder par la gauche", "déborder par la droite", "avancer", "se replier", "nettoyer", "me suivre"];
+export const ETATS_ORDRE = ["", "transmission…", "en cours", "en place", "ROMPU", "sans réponse"];
 export const METEOS = ["clair", "pluie", "brouillard", "pluie et brouillard", "neige"];
 
 export class Coeur {
@@ -75,6 +78,13 @@ export class Coeur {
   heatmap(type) { const n = this.x.g1_terrain_n(); return this.f32(this.x.g1_heatmap(type), n * n); }
   structures() { const n = this.x.g1_structures_count(); return { n, d: this.f32(this.x.g1_structures(), n * STRIDE.structure) }; }
   unites() { const n = this.x.g1_unites_count(); return { n, d: this.f32(this.x.g1_unites(), n * STRIDE.unite) }; }
+  /* escouades de la faction du joueur (copie : lisible après un autre appel au cœur) */
+  escouades() { const n = this.x.g1_escouades_count(); if (!n) return []; const d = this.f32(this.x.g1_escouades(), n * STRIDE.escouade);
+    return Array.from({ length: n }, (_, i) => { const o = i * STRIDE.escouade; return { id: d[o], x: d[o + 1], y: d[o + 2], z: d[o + 3], chef: d[o + 4], ordre: d[o + 5], etat: d[o + 6], cible: { x: d[o + 7], z: d[o + 8] }, vivants: d[o + 9], effectif: d[o + 10], moral: d[o + 11],
+      contact: !!d[o + 12], commandable: !!d[o + 13], detaillee: !!d[o + 14], discrete: !!d[o + 15], distance: d[o + 16], arme: d[o + 17] }; }); }
+  /* point : { x, z } dans le repère local, ou null (tenir sur place, se replier à l'avant-poste, fixer l'ennemi signalé…) */
+  ordre(escouade, ordre, discret, point) { return !!this.x.g1_ordre(escouade, ordre, discret ? 1 : 0, point ? 1 : 0, point?.x ?? 0, point?.z ?? 0); }
+  pointVise() { const p = this.f32(this.x.g1_point_vise(), 3); return p[2] ? { x: p[0], z: p[1] } : null; }
   projectiles() { const n = this.x.g1_projectiles_count(); return { n, d: this.f32(this.x.g1_projectiles(), n * STRIDE.projectile) }; }
   convois() { const n = this.x.g1_convois_count(); return { n, d: this.f32(this.x.g1_convois(), n * STRIDE.convoi) }; }
   routes() { const n = this.x.g1_routes_count(); return { n, d: this.f32(this.x.g1_routes(), n * STRIDE.route) }; }

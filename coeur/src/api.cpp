@@ -12,7 +12,7 @@
 using namespace g1;
 namespace {
 Donnees g_d; std::unique_ptr<Monde> g_m; std::string g_err, g_warn, g_ev, g_tmp;
-std::vector<float> b_unites, b_struct, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets;
+std::vector<float> b_unites, b_struct, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3);
 bool pret() { return g_m != nullptr; }
 std::string echapper(const std::string& s) { std::string r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r; }
 }
@@ -93,6 +93,15 @@ const float* g1_unites(void) {
   }
   return b_unites.data();
 }
+int g1_escouades_count(void) { return pret() && g_m->ia ? int(g_m->ia->escouades().size()) : 0; }
+const float* g1_escouades(void) {
+  b_esc.clear(); if (!pret() || !g_m->ia) return nullptr; const Monde& m = *g_m; const Unite& J = m.unites[size_t(m.joueur)];
+  for (const auto& e : m.ia->escouades()) { const float o[G1_STRIDE_ESCOUADE] = {float(e.id), float(e.pos.x - m.origineX), e.pos.y, float(e.pos.z - m.origineZ), float(e.unite), float(e.type), float(e.etat), float(e.cible.x - m.origineX), float(e.cible.z - m.origineZ), float(e.vivants), float(e.effectif), e.moral,
+      float(e.contact), float(e.commandable), float(e.detaillee), float(e.discrete), float(dhypot(e.pos.x - J.x, e.pos.z - J.z)), float(m.unites[size_t(e.unite)].arme)}; b_esc.insert(b_esc.end(), o, o + G1_STRIDE_ESCOUADE); }
+  return b_esc.data();
+}
+int g1_ordre(int e, int o, int discret, int point, float x, float z) { return pret() && g_m->ordonner(e, o, discret != 0, point != 0, x + g_m->origineX, z + g_m->origineZ); }
+const float* g1_point_vise(void) { double x = 0, z = 0; const bool ok = pret() && g_m->pointVise(x, z); b_vise[0] = ok ? float(x - g_m->origineX) : 0; b_vise[1] = ok ? float(z - g_m->origineZ) : 0; b_vise[2] = ok; return b_vise.data(); }
 int g1_projectiles_count(void) { if (!pret()) return 0; int k = 0; for (auto& p : g_m->projectiles) k += p.actif; return k; }
 const float* g1_projectiles(void) {
   if (!pret()) return nullptr; b_proj.clear();

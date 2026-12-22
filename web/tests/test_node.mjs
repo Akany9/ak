@@ -1,15 +1,16 @@
 // Cœur WebAssembly sous Node : même boucle que coeur/sim/g1_sim.cpp, pour comparer l'empreinte au natif (déterminisme).
-//   node web/tests/test_node.mjs <scenario.json> <heures> <mode 0|1|2> [empreinte attendue]
+//   node web/tests/test_node.mjs <scenario.json> <heures> <mode 0|1|2> [empreinte attendue] [--ordres]
 //   ex. : node web/tests/test_node.mjs berlin_1945.json 0.17 0 $(coeur/build/g1_sim coeur/data berlin_1945.json 0.17 0 | grep -o 'empreinte [0-9a-f]*' | cut -d' ' -f2)
 import { readFileSync } from "node:fs";
 import { Coeur } from "../src/plateforme/g1_coeur.js";
-const [sc = "berlin_1945.json", heures = "0.1", mode = "0", attendu] = process.argv.slice(2);
+const [sc = "berlin_1945.json", heures = "0.1", mode = "0", attendu] = process.argv.slice(2).filter(a => a !== "--ordres"), ordres = process.argv.includes("--ordres");
 const R = new URL("../", import.meta.url), lire = (p) => readFileSync(new URL(p, R), "utf8");
 const c = await Coeur.create(readFileSync(new URL("g1_coeur.wasm", R)));
 const av = c.load({ materiaux: lire("data/materiaux.json"), armes: lire("data/armes.json"), scenario: lire("data/scenarios/" + sc), reglages: lire("data/reglages.json") });
 if (c.scriptNom()) c.script(lire("data/scripts/" + c.scriptNom()), c.scriptNom());
 c.mode(+mode); const t0 = performance.now(); let ticks = 0;
 while (c.etat()[1] < +heures * 3600) {
+  if (ordres && ticks % 400 === 40) c.escouades().forEach((e, k) => c.ordre(e.id, [5, 3, 8, 2, 4, 6, 1, 0][(Math.floor(ticks / 400) + k) % 8], k & 1, k % 3 !== 2 ? { x: e.x + 30, z: e.z + 40 } : null));   // comme g1_sim --ordres
   c.tick(); ticks++;
   const e = c.str(c.x.g1_events()); if (+mode !== 0 && e.includes('"ralenti"')) c.mode(+mode);
 }

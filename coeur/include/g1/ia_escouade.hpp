@@ -48,11 +48,19 @@ class IaEscouade final : public wr::ai::Terrain {
   void abris(wr::ai::Point c, float r, std::vector<wr::ai::Abri>& s) const override { nav.abris(c, r, s); }
   bool chemin(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const override { return nav.chemin(a, b, r); }
 
+  // ordres du joueur : ils passent avant l'objectif de l'état-major, jusqu'à « Reprendre »
+  enum class EtatOrdre : uint8_t { Aucun, Transmis, EnCours, EnPlace, Rompu, SansReponse };   // Rompu : l'escouade a cassé l'ordre (pertes, moral) ; elle le reprend une fois au calme
+  static constexpr int SUIVRE = 8;                                                 // après TypeOrdre::Nettoyer
+  struct VueEscouade { int id, unite, type, vivants, effectif; EtatOrdre etat; wr::ai::Point pos, cible; float moral; bool contact, commandable, detaillee, discrete; };
+  std::vector<VueEscouade> escouades() const;                                      // celles de la faction du joueur qui ont encore quelqu'un
+  bool ordre(int groupe, int type, bool discret, const wr::ai::Point* ou, std::string& refus);   // type : TypeOrdre (Autonome = reprendre l'objectif) ou SUIVRE ; ou : point désigné, facultatif
+
   Navigation nav; wr::ai::Combat C; long bloques = 0;
  private:
   struct Suivi { float son = 0, fige = 0; double x = 0, z = 0; bool repli = false; std::vector<wr::ai::Point> route; size_t etape = 0; double butX = 1e30, butZ = 1e30; float refaire = 0; };
-  struct Groupe { std::vector<int> u; int esc = -1; double objX = 0, objZ = 0; bool proche = false, detail = false, joueur = false, ronde = false; float calme = 0; };
-  void ajouter(); void sommeil(); void ordres(double dt); void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
+  struct Groupe { std::vector<int> u; int esc = -1; double objX = 0, objZ = 0; bool proche = false, detail = false, joueur = false, ronde = false; float calme = 0;
+    bool parJoueur = false, suit = false, muet = false, arrive = false, designe = false; EtatOrdre etat = EtatOrdre::Aucun; wr::ai::Ordre ordre; wr::ai::Point vise; float emis = 0, casse = 0; double avX = 0, avZ = 0; };   // avX, avZ : objectif de l'état-major, rendu par « Reprendre »
+  void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
   bool connu(int id) const { return id >= 0 && size_t(id) < C.S.size(); }
   Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<int> groupe_; uint64_t dernier_ = 0;
 };

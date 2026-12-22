@@ -42,12 +42,15 @@
   #accueil button:hover { border-color: var(--accent); }
   kbd { font: 11px ui-monospace, monospace; padding: 1px 5px; border: 1px solid #3a414a; border-radius: 4px; background: #232830; }
   .lil-gui.root { --width: 300px; }
+  #escouades { left: 16px; top: 112px; font: 12px ui-monospace, monospace; background: #0d0f12b0; padding: 6px 10px; border-radius: 6px; color: #c3cbd2; }
+  #escouades div { white-space: nowrap; border-left: 2px solid transparent; padding-left: 6px; } #escouades .choisie { border-color: var(--accent); color: var(--texte); } #escouades .muette { opacity: .45; } #escouades .contact { color: var(--danger); }
   @media (max-width: 700px) { #carte { width: 120px; height: 120px; } #fil { left: 16px; bottom: 150px; width: calc(100vw - 32px); } #boussole { width: 220px; } }
 </style>
 </head>
 <body>
 <canvas id="vue"></canvas>
 <div class="hud" id="etat"></div>
+<div class="hud" id="escouades"></div>
 <div class="hud" id="boussole"><div></div></div>
 <div class="hud" id="suspicion"><i></i></div>
 <div class="hud" id="viseur"></div>
@@ -59,6 +62,8 @@
   <p>Monde ouvert stratégique &amp; RPG. Le rendu est en three.js, la simulation est le cœur C++ (WebAssembly) qui servira tel quel au moteur natif bgfx.</p>
   <p><kbd>ZQSD</kbd>/<kbd>WASD</kbd> se déplacer · souris viser · clic gauche tirer · clic droit épauler · <kbd>Maj</kbd> sprint · <kbd>C</kbd> accroupi · <kbd>R</kbd> recharger ·
      molette : zoom continu jusqu'à la carte stratégique · <kbd>M</kbd> carte · <kbd>T</kbd> terraformer (carte) · <kbd>Échap</kbd> libérer la souris</p>
+  <p>Escouades : <kbd>Tab</kbd> choisir · <kbd>1</kbd> tenir · <kbd>2</kbd> avancer · <kbd>3</kbd> <kbd>4</kbd> déborder à gauche, à droite · <kbd>5</kbd> fixer par le feu · <kbd>6</kbd> se replier · <kbd>7</kbd> me suivre · <kbd>0</kbd> rendre à l'état-major ·
+     <kbd>V</kbd> tir à vue seulement. L'endroit est celui que montre le viseur, ou la souris sur la carte.</p>
   <div id="scenarios"></div>
   <p id="chargement"></p>
 </div></div>

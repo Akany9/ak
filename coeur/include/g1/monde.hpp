@@ -36,6 +36,7 @@ class Monde {
   struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false; } entree;
   bool decreter(int faction, int decret, bool actif);         // refusé au Voyageur (§ 7 module 4.7)
   bool terraformer(int outil, double x, double z, float rayon, float force, bool dev);
+  bool ordonner(int escouade, int type, bool discret, bool avecPoint, double x, double z);   // ordre du joueur ; refus : événement « refus »
   void definirBudget(int faction, int poste, float part);
   void definirEchelle(Mode m);
   void reponseDiplomatique(int a, int b, int accord, const std::string& texte);   // retour du niveau 2 (LLM) de l'IA
@@ -44,6 +45,7 @@ class Monde {
   // --- requêtes
   double hauteur(double x, double z) const;
   bool lancer(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, int ignorer, Touche& t) const;
+  bool pointVise(double& x, double& z) const;                  // ce que montre la caméra du joueur, à 600 m au plus ; devant le mur si c'est un bâtiment
   int celluleIndex(double x, double z) const;
   std::string evenements();   // JSON depuis le dernier appel, puis vidé (comme pg_events de r88)
 

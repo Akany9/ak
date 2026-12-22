@@ -1,5 +1,6 @@
 // Simulateur sans rendu (« Headless Server Run », § 8 phase 5) : équilibrage massif par simulation accélérée.
-//   g1_sim <dossier data> <scenario.json> [heures de jeu = 1] [mode 0|1|2 = 0] [--evenements]
+//   g1_sim <dossier data> <scenario.json> [heures de jeu = 1] [mode 0|1|2 = 0] [--evenements | --ordres]
+// --ordres : un joueur Commandant qui donne un ordre à chacune de ses escouades toutes les 20 s (même suite que web/tests/test_node.mjs).
 // Affiche le bilan par faction, le nombre d'événements par type et la vitesse de simulation.
 #include <chrono>
 #include <cstdio>
@@ -9,6 +10,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <vector>
 #include "g1/api.h"
 
 static std::string lire(const std::string& p) { std::ifstream f(p, std::ios::binary); std::stringstream s; s << f.rdbuf(); return s.str(); }
@@ -16,7 +18,7 @@ static std::string lire(const std::string& p) { std::ifstream f(p, std::ios::bin
 int main(int argc, char** argv) {
   if (argc < 3) { std::fprintf(stderr, "usage : g1_sim <data> <scenario.json> [heures] [mode] [--evenements]\n"); return 2; }
   std::string d = argv[1], sc = argv[2]; if (sc.find('/') == std::string::npos) sc = d + "/scenarios/" + sc;
-  double heures = argc > 3 ? std::atof(argv[3]) : 1; int mode = argc > 4 ? std::atoi(argv[4]) : 0; bool ev = argc > 5 && !std::strcmp(argv[5], "--evenements");
+  double heures = argc > 3 ? std::atof(argv[3]) : 1; int mode = argc > 4 ? std::atoi(argv[4]) : 0; bool ev = argc > 5 && !std::strcmp(argv[5], "--evenements"), ordres = argc > 5 && !std::strcmp(argv[5], "--ordres");
   auto t0 = std::chrono::steady_clock::now();
   if (!g1_load(lire(d + "/materiaux.json").c_str(), lire(d + "/armes.json").c_str(), lire(sc).c_str(), lire(d + "/reglages.json").c_str())) { std::fprintf(stderr, "erreur : %s\n", g1_error()); return 1; }
   if (*g1_script_nom() && !g1_script(lire(d + "/scripts/" + g1_script_nom()).c_str(), g1_script_nom())) { std::fprintf(stderr, "script : %s\n", g1_error()); return 1; }
@@ -25,6 +27,8 @@ int main(int argc, char** argv) {
               g1_terrain_cellule(), g1_structures_count(), g1_unites_count(), g1_routes_count());
   g1_mode(mode); std::map<std::string, int> types; long ticks = 0; t0 = std::chrono::steady_clock::now();
   while (g1_etat()[1] < heures * 3600.0) {
+    if (ordres && ticks % 400 == 40) { static const int SUITE[] = {5, 3, 8, 2, 4, 6, 1, 0}; const int n = g1_escouades_count(); const std::vector<float> e(g1_escouades(), g1_escouades() + n * G1_STRIDE_ESCOUADE);
+      for (int k = 0; k < n; ++k) { const float* q = &e[size_t(k * G1_STRIDE_ESCOUADE)]; g1_ordre(int(q[0]), SUITE[(ticks / 400 + k) % 8], k & 1, k % 3 != 2, q[1] + 30, q[3] + 40); } }
     g1_tick(); ++ticks;
     std::string e = g1_events();
     if (e.find("\"ralenti\"") != std::string::npos && mode != 0) g1_mode(mode);   // banc : on garde la compression demandée

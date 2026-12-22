@@ -2,12 +2,13 @@
 // rendu. Ce fichier ne contient AUCUNE règle de jeu : il ne fait que transmettre des commandes et afficher des tableaux.
 import * as THREE from "three";
 import GUI from "lil-gui";
-import { Coeur, BOUTONS, DECRETS, POSTES, HEATMAPS, ROLES, STRIDE } from "./plateforme/g1_coeur.js";
+import { Coeur, BOUTONS, ORDRES, ORDRES_NOMS, DECRETS, POSTES, HEATMAPS, ROLES, STRIDE } from "./plateforme/g1_coeur.js";
 import { Terrain } from "./rendu/terrain.js";
 import { Entites, vegetation } from "./rendu/entites.js";
 import { Decor } from "./rendu/decor.js";
 import { CameraTPS } from "./rendu/camera.js";
 import { Hud } from "./ui/hud.js";
+import { Escouades } from "./ui/escouades.js";
 
 const SCENARIOS = [["berlin_1945.json", "Berlin, avril 1945 — la Spree", "Agent infiltré de l'Armée rouge. Combat urbain, ponts, convois."],
                    ["cuba_1958.json", "Cuba, 1958 — Sierra Maestra", "Chef de la résistance. Guérilla, Radio Rebelde, casinos, embargo."]];
@@ -66,13 +67,23 @@ async function demarrer(fichier) {
     return u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
   };
   entites.majRoutes(); entites.draperRoutes(hauteur); entites.majStructures();
-  const cam = new CameraTPS(camera, canvas), hud = new Hud(coeur, couleurs, terrain);
+  const cam = new CameraTPS(camera, canvas), hud = new Hud(coeur, couleurs, terrain), escouades = new Escouades(coeur, scene, hauteur);
   const E0 = coeur.etat(), U0 = coeur.unites().d; cam.lacet = U0[(E0[7] | 0) * STRIDE.unite + 3];
 
   // ---------------------------------------------------------------- entrées
   const touches = new Set(); let tir = false, vise = false, outil = -1;
   addEventListener("keydown", (e) => { touches.add(e.code); if (e.code === "KeyF") params.flir = !params.flir; if (e.code === "KeyO") params.contours = !params.contours; if (e.code === "KeyM") cam.cible = cam.strategique ? 3.2 : 1200; if (e.code === "KeyT") { outil = outil < 0 ? 0 : -1; hud.fil(outil < 0 ? "Terraformation désactivée" : "Terraformation : cliquer sur la carte (outil choisi dans le panneau)"); } });
   addEventListener("keyup", (e) => touches.delete(e.code));
+  // ordres aux escouades : le point est celui du viseur, ou de la souris sur la carte. Le cœur juge (statut, portée de voix, accès).
+  const TOUCHES_ORDRE = { Digit1: ORDRES.tenir, Digit2: ORDRES.avancer, Digit3: ORDRES.deborderGauche, Digit4: ORDRES.deborderDroite, Digit5: ORDRES.fixer, Digit6: ORDRES.replier, Digit7: ORDRES.suivre, Digit0: ORDRES.reprendre };
+  const souris = { x: innerWidth / 2, y: innerHeight / 2 }; addEventListener("mousemove", (e) => { souris.x = e.clientX; souris.y = e.clientY; });
+  const montre = () => cam.verrouille ? coeur.pointVise() : (({ point } = {}) => point ? { x: point.x, z: point.z } : null)(sousSouris(souris.x, souris.y));
+  addEventListener("keydown", (e) => {
+    if (e.repeat || e.target instanceof HTMLInputElement) return;
+    if (e.code === "Tab") { e.preventDefault(); escouades.suivante(e.shiftKey ? -1 : 1); }
+    if (e.code === "KeyV") escouades.discret = !escouades.discret;
+    if (e.code in TOUCHES_ORDRE) { const o = TOUCHES_ORDRE[e.code]; escouades.ordonner(o, [ORDRES.reprendre, ORDRES.suivre].includes(o) || (o === ORDRES.replier && !cam.strategique) ? null : montre()); }   // à pied, « se replier » va vers l'avant-poste, pas vers le viseur
+  });
   canvas.addEventListener("mousedown", (e) => {
     if (cam.strategique && outil >= 0) { terraformer(e); return; }
     if (!cam.verrouille && !cam.strategique) { canvas.requestPointerLock(); return; }
@@ -81,9 +92,10 @@ async function demarrer(fichier) {
   addEventListener("mouseup", (e) => { if (e.button === 0) tir = false; if (e.button === 2) vise = false; });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   const ray = new THREE.Raycaster();
+  function sousSouris(x, y) {
+    ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -y / innerHeight * 2 + 1), camera); return ray.intersectObjects([...terrain.maillages.values()].filter(m => m.visible))[0]; }
   function terraformer(e) {
-    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), camera);
-    const hit = ray.intersectObjects([...terrain.maillages.values()].filter(m => m.visible))[0]; if (!hit) return;
+    const hit = sousSouris(e.clientX, e.clientY); if (!hit) return;
     const ok = coeur.terraformer(params.outil, hit.point.x, hit.point.z, params.rayon, params.force, params.dev);
     if (!ok) hud.fil("Terraformation refusée (voir le journal)", "#e2463b");
   }
@@ -137,6 +149,7 @@ async function demarrer(fichier) {
     acte: (e) => `— Acte ${["", "I", "II", "III", "IV", "V"][e.acte]} —`, statut: () => "Vous êtes désormais Commandant : commande stratégique débloquée", identite_revelee: () => "Identité révélée !",
     enrayement: () => "Arme enrayée — R pour dégager", ralenti: (e) => `Retour au temps réel : ${e.raison}`, refus: (e) => `Refusé : ${e.raison}`, traite: (e) => `Traité ${e.accord ? "signé" : "rejeté"} : ${e.texte}`,
     terraformation: (e) => `Terrassement ${e.volume_m3} m³, coût ${e.cout.toLocaleString("fr")}, ${e.ressources_detruites_t} t de ressources détruites`, renforts: (e) => `Renforts pour ${coeur.factionsNoms[e.faction]}`,
+    ordre: (e) => `${escouades.nom(e.escouade)} : ${{ recu: "reçu — " + ORDRES_NOMS[e.ordre], en_place: "en place", rompu: "ordre rompu, elle décroche ou s'arrête", sans_reponse: "ne répond pas" }[e.etat]}`,
     chronologie: (e) => e.texte, script: (e) => e.texte, narratif: (e) => `Récit : ${e.de} → ${e.vers}`, erreur_script: (e) => `Erreur de script (${e.ou}) : ${e.message}`,
     meteo: (e) => `Météo : ${{ clair: "clair", pluie: "pluie", brouillard: "brouillard", rain_fog: "pluie et brouillard", neige: "neige" }[e.meteo] ?? e.meteo}`, mort: (e) => e.unite === (coeur.etat()[7] | 0) ? "Vous êtes à terre." : null };
   function evenements() {
@@ -182,7 +195,7 @@ async function demarrer(fichier) {
     soleil.position.copy(pl).addScaledVector(dir, 300); soleil.target.position.set(pl.x, pl.y, pl.z); soleil.intensity = 2.6 * Math.max(0.04, el);
     hemi.intensity = nuit + (1 - nuit) * jourK; u.uSoleil.value.copy(dir); u.uCouleurSoleil.value.setRGB(1, 0.95, 0.85).multiplyScalar(Math.max(0.03, el) * 1.15);
     u.uCiel.value.setRGB(0.42, 0.5, 0.62).multiplyScalar(nuit + (1 - nuit) * jourK); ciel.setRGB(0.62, 0.68, 0.74).multiplyScalar(nuit + (1 - nuit) * jourK); u.uBrouillard.value.copy(ciel);
-    hud.maj(vue.lacet, cam.strategique);
+    hud.maj(vue.lacet, cam.strategique); escouades.maj(Math.max(1, cam.distance / 60), params.flir, cam.strategique);
     u.uMode.value.x = params.flir ? 1 : 0;
     if (params.flir) {   // passe thermique : fond froid, pas de brouillard, eau froide, végétation tiède, puis post-traitement
       const fond = scene.background, brume = scene.fog; scene.background = new THREE.Color(0.04, 0.04, 0.04); scene.fog = null;

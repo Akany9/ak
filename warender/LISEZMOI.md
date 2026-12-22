@@ -201,7 +201,12 @@ combat.blesse(i, degats, origine, true);           // mort silencieuse ; S[i].ca
 - Navigation à pied (`navigation.cpp`) : grille de 2 m, puis réseau routier au-delà de 200 m. Un pont détruit est contourné.
 - Sans cartouches, ou grièvement blessé et hors du combat, l'homme rejoint un avant-poste ami.
 - Ronde : `"ronde": [[x, z], …]` dans une escouade du scénario (deux premiers hommes). Exemple autour du quartier général de Berlin.
-- Même empreinte en natif et en WebAssembly (6 parties comparées, avec la physique r88).
+- **Ordres du joueur** (`g1_ordre`, `g1_escouades`) : tenir, avancer, déborder par la gauche ou la droite, fixer par le feu, se replier, me suivre, rendre à l'état-major. Ils passent avant l'objectif stratégique et sont repris 15 s après une attaque brisée.
+  - Le Commandant joint toutes ses escouades : de vive voix à moins de 15 m, sinon par radio (0,3 à 0,8 s). L'Agent ne commande que celles à moins de 30 m, le Voyageur aucune. Règles DÉCLARÉES.
+  - Si le chef tombe avant d'entendre l'ordre, l'escouade ne répond pas. Un ordre rompu (pertes, moral) est annoncé.
+  - Désigner un point pour déborder ou fixer signale un ennemi à cet endroit.
+  - En sommeil, l'ordre est exécuté aussi. En vue stratégique, il part au retour en vue tactique : le combat y est figé.
+- Même empreinte en natif et en WebAssembly (6 parties comparées, dont 2 avec des ordres, avec la physique r88).
 
 Berlin, 10 minutes, 57 hommes tous détaillés, moyenne de 6 parties :
 
@@ -210,7 +215,7 @@ Berlin, 10 minutes, 57 hommes tous détaillés, moyenne de 6 parties :
 | `wr` | 11,3 sur 28 | 10,0 sur 29 | 0,16 / 8,8 ms |
 | `simple` | 1,7 sur 28 | 13,8 sur 29 | 0,19 / 4,2 ms |
 
-Pas encore branchés dans le `coeur` : `explosif` (les armes du jeu éclatent à l'impact, sans délai), le nettoyage de pièce (les bâtiments sont des blocs pleins), la relève, les bataillons, les ordres donnés par le joueur et les civils.
+Pas encore branchés dans le `coeur` : `explosif` (les armes du jeu éclatent à l'impact, sans délai), le nettoyage de pièce (les bâtiments sont des blocs pleins), la relève, les bataillons et les civils.
 
 ### Ce qui vient des jeux
 

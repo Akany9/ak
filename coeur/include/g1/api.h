@@ -21,6 +21,7 @@ extern "C" {
 #define G1_STRIDE_FACTION 24    /* tresor dette masse inflation taux prixIndice moral stabilite risque pib recettes depenses
                                    sanctions fmi unites effectifs stocks[6] couleur structures */
 #define G1_STRIDE_ROUTE 5       /* x0 z0 x1 z1 coupee */
+#define G1_STRIDE_ESCOUADE 18   /* id x y z chef ordre etat cibleX cibleZ vivants effectif moral contact commandable detaillee discrete distance arme */
 #define G1_TAILLE_ETAT 40       /* voir g1_etat() */
 
 G1_API void* g1_alloc(int n);
@@ -44,6 +45,15 @@ G1_API void g1_budget(int faction, int poste, float part);
 G1_API int g1_terraformer(int outil, float x, float z, float rayon, float force, int dev);   /* x, z : repère local */
 G1_API void g1_reponse_diplomatique(int de, int vers, int accord, const char* texte);
 G1_API int g1_heightmap16(const void* pixels, int cote, float altMin, float altMax);
+
+/* escouades de la faction du joueur. ordre : 0 aucun (objectif de l'état-major), 1 tenir, 2 fixer par le feu, 3 déborder par la gauche,
+   4 par la droite, 5 avancer, 6 se replier, 8 me suivre ; donné : 0 rend l'escouade à l'état-major. etat : 0 aucun, 1 en transmission,
+   2 en cours, 3 en place, 4 rompu, 5 sans réponse. Point facultatif (repère local) sauf pour avancer ; sans lui : tenir sur place, se replier
+   vers l'avant-poste le plus proche, fixer ou déborder l'ennemi signalé. Le Commandant joint toutes ses escouades (radio, 0,3 à 0,8 s ; de vive
+   voix à moins de 15 m), l'Agent celles à portée de voix. Renvoie 0 si l'ordre est refusé (événement « refus »). */
+G1_API int g1_escouades_count(void); G1_API const float* g1_escouades(void);
+G1_API int g1_ordre(int escouade, int ordre, int discret, int avecPoint, float x, float z);
+G1_API const float* g1_point_vise(void);       /* x, z (repère local), 1 si la caméra montre quelque chose */
 
 /* terrain */
 G1_API int g1_terrain_n(void);                 /* n cellules par côté ; (n+1)² hauteurs */

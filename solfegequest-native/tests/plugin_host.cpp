@@ -8,6 +8,10 @@
 
 #include "plugin_host.hpp"
 
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
+
 using namespace sq::plug;
 
 static double rms(const std::vector<float>& v) {
@@ -16,7 +20,7 @@ static double rms(const std::vector<float>& v) {
     return std::sqrt(s / double(v.size()));
 }
 
-static void check(const std::string& path, Format fmt) {
+static void check(const std::string& path, Format fmt, const std::string& binary) {
     std::printf("== %s\n", path.c_str());
     std::string err;
     auto infos = probe(path, &err);
@@ -47,6 +51,31 @@ static void check(const std::string& path, Format fmt) {
     // silence sans note
     inst->process(nullptr, 0, L.data(), R.data(), N);
     assert(rms(L) < 1e-6);
+#ifndef _WIN32
+    // transport : tempo, position, lecture et signature du projet transmis au plug-in
+    if (void* h = dlopen(binary.c_str(), RTLD_NOW | RTLD_NOLOAD)) {
+        auto* got = static_cast<double*>(dlsym(h, "sq_test_transport"));
+        assert(got);
+        Transport tp;
+        tp.tempo = 93;
+        tp.num = 3;
+        tp.playing = true;
+        tp.beat = 13.5;
+        tp.bar = 4;
+        tp.barStart = 12;
+        inst->process(nullptr, 0, L.data(), R.data(), N, false, &tp);
+        std::printf("transport reçu : %.1f bpm, noire %.2f, lecture %d, %d temps\n", got[0], got[1], int(got[2]), int(got[3]));
+        assert(std::fabs(got[0] - 93) < 1e-9 && std::fabs(got[1] - 13.5) < 1e-6 && got[2] == 1 && got[3] == 3);
+        inst->process(nullptr, 0, L.data(), R.data(), N);   // sans transport : arrêté, 120 bpm
+        assert(got[2] == 0 && std::fabs(got[0] - 120) < 1e-9);
+        dlclose(h);
+    } else {
+        std::printf("binaire introuvable pour le transport : %s\n", binary.c_str());
+        assert(false);
+    }
+#else
+    (void)binary;
+#endif
     // la 440 Hz, vélocité 100
     Ev on{10, 0x90, 69, 100};
     inst->process(&on, 1, L.data(), R.data(), N);
@@ -124,8 +153,12 @@ int main() {
     assert(b64({}) == "");
     assert(b64({'M', 'a', 'n'}) == "TWFu");
     assert(unb64("TWE=") == std::vector<uint8_t>({'M', 'a'}));
-    check(SQ_TEST_CLAP, Format::Clap);
-    check(SQ_TEST_VST3, Format::Vst3);
+    check(SQ_TEST_CLAP, Format::Clap, SQ_TEST_CLAP);
+#ifdef _WIN32
+    check(SQ_TEST_VST3, Format::Vst3, "");
+#else
+    check(SQ_TEST_VST3, Format::Vst3, std::string(SQ_TEST_VST3) + "/Contents/x86_64-linux/sq_test_sine.so");
+#endif
     // dossier de recherche : les deux fichiers de test sont trouvés
     auto files = listFiles({SQ_TEST_PLUGDIR});
     std::printf("fichiers trouvés : %zu\n", files.size());

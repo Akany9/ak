@@ -212,8 +212,21 @@ void noteOff(Synth* s, int key) {
     for (auto& v : s->v) if (v.key == key && !v.rel) v.rel = true;
 }
 
+}  // namespace
+// dernier transport reçu (lu par le test de l'hôte) : tempo, position en noires, lecture, numérateur
+extern "C" {
+CLAP_EXPORT double sq_test_transport[4] = {0, 0, 0, 0};
+}
+namespace {
+
 clap_process_status process(const clap_plugin* p, const clap_process* pr) {
     Synth* s = S(p);
+    if (const clap_event_transport* t = pr->transport) {
+        sq_test_transport[0] = t->tempo;
+        sq_test_transport[1] = double(t->song_pos_beats) / double(CLAP_BEATTIME_FACTOR);
+        sq_test_transport[2] = (t->flags & CLAP_TRANSPORT_IS_PLAYING) ? 1 : 0;
+        sq_test_transport[3] = t->tsig_num;
+    }
     float* L = pr->audio_outputs[0].data32[0];
     float* R = pr->audio_outputs[0].data32[1];
     const clap_input_events* in = pr->in_events;

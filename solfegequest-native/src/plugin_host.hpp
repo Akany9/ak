@@ -49,6 +49,18 @@ struct Param {
 // Événement MIDI court daté (trame dans le bloc courant)
 struct Ev { uint32_t at; uint8_t st, d1, d2; };
 
+// transport du projet au début du bloc (tempo, mesure, position) : arpèges, séquences et effets synchronisés
+struct Transport {
+    double tempo = 120;            // noires par minute
+    int num = 4, den = 4;          // signature
+    bool playing = false;
+    double beat = 0;               // position en noires
+    double barStart = 0;           // début de la mesure courante, en noires
+    int bar = 0;                   // numéro de mesure (0 au début)
+    bool loop = false;
+    double loopS = 0, loopE = 0;   // boucle, en noires
+};
+
 class Instance {
 public:
     virtual ~Instance() = default;
@@ -78,7 +90,8 @@ public:
     bool takeEditorClosed() { return guiClosed_.exchange(false); }
 
     // ---- fil audio : L, R remis à zéro puis remplis (instrument) ou traités sur place (effet)
-    void process(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline = false);
+    void process(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline = false,
+                 const Transport* tp = nullptr);
     bool active() const { return active_.load(std::memory_order_acquire); }
     // Rendu hors temps réel (export) : le fil temps réel rend du silence tant que l'export tient le plug-in,
     // et l'export appelle process(..., offline = true).
@@ -90,7 +103,8 @@ public:
 
 protected:
     friend std::unique_ptr<Instance> load(const Info& i, std::string* err);
-    virtual void doProcess(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline) = 0;
+    virtual void doProcess(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline,
+                           const Transport& tp) = 0;
     virtual void editParam(uint32_t /*id*/, double /*v*/) {}         // fil principal : contrôleur (VST3)
     void requestResize(int w, int h) { reqW_ = w; reqH_ = h; reqResize_ = true; }
     // modifications de paramètres en attente pour le fil audio

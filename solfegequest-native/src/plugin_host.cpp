@@ -316,7 +316,7 @@ void Instance::beginExclusive() {
 }
 void Instance::endExclusive() { excl_.store(false); }
 
-void Instance::process(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline) {
+void Instance::process(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline, const Transport* tp) {
     inProcess_.fetch_add(1);
     if (!active_.load() || excl_.load() != offline) {
         inProcess_.fetch_sub(1);
@@ -325,7 +325,8 @@ void Instance::process(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t 
         return;
     }
     tAudioThread = true;
-    doProcess(ev, nev, L, R, frames, offline);
+    static const Transport kStopped{};
+    doProcess(ev, nev, L, R, frames, offline, tp ? *tp : kStopped);
     blocks.fetch_add(1, std::memory_order_relaxed);
     inProcess_.fetch_sub(1);
 }
@@ -377,6 +378,7 @@ struct ClapInst final : Instance {
     const clap_plugin_timer_support* xtimer = nullptr;
     const clap_plugin_posix_fd_support* xfd = nullptr;
     bool activated = false, started = false, midiDialect = false;
+    int64_t steady = 0;   // trames traitées depuis l'activation (steady_time)
     std::atomic<bool> wantCallback{false}, wantRestart{false}, wantFlush{false};
     double rate = 44100;
     uint32_t maxFrames = 0;
@@ -709,7 +711,7 @@ struct ClapInst final : Instance {
         e.value = c.v;
     }
 
-    void doProcess(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline) override {
+    void doProcess(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline, const Transport& tp) override {
         if (!started) { started = p->start_processing(p); if (!started) { std::memset(L, 0, frames * 4); std::memset(R, 0, frames * 4); return; } }
         nevs = 0;
         PChange c;
@@ -746,9 +748,28 @@ struct ClapInst final : Instance {
                 else std::memset(d, 0, frames * 4);
             }
         clap_process pr{};
-        pr.steady_time = -1;
+        pr.steady_time = steady;
+        steady += frames;
         pr.frames_count = frames;
-        pr.transport = nullptr;
+        auto bt = [](double b) { return clap_beattime(std::llround(b * double(CLAP_BEATTIME_FACTOR))); };
+        auto sec = [&](double b) { return clap_sectime(std::llround(b * 60.0 / tp.tempo * double(CLAP_SECTIME_FACTOR))); };
+        clap_event_transport tr{};
+        tr.header = {sizeof(clap_event_transport), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_TRANSPORT, 0};
+        tr.flags = CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_HAS_BEATS_TIMELINE | CLAP_TRANSPORT_HAS_SECONDS_TIMELINE |
+                   CLAP_TRANSPORT_HAS_TIME_SIGNATURE | (tp.playing ? CLAP_TRANSPORT_IS_PLAYING : 0) |
+                   (tp.loop ? CLAP_TRANSPORT_IS_LOOP_ACTIVE : 0);
+        tr.song_pos_beats = bt(tp.beat);
+        tr.song_pos_seconds = sec(tp.beat);
+        tr.tempo = tp.tempo;
+        tr.loop_start_beats = bt(tp.loopS);
+        tr.loop_end_beats = bt(tp.loopE);
+        tr.loop_start_seconds = sec(tp.loopS);
+        tr.loop_end_seconds = sec(tp.loopE);
+        tr.bar_start = bt(tp.barStart);
+        tr.bar_number = tp.bar;
+        tr.tsig_num = uint16_t(tp.num);
+        tr.tsig_denom = uint16_t(tp.den);
+        pr.transport = &tr;
         pr.audio_inputs = inB.data();
         pr.audio_inputs_count = uint32_t(inB.size());
         pr.audio_outputs = outB.data();
@@ -1098,6 +1119,7 @@ struct Vst3Inst final : Instance {
     std::vector<Steinberg_Vst_AudioBusBuffers> inB, outB;
     EventList evIn{}, evOut{};
     ParamChanges pcIn{}, pcOut{};
+    int64_t cont = 0;     // trames traitées (continousTimeSamples)
     Steinberg_Vst_ProcessContext ctx{};
 
     bool init(const Info& i) {
@@ -1420,7 +1442,7 @@ struct Vst3Inst final : Instance {
             });
     }
 
-    void doProcess(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline) override {
+    void doProcess(const Ev* ev, uint32_t nev, float* L, float* R, uint32_t frames, bool offline, const Transport& tp) override {
         evIn.n = 0;
         evOut.n = 0;
         pcIn.n = 0;
@@ -1473,10 +1495,23 @@ struct Vst3Inst final : Instance {
         for (auto& o : outB) o.silenceFlags = 0;
         ctx = Steinberg_Vst_ProcessContext{};
         ctx.sampleRate = rate;
-        ctx.tempo = 120;
-        ctx.timeSigNumerator = 4;
-        ctx.timeSigDenominator = 4;
-        ctx.state = Steinberg_Vst_ProcessContext_StatesAndFlags_kTempoValid | Steinberg_Vst_ProcessContext_StatesAndFlags_kTimeSigValid;
+        ctx.tempo = tp.tempo;
+        ctx.timeSigNumerator = tp.num;
+        ctx.timeSigDenominator = tp.den;
+        ctx.projectTimeMusic = tp.beat;
+        ctx.projectTimeSamples = Steinberg_Vst_TSamples(std::llround(tp.beat * 60.0 / tp.tempo * rate));
+        ctx.barPositionMusic = tp.barStart;
+        ctx.cycleStartMusic = tp.loopS;
+        ctx.cycleEndMusic = tp.loopE;
+        ctx.continousTimeSamples = Steinberg_Vst_TSamples(cont);
+        cont += frames;
+        ctx.state = Steinberg_Vst_ProcessContext_StatesAndFlags_kTempoValid | Steinberg_Vst_ProcessContext_StatesAndFlags_kTimeSigValid |
+                    Steinberg_Vst_ProcessContext_StatesAndFlags_kProjectTimeMusicValid |
+                    Steinberg_Vst_ProcessContext_StatesAndFlags_kBarPositionValid |
+                    Steinberg_Vst_ProcessContext_StatesAndFlags_kCycleValid |
+                    Steinberg_Vst_ProcessContext_StatesAndFlags_kContTimeValid |
+                    (tp.playing ? Steinberg_Vst_ProcessContext_StatesAndFlags_kPlaying : 0) |
+                    (tp.loop ? Steinberg_Vst_ProcessContext_StatesAndFlags_kCycleActive : 0);
         Steinberg_Vst_ProcessData pd{};
         pd.processMode = offline ? Steinberg_Vst_ProcessModes_kOffline : Steinberg_Vst_ProcessModes_kRealtime;
         pd.symbolicSampleSize = Steinberg_Vst_SymbolicSampleSizes_kSample32;

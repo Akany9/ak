@@ -9,9 +9,11 @@
 #include "../../third_party/vst3_c_api/vst3_c_api.h"
 
 #ifdef _WIN32
-#define EXPORT extern "C" __declspec(dllexport)
+#define TEST_EXPORT_VAR __declspec(dllexport)
+#define EXPORT extern "C" TEST_EXPORT_VAR
 #else
-#define EXPORT extern "C" __attribute__((visibility("default")))
+#define TEST_EXPORT_VAR __attribute__((visibility("default")))
+#define EXPORT extern "C" TEST_EXPORT_VAR
 #endif
 
 namespace {
@@ -89,6 +91,12 @@ Steinberg_Vst_IComponentVtbl gComp = {
     },
 };
 
+// dernier transport reçu (lu par le test de l'hôte) : tempo, position en noires, lecture, numérateur
+}  // namespace
+extern "C" {
+TEST_EXPORT_VAR double sq_test_transport[4] = {0, 0, 0, 0};
+}
+namespace {
 // ---- processeur
 void noteOn(Plug* p, int key, float vel) {
     Voice* best = &p->v[0];
@@ -112,6 +120,12 @@ Steinberg_Vst_IAudioProcessorVtbl gProc = {
     [](void*, Steinberg_TBool) -> tresult { return Steinberg_kResultOk; },
     [](void* t, Steinberg_Vst_ProcessData* d) -> tresult {
         Plug* p = fromProc(t);
+        if (auto* c = d->processContext) {
+            sq_test_transport[0] = c->tempo;
+            sq_test_transport[1] = c->projectTimeMusic;
+            sq_test_transport[2] = (c->state & Steinberg_Vst_ProcessContext_StatesAndFlags_kPlaying) ? 1 : 0;
+            sq_test_transport[3] = c->timeSigNumerator;
+        }
         if (auto* pc = d->inputParameterChanges) {
             for (Steinberg_int32 i = 0, n = pc->lpVtbl->getParameterCount(pc); i < n; ++i) {
                 auto* q = pc->lpVtbl->getParameterData(pc, i);

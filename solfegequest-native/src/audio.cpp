@@ -300,7 +300,7 @@ void Audio::plugMidi(int track, uint8_t st, uint8_t d1, uint8_t d2, uint32_t del
     (*prt_)[size_t(track)].push(int64_t(delay), st, d1, d2);
 }
 
-void Audio::renderPlugins(const Snapshot* s, float* out, uint32_t frames, float* tl) {
+void Audio::renderPlugins(const Snapshot* s, float* out, uint32_t frames, float* tl, const plug::Transport& tp) {
     if (!prt_ || !s) return;
     int nTr = std::min<int>(int(s->tracks.size()), kMaxTracks);
     for (int t = 0; t < nTr; ++t) {
@@ -324,7 +324,7 @@ void Audio::renderPlugins(const Snapshot* s, float* out, uint32_t frames, float*
             else { P.q[keep] = e; P.q[keep].at -= frames; ++keep; }
         }
         P.n = keep;
-        inst->process(P.blk.data(), nb, P.L.data(), P.R.data(), frames, offline_);
+        inst->process(P.blk.data(), nb, P.L.data(), P.R.data(), frames, offline_, &tp);
         float* dst = tr.bus ? tbuf_.data() + size_t(t) * kMaxFrames * 2 : out;
         float peak = 0;
         for (uint32_t i = 0; i < frames; ++i) {
@@ -1467,6 +1467,21 @@ void Audio::render(float* out, uint32_t frames) {
 
     double sk = seekTo_.exchange(-1);
     if (sk >= 0) pos_ = sk;
+    // transport pour les plug-ins : état au début du bloc
+    plug::Transport ptp;
+    if (s) {
+        ptp.tempo = std::max(1.0, s->bpm);
+        double bar = s->bar > 0 ? s->bar : 4;                  // longueur de mesure en noires
+        if (std::fabs(bar - std::round(bar)) < 1e-6) { ptp.num = int(std::lround(bar)); ptp.den = 4; }
+        else { ptp.num = int(std::lround(bar * 2)); ptp.den = 8; }
+        ptp.playing = playing_.load();
+        ptp.beat = pos_.load();
+        ptp.bar = int(std::floor(ptp.beat / bar + 1e-9));
+        ptp.barStart = ptp.bar * bar;
+        ptp.loop = s->loopOn;
+        ptp.loopS = s->loopS;
+        ptp.loopE = s->loopE;
+    }
 
     // séquenceur (segments : position en noires au début de chaque morceau de trames, pour les prises audio)
     struct Seg { uint32_t f0, n; double p0; };
@@ -1631,7 +1646,7 @@ void Audio::render(float* out, uint32_t frames) {
     // banques .sqbank
     renderBanks(s, out, frames, tl, [](void* c, int t) { return static_cast<Audio*>(c)->tbuf_.data() + size_t(t) * kMaxFrames * 2; }, this);
     // plug-ins
-    renderPlugins(s, out, frames, tl);
+    renderPlugins(s, out, frames, tl, ptp);
 
     // prises audio (régions enregistrées)
     if (s && nseg) {

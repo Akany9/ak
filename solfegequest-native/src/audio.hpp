@@ -19,7 +19,7 @@
 #include "core/strip.hpp"
 
 namespace audio::engine { class PolyphonicSampler; }
-namespace sq::plug { class Instance; }
+namespace sq::plug { class Instance; struct Transport; }
 
 namespace sq {
 
@@ -229,7 +229,7 @@ private:
     bool offline_ = false;   // instance de rendu hors temps réel (export)
     void plugNote(int track, int midi, int vel, uint32_t delay, int64_t holdFrames);
     void plugMidi(int track, uint8_t st, uint8_t d1, uint8_t d2, uint32_t delay);
-    void renderPlugins(const Snapshot* s, float* out, uint32_t frames, float* tl);
+    void renderPlugins(const Snapshot* s, float* out, uint32_t frames, float* tl, const plug::Transport& tp);
 
     struct BankRt;                       // échantillonneurs par piste (voice_engine.hpp)
     std::unique_ptr<BankRt> brt_;

@@ -1,3 +1,5 @@
+#include <fstream>
+#include <filesystem>
 // Tests de l'hôte de plug-ins : sonde, chargement, notes, paramètres, état, fil audio concurrent.
 // Les plug-ins de test (tests/plugins) sont construits à côté : SQ_TEST_CLAP, SQ_TEST_VST3.
 #include <cassert>
@@ -149,6 +151,57 @@ static void check(const std::string& path, Format fmt, const std::string& binary
 }
 
 // instruments et effets intégrés : clé, chargement, son, silence après relâchement, état, valeurs finies
+// Analyse sans chargement (moduleinfo.json), architecture des binaires, erreurs de chargement expliquées
+static void checkScanHelpers() {
+    namespace fs = std::filesystem;
+    fs::path root = fs::temp_directory_path() / "sq_mi_test";
+    fs::remove_all(root);
+    fs::path b = root / "Kontakt Test.vst3";
+    fs::create_directories(b / "Contents" / "Resources");
+    {
+        std::ofstream f(b / "Contents" / "Resources" / "moduleinfo.json");
+        f << "{\n  // JSON5 : commentaires et virgules finales\n  \"Name\": \"Kontakt Test\",\n  \"Version\": \"7.10.1\",\n"
+             "  \"Factory Info\": { \"Vendor\": \"Native Instruments\", },\n"
+             "  \"Classes\": [\n    { \"CID\": \"5653544e694b3762b4fc8dd0a7b4a3c1\", \"Category\": \"Audio Module Class\",\n"
+             "      \"Name\": \"Kontakt 7\", \"Sub Categories\": [\"Instrument\", \"Sampler\",], /* fin */ },\n"
+             "    { \"CID\": \"00000000000000000000000000000001\", \"Category\": \"Component Controller Class\", \"Name\": \"x\" },\n  ],\n}\n";
+    }
+    std::string err;
+    auto mi = probeModuleInfo(b.string(), &err);
+    if (mi.size() != 1) { std::fprintf(stderr, "moduleinfo : %zu classe(s), %s\n", mi.size(), err.c_str()); std::exit(1); }
+    const auto& k = mi[0];
+    assert(k.name == "Kontakt 7" && k.vendor == "Native Instruments" && k.version == "7.10.1" && k.instrument);
+    assert(k.category == "Instrument|Sampler" && k.id.size() == 32 && k.fmt == Format::Vst3);
+#ifndef _WIN32
+    assert(k.id == "5653544E694B3762B4FC8DD0A7B4A3C1");
+#endif
+    auto pr = probe(b.string(), &err);   // probe passe par moduleinfo.json : aucun binaire n'est chargé
+    assert(pr.size() == 1 && pr[0].name == "Kontakt 7");
+    // en-têtes : PE 32 bits, PE 64 bits, ELF 64 bits, fichier quelconque
+    auto pe = [&](const char* name, uint16_t machine) {
+        std::vector<unsigned char> h(0x100, 0);
+        h[0] = 'M'; h[1] = 'Z'; h[0x3C] = 0x80;
+        h[0x80] = 'P'; h[0x81] = 'E'; h[0x84] = uint8_t(machine & 0xFF); h[0x85] = uint8_t(machine >> 8);
+        std::ofstream f(root / name, std::ios::binary);
+        f.write(reinterpret_cast<const char*>(h.data()), std::streamsize(h.size()));
+        return (root / name).string();
+    };
+    assert(binaryBits(pe("a32.dll", 0x14C)) == 32);
+    assert(binaryBits(pe("a64.dll", 0x8664)) == 64);
+    {
+        std::ofstream f(root / "x.txt");
+        f << "pas un binaire, mais un texte assez long pour l'en-tete ............................................";
+    }
+    assert(binaryBits((root / "x.txt").string()) == 0);
+#ifndef _WIN32
+    assert(binaryBits("/proc/self/exe") == int(sizeof(void*) * 8));
+#endif
+    assert(loadErrorText(126).find("Visual C++") != std::string::npos);
+    assert(loadErrorText(193).find("64 bits") != std::string::npos);
+    fs::remove_all(root);
+    std::printf("analyse : moduleinfo.json (JSON5), architecture des binaires, erreurs expliquées : ok\n");
+}
+
 static void checkBuiltins() {
     auto all = builtin::list();
     assert(all.size() >= 9);
@@ -207,6 +260,7 @@ static void checkBuiltins() {
 }
 
 int main() {
+    checkScanHelpers();
     checkBuiltins();
     assert(isPluginKey("plug:clap|x|/a/b.clap"));
     assert(!isPluginKey("grand"));

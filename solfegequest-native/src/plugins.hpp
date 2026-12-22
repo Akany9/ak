@@ -29,7 +29,8 @@ void testAction(App& a, const std::string& k, const std::string& v);   // SQ_TES
 
 void insertsPanel(App& a, const Track& t);                      // effets de la piste (10 emplacements, façon console FL)
 void windows(App& a);                                           // fenêtres ImGui : réglages des plug-ins intégrés, gestionnaire
-void openManager();                                             // Gestionnaire de plug-ins (dossiers, chemins, analyse, .exe)
+void openManager();
+bool wantResync();                                              // un chargement attend l'image suivante (écran d'attente)                                             // Gestionnaire de plug-ins (dossiers, chemins, analyse, .exe)
 int insertCount(const Track& t);                                // emplacements occupés
 
 // ---- tout fil (sous verrou) : instance d'une piste, lue par Audio::update

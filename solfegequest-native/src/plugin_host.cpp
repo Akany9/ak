@@ -3,6 +3,8 @@
 #include "builtin_plugins.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <fstream>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +18,7 @@
 
 #include "../third_party/clap/clap/clap.h"
 #include "../third_party/vst3_c_api/vst3_c_api.h"
+#include "../third_party/json.hpp"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -117,6 +120,101 @@ std::map<std::string, std::shared_ptr<Lib>>& libs() {
     return m;
 }
 
+}  // namespace
+
+std::string loadErrorText(unsigned long code) {
+    switch (code) {
+        case 126: return "une bibliothèque dont dépend le plug-in est absente (erreur 126) : réinstallez-le, "
+                         "ou installez les « Microsoft Visual C++ Redistributable » x64";
+        case 127: return "point d'entrée manquant (erreur 127) : plug-in incomplet ou trop ancien pour ce système";
+        case 193: return "ce fichier n'est pas un plug-in Windows 64 bits valide (erreur 193)";
+        case 5: return "accès refusé (erreur 5) : antivirus ou droits insuffisants sur le dossier";
+        case 1114: return "le plug-in a échoué à son initialisation (erreur 1114) : relancez son installateur";
+        case 2: case 3: return "fichier introuvable (erreur " + std::to_string(code) + ") : le plug-in a été déplacé ou désinstallé";
+        default: return "impossible d'ouvrir la bibliothèque (erreur " + std::to_string(code) + ")";
+    }
+}
+
+int binaryBits(const std::string& file) {
+    std::ifstream f(u8path(file), std::ios::binary);
+    unsigned char h[0x40] = {};
+    if (!f.read(reinterpret_cast<char*>(h), sizeof h)) return 0;
+    if (h[0] == 0x7F && h[1] == 'E' && h[2] == 'L' && h[3] == 'F') return h[4] == 2 ? 64 : h[4] == 1 ? 32 : 0;
+    if (h[0] != 'M' || h[1] != 'Z') return 0;
+    uint32_t pe = uint32_t(h[0x3C]) | uint32_t(h[0x3D]) << 8 | uint32_t(h[0x3E]) << 16 | uint32_t(h[0x3F]) << 24;
+    unsigned char p[6] = {};
+    f.seekg(pe);
+    if (!f.read(reinterpret_cast<char*>(p), sizeof p) || p[0] != 'P' || p[1] != 'E' || p[2] || p[3]) return 0;
+    uint16_t m = uint16_t(p[4] | p[5] << 8);
+    return m == 0x8664 || m == 0xAA64 ? 64 : m == 0x14C ? 32 : 0;
+}
+
+// moduleinfo.json (JSON5 : commentaires et virgules finales tolérés) → classes, sans charger le binaire
+std::vector<Info> probeModuleInfo(const std::string& bundle, std::string* err) {
+    std::vector<Info> out;
+    std::ifstream f(u8path(bundle) / "Contents" / "Resources" / "moduleinfo.json", std::ios::binary);
+    if (!f) return out;
+    std::string t((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    std::string c;   // nettoyage : commentaires, virgules finales
+    c.reserve(t.size());
+    bool str = false;
+    for (size_t i = 0; i < t.size(); ++i) {
+        char ch = t[i];
+        if (str) {
+            c += ch;
+            if (ch == '\\' && i + 1 < t.size()) c += t[++i];
+            else if (ch == '"') str = false;
+            continue;
+        }
+        if (ch == '"') { str = true; c += ch; continue; }
+        if (ch == '/' && i + 1 < t.size() && t[i + 1] == '/') { while (i < t.size() && t[i] != '\n') ++i; continue; }
+        if (ch == '/' && i + 1 < t.size() && t[i + 1] == '*') { i += 2; while (i + 1 < t.size() && !(t[i] == '*' && t[i + 1] == '/')) ++i; ++i; continue; }
+        if (ch == '}' || ch == ']') {
+            size_t k = c.size();
+            while (k > 0 && std::isspace(static_cast<unsigned char>(c[k - 1]))) --k;
+            if (k > 0 && c[k - 1] == ',') c.erase(k - 1, 1);
+        }
+        c += ch;
+    }
+    try {
+        auto j = nlohmann::json::parse(c);
+        std::string vendor = j.contains("Factory Info") ? j["Factory Info"].value("Vendor", std::string()) : std::string();
+        for (auto& k : j.value("Classes", nlohmann::json::array())) {
+            if (k.value("Category", std::string()) != "Audio Module Class") continue;
+            std::string cid = k.value("CID", std::string());
+            if (cid.size() != 32) continue;
+#ifdef _WIN32
+            // Windows (GUID compatible COM) : les 3 premiers champs sont écrits en entiers, octets inversés en mémoire
+            auto sw = [&](size_t a, size_t n) {
+                for (size_t x = 0; x < n / 2; ++x) {
+                    std::swap(cid[a + 2 * x], cid[a + 2 * (n - 1 - x)]);
+                    std::swap(cid[a + 2 * x + 1], cid[a + 2 * (n - 1 - x) + 1]);
+                }
+            };
+            sw(0, 4); sw(8, 2); sw(12, 2);
+#endif
+            Info x;
+            x.fmt = Format::Vst3;
+            x.path = bundle;
+            x.id = cid;
+            for (auto& ch : x.id) ch = char(std::toupper(static_cast<unsigned char>(ch)));
+            x.name = k.value("Name", std::string());
+            x.vendor = k.value("Vendor", vendor);
+            x.version = k.value("Version", j.value("Version", std::string()));
+            for (auto& sc : k.value("Sub Categories", nlohmann::json::array()))
+                if (sc.is_string()) x.category += (x.category.empty() ? "" : "|") + sc.get<std::string>();
+            x.instrument = x.category.find("Instrument") != std::string::npos;
+            out.push_back(x);
+        }
+    } catch (const std::exception& e) {
+        if (err) *err = std::string("moduleinfo.json illisible : ") + e.what();
+        out.clear();
+    }
+    return out;
+}
+
+namespace {
+
 std::shared_ptr<Lib> openLib(const std::string& file, std::string* err) {
     std::lock_guard<std::mutex> l(gLibMu);
     auto& m = libs();
@@ -127,7 +225,7 @@ std::shared_ptr<Lib> openLib(const std::string& file, std::string* err) {
     std::wstring w = u8path(file).wstring();
     L->h = LoadLibraryExW(w.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!L->h) {
-        if (err) *err = "impossible d'ouvrir la bibliothèque (erreur " + std::to_string(GetLastError()) + ")";
+        if (err) *err = loadErrorText(GetLastError());
         return nullptr;
     }
 #else
@@ -810,6 +908,22 @@ std::shared_ptr<Vst3Module> vst3Module(const std::string& path, std::string* err
     std::lock_guard<std::mutex> l(mu);
     if (auto it = mods.find(path); it != mods.end()) return it->second;
     std::string bin = vst3Binary(path);
+    {
+        std::error_code ec;
+        if (!fs::exists(u8path(bin), ec)) {
+            if (err) *err = "binaire absent du paquet pour ce système (" + pathStr(u8path(bin).parent_path().filename()) +
+                            ") : plug-in incomplet ou prévu pour un autre système — réinstallez-le";
+            return nullptr;
+        }
+    }
+    {   // architecture vérifiée avant le chargement : message clair plutôt qu'un code d'erreur système
+        int bits = binaryBits(bin), mine = int(sizeof(void*) * 8);
+        if (bits && bits != mine) {
+            if (err) *err = "plug-in " + std::to_string(bits) + " bits : Music Learning est en " + std::to_string(mine) +
+                            " bits — installez la version " + std::to_string(mine) + " bits du plug-in";
+            return nullptr;
+        }
+    }
     auto L = openLib(bin, err);
     if (!L) return nullptr;
 #ifdef _WIN32
@@ -1143,18 +1257,24 @@ struct Vst3Inst final : Instance {
             V3(f3, setHostContext, reinterpret_cast<Steinberg_FUnknown*>(&hostApp));
             V3(f3, release);
         }
+        // classe à créer : identifiant exact, sinon même nom (catalogue lu dans moduleinfo.json ou plug-in mis à jour),
+        // sinon premier « Audio Module Class »
         char cid[16];
-        if (!unhex16(i.id, cid)) {   // pas de classe : premier « Audio Module Class »
-            int32_t n = V3(f, countClasses);
-            bool found = false;
-            for (int32_t k = 0; k < n && !found; ++k) {
-                Steinberg_PClassInfo ci{};
-                if (V3(f, getClassInfo, k, &ci) == Steinberg_kResultOk && !std::strcmp(ci.category, "Audio Module Class")) {
-                    std::memcpy(cid, ci.cid, 16);
-                    found = true;
-                }
-            }
-            if (!found) { err_ = "aucune classe audio dans le module"; return false; }
+        bool want = unhex16(i.id, cid), exact = false;
+        int byName = -1, first = -1;
+        Steinberg_PClassInfo cls[64];
+        int32_t n = std::min<int32_t>(V3(f, countClasses), 64);
+        for (int32_t k = 0; k < n; ++k) {
+            cls[k] = Steinberg_PClassInfo{};
+            if (V3(f, getClassInfo, k, &cls[k]) != Steinberg_kResultOk || std::strcmp(cls[k].category, "Audio Module Class")) continue;
+            if (first < 0) first = k;
+            if (want && !std::memcmp(cls[k].cid, cid, 16)) exact = true;
+            if (byName < 0 && !i.name.empty() && i.name == cls[k].name) byName = k;
+        }
+        if (!exact) {
+            int k = byName >= 0 ? byName : first;
+            if (k < 0) { err_ = "aucune classe audio dans le module"; return false; }
+            std::memcpy(cid, cls[k].cid, 16);
             info_.id = hex16(cid);
         }
         if (V3(f, createInstance, cid, Steinberg_Vst_IComponent_iid, reinterpret_cast<void**>(&comp)) != Steinberg_kResultOk || !comp) {
@@ -1680,6 +1800,9 @@ std::vector<Info> probe(const std::string& path, std::string* err) {
         return out;
     }
     if (endsWithI(path, ".vst3")) {
+        // paquet récent : classes décrites dans moduleinfo.json, lues sans exécuter le plug-in
+        // (analyse instantanée et sans risque, même pour les gros instruments comme Kontakt)
+        if (auto mi = probeModuleInfo(path, nullptr); !mi.empty()) return mi;
         auto m = vst3Module(path, err);
         if (!m) return out;
         Steinberg_IPluginFactory* f = m->f;

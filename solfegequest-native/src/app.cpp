@@ -167,7 +167,7 @@ void App::addTrack(const std::string& inst, const std::string& name) {
 void App::syncAudio() {
     midiPlayerTick();
     plugins::idle(*this);
-    if (doc.version != audioVersion_) {
+    if (doc.version != audioVersion_ || plugins::wantResync()) {
         montage_ui::syncLinked(*this);   // motifs liés : les autres instances suivent la région modifiée
         plugins::sync(doc.P);   // instances des plug-ins avant l'instantané audio
         audio().update(doc.P);

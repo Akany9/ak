@@ -38,6 +38,10 @@ std::vector<std::string> standardDirs();
 std::vector<std::string> listFiles(const std::vector<std::string>& dirs);
 // Ouvre le fichier et énumère ses classes (instruments et effets). err : raison en cas d'échec.
 std::vector<Info> probe(const std::string& path, std::string* err);
+// Classes d'un paquet .vst3 lues dans Contents/Resources/moduleinfo.json (SDK ≥ 3.7.5), sans charger le binaire ; vide si absent.
+std::vector<Info> probeModuleInfo(const std::string& bundle, std::string* err);
+int binaryBits(const std::string& file);          // 64, 32 ou 0 (inconnu) d'après l'en-tête PE / ELF
+std::string loadErrorText(unsigned long code);    // erreur de LoadLibrary expliquée (Windows)
 
 struct Param {
     uint32_t id = 0;

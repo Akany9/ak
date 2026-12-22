@@ -8,10 +8,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwctype>
 #include <filesystem>
 #include <map>
 #include <mutex>
 #include <set>
+#include <utility>
 
 #include "app.hpp"
 #include "audio.hpp"
@@ -30,6 +32,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <shellapi.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -51,6 +54,9 @@ std::mutex gMu;                                         // gSlots : lu par Audio
 std::map<std::string, Slot> gSlots;                     // id de piste → instance
 std::vector<std::shared_ptr<plug::Instance>> gGrave;    // instances retirées, détruites quand plus personne ne les tient
 std::map<std::string, std::string> gFailed;             // « piste\nclé » → erreur (pas de nouvel essai à chaque image)
+std::string gLoading;                                   // plug-in en cours de chargement (écran d'attente)
+std::set<std::string> gAnnounced;                       // chargements annoncés (l'écran d'attente a été affiché)
+bool gResync = false;                                   // relancer sync() à l'image suivante
 std::string gOpenAfter;                                 // piste dont l'interface s'ouvre dès que l'instance existe
 bool gKeyHook = false;
 
@@ -161,9 +167,92 @@ void probeOne(const std::string& f, std::string* err) {
     saveCat();
 }
 
+// ------------------------------------------------------------------ Native Instruments (Kontakt, Native Access)
+// Lecture seule du registre et des dossiers : noms des produits installés, dossiers VST3 choisis à l'installation.
+// Aucun fichier de bibliothèque n'est ouvert (formats propriétaires non lus).
+struct NiLib { std::string name, dir; bool present = false; };
+struct NiState {
+    bool scanned = false;
+    std::string nativeAccess;           // exécutable de Native Access
+    std::vector<std::string> vst3Dirs;  // dossiers VST3 déclarés par les installateurs NI
+    std::vector<NiLib> libs;            // bibliothèques (ContentDir)
+} gNi;
+
+#ifdef _WIN32
+std::string narrow(const std::wstring& w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr);
+    std::string s(size_t(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), n, nullptr, nullptr);
+    return s;
+}
+#endif
+
+void scanNi(bool force = false) {
+    if (gNi.scanned && !force) return;
+    gNi = NiState{};
+    gNi.scanned = true;
+#ifdef _WIN32
+    std::error_code ec;
+    for (const wchar_t* pf : {L"ProgramW6432", L"ProgramFiles"}) {
+        wchar_t buf[MAX_PATH];
+        DWORD k = GetEnvironmentVariableW(pf, buf, MAX_PATH);
+        if (!k || k >= MAX_PATH) continue;
+        fs::path p = fs::path(buf) / L"Native Instruments" / L"Native Access" / L"Native Access.exe";
+        if (fs::exists(p, ec)) { gNi.nativeAccess = narrow(p.wstring()); break; }
+    }
+    HKEY root;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Native Instruments", 0, KEY_READ | KEY_WOW64_64KEY, &root) != ERROR_SUCCESS) return;
+    wchar_t sub[256];
+    for (DWORD i = 0;; ++i) {
+        DWORD sl = 256;
+        if (RegEnumKeyExW(root, i, sub, &sl, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        HKEY k;
+        if (RegOpenKeyExW(root, sub, 0, KEY_READ | KEY_WOW64_64KEY, &k) != ERROR_SUCCESS) continue;
+        wchar_t vn[256];
+        BYTE data[2048];
+        std::string content;
+        for (DWORD j = 0;; ++j) {
+            DWORD nl = 256, dl = sizeof data - 2, type = 0;
+            if (RegEnumValueW(k, j, vn, &nl, nullptr, &type, data, &dl) != ERROR_SUCCESS) break;
+            if (type != REG_SZ && type != REG_EXPAND_SZ) continue;
+            data[dl] = data[dl + 1] = 0;
+            std::wstring name(vn, nl), val(reinterpret_cast<wchar_t*>(data));
+            while (!val.empty() && val.back() == L'\0') val.pop_back();
+            if (val.empty()) continue;
+            std::wstring up = name;
+            for (auto& c : up) c = wchar_t(std::towupper(c));
+            if (up.find(L"VST3") != std::wstring::npos && fs::is_directory(fs::path(val), ec)) gNi.vst3Dirs.push_back(narrow(val));
+            if (up == L"CONTENTDIR") content = narrow(val);
+        }
+        RegCloseKey(k);
+        if (!content.empty()) gNi.libs.push_back({narrow(sub), content, fs::is_directory(u8(content), ec)});
+    }
+    RegCloseKey(root);
+    std::sort(gNi.vst3Dirs.begin(), gNi.vst3Dirs.end());
+    gNi.vst3Dirs.erase(std::unique(gNi.vst3Dirs.begin(), gNi.vst3Dirs.end()), gNi.vst3Dirs.end());
+    std::sort(gNi.libs.begin(), gNi.libs.end(), [](auto& a, auto& b) { return a.name < b.name; });
+#endif
+}
+
+#ifdef _WIN32
+void shellOpen(const std::string& target) {   // application ou adresse web
+    std::wstring w = fs::path(u8(target)).wstring();
+    if (target.rfind("http", 0) == 0) w.assign(target.begin(), target.end());
+    ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+#endif
+
+bool isKontakt(const plug::Info& i) {
+    std::string n = i.name;
+    for (auto& c : n) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return n.find("kontakt") != std::string::npos;
+}
+
 void startScan(bool all) {
     loadCat();
+    scanNi(true);
     auto dirs = plug::standardDirs();
+    dirs.insert(dirs.end(), gNi.vst3Dirs.begin(), gNi.vst3Dirs.end());   // dossiers VST3 choisis dans Native Access
     dirs.insert(dirs.end(), gCat.dirs.begin(), gCat.dirs.end());
     auto files = plug::listFiles(dirs);
     // fichiers disparus : retirés du catalogue
@@ -403,6 +492,16 @@ void sync(const Project& p) {
         plug::Info I;
         plug::parseKey(t.inst, &I);
         if (const plug::Info* c = catInfo(I.path, I.id)) I = *c;
+        // plug-in externe : une image d'attente s'affiche avant le chargement (Kontakt peut demander plusieurs secondes)
+        if (I.fmt != plug::Format::Builtin && !gAnnounced.count(fk)) {
+            gAnnounced.insert(fk);
+            gLoading = I.name.empty() ? displayName(t.inst) : I.name;
+            gResync = true;
+            continue;
+        }
+        gAnnounced.erase(fk);
+        gLoading.clear();
+        const auto t0 = std::chrono::steady_clock::now();
         std::string err;
         std::shared_ptr<plug::Instance> inst(plug::load(I, &err).release());
         if (inst && !inst->activate(Audio::kRate, Audio::kMaxBlock)) { err = inst->error(); inst.reset(); }
@@ -411,7 +510,17 @@ void sync(const Project& p) {
             app().notify("Plug-in « " + I.name + " » : " + gFailed[fk]);
             continue;
         }
-        if (t.extra.contains("plugState") && t.extra["plugState"].is_string()) inst->loadState(plug::unb64(t.extra["plugState"].get<std::string>()));
+        const bool hasState = t.extra.contains("plugState") && t.extra["plugState"].is_string();
+        if (hasState) inst->loadState(plug::unb64(t.extra["plugState"].get<std::string>()));
+        const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        if (isKontakt(I) && !hasState) {   // Kontakt vide : son interface s'ouvre pour choisir une bibliothèque
+            gOpenAfter = t.id;
+            app().notify("Kontakt est prêt : choisissez votre bibliothèque dans son navigateur (onglet Libraries)");
+        } else if (sec > 1.5) {
+            char b[96];
+            std::snprintf(b, sizeof b, " chargé en %.1f s", sec);
+            app().notify("« " + I.name + " »" + b);
+        }
         Slot old;
         {
             std::lock_guard<std::mutex> l(gMu);
@@ -980,6 +1089,86 @@ void insertsPanel(App& a, const Track& t) {
 
 // ======================================================================== Gestionnaire de plug-ins
 namespace {
+// Kontakt et Native Instruments : état de l'installation, actions directes
+void kontaktSection(App& a) {
+    const float s = theme().scale;
+    scanNi();
+    std::vector<const plug::Info*> kon;
+    for (auto& i : gCat.infos)
+        if (isKontakt(i) && i.instrument) kon.push_back(&i);
+    bool any = !kon.empty() || !gNi.nativeAccess.empty() || !gNi.libs.empty();
+    if (!ImGui::CollapsingHeader(ICON_PLUG "  Kontakt et Native Instruments", any ? ImGuiTreeNodeFlags_DefaultOpen : 0)) return;
+    ImGui::Indent(8 * s);
+    auto status = [&](bool ok, const char* t) {
+        ImGui::TextColored(ok ? ImVec4(0.30f, 0.85f, 0.45f, 1) : ImVec4(1.f, 0.62f, 0.25f, 1), ok ? ICON_CHECK : "!");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(t);
+    };
+    // Kontakt (plug-in VST3)
+    if (kon.empty()) {
+        status(false, "Kontakt introuvable dans les plug-ins analysés");
+        ImGui::TextDisabled("Installez Kontakt Player (gratuit) avec Native Access, puis cliquez sur « Analyser les nouveautés ».\n"
+#ifdef _WIN32
+                            "Emplacement habituel : C:\\Program Files\\Common Files\\VST3\\Kontakt 8.vst3 (ou Kontakt 7.vst3)."
+#else
+                            "Kontakt n'existe que pour Windows et macOS : utilisez la version Windows de Music Learning."
+#endif
+        );
+    } else {
+        for (auto* k : kon) {
+            ImGui::PushID(k);
+            std::string t = k->name + (k->version.empty() ? "" : "  " + k->version);
+            status(true, t.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", k->path.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton(ICON_PLUS " Nouvelle piste")) {
+                a.addTrack(plug::key(*k), k->name);
+                gOpenAfter = a.doc.selTrack;
+            }
+            tooltip("Crée une piste jouée par Kontakt et ouvre son interface pour charger une bibliothèque");
+            ImGui::PopID();
+        }
+    }
+    // Native Access
+#ifdef _WIN32
+    if (!gNi.nativeAccess.empty()) {
+        status(true, "Native Access installé (activation et téléchargement des bibliothèques)");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Ouvrir Native Access")) shellOpen(gNi.nativeAccess);
+    } else {
+        status(false, "Native Access introuvable : il sert à activer vos achats (numéro de série) et à installer Kontakt Player");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Page de téléchargement")) shellOpen("https://www.native-instruments.com/en/specials/native-access-2/");
+    }
+#endif
+    // bibliothèques déclarées par les installateurs
+    if (!gNi.libs.empty()) {
+        int bad = 0;
+        for (auto& l : gNi.libs) bad += !l.present;
+        std::string h = std::to_string(gNi.libs.size()) + " produit(s) Native Instruments installé(s)" + (bad ? " — " + std::to_string(bad) + " dossier(s) introuvable(s)" : "");
+        if (ImGui::TreeNode("##nilibs", "%s", h.c_str())) {
+            for (auto& l : gNi.libs) {
+                ImGui::TextColored(l.present ? ImVec4(0.30f, 0.85f, 0.45f, 1) : ImVec4(1.f, 0.45f, 0.4f, 1), l.present ? ICON_CHECK : "x");
+                ImGui::SameLine();
+                ImGui::TextUnformatted(l.name.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s%s", l.dir.c_str(), l.present ? "" : "  (déplacé ? relocalisez-le dans Native Access)");
+            }
+            ImGui::TreePop();
+        }
+    }
+    if (!gNi.vst3Dirs.empty()) {
+        std::string d;
+        for (auto& x : gNi.vst3Dirs) d += (d.empty() ? "" : " ; ") + x;
+        ImGui::TextDisabled("Dossiers VST3 de Native Instruments ajoutés à l'analyse : %s", d.c_str());
+    }
+    ImGui::TextDisabled("Les bibliothèques (ex. Session Guitarist) se choisissent dans l'interface de Kontakt ; "
+                        "l'instrument chargé est enregistré avec le projet.");
+    if (ImGui::SmallButton(ICON_RESET " Revérifier")) scanNi(true);
+    ImGui::Unindent(8 * s);
+    ImGui::Separator();
+}
+
 void managerWindow(App& a) {
     if (!gManagerOpen) return;
     const float s = theme().scale;
@@ -997,6 +1186,7 @@ void managerWindow(App& a) {
     if (ImGui::BeginTabBar("##mgr")) {
         // ---- plug-ins
         if (ImGui::BeginTabItem(ICON_LIST "  Plug-ins")) {
+            kontaktSection(a);
             if (ImGui::Button(ICON_SEARCH "  Analyser les nouveautés")) startScan(false);
             tooltip("Analyse les fichiers nouveaux ou modifiés des dossiers de recherche");
             ImGui::SameLine();
@@ -1272,7 +1462,31 @@ void managerWindow(App& a) {
 }
 }  // namespace
 
+bool wantResync() { return std::exchange(gResync, false); }
+
+void loadingOverlay() {
+    if (gLoading.empty()) return;
+    const float s = theme().scale;
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x / 2, vp->WorkPos.y + vp->WorkSize.y / 2), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowBgAlpha(0.96f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22 * s, 16 * s));
+    ImGui::Begin("##plugload", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoDocking);
+    ImGui::PushFont(theme().f.bold);
+    ImGui::Text(ICON_PLUG "  Chargement de « %s »…", gLoading.c_str());
+    ImGui::PopFont();
+    std::string low = gLoading;
+    for (auto& c : low) c = char(std::tolower(static_cast<unsigned char>(c)));
+    ImGui::TextDisabled("%s", low.find("kontakt") != std::string::npos
+                                  ? "Kontakt démarre et vérifie ses bibliothèques : cela peut prendre de 5 à 30 secondes."
+                                  : "Le plug-in s'initialise, l'application reprend dans un instant.");
+    ImGui::End();
+    ImGui::PopStyleVar();
+}
+
 void windows(App& a) {
+    loadingOverlay();
     managerWindow(a);
     const float s = theme().scale;
     std::vector<std::string> close;
@@ -1643,6 +1857,7 @@ void smartPanel(App& a, const Track& t) {
 
 // ======================================================================== tests (SQ_TEST)
 void testAction(App& a, const std::string& k, const std::string& v) {
+    if (k == "plugloading") gLoading = v;   // écran d'attente (capture)
     if (k == "plugadd") {   // plugadd=<fichier> : analyse, nouvelle piste, interface ouverte
         std::string err;
         probeOne(v, &err);

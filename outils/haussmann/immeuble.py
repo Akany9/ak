@@ -282,7 +282,7 @@ def plaque(txt, x, z, l, h, corps, y):
     o = bpy.data.objects.new(c.name, c); C['01 Soubassement'].objects.link(o); o.location = (x, y - .017, z); o.rotation_euler = (math.pi / 2, 0, 0)
     dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); q = bpy.data.objects.new(c.name + ' ', me); q.matrix_world = o.matrix_world
     q.location = (x, y - .017, z); q.rotation_euler = (math.pi / 2, 0, 0); me.materials.clear(); me.materials.append(MAT['email_blanc']); C['01 Soubassement'].objects.link(q); bpy.data.objects.remove(o)
-plaque('1', 1.19, 2.55, .24, .20, .15, -.002); plaque('5e Arrt\nBOULEVARD\nSAINT-MICHEL', -L + .30, 4.98, .52, .36, .085, -.042)
+plaque('1', 1.19, 2.55, .24, .20, .15, -.002); plaque('5e Arrt\nBOULEVARD\nSAINT-MICHEL', -L + .48, 4.98, .52, .36, .085, -.042)
 
 
 # ─────────────────────────────── garde-corps en fer forgé ───────────────────────────────
@@ -553,7 +553,7 @@ s.sun_elevation = math.radians(38); s.sun_rotation = math.radians(222); s.sun_si
 def camera(nom, pos, vise, ortho=0, focale=35, decal=0):
     from mathutils import Vector
     c = bpy.data.cameras.new(nom); o = bpy.data.objects.new(nom, c); sc.collection.objects.link(o); o.location = pos; o.rotation_euler = (Vector(vise) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler()
-    c.clip_end = 200; c.lens = focale; c.shift_y = decal
+    c.clip_end = 5000; c.lens = focale; c.shift_y = decal
     if ortho: c.type = 'ORTHO'; c.ortho_scale = ortho
     return o
 sc.camera = camera('Face', (0, -34, 9), (0, 0, 9), focale=40, decal=.16)

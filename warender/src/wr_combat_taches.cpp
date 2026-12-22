@@ -172,4 +172,25 @@ bool Combat::tachePiece(int id, const Contact* m, float dt) {
   i.regard = suit ? vers(s.pos, m->pos) : verifie ? vers(s.pos, e.aVerifier) : i.vitesse > 0 ? vers(s.pos, i.destination) : biais(centre, t < 1 ? 0.f : t < 2 ? 0.8f : -0.8f);
   if (m && m->visible) tirer(id, *m, dt);                                 // il tire sans s'arrêter dans la porte
   return true; }
+
+// ---------------------------------------------------------------- explosifs
+void Combat::explosif(Point ou, float rayon, float delai) {
+  const float zone = rayon + R.explosifMarge; const Point p{ou.x, ou.y + 0.3f, ou.z}; std::vector<int> voient;
+  const auto alerter = [&](int id, float retard) { Soldat& s = S[size_t(id)]; if (s.fuirJusqua > temps && s.explosionA <= temps + delai) return;                       // déjà en train de fuir ce qui éclate avant
+    s.explosif = ou; s.explosifRayon = rayon; s.fuirA = temps + retard + R.reactionMin + (R.reactionMax - R.reactionMin) * tirage(s.alea); s.explosionA = temps + delai; s.fuirJusqua = s.explosionA + R.explosifSuite; s.prochain = std::min(s.prochain, s.fuirA); };
+  for (size_t i = 0; i < S.size(); ++i) { const Soldat& s = S[i]; const float d = dist(s.pos, ou); if (!s.present() || s.joueur || d > zone * 1.5f) continue;
+    if (d < R.vuePres || (dot(vers(s.pos, ou), s.regard) > R.vueCone && vue(oeil(s.pos, s.accroupi), p))) { voient.push_back(int(i)); alerter(int(i), 0); } }
+  for (int v : voient) { const Soldat& a = S[size_t(v)]; if (a.escouade < 0) continue; for (int k : E[size_t(a.escouade)].membres) { const Soldat& s = S[size_t(k)]; if (s.present() && !s.joueur && s.fuirJusqua < temps && dist(s.pos, ou) < zone * 1.5f && dist(s.pos, a.pos) < R.cri) alerter(k, R.criDelai); } }
+}
+bool Combat::fuirExplosif(int id) {                               // un abri atteignable à temps et hors de vue de l'engin, sinon courir à l'opposé
+  Soldat& s = S[size_t(id)]; Intention& i = s.intention; if (temps < s.fuirA) return false;
+  if (temps >= s.fuirJusqua) { s.fuirA = 1e9f; return false; }
+  i.geste = Geste::Fuir; const Point e = s.explosif, loin = dist(s.pos, e) > 0.1f ? vers(e, s.pos) : s.regard; const float zone = s.explosifRayon + R.explosifMarge, d = dist(s.pos, e), reste = s.explosionA - temps;
+  const auto cache = [&](Point p) { return !vue(oeil(p, true), {e.x, e.y + 0.3f, e.z}); };
+  if (reste <= 0 || d > zone || (d > 2 && s.vitesse < 0.5f && cache(s.pos))) { i.accroupi = true; i.regard = vers(s.pos, e); return true; }                                // assez loin, ou protégé : à terre
+  if (!s.aAbri || dist(s.abri.pos, s.pos) > R.course * reste || !cache(s.abri.pos)) { lacherAbri(s); if (chercherAbri(id, s.pos + loin * (zone * 0.5f), zone, {e.x, e.y - 1.3f, e.z}, false) && dist(s.abri.pos, s.pos) > R.course * reste) lacherAbri(s); }
+  Point but = s.aAbri ? s.abri.pos : s.pos + loin * (zone - d + 2);
+  if (!s.aAbri) for (float g : {0.f, 0.6f, -0.6f, 1.5f, -1.5f}) { const Point p = s.pos + biais(loin, g) * (zone - d + 2); if (vue(oeil(s.pos, true), oeil(p, true))) { but = p; break; } }
+  if (dist(but, s.but) > 2) { s.route.clear(); s.replanifier = 0; } aller(id, but, R.course, nullptr); if (i.vitesse == 0) { i.destination = but; i.vitesse = R.course; } i.regard = vers(s.pos, i.destination); return true;
+}
 }  // namespace wr::ai

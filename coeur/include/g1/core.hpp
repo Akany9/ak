@@ -51,7 +51,7 @@ struct FactionCfg {
 };
 struct StructureCfg { Role role = Role::Residentiel; double x = 0, z = 0; float l = 10, h = 10, p = 10, lacet = 0; int materiau = 0, faction = -1; };
 struct QuartierCfg { double x0, z0, x1, z1; Zone zone; float densite = 0.6f, hauteurMin = 8, hauteurMax = 20; int materiau = 0; float ruine = 0; int faction = -1; };
-struct EscouadeCfg { int faction = 0; double x = 0, z = 0; int nb = 4; std::string arme; double objX = 0, objZ = 0; };
+struct EscouadeCfg { int faction = 0; double x = 0, z = 0; int nb = 4; std::string arme; double objX = 0, objZ = 0; std::vector<std::array<double, 2>> ronde; };   // ronde : points suivis en boucle par les deux premiers
 struct EvenementCfg { double heure = 0; std::string type, cible; float valeur = 0; std::string texte; };   // séquenceur (« logiciel de montage »)
 struct ScenarioCfg {
   std::string id, nom, epoque, script; uint64_t graine = 1;
@@ -71,7 +71,7 @@ struct Reglages {   // valeurs DÉCLARÉES (absentes du document), chacune justi
   float suppressionSeuil = 0.6f, captureRayon = 25, captureTemps = 10, ravitaillementRayon = 15;
   float convoiVitesse = 12, convoiCharge = 400, inflationInertie = 0.92f, fmiSeuil = -2e5f, fmiPret = 1e6f;
   float suspicionMontee = 0.08f, suspicionDescente = 0.03f, sanctionsDuree = 720;
-  float bulleTps = 350, chunk = 64, rayonAction = 900; std::string physique = "r88";   // SimLOD et streaming (document d'architecture r88, § 2)
+  float bulleTps = 350, chunk = 64, rayonAction = 900; std::string physique = "r88", ia = "simple", combat;   // SimLOD et streaming (document d'architecture r88, § 2)
 };
 
 // ------------------------------------------------------------------------------------------------ état (temps réel)

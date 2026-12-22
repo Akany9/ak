@@ -5,6 +5,7 @@
 #include <sstream>
 #include <string>
 #include "g1/api.h"
+#include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 
 using namespace g1;
@@ -99,7 +100,8 @@ int main(int argc, char** argv) {
     g1_load(lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/berlin_1945.json").c_str(), lire(D_ + "/reglages.json").c_str());
     int morts = 0, touches = 0; bool nan = false;
     for (int t = 0; t < 20 * 600; ++t) {
-      g1_tick(); std::string e = g1_events(); for (size_t p = 0; (p = e.find("\"mort\"", p)) != std::string::npos; ++p) ++morts; for (size_t p = 0; (p = e.find("\"touche\"", p)) != std::string::npos; ++p) ++touches;
+      g1_tick(); std::string e = g1_events(); for (size_t p = 0; (p = e.find("\"mort\"", p)) != std::string::npos; ++p) if (e.substr(p, e.find('}', p) - p).find("simlod") == std::string::npos) ++morts;   // hors bulle : attrition, sans impact
+       for (size_t p = 0; (p = e.find("\"touche\"", p)) != std::string::npos; ++p) ++touches;
       if (t % 200 == 0) { const float* U = g1_unites(); for (int i = 0; i < g1_unites_count() * G1_STRIDE_UNITE; ++i) nan |= !std::isfinite(U[i]); }
     }
     VERIFIER(!nan && morts > 0 && touches > morts, "10 min de combat à Berlin : %d touches, %d morts, aucun NaN", touches, morts);
@@ -130,6 +132,25 @@ int main(int argc, char** argv) {
     Monde m2(d); m2.evenements(); m2.negocier(1, 0, 0.4f); std::string e2 = m2.evenements();
     VERIFIER(e2.find("\"negociation\"") != std::string::npos, "armistice adressé au joueur : décision laissée au joueur (événement « negociation »)");
   }
+  {  // wr_combat branché sur le Monde
+    VERIFIER(d.reglages.ia == "wr" && [&] { Monde m(d); return m.ia && m.evenements().find("avertissement") == std::string::npos; }(), "IA : wr_combat, réglages acceptés");
+    { Donnees k = d; k.reglages.combat = "{\"combat\":{\"courage\":1}}"; Monde m(k); VERIFIER(m.ia && m.evenements().find("courage") != std::string::npos, "réglage de combat inconnu : signalé, valeurs par défaut gardées"); }
+    { Donnees k = d; k.reglages.ia = "simple"; Monde m(k); for (int t = 0; t < 40; ++t) m.tick(); VERIFIER(!m.ia, "« simple » : l'ancienne IA reste disponible"); }
+    { Monde m(d); m.ia->nav.actualiser(); std::vector<wr::ai::Point> r; bool a = m.ia->nav.chemin({0, 0, -90}, {0, 0, 95}, r); float cote = 0; for (auto& p : r) cote = std::max(cote, std::fabs(p.x)); int pont = -1; for (size_t i = 0; i < m.structures.size(); ++i) if (m.structures[i].c.role == Role::Pont && m.structures[i].c.x == 0) pont = int(i);
+      m.degatsStructure(pont, 1e9f, 0, 0, 0); m.ia->nav.actualiser(); bool b = m.ia->nav.chemin({0, 0, -90}, {0, 0, 95}, r); float cote2 = 0; for (auto& p : r) cote2 = std::max(cote2, std::fabs(p.x)); VERIFIER(a && b && cote < 60 && cote2 > 500, "à pied : par le pont (écart %.0f m) ; pont détruit, par le suivant (%.0f m)", cote, cote2); }
+    { Monde m(d); m.ia->nav.actualiser(); std::vector<wr::ai::Abri> A; m.ia->abris({0, 0, 200}, 150, A); int bons = 0; for (auto& q : A) { bool ok = false; for (int k = 0; k < 16; ++k) { const wr::ai::Point c{float(q.tir.x + dsin(k * 0.3927) * 15), 1.6f, float(q.tir.z + dcos(k * 0.3927) * 15)}; ok |= !m.ia->vue({q.pos.x, 0.9f, q.pos.z}, c) && m.ia->vue({q.tir.x, 1.6f, q.tir.z}, c); } bons += ok; }
+      VERIFIER(A.size() > 40 && size_t(bons) == A.size(), "abris : %d angles de bâtiments sur %zu cachent l'homme accroupi et le laissent tirer d'un pas de côté", bons, A.size()); }
+    for (int demasque = 0; demasque < 2; ++demasque) { Monde m(d); Unite& j = m.unites[size_t(m.joueur)]; const Unite& g = m.unites[21]; j.x = g.x; j.z = g.z - 25; j.y = m.ia->nav.sol(j.x, j.z); m.suspicion = demasque ? 1.f : 0.f; bool vise = false; for (int t = 0; t < 20 * 8; ++t) { m.tick(); if (!demasque) m.suspicion = 0; for (auto& u : m.unites) vise |= u.cible == m.joueur && u.faction == 1; }
+      if (demasque) VERIFIER(vise && j.pv < 100, "agent démasqué à 25 m : engagé"); else VERIFIER(!vise && j.pv == 100, "agent sous couverture à 25 m : personne ne le prend pour cible"); }
+    { Monde m(d); bool entier = true; for (int t = 0; t < 20 * 200; ++t) { m.tick(); for (auto& e : m.ia->C.E) { int s = 0, n = 0; for (int k : e.membres) if (m.unites[size_t(k)].etat != EtatUnite::Mort) { ++n; s += m.unites[size_t(k)].macro; } entier &= s == 0 || s == n; } } VERIFIER(entier && m.nbMacro > 0, "SimLOD : une escouade est détaillée ou en sommeil tout entière"); }
+    { Donnees k = d; k.reglages.bulleTps = 5000; Monde m(k); int mur = 0, eau = 0, morts[3] = {}; double reste = 1e9; const double dep = m.unites[0].z; for (int t = 0; t < 20 * 240; ++t) { m.tick(); if (t % 5) continue; for (auto& u : m.unites) { if (u.etat == EtatUnite::Mort) continue; if (u.y < m.D.scenario.niveauEau - 1 && u.y < m.ia->nav.sol(u.x, u.z) - 0.5) ++eau; for (auto& s : m.structures) if (s.c.role != Role::Pont && s.etat != 2 && std::fabs(u.x - s.c.x) < std::min(s.c.l, s.c.p) * 0.35 && std::fabs(u.z - s.c.z) < std::min(s.c.l, s.c.p) * 0.35) ++mur; } }
+      for (auto& u : m.unites) if (u.etat == EtatUnite::Mort) ++morts[u.faction]; else if (u.faction == 0) reste = std::min(reste, 100 - u.z); VERIFIER(!mur && !eau && morts[0] > 0 && morts[1] > 0 && reste < 60 && dep < -300, "assaut des ponts, tous détaillés : %d et %d morts, têtes de pont à %.0f m de l'objectif, personne dans un mur ni dans l'eau", morts[0], morts[1], reste);
+      VERIFIER(m.ia->bloques < 100, "itinéraires : %ld blocages en 4 min pour 57 hommes", m.ia->bloques); }
+    { Donnees k = d; k.reglages.bulleTps = 5000; Monde m(k); m.guerre.assign(m.guerre.size(), 0); int garde = -1; for (auto& u : m.unites) if (u.escouade == 9) { garde = u.id; break; } std::vector<int> passe(4, 0); for (int t = 0; t < 20 * 420; ++t) { m.tick(); const Unite& u = m.unites[size_t(garde)]; const auto& r = d.scenario.escouades[9].ronde; for (size_t q = 0; q < 4; ++q) passe[q] |= dhypot(u.x - r[q][0], u.z - r[q][1]) < 3; }
+      VERIFIER(passe[0] && passe[1] && passe[2] && passe[3], "ronde du scénario : les quatre coins du quartier général visités"); }
+    { Donnees k = d; k.reglages.bulleTps = 5000; Monde m(k); m.guerre.assign(m.guerre.size(), 0); Unite& u = m.unites[17]; u.munitions = u.reserve = 0; for (int t = 0; t < 20 * 90; ++t) m.tick(); VERIFIER(u.munitions > 0 && u.reserve > 0, "sans cartouches : ravitaillé à l'avant-poste (%d + %d)", u.munitions, u.reserve); }
+    { Monde m(d); for (int t = 0; t < 20; ++t) m.tick(); const size_t n = m.unites.size(), e = m.ia->C.E.size(); for (int q = 0; q < 4; ++q) { int u = m.creerUnite(0, 60 + q * 2, -260, 0, false); m.unites[size_t(u)].escouade = 1000; m.unites[size_t(u)].objZ = -200; } for (int t = 0; t < 20 * 40; ++t) m.tick(); VERIFIER(m.ia->C.S.size() == n + 4 && m.ia->C.E.size() == e + 1 && m.unites[n].z > -225, "renforts : une escouade de plus, en route vers son objectif (z = %.0f)", m.unites[n].z); }
+  }
   {  // SimLOD : hors de la bulle TPS, simulation 2D ; dans la bulle, simulation 3D complète
     Monde m(d); m.tick();
     VERIFIER(m.nbMacro > 0 && m.nbDetaillees > 0, "SimLOD : %d unités détaillées dans la bulle de %.0f m, %d en simulation vectorielle", m.nbDetaillees, d.reglages.bulleTps, m.nbMacro);
@@ -142,7 +163,7 @@ int main(int argc, char** argv) {
       float ox = r.sym() * 900, oz = r.sym() * 900, oy = float(m.hauteur(ox, oz)) + 1.5f + r.unif() * 30, a = r.unif() * 6.2832f, e = -0.05f - r.unif() * 0.3f;
       float dx = std::cos(a) * std::cos(e), dy = std::sin(e), dz = std::sin(a) * std::cos(e), d1, d2; int b1, b2;
       bool t1 = m.physique->raycast(ox, oy, oz, dx, dy, dz, 3000, d1, b1); hits += t1; dTerr += t1 && b1 < 0;
-      if (jolt.second) { bool t2 = jolt.first->raycast(ox, oy, oz, dx, dy, dz, 3000, d2, b2); if (t1 && t2) { ++comp; ecartMax = std::max(ecartMax, double(std::fabs(d1 - d2))); accord += std::fabs(d1 - d2) < 0.05f && b1 == b2; } }
+      if (jolt.second) { bool t2 = jolt.first->raycast(ox, oy, oz, dx, dy, dz, 3000, d2, b2); if (t1 != t2) ++comp; else if (t1 && t2) { ++comp; ecartMax = std::max(ecartMax, double(std::fabs(d1 - d2))); accord += std::fabs(d1 - d2) < 0.05f && b1 == b2; } }
     }
     VERIFIER(hits > 300 && dTerr > 0 && hits - dTerr > 0, "physique « %s » : %d rayons sur 400 touchent (%d terrain, %d bâtiments)", m.physique->nom(), hits, dTerr, hits - dTerr);
     if (jolt.second) VERIFIER(accord * 100 >= comp * 97, "Jolt contre r88 : %d / %d impacts identiques à 5 cm près (écart max %.3f m)", accord, comp, ecartMax);

@@ -47,7 +47,7 @@ L'hôte natif a été compilé et lancé sous Linux (bgfx OpenGL 4.3, Mesa, Xvfb
 ```sh
 # 1. cœur : tests natifs + WebAssembly (copié dans web/)
 coeur/outils/obtenir_wasi_sdk.sh          # wasi-sdk 25 (setjmp/longjmp de Lua par exceptions WebAssembly)
-coeur/construire.sh                       # 27 vérifications, puis build/g1_coeur.wasm → web/
+coeur/construire.sh                       # 40 vérifications, puis build/g1_coeur.wasm → web/
 coeur/tests/determinisme.sh               # empreinte natif = WebAssembly (4 parties)
 
 # 2. prototype web (le .wasm compilé est déjà dans le dépôt)
@@ -122,11 +122,11 @@ relations, quartiers, structures, routes, escouades, joueur, chronologie.
 | Cœur C++20 headless, sans dépendance GPU | `coeur/` | fait : `g1_sim`, et `g1_natif --headless` (AppState) |
 | Déterminisme pur, graine globale, aléa isolé | `maths.hpp`, `rng.hpp`, Lua à graines figées | fait : **empreinte identique natif / WebAssembly**, Lua compris (`coeur/tests/determinisme.sh`) |
 | Configuration intégrale par JSON | `coeur/data/*.json` | fait (physique, SimLOD, chunks, armes, factions…) |
-| **Zero AI Content** (pas de modèle génératif au runtime) | `diplomatie.cpp` | fait : Utility AI + modèles de texte ; FSM d'escouade ; bruit à graine. **Le connecteur LLM de la version précédente a été retiré** |
+| **Zero AI Content** (pas de modèle génératif au runtime) | `diplomatie.cpp` | fait : Utility AI + modèles de texte ; IA d'escouade `wr_combat` (`"ia": "wr"` ; `"simple"` : l'ancienne FSM) ; bruit à graine. **Le connecteur LLM de la version précédente a été retiré** |
 | Chantier 1 : streaming par chunks de 64 m | `monde.cpp`, `reglages.json` | fait (rayon d'action réglable) ; rendu par chunks de 32 × 32 cellules |
 | Chantier 2 : SimLOD | `combat.cpp` (`tickMacro`) | fait : hors de la bulle TPS (350 m), simulation 2D vectorielle et attrition, réinstanciation 3D en entrant dans la bulle |
 | Chantier 3 : FSM narrative scriptée en Lua (sol2) | `script.cpp`, `data/scripts/*.lua` | fait : module `r88` (`spawn_squad`, `set_weather`, `set_state`…), hooks `on_scenario_init` / `on_hour` / `on_event` ; erreurs Lua rattrapées |
-| Chantier 4 : physique / navigation | `physique.hpp` | `IPhysicsWorld` + adaptateurs **r88** (défaut), **Jolt** (testé : 214 / 216 impacts identiques à 5 cm près), **Havok** (squelette non compilé : SDK propriétaire absent). Navigation : graphe de zones + A* ; **Recast/Detour pas encore intégré** |
+| Chantier 4 : physique / navigation | `physique.hpp` | `IPhysicsWorld` + adaptateurs **r88** (défaut), **Jolt** (testé : 395 / 400 rayons identiques à 5 cm près, terrain compris), **Havok** (squelette non compilé : SDK propriétaire absent). Navigation : graphe de zones + A* ; **Recast/Detour pas encore intégré** |
 | Pont WebAssembly zéro copie | `api.h`, `g1_coeur.js` | fait (wasi-sdk au lieu d'Emscripten ; vues `Float32Array` sur la mémoire linéaire) |
 | Rendu bgfx, shaderc | `natif/` | fait (OpenGL vérifié ; Vulkan / D3D / Metal compilés selon la plate-forme) |
 | Contour d'escouade à travers les murs (stencil + extrusion) | `vs_outline.sc`, `entites.js` | fait, natif et web : escouade en bleu, ennemis repérés (brouillard d'information) en rouge |

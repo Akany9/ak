@@ -46,7 +46,7 @@ class JoltWorld final : public IPhysicsWorld {
     // répétant le bord (la zone ajoutée est hors du monde)
     uint32_t n = std::max(w, hg), bloc = 4, c = ((n + bloc - 1) / bloc) * bloc; std::vector<float> s(size_t(c) * c);
     for (uint32_t j = 0; j < c; ++j) for (uint32_t i = 0; i < c; ++i) s[size_t(j) * c + i] = h[size_t(std::min(j, hg - 1)) * w + std::min(i, w - 1)];
-    JPH::HeightFieldShapeSettings hs(s.data(), JPH::Vec3(-(w - 1) * scale * 0.5f, 0, -(hg - 1) * scale * 0.5f), JPH::Vec3(scale, 1, scale), c);
+    JPH::HeightFieldShapeSettings hs(s.data(), JPH::Vec3(-0.5f * scale * float(w - 1), 0, -0.5f * scale * float(hg - 1)), JPH::Vec3(scale, 1, scale), c);
     hs.mBlockSize = bloc;
     auto r = hs.Create(); if (r.HasError()) return;
     terrain_ = bi.CreateAndAddBody(JPH::BodyCreationSettings(r.Get(), JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static, Couche::STATIQUE), JPH::EActivation::DontActivate);

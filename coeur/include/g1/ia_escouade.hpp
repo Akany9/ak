@@ -1,0 +1,59 @@
+// Branchement de wr_combat (warender/) sur le Monde : perception, croyances, stress, moral, abris, ordres et transmissions des
+// unités de la bulle TPS. Choisi par "ia": "wr" dans data/reglages.json ; "simple" garde Monde::tickIA.
+//   - l'indice d'un soldat est celui de son unité ; une escouade = un groupe d'unités créées à la suite avec la même appartenance
+//   - camps = factions, plus un camp pour le joueur : tant que sa couverture tient, personne ne le tient pour hostile
+//   - wr_combat raisonne à plat (y = 0) : le relief et les ponts sont ajoutés ici, au moment du lancer de rayon
+//   - une escouade entière est détaillée ou en sommeil (SimLOD), jamais coupée en deux
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+#include <wr/wr_combat.hpp>
+#include "core.hpp"
+
+namespace g1 {
+class Monde;
+void deplacer(Monde& m, Unite& u, float vx, float vz, double dt);                  // combat.cpp : inertie, relief, eau, murs
+
+class Navigation {   // grille de 2 m, calculée par tuiles de 128 m à la demande ; au-delà de 200 m, le graphe routier prend le relais
+ public:
+  explicit Navigation(const Monde& m) : m_(m) {}
+  void actualiser();                                                              // à chaque tick : terrain modifié ou structure détruite → tuiles à refaire
+  float sol(double x, double z) const;                                            // terrain, ou tablier de pont intact
+  bool libre(double x, double z) const;
+  bool direct(double ax, double az, double bx, double bz) const;
+  bool chemin(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const;
+  void abris(wr::ai::Point c, float rayon, std::vector<wr::ai::Abri>& r) const;    // angles des bâtiments debout
+ private:
+  struct Case { float y = 0; bool plein = true; };
+  struct Tuile { uint32_t version = 0; std::vector<Case> c; };
+  struct Angles { uint32_t version = 0; std::vector<wr::ai::Abri> a; };
+  const Case& lire(int i, int j) const; void remplir(int ti, int tj) const; int ix(double v) const; double centre(int i) const { return (i + 0.5) * PAS - moitie_; }
+  bool passe(int i, int j, int u, int v) const; bool local(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const; int voisinLibre(double x, double z) const; bool degage(double x, double z) const;
+  static constexpr double PAS = 2; static constexpr int COTE = 64, SECTEUR = 32;
+  const Monde& m_; int n_ = 0, nt_ = 0, ns_ = 0; double moitie_ = 0; uint32_t version_ = 1; int revision_ = -1, debout_ = -1; size_t nb_ = 0;
+  std::vector<std::vector<int>> secteurs_; mutable std::vector<Tuile> tuiles_; mutable std::vector<Angles> angles_; mutable std::vector<int> cout_, pere_; mutable std::vector<uint32_t> vu_; mutable uint32_t tour_ = 0;
+};
+
+class IaEscouade final : public wr::ai::Terrain {
+ public:
+  IaEscouade(Monde& m, const std::string& reglages, std::string& avertissement);
+  void avant(double dt);                                                           // début du tick : état du Monde → wr_combat, sommeil, décisions
+  void agir(Unite& u, double dt);                                                  // intention → déplacement, regard, tir
+  bool detaillee(const Unite& u) const;
+  // faits du combat
+  void tir(const Unite& u); void balle(const Unite& u, double distance, int tireur); void blesse(const Unite& u, float pvAvant, int tireur); void souffle(const Unite& u);
+  // Terrain
+  bool vue(wr::ai::Point a, wr::ai::Point b) const override;
+  void abris(wr::ai::Point c, float r, std::vector<wr::ai::Abri>& s) const override { nav.abris(c, r, s); }
+  bool chemin(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const override { return nav.chemin(a, b, r); }
+
+  Navigation nav; wr::ai::Combat C; long bloques = 0;
+ private:
+  struct Suivi { float son = 0, fige = 0; double x = 0, z = 0; bool repli = false; std::vector<wr::ai::Point> route; size_t etape = 0; double butX = 1e30, butZ = 1e30; float refaire = 0; };
+  struct Groupe { std::vector<int> u; int esc = -1; double objX = 0, objZ = 0; bool proche = false, detail = false, joueur = false, ronde = false; float calme = 0; };
+  void ajouter(); void sommeil(); void ordres(double dt); void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
+  bool connu(int id) const { return id >= 0 && size_t(id) < C.S.size(); }
+  Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<int> groupe_; uint64_t dernier_ = 0;
+};
+}  // namespace g1

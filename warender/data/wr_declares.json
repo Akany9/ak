@@ -49,6 +49,7 @@
     "corps_vue": 50, "corps_pres": 2, "corps_examen": 1.5, "corps_regard": 0.7, "_corps": "m ; m ; s ; s (EXTRAIT, Crysis PMReusable check_dead : visible à moins de 50 m, approche à 2 m, 1 à 2 s, puis coups d'œil de 0,6 à 0,8 s)",
     "qui_vive": 120, "fouille_duree": 40, "_fouille_duree": "s",
     "fouille_rayon": 25, "fouille_regard_min": 1, "fouille_regard_max": 3, "_fouille": "m ; s ; s (EXTRAIT, Crysis PipeManagerCover2 cv_seek_target_random)",
-    "piece_ecart": 0.5, "piece_attente": 10, "piece_duree": 45, "_piece": "s entre deux entrées ; s au plus devant la porte ; s au plus dans la pièce. Aucun des jeux lus ne contient ce comportement"
+    "piece_ecart": 0.5, "piece_attente": 10, "piece_duree": 45, "_piece": "s entre deux entrées ; s au plus devant la porte ; s au plus dans la pièce. Aucun des jeux lus ne contient ce comportement",
+    "explosif_marge": 3, "explosif_suite": 2, "_explosif": "m au-delà du rayon ; s à l'abri après l'éclatement (EXTRAIT, Watch Dogs 2, arbre GrenadeReaction : 2 s d'attente une fois la menace passée ; la marge est DÉCLARÉE)"
   }
 }

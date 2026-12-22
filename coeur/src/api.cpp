@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 
 using namespace g1;

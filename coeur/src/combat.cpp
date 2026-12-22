@@ -5,6 +5,7 @@
 // « pré-fracturées » : intacte → endommagée → fracturée) reliée au modèle de données (ponts → graphe, usines → économie).
 #include <algorithm>
 #include <cmath>
+#include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 
 namespace g1 {
@@ -89,10 +90,11 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
   for (auto& u : unites) {
     if (!vivant(u)) continue; double d = std::sqrt((u.x - x) * (u.x - x) + (u.y + 1 - y) * (u.y + 1 - y) + (u.z - z) * (u.z - z));
     if (d > a.rayonExplosion * 2) continue;
-    u.suppression = std::min(1.f, u.suppression + 0.8f);
+    const float avant = u.pv; u.suppression = std::min(1.f, u.suppression + 0.8f); if (ia) ia->souffle(u);
     if (d < a.rayonExplosion) {
       float k = float(1 - d / a.rayonExplosion); u.pv -= a.degats * k * k; u.jambe = std::min(1.f, u.jambe + 0.5f * k);
       if (u.pv <= 0 && u.etat != EtatUnite::Mort) { u.etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(u.id) + ",\"par\":" + std::to_string(tireur) + "}"); }
+      if (ia) ia->blesse(u, avant, tireur);
     }
   }
   for (size_t i = 0; i < structures.size(); ++i) {
@@ -121,7 +123,7 @@ void Monde::tirer(Unite& u, float lacet, float tangage) {
   lacet += rng.gauss() * disp; tangage += rng.gauss() * disp;
   Projectile p{}; p.x = u.x + dsin(u.lacet) * 0.3; p.y = u.y + (u.couvert ? 1.05 : 1.45); p.z = u.z + dcos(u.lacet) * 0.3;
   double c = dcos(tangage); p.vx = a.v0 * dsin(lacet) * c; p.vy = a.v0 * dsin(tangage); p.vz = a.v0 * dcos(lacet) * c;
-  p.penetration = a.penetrationMm; p.degats = a.degats; p.vie = 4; p.tireur = u.id; p.faction = u.faction; p.arme = u.arme; p.actif = true;
+  p.penetration = a.penetrationMm; p.degats = a.degats; p.vie = 4; p.tireur = u.id; p.faction = u.faction; p.arme = u.arme; p.actif = true; if (ia) ia->tir(u);
   for (auto& q : projectiles) if (!q.actif) { q = p; return; }
   if (projectiles.size() < 1024) projectiles.push_back(p);
 }
@@ -138,7 +140,10 @@ void Monde::tickProjectiles(double dt) {
       p.vie -= float(h); if (p.vie <= 0 || std::fabs(p.x) > taille || std::fabs(p.z) > taille) { p.actif = false; continue; }
       Touche T; int ignorer = p.tireur;
       if (!lancer(p.x, p.y, p.z, dx, dy, dz, L, ignorer, T)) {
-        for (auto& u : unites)   // passage proche : suppression (≤ 2 m)
+        if (ia) for (auto& u : unites) {   // au plus près de l'homme pendant ce sous-pas : une seule alerte par balle
+          if (!vivant(u) || u.faction == p.faction || std::fabs(u.x - p.x) > L + 3 || std::fabs(u.z - p.z) > L + 3) continue; double rx = u.x - p.x, ry = u.y + 1 - p.y, rz = u.z - p.z, t1 = (rx * dx + ry * dy + rz * dz) / (L * L); if (t1 <= 0 || t1 > 1) continue;
+          rx -= dx * t1; ry -= dy * t1; rz -= dz * t1; double e = std::sqrt(rx * rx + ry * ry + rz * rz); if (e < 3) ia->balle(u, e, p.tireur);
+        } else for (auto& u : unites)   // passage proche : suppression (≤ 2 m)
           if (vivant(u) && u.faction != p.faction && std::fabs(u.x - p.x) < 2 && std::fabs(u.z - p.z) < 2 && std::fabs(u.y + 1 - p.y) < 2) u.suppression = std::min(1.f, u.suppression + 0.15f);
         p.x += dx; p.y += dy; p.z += dz; continue;
       }
@@ -146,13 +151,14 @@ void Monde::tickProjectiles(double dt) {
       if (a.explosif) { explosion(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }
       if (T.unite >= 0) {
         Unite& u = unites[T.unite]; float mult[5] = {1, 3.f, 1.f, 0.55f, 0.6f}; float dmg = p.degats * float(ratio * ratio) * mult[T.partie];
-        u.pv -= dmg; u.suppression = 1;
+        const float avant = u.pv; u.pv -= dmg; u.suppression = 1;
         if (T.partie == 3) u.bras = std::min(1.f, u.bras + 0.35f); if (T.partie == 4) u.jambe = std::min(1.f, u.jambe + 0.4f);
         emettre("{\"type\":\"touche\",\"unite\":" + std::to_string(T.unite) + ",\"partie\":" + std::to_string(T.partie) + ",\"par\":" + std::to_string(p.tireur) + "}");
         if (u.pv <= 0 && vivant(u)) {
           u.etat = EtatUnite::Mort; u.vx = u.vz = 0; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(T.unite) + ",\"par\":" + std::to_string(p.tireur) + "}");
           if (u.humain) ralentir("joueur abattu");
         }
+        if (ia) ia->blesse(u, avant, p.tireur);
         if (p.tireur == joueur && statut != Statut::Commandant) suspicion = 1;   // tirer sur quelqu'un démasque l'agent
         p.actif = false; continue;
       }
@@ -174,7 +180,7 @@ void Monde::tickProjectiles(double dt) {
 }
 
 // --------------------------------------------------------------------------------------------- déplacement
-static void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
+void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
   float ax = cibleVx - u.vx, az = cibleVz - u.vz, a = std::sqrt(ax * ax + az * az), maxA = m.D.reglages.accel * float(dt);
   if (a > maxA) { ax *= maxA / a; az *= maxA / a; }
   u.vx += ax; u.vz += az; double nx = u.x + u.vx * dt, nz = u.z + u.vz * dt;
@@ -265,14 +271,26 @@ static bool hostile(const Monde& m, const Unite& a, const Unite& b) {
   return m.guerre[size_t(a.faction) * m.factions.size() + b.faction] != 0;
 }
 
+double Monde::porteeVue() const {
+  const Reglages& R = D.reglages; bool nuit = heure - 24 * std::floor(heure / 24) < 5.5 || heure - 24 * std::floor(heure / 24) > 20.5; double portee = nuit ? R.perceptionNuit : R.perception;
+  if (meteo == 2 || meteo == 3) portee *= 1 - 0.6 * meteoIntensite; else if (meteo == 1 || meteo == 4) portee *= 1 - 0.3 * meteoIntensite;   // météo scriptée
+  return portee;
+}
+void Monde::ravitailler(Unite& u) {   // aux avant-postes amis (stocks physiques, alimentés par les convois)
+  const Reglages& R = D.reglages; const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
+  if (u.reserve < a.chargeur * 2)
+    for (auto& s : structures)
+      if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) {
+        int pris = std::min(int(s.stock[Munitions]), a.chargeur * 4 - u.reserve); u.reserve += pris; s.stock[Munitions] -= float(pris); break;
+      }
+}
+
 void Monde::tickIA(Unite& u, double dt) {
   const Reglages& R = D.reglages; const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
   u.suppression = std::max(0.f, u.suppression - 0.25f * float(dt));
   u.percevoir -= float(dt);
   if (u.percevoir <= 0) {   // perception échelonnée : champ de vision, portée jour/nuit, ligne de vue réelle
-    u.percevoir = R.delaiPerception; bool nuit = heure - 24 * std::floor(heure / 24) < 5.5 || heure - 24 * std::floor(heure / 24) > 20.5;
-    double portee = nuit ? R.perceptionNuit : R.perception;
-    if (meteo == 2 || meteo == 3) portee *= 1 - 0.6 * meteoIntensite; else if (meteo == 1 || meteo == 4) portee *= 1 - 0.3 * meteoIntensite;   // météo scriptée
+    u.percevoir = R.delaiPerception; double portee = porteeVue();
     double best = portee; int cible = -1;
     for (auto& o : unites) {
       if (!hostile(*this, u, o)) continue; double dx = o.x - u.x, dz = o.z - u.z, d = dhypot(dx, dz); if (d > best) continue;
@@ -283,12 +301,7 @@ void Monde::tickIA(Unite& u, double dt) {
     }
     u.cible = cible;
   }
-  // ravitaillement aux avant-postes amis (stocks physiques, alimentés par les convois)
-  if (u.reserve < a.chargeur * 2)
-    for (auto& s : structures)
-      if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) {
-        int pris = std::min(int(s.stock[Munitions]), a.chargeur * 4 - u.reserve); u.reserve += pris; s.stock[Munitions] -= float(pris); break;
-      }
+  ravitailler(u);
   if (u.munitions == 0 && u.reserve > 0 && u.recharge <= 0) u.recharge = a.rechargement * (1 + u.bras);
   if (u.enraye && u.recharge <= 0) u.recharge = a.rechargement * 1.5f;
 
@@ -373,19 +386,21 @@ void Monde::tickMacro(Unite& u, double dt) {
   float p = 0.12f * float(1 - best / 200.0) * (1 - 0.5f * u.suppression) * (cible->couvert ? 0.5f : 1.f);
   cible->suppression = std::min(1.f, cible->suppression + 0.2f);
   if (rng.unif() < p) {
-    cible->pv -= a.degats * 0.6f;
+    const float avant = cible->pv; cible->pv -= a.degats * 0.6f;
     if (cible->pv <= 0) { cible->etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(cible->id) + ",\"par\":" + std::to_string(u.id) + ",\"simlod\":true}"); }
+    if (ia) ia->blesse(*cible, avant, u.id);
   }
 }
 
 void Monde::tickCombat(double dt) {
   for (auto& f : factions) f.unitesVivantes = 0;
+  if (ia) ia->avant(dt);
   const Unite& J = unites[joueur]; nbDetaillees = nbMacro = 0;
   for (auto& u : unites) {
     if (!vivant(u)) { u.chaleur = std::max(0.3f, u.chaleur - 0.002f * float(dt)); continue; }   // le corps refroidit
     factions[u.faction].unitesVivantes++;
     u.chaleur += (0.85f - u.chaleur) * std::min(1.f, 0.2f * float(dt));
-    bool macro = !u.humain && dhypot(u.x - J.x, u.z - J.z) > D.reglages.bulleTps;
+    bool macro = !u.humain && (ia ? !ia->detaillee(u) : dhypot(u.x - J.x, u.z - J.z) > D.reglages.bulleTps);
     if (macro) {
       if (!u.macro) { u.macro = true; u.cible = -1; }
       ++nbMacro; u.cadence = std::max(0.f, u.cadence - float(dt)); tickMacro(u, dt); continue;
@@ -395,7 +410,7 @@ void Monde::tickCombat(double dt) {
     const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
     u.cadence = std::max(0.f, u.cadence - float(dt));
     if (u.recharge > 0) { u.recharge -= float(dt); if (u.recharge <= 0) { int pris = std::min(u.reserve, a.chargeur - u.munitions); u.munitions += pris; u.reserve -= pris; u.enraye = false; u.recharge = 0; } }
-    if (u.humain) tickJoueur(u, dt); else tickIA(u, dt);
+    if (u.humain) tickJoueur(u, dt); else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent
   tickProjectiles(dt);

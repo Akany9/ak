@@ -8,11 +8,12 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p build/lua_nat build/lua_wasm
 LUA_DEFS="-Dluai_makeseed(L)=0 -Dl_randomizePivot()=0"
-FLAGS="-std=c++20 -O2 -DJSON_NOEXCEPTION -DSOL_NO_EXCEPTIONS=1 -Iinclude -Ithird_party -Ithird_party/lua"
+FLAGS="-std=c++20 -O2 -DJSON_NOEXCEPTION -DSOL_NO_EXCEPTIONS=1 -Iinclude -Ithird_party -Ithird_party/lua -I../warender/include"
+SRC="src/*.cpp ../warender/src/wr_combat.cpp ../warender/src/wr_combat_taches.cpp"   # IA de combat, partagée avec le moteur
 # ---- natif
 for f in third_party/lua/*.c; do o=build/lua_nat/$(basename $f .c).o; [ "$o" -nt "$f" ] || gcc -O2 -Dluai_makeseed\(L\)=0 -Dl_randomizePivot\(\)=0 -c $f -o $o; done
-g++ $FLAGS src/*.cpp sim/g1_sim.cpp build/lua_nat/*.o -o build/g1_sim
-g++ $FLAGS src/*.cpp tests/test_main.cpp build/lua_nat/*.o -o build/g1_tests
+g++ $FLAGS $SRC sim/g1_sim.cpp build/lua_nat/*.o -o build/g1_sim
+g++ $FLAGS $SRC tests/test_main.cpp build/lua_nat/*.o -o build/g1_tests
 ./build/g1_tests data
 # ---- WebAssembly (setjmp/longjmp de Lua : exceptions WebAssembly, prises en charge par Node ≥ 17 et les navigateurs actuels)
 WASI_SDK=${WASI_SDK:-outils/wasi-sdk}
@@ -21,10 +22,10 @@ CC="$WASI_SDK/bin/clang --sysroot=$WASI_SDK/share/wasi-sysroot -mllvm -wasm-enab
 for f in third_party/lua/*.c; do o=build/lua_wasm/$(basename $f .c).o; [ "$o" -nt "$f" ] || $CC -O2 -Dluai_makeseed\(L\)=0 -Dl_randomizePivot\(\)=0 -c $f -o $o; done
 $WASI_SDK/bin/clang++ --sysroot=$WASI_SDK/share/wasi-sysroot -mllvm -wasm-enable-sjlj $FLAGS -fno-exceptions \
   -mexec-model=reactor -Wl,--export-dynamic -Wl,--export=malloc -Wl,--export=free -Wl,--strip-debug \
-  src/*.cpp web/wasm_stubs.cpp build/lua_wasm/*.o -lsetjmp -lwasi-emulated-signal -o build/g1_coeur.wasm
+  $SRC web/wasm_stubs.cpp build/lua_wasm/*.o -lsetjmp -lwasi-emulated-signal -o build/g1_coeur.wasm
 cp build/g1_coeur.wasm ../web/g1_coeur.wasm
 mkdir -p ../web/data/scenarios ../web/data/scripts && cp data/*.json ../web/data/ && cp data/scenarios/*.json ../web/data/scenarios/ && cp data/scripts/*.lua ../web/data/scripts/
 if command -v x86_64-w64-mingw32-g++ >/dev/null; then
-  x86_64-w64-mingw32-g++ $FLAGS -static -static-libgcc -static-libstdc++ src/*.cpp sim/g1_sim.cpp third_party/lua/*.c -o build/g1_sim.exe
+  x86_64-w64-mingw32-g++ $FLAGS -static -static-libgcc -static-libstdc++ $SRC sim/g1_sim.cpp third_party/lua/*.c -o build/g1_sim.exe
 fi
 ls -la build/*.wasm build/g1_sim build/g1_tests

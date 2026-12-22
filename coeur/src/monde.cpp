@@ -3,6 +3,7 @@
 // chronologique (« logiciel de montage » : crises, renforts, chocs de prix) et structure en 5 actes (§ 2).
 #include <algorithm>
 #include <cmath>
+#include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 
 namespace g1 {
@@ -38,6 +39,7 @@ Monde::Monde(const Donnees& d) : D(d), rng(d.scenario.graine) {
   }
   joueur = creerUnite(s.factionJoueur, s.joueurX, s.joueurZ, D.arme(s.armeJoueur), true);
   if (statut == Statut::Commandant) suspicion = 1;
+  if (D.reglages.ia == "wr") { std::string av; ia = std::make_unique<IaEscouade>(*this, D.reglages.combat, av); if (!av.empty()) emettre("{\"type\":\"avertissement\",\"texte\":\"" + av + "\"}"); }
   origineX = std::round(s.joueurX / TUILE) * TUILE; origineZ = std::round(s.joueurZ / TUILE) * TUILE;
   tickStreaming(); tickBrouillard();
   emettre("{\"type\":\"debut\",\"scenario\":\"" + s.id + "\",\"acte\":1}");

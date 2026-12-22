@@ -113,7 +113,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
   for (auto& e : js["escouades"]) {
     EscouadeCfg x; double p[2], o[2]; if (!L.vec(e, "pos", p)) continue; x.x = p[0]; x.z = p[1]; x.objX = p[0]; x.objZ = p[1];
     if (L.vec(e, "objectif", o)) { x.objX = o[0]; x.objZ = o[1]; }
-    x.faction = std::max(0, fac(e)); L.opt(e, "nb", x.nb); L.str(e, "arme", x.arme); s.escouades.push_back(x);
+    x.faction = std::max(0, fac(e)); L.opt(e, "nb", x.nb); L.str(e, "arme", x.arme); if (auto r = e.find("ronde"); r != e.end() && r->is_array()) for (auto& q : *r) if (q.is_array() && q.size() == 2 && q[0].is_number() && q[1].is_number()) x.ronde.push_back({q[0].get<double>(), q[1].get<double>()}); s.escouades.push_back(x);
   }
   for (auto& r : js["relations"]) {   // [faction a, faction b, valeur −100..100, "guerre" | "paix"]
     if (!r.is_array() || r.size() < 3 || !r[0].is_string() || !r[1].is_string() || !r[2].is_number()) continue;
@@ -137,7 +137,8 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
   L.num(jr, "suppression_seuil", g.suppressionSeuil); L.num(jr, "capture_rayon", g.captureRayon); L.num(jr, "capture_temps", g.captureTemps);
   L.num(jr, "ravitaillement_rayon", g.ravitaillementRayon); L.num(jr, "convoi_vitesse", g.convoiVitesse); L.num(jr, "convoi_charge", g.convoiCharge);
   L.num(jr, "inflation_inertie", g.inflationInertie); L.num(jr, "fmi_seuil", g.fmiSeuil); L.num(jr, "fmi_pret", g.fmiPret);
-  L.str(jr, "physique", g.physique); L.num(jr, "bulle_tps", g.bulleTps); L.num(jr, "chunk", g.chunk); L.num(jr, "rayon_action", g.rayonAction);
+  L.str(jr, "physique", g.physique); L.str(jr, "ia", g.ia); if (auto c = jr.find("combat"); c != jr.end()) { J b; b["combat"] = *c; g.combat = b.dump(); }
+  L.num(jr, "bulle_tps", g.bulleTps); L.num(jr, "chunk", g.chunk); L.num(jr, "rayon_action", g.rayonAction);
   L.num(jr, "suspicion_montee", g.suspicionMontee); L.num(jr, "suspicion_descente", g.suspicionDescente); L.num(jr, "sanctions_duree", g.sanctionsDuree);
   return true;
 }

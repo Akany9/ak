@@ -55,7 +55,8 @@
     { "faction": "wehrmacht",   "pos": [-512, 130],  "nb": 4, "arme": "mp40",       "objectif": [-512, 130] },
     { "faction": "wehrmacht",   "pos": [512, 130],   "nb": 4, "arme": "kar98k",     "objectif": [512, 130] },
     { "faction": "wehrmacht",   "pos": [30, 160],    "nb": 2, "arme": "panzerfaust","objectif": [30, 160] },
-    { "faction": "wehrmacht",   "pos": [0, 360],     "nb": 6, "arme": "mp40",       "objectif": [0, 360] }
+    { "faction": "wehrmacht",   "pos": [0, 360],     "nb": 6, "arme": "mp40",       "objectif": [0, 360],
+      "ronde": [[-62, 368], [62, 368], [62, 472], [-62, 472]] }
   ],
   "joueur": { "faction": "armee_rouge", "statut": "agent", "pos": [40, -250], "arme": "mosin_9130" },
   "actes": { "capital_acte_II": 4500000 },

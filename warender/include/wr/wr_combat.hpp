@@ -50,6 +50,7 @@ struct Reglages {
   float corpsVue = 50, corpsPres = 2, corpsExamen = 1.5f, corpsRegard = 0.7f;              // m ; m ; s accroupi près du corps ; s par coup d'œil
   float quiVive = 120, fouilleRayon = 25, fouilleDuree = 40, fouilleRegardMin = 1, fouilleRegardMax = 3;   // s ; m ; s ; s ; s
   float pieceEcart = 0.5f, pieceAttente = 10, pieceDuree = 45;      // s entre deux entrées ; s au plus devant la porte ; s au plus dans la pièce
+  float explosifMarge = 3, explosifSuite = 2;                     // m au-delà du rayon ; s à l'abri après l'explosion
 };
 
 enum class Alerte : uint8_t { Calme, Doute, Combat, Recherche };
@@ -59,7 +60,7 @@ struct Contact {
   Point pos, vitesse; float vuA = -1e9f, rayon0 = 0;  // position estimée ; instant de l'information ; incertitude à cet instant
   float eveil = 0, connuA = 1e9f; bool visible = false, confirme = false; Origine origine = Origine::Vue;
 };
-enum class Geste : uint8_t { Patrouiller, Observer, Enqueter, Couvrir, Appuyer, Manoeuvrer, Recharger, Clouer, Decrocher, Relever, Examiner, Fouiller, Nettoyer };
+enum class Geste : uint8_t { Patrouiller, Observer, Enqueter, Couvrir, Appuyer, Manoeuvrer, Recharger, Clouer, Decrocher, Relever, Examiner, Fouiller, Nettoyer, Fuir };
 struct Intention {
   Geste geste = Geste::Patrouiller; Point destination, regard{0, 0, 1};                    // regard : direction voulue, horizontale
   float vitesse = 0, dispersion = 0; bool accroupi = false, viser = false, tir = false, recharger = false; Point tirSur; int secteur = 0;
@@ -67,11 +68,13 @@ struct Intention {
 enum class Role : uint8_t { Appui, Manoeuvre };
 
 struct Soldat {
-  int camp = 0, escouade = -1; bool joueur = false;                                       // joueur : perçu et prévenu comme les autres, jamais commandé
+  int camp = 0, escouade = -1; bool joueur = false, actif = true;                         // inactif : mis en sommeil par le jeu (loin de la caméra), ne perçoit rien et n'est pas perçu ; à décider par escouade entière. joueur : perçu et prévenu comme les autres, jamais commandé
   Point pos, regard{0, 0, 1}; float vitesse = 0, sante = 1, munitions = 1; bool accroupi = false, cache = false;   // écrits par le jeu ; cache : corps dissimulé, que personne ne peut voir
+  float portee = 1e9f;                                                                    // m : portée utile de son arme ; la plus petite des deux avec Reglages::portee
   Intention intention; Alerte alerte = Alerte::Calme; float stress = 0, moral = 1;
   std::array<Contact, 5> contacts; Role role = Role::Appui;
   bool vivant() const { return sante > 0; }
+  bool present() const { return sante > 0 && actif; }
   // interne
   uint32_t alea = 1;                                                                     // tirage propre à chacun : ce qui arrive à l'un ne change rien pour l'autre
   float prochain = 0, avant = 0, phaseTir = 0, douteDepuis = -1, replanifier = 0, bloque = 0; bool enRafale = false, aAbri = false; Abri abri; int64_t cleAbri = 0, cleEvitee = INT64_MIN;
@@ -79,12 +82,13 @@ struct Soldat {
   int ronde = -1; bool rentre = false; Point repos;                                      // ronde suivie ; relevé, il rentre à repos et y reste
   std::vector<int> connuDe;                                                              // corps : escouades qui savent
   int corpsVu = -1, examen = -1, corpsSu = -1; float corpsEveil = 0, examenA = -1, examenLimite = 0, quiViveJusqua = -1e9f; bool transmis = false;   // corps en vue, corps examiné, dernier corps appris
+  Point explosif; float explosifRayon = 0, fuirA = 1e9f, explosionA = 0, fuirJusqua = -1;       // explosif aperçu
   bool fouille = false; Point fouilleBut{1e9f, 0, 0}; float fouilleA = -1, fouilleAttente = 0; int entree = -1;   // rang d'entrée dans la pièce
 };
 
 enum class TypeOrdre : uint8_t { Autonome, Tenir, Supprimer, DeborderGauche, DeborderDroite, Bonds, Repli, Nettoyer };
 enum class Posture : uint8_t { Discrete, Defensive, Agressive };   // Discrete : ne tire que sur une cible vue
-struct Ordre { TypeOrdre type = TypeOrdre::Autonome; Posture posture = Posture::Defensive; Point cible; float rayon = 12; float emisA = 0; bool accuse = false; std::vector<int> pieces; };   // pieces : pour Nettoyer, dans l'ordre
+struct Ordre { TypeOrdre type = TypeOrdre::Autonome; Posture posture = Posture::Defensive; Point cible; float rayon = 12; float emisA = 0; bool accuse = false; std::vector<int> pieces; Point cap; };   // pieces : pour Nettoyer, dans l'ordre ; cap : direction à surveiller une fois en place, nul : le sens de la marche
 struct Escouade {
   int camp = 0, chef = -1; std::vector<int> membres; int bataillon = -1; Ordre ordre;      // ordre reçu
   TypeOrdre effectif = TypeOrdre::Autonome;                                               // ce que l'escouade fait vraiment : le moral peut casser un ordre
@@ -127,11 +131,16 @@ class Combat {
   void pasEntendu(int marcheur);
   void balleProche(int id, float distance, Point origine);
   void blesse(int id, float degats, Point origine, bool silencieux = false);              // silencieux : la chute ne s'entend pas
+  void explosif(Point ou, float rayon, float delai);                                        // grenade ou charge au sol qui éclatera dans delai secondes : ceux qui la voient préviennent les leurs, à portée de voix
   void signaler(int id, int ennemi, Point ou);                                             // renseignement sûr donné à un agent (joueur qui désigne une cible, caméra)
   const Contact* menace(int id) const;                                                     // contact confirmé le plus pressant, ou nul
   float incertitude(const Contact& c) const;
+  const Reglages& reglages() const { return R; }
 
   std::vector<Soldat> S; std::vector<Escouade> E; std::vector<Bataillon> B; std::vector<Ronde> rondes; std::vector<Piece> pieces; Point camera; float temps = 0;
+  float visibilite = 1;                                                                    // part de la portée de vue : nuit, brume
+  int camps = 0; std::vector<char> hostiles;                                               // camps × camps, écrit par le jeu ; vide : tout autre camp est ennemi
+  bool ennemis(int a, int b) const { return a != b && (hostiles.empty() || hostiles[size_t(a) * size_t(camps) + size_t(b)]); }
   struct Compteurs { long rayons = 0, chemins = 0, messages = 0, perdus = 0, tirsRetenus = 0, corpsTrouves = 0, piecesClaires = 0; } compteurs;
 
  private:
@@ -143,7 +152,7 @@ class Combat {
   bool chercherAbri(int id, Point centre, float rayon, Point menace, bool tirer); void lacherAbri(Soldat& s);
   void aller(int id, Point but, float vitesse, const Point* menace); bool ligneAmie(int id, Point vers); void tirer(int id, const Contact& c, float dt); void mourir(int id, bool silencieux);
   // tâches
-  bool poster(int id, Point p, float v); bool rondeSuivie(int id); void releveSuivie(int id, Ronde& r); int tete(const std::vector<int>& h) const;
+  bool fuirExplosif(int id); bool poster(int id, Point p, float v); bool rondeSuivie(int id); void releveSuivie(int id, Ronde& r); int tete(const std::vector<int>& h) const;
   void percevoirCorps(int id, float dt); void decouvrir(int id, int corps, bool temoin); void apprendre(const Message& m); bool tacheCorps(int id); void chercher(int id);
   void conduirePiece(Escouade& e); bool tachePiece(int id, const Contact* m, float dt); void voirPiece(int id); Point domination(const Piece& p, const Porte& q, int rang) const;
 };

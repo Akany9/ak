@@ -15,8 +15,10 @@ target_include_directories(g1_lua PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party
 target_compile_definitions(g1_lua PRIVATE "luai_makeseed(L)=0" "l_randomizePivot()=0")
 
 file(GLOB G1_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
+set(WARENDER ${CMAKE_CURRENT_SOURCE_DIR}/../warender)   # IA de combat, partagée avec le moteur
+list(APPEND G1_SRC ${WARENDER}/src/wr_combat.cpp ${WARENDER}/src/wr_combat_taches.cpp)
 add_library(g1_coeur STATIC ${G1_SRC})
-target_include_directories(g1_coeur PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+target_include_directories(g1_coeur PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/third_party ${WARENDER}/include)
 target_compile_definitions(g1_coeur PUBLIC JSON_NOEXCEPTION SOL_NO_EXCEPTIONS=1)
 target_link_libraries(g1_coeur PUBLIC g1_lua)
 

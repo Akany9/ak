@@ -31,7 +31,7 @@ void Combat::regrouper() {                                       // grille des v
   if (grilleA_ >= 0 && temps - grilleA_ < 0.2f) return;
   grilleA_ = temps; for (auto& [k, v] : grille_) v.clear();
   for (auto& [k, v] : morts_) v.clear();
-  for (size_t i = 0; i < S.size(); ++i) (S[i].vivant() ? grille_ : morts_)[cle(S[i].pos.x, S[i].pos.z, CELL)].push_back(int(i));
+  for (size_t i = 0; i < S.size(); ++i) if (S[i].actif || !S[i].vivant()) (S[i].vivant() ? grille_ : morts_)[cle(S[i].pos.x, S[i].pos.z, CELL)].push_back(int(i));
 }
 Contact* Combat::place(Soldat& s, int cible, Point pos) {        // contact existant, sinon la case la moins utile
   Contact* r = nullptr;
@@ -59,17 +59,17 @@ void Combat::livrer(const Message& m) {
 
 void Combat::tirEntendu(int tireur) {
   const Point p = S[size_t(tireur)].pos; const int camp = S[size_t(tireur)].camp;
-  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.vivant() || s.camp == camp) continue; const float d = dist(s.pos, p); if (d > R.ouieTir) continue;
+  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.present() || !ennemis(s.camp, camp)) continue; const float d = dist(s.pos, p); if (d > R.ouieTir) continue;
     bool sait = false; for (const Contact& c : s.contacts) sait |= temps - c.vuA < 1.5f && dist(c.pos, p) < 30; if (sait) continue;     // rien de neuf
     Contact c; c.vuA = temps; c.rayon0 = 2 + d * R.ouieErreur; c.pos = p + Point{tirage(s.alea) - 0.5f, 0, tirage(s.alea) - 0.5f} * (2 * d * R.ouieErreur); recevoir(int(i), c, Origine::Son, 0); }
 }
 void Combat::pasEntendu(int m) {
   const Point p = S[size_t(m)].pos;
-  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.vivant() || s.camp == S[size_t(m)].camp) continue; const float d = dist(s.pos, p); if (d > R.ouiePas) continue;
+  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.present() || !ennemis(s.camp, S[size_t(m)].camp)) continue; const float d = dist(s.pos, p); if (d > R.ouiePas) continue;
     Contact c; c.vuA = temps; c.rayon0 = 1 + d * R.ouieErreur; c.pos = p + Point{tirage(s.alea) - 0.5f, 0, tirage(s.alea) - 0.5f} * (2 * d * R.ouieErreur); recevoir(int(i), c, Origine::Son, 0); }
 }
 void Combat::balleProche(int id, float d, Point origine) {
-  Soldat& s = S[size_t(id)]; if (!s.vivant() || d > R.ballePres) return;
+  Soldat& s = S[size_t(id)]; if (!s.present() || d > R.ballePres) return;
   s.stress = u01(s.stress + R.stressBalle * (1 - d / R.ballePres));
   const float l = dist(s.pos, origine), e = l * R.ouieErreur * 2; Contact c; c.vuA = temps; c.rayon0 = 3 + e; c.pos = origine + Point{tirage(s.alea) - 0.5f, 0, tirage(s.alea) - 0.5f} * (2 * e); recevoir(id, c, Origine::Son, 0);
 }
@@ -91,19 +91,20 @@ void Combat::mourir(int id, bool silencieux) {
 void Combat::percevoir(int id, float dt) {
   Soldat& s = S[size_t(id)]; const Point o = oeil(s.pos, s.accroupi); const bool eveille = s.alerte != Alerte::Calme || temps < s.quiViveJusqua;
   struct C { float d; int id; }; std::array<C, 4> pr; int n = 0;                                 // les plus proches dans le champ de vision
-  const int k = int(R.vueMax / CELL) + 1, cx = int(std::floor(s.pos.x / CELL)), cz = int(std::floor(s.pos.z / CELL));
+  const float portee = R.vueMax * visibilite; const int k = int(portee / CELL) + 1, cx = int(std::floor(s.pos.x / CELL)), cz = int(std::floor(s.pos.z / CELL));
   for (int i = -k; i <= k; ++i) for (int j = -k; j <= k; ++j) { const auto it = grille_.find((int64_t(cx + i) << 32) ^ (int64_t(cz + j) & 0xffffffff)); if (it == grille_.end()) continue;
-    for (int q : it->second) { const Soldat& a = S[size_t(q)]; if (a.camp == s.camp || !a.vivant()) continue; const Point v = plat(a.pos - s.pos); const float d2 = dot(v, v); if (d2 > R.vueMax * R.vueMax) continue;
+    for (int q : it->second) { const Soldat& a = S[size_t(q)]; if (!ennemis(s.camp, a.camp) || !a.present()) continue; const Point v = plat(a.pos - s.pos); const float d2 = dot(v, v); if (d2 > portee * portee) continue;
       const float d = std::sqrt(d2); if (d > R.vuePres && dot(v, s.regard) < R.vueCone * d) continue;
       int p = n < 4 ? n++ : (d < pr[3].d ? 3 : -1); if (p < 0) continue; while (p > 0 && pr[size_t(p - 1)].d > d) { pr[size_t(p)] = pr[size_t(p - 1)]; --p; } pr[size_t(p)] = {d, q}; } }
   std::array<bool, 5> vus{};
   for (int i = 0; i < n; ++i) { const auto [d, q] = pr[size_t(i)]; const Soldat& a = S[size_t(q)]; if (!vue(o, oeil(a.pos, a.accroupi))) continue;
     Contact* c = place(s, q, a.pos); if (!c) continue; const size_t ic = size_t(c - s.contacts.data()); vus[ic] = true;
-    const float gain = (eveille ? 4.f : 1.6f) * (1.2f - d / R.vueMax) * (a.accroupi ? 0.5f : 1.f) * (a.vitesse > 0.5f ? 1.5f : 1.f) * (dot(plat(a.pos - s.pos), s.regard) > R.vueNette * d ? 1.f : R.vuePeriph) + (d < R.vuePres * 2 ? 5.f : 0.f);
+    const float gain = (eveille ? 4.f : 1.6f) * (1.2f - d / portee) * (a.accroupi ? 0.5f : 1.f) * (a.vitesse > 0.5f ? 1.5f : 1.f) * (dot(plat(a.pos - s.pos), s.regard) > R.vueNette * d ? 1.f : R.vuePeriph) + (d < R.vuePres * 2 ? 5.f : 0.f);
     if (c->eveil < 1) { c->eveil += gain * dt; if (c->eveil >= 1) c->connuA = temps + (eveille ? R.reactionMin : R.reactionMax) * (0.8f + 0.4f * tirage(s.alea)); }
     if (c->vuA > -1e8f && c->visible && dt > 0) c->vitesse = plat(a.pos - c->pos) * (1 / dt);
     c->visible = true; c->vuA = temps; c->pos = a.pos; c->rayon0 = R.incertVue; c->origine = Origine::Vue; }
   for (size_t i = 0; i < s.contacts.size(); ++i) { Contact& c = s.contacts[i]; if (c.vuA < -1e8f) continue;
+    if (c.cible >= 0 && !ennemis(s.camp, S[size_t(c.cible)].camp)) { c = {}; continue; }                                            // trêve : ce n'est plus une menace
     if (!vus[i] && c.visible && c.cible >= 0 && !S[size_t(c.cible)].vivant() && vue(o, oeil(c.pos, false))) { c = {}; continue; }   // vu tomber
     if (!vus[i] && c.visible) { c.visible = false; c.eveil = std::min(c.eveil, 0.6f); }
     if (!c.visible && temps - c.vuA > R.oubli) { c = {}; continue; }
@@ -131,7 +132,7 @@ void Combat::lacherAbri(Soldat& s) { if (!s.aAbri) return;
   reserve_.erase(s.cleAbri); s.aAbri = false; }
 bool Combat::chercherAbri(int id, Point centre, float rayon, Point m, bool tirer) {
   Soldat& s = S[size_t(id)]; tmpAbris_.clear(); T.abris(centre, rayon, tmpAbris_);
-  std::sort(tmpAbris_.begin(), tmpAbris_.end(), [&](const Abri& a, const Abri& b) { return dist(a.pos, s.pos) + dist(a.pos, centre) < dist(b.pos, s.pos) + dist(b.pos, centre); });
+  std::stable_sort(tmpAbris_.begin(), tmpAbris_.end(), [&](const Abri& a, const Abri& b) { return dist(a.pos, s.pos) + dist(a.pos, centre) < dist(b.pos, s.pos) + dist(b.pos, centre); });
   int essais = 0; const Point t = oeil(m, false);
   for (const Abri& a : tmpAbris_) { const int64_t k = cle(a.pos.x, a.pos.z, 1.5f); const auto it = reserve_.find(k); if ((it != reserve_.end() && it->second != id) || k == s.cleEvitee || dist(a.pos, m) < 6) continue;
     if (++essais > 6) break;
@@ -157,7 +158,7 @@ void Combat::aller(int id, Point but, float vitesse, const Point* menace) {
 bool Combat::ligneAmie(int id, Point cible) {                     // un allié dans la ligne de feu
   const Soldat& s = S[size_t(id)]; const Point d = vers(s.pos, cible); const float l = dist(s.pos, cible); const int cx = int(std::floor(s.pos.x / CELL)), cz = int(std::floor(s.pos.z / CELL)), k = std::min(4, int(l / CELL) + 1);
   for (int i = -k; i <= k; ++i) for (int j = -k; j <= k; ++j) { const auto it = grille_.find((int64_t(cx + i) << 32) ^ (int64_t(cz + j) & 0xffffffff)); if (it == grille_.end()) continue;
-    for (int q : it->second) { const Soldat& a = S[size_t(q)]; if (q == id || a.camp != s.camp || !a.vivant()) continue; const Point v = plat(a.pos - s.pos); const float t = dot(v, d); if (t < 0.3f || t > l) continue;
+    for (int q : it->second) { const Soldat& a = S[size_t(q)]; if (q == id || ennemis(s.camp, a.camp) || !a.vivant()) continue; const Point v = plat(a.pos - s.pos); const float t = dot(v, d); if (t < 0.3f || t > l) continue;
       const Point e = v - d * t; const float m = R.ligneAllie + t * 0.02f; if (dot(e, e) < m * m) return true; } }
   return false;
 }
@@ -165,7 +166,7 @@ void Combat::tirer(int id, const Contact& c, float dt) {
   Soldat& s = S[size_t(id)]; Intention& i = s.intention; const Escouade* e = s.escouade >= 0 ? &E[size_t(s.escouade)] : nullptr; const float d = dist(s.pos, c.pos);
   i.viser = true; i.regard = vers(s.pos, c.pos); i.tirSur = c.pos;
   if (!c.visible && (incertitude(c) > 10 || (e && e->ordre.posture == Posture::Discrete))) return;                               // zone trop vague : tirer ne servirait à rien
-  if (d > R.portee || s.munitions <= 0 || dot(s.regard, i.regard) < 0.98f || s.vitesse > R.tactique + 0.3f) return;             // d'abord freiner et tourner les épaules
+  if (d > std::min(R.portee, s.portee) || s.munitions <= 0 || dot(s.regard, i.regard) < 0.98f || s.vitesse > R.tactique + 0.3f) return;             // d'abord freiner et tourner les épaules
   if (!c.visible && !vue(oeil(s.pos, false), oeil(c.pos, false))) return;
   if (ligneAmie(id, c.pos)) { ++compteurs.tirsRetenus; s.bloque += dt; return; }
   s.bloque = 0; i.tir = true;
@@ -181,6 +182,7 @@ void Combat::decider(int id, float dt) {
   const auto rejoindre = [&](Point p, float v) { aller(id, p, v, feu ? &danger : nullptr); };
   const bool abriBon = s.aAbri && (dist(s.menaceAbri, danger) < 8 || !vue(oeil(s.abri.pos, true), oeil(danger, false))); if (abriBon) s.menaceAbri = danger; else if (s.aAbri && feu) lacherAbri(s);
 
+  if (fuirExplosif(id)) return;
   if (feu && s.moral < R.rupture) {                              // rupture : décrocher à couvert, à l'opposé de la menace, vers le chef s'il est là
     i.geste = Geste::Decrocher; const Point loin = vers(danger, s.pos); Point c = s.pos + loin * 20; if (e && e->chef >= 0 && e->chef != id && dot(vers(s.pos, S[size_t(e->chef)].pos), loin) > 0) c = S[size_t(e->chef)].pos;
     if (!s.aAbri || dist(s.abri.pos, danger) < 25) chercherAbri(id, c, R.abriRayon, danger, false);
@@ -198,7 +200,7 @@ void Combat::decider(int id, float dt) {
   if (!m && indice && o == TypeOrdre::Autonome) {                // un bruit : s'arrêter, regarder ; aller voir seulement après, à pied, arme prête
     if (s.douteDepuis < 0) s.douteDepuis = temps;
     i.viser = true; const bool aller2 = temps - s.douteDepuis > R.doute && s.role == Role::Manoeuvre;
-    if (aller2 || (seul && temps - s.douteDepuis > R.doute)) { i.geste = Geste::Enqueter; if (dist(s.pos, indice->pos) > 5) rejoindre(indice->pos, R.marche); } else { i.geste = Geste::Observer; i.accroupi = s.stress > 0.1f; }
+    if (aller2 || (seul && temps - s.douteDepuis > R.doute)) { i.geste = Geste::Enqueter; if (dist(s.pos, indice->pos) > 5) rejoindre(indice->pos, dist(s.pos, indice->pos) > 8 && !seul ? R.tactique : R.marche); } else { i.geste = Geste::Observer; i.accroupi = s.stress > 0.1f; }
     i.regard = cap; return; }
   if (!m) s.douteDepuis = -1;
   if (!m && s.fouille) { chercher(id); return; }
@@ -233,7 +235,7 @@ void Combat::decider(int id, float dt) {
     i.geste = Geste::Manoeuvrer; rejoindre(b, R.course * 0.85f); suivreCap(); return; }
   if (o == TypeOrdre::Bonds || (o != TypeOrdre::Autonome && !contact)) {
     const Point c = e->ordre.cible; const float reste = dist(chef, c); const Point av = vers(chef, c);
-    if (!contact) { if (reste < e->ordre.rayon && dist(s.pos, c) < e->ordre.rayon + 8) { i.geste = Geste::Observer; i.accroupi = true; const Point r = unite(av + lat * (n > 1 ? ecart / (5 * float(n)) * 2 : 0.f)); i.regard = r; return; }   // secteurs de garde en éventail
+    if (!contact) { if (reste < e->ordre.rayon && dist(s.pos, c) < e->ordre.rayon + 8) { i.geste = Geste::Observer; i.accroupi = true; const Point cg = plat(e->ordre.cap), g = norme(cg) > 0.1f ? unite(cg) : av, r = unite(g + (norme(cg) > 0.1f ? gauche(g) : lat) * (n > 1 ? ecart / (5 * float(n)) * 2 : 0.f)); if (norme(r) > 0.1f) i.regard = r; return; }   // secteurs de garde en éventail
       const Point b = id == e->chef ? c : chef + gauche(av) * (ecart + (bouge ? 3.f : -3.f)) - av * (bouge ? 2.f : 8.f); i.geste = Geste::Patrouiller; if (dist(s.pos, b) > 3) rejoindre(b, dist(s.pos, b) > 12 ? R.course * 0.8f : R.tactique); suivreCap(); return; }
     if (bouge) { const Point b = s.pos + av * R.bond; i.geste = Geste::Manoeuvrer; if (s.aAbri && dist(s.pos, s.abri.pos) < 1) { combattre(s.abri.pos, 6); return; }
       if (!s.aAbri && !chercherAbri(id, b, 12, danger, true)) { rejoindre(s.route.empty() ? b : s.but, R.course); suivreCap(); return; } rejoindre(s.aAbri ? s.abri.pos : b, R.course); suivreCap(); return; } }
@@ -261,14 +263,14 @@ void Combat::conduire(Escouade& e, int ie) {
   if (o == TypeOrdre::Bonds || o == TypeOrdre::Repli) {                                                                          // les éléments alternent quand celui qui bouge est arrivé, ou après 9 s
     bool arrive = temps - e.bondDepuis > 1.5f; for (int k : e.membres) if (S[size_t(k)].vivant() && S[size_t(k)].role == Role::Manoeuvre && S[size_t(k)].intention.vitesse > 0) arrive = false;
     if (arrive || temps - e.bondDepuis > 9) { e.element ^= 1; e.bondDepuis = temps; for (int k : e.membres) if (!S[size_t(k)].joueur) { S[size_t(k)].route.clear(); if ((((&k - e.membres.data()) / 2) & 1) == e.element) lacherAbri(S[size_t(k)]); } } }
-  int r = 0; for (int k : e.membres) { Soldat& s = S[size_t(k)]; const int binome = (r / 2) & 1; ++r; if (!s.vivant()) continue;                          // binômes : un appuie, l'autre manœuvre
+  int r = 0; for (int k : e.membres) { Soldat& s = S[size_t(k)]; if (e.vivants < 4 && !s.vivant()) continue; const int binome = e.vivants < 4 ? r & 1 : (r / 2) & 1; ++r; if (!s.vivant()) continue;   // binômes : un appuie, l'autre manœuvre ; à deux ou trois, un homme chacun
     s.role = o == TypeOrdre::Tenir || o == TypeOrdre::Supprimer ? Role::Appui : binome == e.element ? Role::Manoeuvre : Role::Appui; }
   if (e.bataillon >= 0) { Message c; c.type = TypeMessage::Compte; c.de = e.chef; c.escouade = ie; c.bataillon = e.bataillon; c.rapport = {e.aContact, chef, e.menace, 0, e.moral, e.vivants}; c.livreA = temps + R.radioMin + (R.radioMax - R.radioMin) * tirage(e.alea); file_.push_back(c); ++compteurs.messages; }
 }
 void Combat::commander(Bataillon& b, int) {
   Point centre; int n = 0; for (const auto& r : b.rapports) if (temps - r.recuA < 15 && r.vivants) { centre = centre + r.pos; ++n; } if (!n) return; centre = centre * (1 / float(n));
   const Point axe = vers(centre, b.objectif), lat = gauche(axe); std::vector<size_t> ordreL; for (size_t i = 0; i < b.escouades.size(); ++i) if (b.rapports[i].vivants && temps - b.rapports[i].recuA < 15) ordreL.push_back(i);
-  std::sort(ordreL.begin(), ordreL.end(), [&](size_t i, size_t j) { return dot(b.rapports[i].pos, lat) < dot(b.rapports[j].pos, lat); });
+  std::stable_sort(ordreL.begin(), ordreL.end(), [&](size_t i, size_t j) { return dot(b.rapports[i].pos, lat) < dot(b.rapports[j].pos, lat); });
   int engagees = 0; for (size_t i : ordreL) engagees += b.rapports[i].contact;
   for (size_t r = 0; r < ordreL.size(); ++r) { const size_t i = ordreL[r]; const auto& q = b.rapports[i]; const Escouade& e = E[size_t(b.escouades[i])]; if (e.ordre.type == TypeOrdre::Nettoyer) continue; Ordre o; o.posture = Posture::Defensive; o.rayon = 15; const float couloir = (float(r) - float(ordreL.size() - 1) * 0.5f) * 22;
     if (q.moral < 0.4f || q.vivants * 2 < int(e.membres.size())) { o.type = TypeOrdre::Repli; o.cible = centre - axe * 60; }
@@ -285,7 +287,7 @@ void Combat::pas(float dt) {
   for (size_t i = 0; i < file_.size();) if (file_[i].livreA <= temps) { const Message m = file_[i]; file_.erase(file_.begin() + long(i)); livrer(m); } else ++i;
   for (size_t i = 0; i < B.size(); ++i) if (B[i].actif && temps >= B[i].prochain) { commander(B[i], int(i)); B[i].prochain = temps + 2; }
   for (size_t i = 0; i < E.size(); ++i) if (temps >= E[i].prochain) { conduire(E[i], int(i)); E[i].prochain = temps + 0.4f; }
-  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.vivant() || temps < s.prochain) continue; const float d = dist(s.pos, camera), h = temps - s.avant; s.avant = temps;
+  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.present() || temps < s.prochain) continue; const float d = dist(s.pos, camera), h = temps - s.avant; s.avant = temps;
     percevoir(int(i), h); ressentir(int(i), h); if (!s.joueur) decider(int(i), h); s.prochain = temps + (d < R.lodProche ? 0.1f : d < R.lodMoyen ? 0.2f : 0.5f); }
 }
 
@@ -303,7 +305,7 @@ bool chargerReglages(Reglages& out, const std::string& txt, std::string& err) {
     {"succession", &r.succession}, {"abri_rayon", &r.abriRayon}, {"bond", &r.bond}, {"flanc", &r.flanc}, {"portee", &r.portee}, {"rafale", &r.rafale}, {"pause", &r.pause}, {"recharge_seuil", &r.rechargeSeuil}, {"marche", &r.marche}, {"course", &r.course}, {"tactique", &r.tactique},
     {"dispersion", &r.dispersion}, {"disp_mouvement", &r.dispMouvement}, {"disp_stress", &r.dispStress}, {"ligne_allie", &r.ligneAllie}, {"lod_proche", &r.lodProche}, {"lod_moyen", &r.lodMoyen},
     {"ronde_ecart", &r.rondeEcart}, {"releve", &r.releve}, {"releve_retard", &r.releveRetard}, {"corps_vue", &r.corpsVue}, {"corps_pres", &r.corpsPres}, {"corps_examen", &r.corpsExamen}, {"corps_regard", &r.corpsRegard}, {"qui_vive", &r.quiVive}, {"fouille_rayon", &r.fouilleRayon},
-    {"fouille_duree", &r.fouilleDuree}, {"fouille_regard_min", &r.fouilleRegardMin}, {"fouille_regard_max", &r.fouilleRegardMax}, {"piece_ecart", &r.pieceEcart}, {"piece_attente", &r.pieceAttente}, {"piece_duree", &r.pieceDuree}};
+    {"fouille_duree", &r.fouilleDuree}, {"fouille_regard_min", &r.fouilleRegardMin}, {"fouille_regard_max", &r.fouilleRegardMax}, {"piece_ecart", &r.pieceEcart}, {"piece_attente", &r.pieceAttente}, {"piece_duree", &r.pieceDuree}, {"explosif_marge", &r.explosifMarge}, {"explosif_suite", &r.explosifSuite}};
   for (const auto& [k, v] : J["combat"].items()) { if (k[0] == '_') continue; float* d = nullptr; for (const auto& c : champs) if (k == c.first) d = c.second;
     if (!d) { err = "champ inconnu : " + k; return false; } if (!v.is_number() || !(v.get<float>() >= 0) || !std::isfinite(v.get<float>())) { err = k + " : nombre positif attendu"; return false; } *d = v.get<float>(); }
   if (r.vueMax < 1 || r.vueMax > 400 || r.ballePres <= 0 || r.reactionMin > r.reactionMax || r.radioMin > r.radioMax || r.vueCone > r.vueNette || r.vueNette > 1 || r.cloue > 1 || r.decloue > r.cloue || r.corpsRegard <= 0 || r.fouilleRegardMin > r.fouilleRegardMax || r.rupture > 1) { err = "combat : valeur hors bornes"; return false; }

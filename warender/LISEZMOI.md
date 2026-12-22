@@ -129,20 +129,17 @@ Recalage : directions de la source, longueurs de la cible, chevilles placées pa
 **Watch Dogs 2 : catalogue, sans mouvement.**
 
 ```sh
-build_wr/wr_wd2_extrait --catalogue noms.txt wd2_catalogue.json san_francisco_preload.fat -
+build_wr/wr_wd2_extrait --catalogue noms.txt wd2_catalogue.json san_francisco_preload.fat san_francisco_preload.dat
 ```
 
-`noms.txt` est la liste des chemins `.mab` relevés dans les archives. Le catalogue (non versionné) donne 24 franchissements : allure d'entrée et de sortie, obstacle de 100 ou 200 cm, descente de 300 cm, figure. `choisirFranchissement` retient le geste adapté ; avec `jouables`, seulement parmi les clips présents dans la banque.
+`noms.txt` est la liste des chemins `.mab` relevés dans les archives. Le catalogue (non versionné) donne 24 franchissements : allure d'entrée et de sortie, obstacle de 100 ou 200 cm, descente de 300 cm, figure, durée (56 à 133 images à 30 par seconde, soit 1,9 à 4,4 s). Sans le `.dat`, mettre `-` : tout sauf la durée. `choisirFranchissement` retient le geste adapté ; avec `jouables`, seulement parmi les clips présents dans la banque.
 
-- **EXTRAIT** : ce que disent les noms, et leur présence dans l'archive.
+- **EXTRAIT** : ce que disent les noms, leur présence dans l'archive, et la durée des 24 clips (en-tête `.mab`).
 - **DÉDUIT** : « 100cm-long » pris comme longueur de l'obstacle ; sans allure de sortie dans le nom, celle d'entrée.
 - **DÉCLARÉ** : sprint = allure 4, jog = 3 ; descente à partir de 1,5 m.
-- **INCONNU** : durée, appuis, marqueurs et fenêtre d'annulation des franchissements. Ils sont dans le `.dat` manquant. Avec lui, la même commande (chemin du `.dat` au lieu de `-`) ajoute la durée ; appuis et courbes attendront le décodage.
+- **INCONNU** : appuis, marqueurs et fenêtre d'annulation des franchissements. Ils attendent le décodage des pistes.
 
-`wr_wd2_extrait` lit aussi les index `.fat` v11, retrouve un fichier par son chemin et décompresse LZ4LW. Il reste deux obstacles au mouvement :
-
-1. Les clips `vaultover` sont dans `san_francisco_preload.dat` (868 446 543 octets), absent du Drive : seul son `.fat` y est. Clip visé : `animations\locomotion\generic_interactions\a00-000-00_vaultover-sprint-100cm-long-vaultover_male_000f_norm_nowep.mab`.
-2. Le corps des `.mab` n'est pas décodé. L'en-tête l'est en partie (durée, 30 images par seconde, 58 os, sections), mais les pistes sont un flux de bits dont la quantification n'est pas connue : rien n'est décodé à l'aveugle. Le squelette de référence reste aussi à trouver.
+`wr_wd2_extrait` lit aussi les index `.fat` v11, retrouve un fichier par son chemin et décompresse LZ4LW. 336 des 39 036 fichiers compressés de `san_francisco_preload` sont refusés par la décompression (cause non trouvée, aucun franchissement concerné). Il reste un obstacle au mouvement : le corps des `.mab` n'est pas décodé. L'en-tête l'est en partie (durée, 30 images par seconde, 58 os, sections), mais les pistes sont un flux de bits dont la quantification n'est pas connue : rien n'est décodé à l'aveugle. Le squelette de référence reste aussi à trouver.
 
 ## IA de combat (`wr_combat`)
 
@@ -184,6 +181,33 @@ combat.blesse(i, degats, origine, true);           // mort silencieuse ; S[i].ca
 - **Corps.** Une mort silencieuse et hors de vue n'est connue de personne. Celui qui voit le corps prévient (cri et radio) et va l'examiner. Le plus proche le couvre, les autres s'arrêtent tournés vers l'extérieur. Ils fouillent ensuite 40 s, sans jamais reprendre un endroit déjà vu, et restent sur le qui-vive 120 s. En plein combat, un mort n'arrête personne.
 - **Pièce.** Placement de part et d'autre de la porte, entrée à 0,5 s d'écart, en croix, coins proches puis longs murs. Un seul homme va voir les recoins cachés, les autres le couvrent. `Claire` : chaque point au sol a été vu et tenu. Un point lâché du regard, voisin d'un point inconnu, est à revoir. `Incomplete` : temps écoulé, il reste des points jamais vus.
 
+### Explosifs, camps neutres, sommeil
+
+- **Explosif.** `explosif(ou, rayon, delai)` : seuls ceux qui voient l'engin, et ceux qu'ils préviennent à la voix, réagissent. Ils gagnent un abri s'il est atteignable à temps, sinon courent hors du rayon.
+- **Camps.** `hostiles` (matrice écrite par le jeu) : un camp neutre est ignoré, une trêve arrête le feu. Vide : tout autre camp est ennemi.
+- **Sommeil.** `actif = false` : loin de la caméra, l'homme ne perçoit rien et n'est pas perçu. À décider par escouade entière.
+- **Petites escouades.** À deux ou trois, un homme appuie pendant que l'autre bouge.
+
+### Dans le jeu (`coeur`)
+
+`coeur/src/ia_escouade.cpp` branche `wr_combat` sur le `Monde`, avec la physique r88 ou Jolt. Choix dans `coeur/data/reglages.json` : `"ia": "wr"` (défaut) ou `"simple"` (l'ancienne IA, empreinte inchangée) ; `"combat"` remplace des valeurs de `wr_declares.json`.
+
+- L'objectif stratégique de chaque escouade devient un ordre, redonné quand une attaque brisée s'est reprise.
+- L'agent sous couverture n'est l'ennemi de personne tant qu'il n'est pas démasqué.
+- Navigation à pied (`navigation.cpp`) : grille de 2 m, puis réseau routier au-delà de 200 m. Un pont détruit est contourné.
+- Sans cartouches, ou grièvement blessé et hors du combat, l'homme rejoint un avant-poste ami.
+- Ronde : `"ronde": [[x, z], …]` dans une escouade du scénario (deux premiers hommes). Exemple autour du quartier général de Berlin.
+- Même empreinte en natif et en WebAssembly (6 parties comparées, avec la physique r88).
+
+Berlin, 10 minutes, 57 hommes tous détaillés, moyenne de 6 parties :
+
+| IA | Morts Armée rouge | Morts Wehrmacht | Temps par tick, moyenne / pire |
+|---|---|---|---|
+| `wr` | 11,3 sur 28 | 10,0 sur 29 | 0,16 / 8,8 ms |
+| `simple` | 1,7 sur 28 | 13,8 sur 29 | 0,19 / 4,2 ms |
+
+Pas encore branchés dans le `coeur` : `explosif` (les armes du jeu éclatent à l'impact, sans délai), le nettoyage de pièce (les bâtiments sont des blocs pleins), la relève, les bataillons, les ordres donnés par le joueur et les civils.
+
 ### Ce qui vient des jeux
 
 Les fichiers ont été lus, les règles réécrites : aucun script n'est copié.
@@ -193,9 +217,9 @@ Les fichiers ont été lus, les règles réécrites : aucun script n'est copié.
 | Crysis, 511 scripts Lua et XML de `Scripts/AI` | examen du corps (approche à 2 m, coups d'œil, 1 à 2 s accroupi), un seul y va, fouille à 25 m avec 1 à 3 s d'observation, champ de vision 80° et 160° | l'agent reçoit la cachette la plus proche du **vrai** tueur (`HBaseIdle`) : contraire à la règle 1 |
 | GRAW 2, graphes XML et noms et constantes des `.dxe` compilés | trois types de ronde, seuils de stress à hystérésis | le reste du code compilé n'a pas été reconstitué |
 | MGS2, 593 parcours de garde de 65 zones (`.hzx`) | un point = position, cap, attente, point regardé ; arrêt de 2 s ; 38 % des points sont un simple changement de cap sur place, le plus souvent de 45° | la logique des gardes est dans l'exécutable : non lue |
-| Watch Dogs 2 | rien | scripts non lus |
+| Watch Dogs 2, arbres de comportement de `san_francisco_preload` (125 000 nœuds, 240 types ; une partie des noms de paramètres retrouvée) | fuite devant une grenade et attente de 2 s après l'éclatement ; trot vers un bruit au-delà de 8 m, marche ensuite | tickets de tir (nombre de tireurs limité pour ménager le joueur) ; arrestation, piratage, véhicules. Valeurs de « personnalité » et trajets de garde : pas dans ces arbres, non lus |
 
-L'unité d'attente de MGS2 (1/60 s) est DÉDUITE. La relève et le nettoyage de pièce n'existent dans aucun des scripts lus : ils sont écrits ici.
+L'unité d'attente de MGS2 (1/60 s) est DÉDUITE. La relève et le nettoyage de pièce n'existent dans aucun des scripts lus : ils sont écrits ici. Watch Dogs 2 confirme trois choix déjà faits : aller à la dernière position connue et non à la vraie, tenir un abri qui permet de tirer, faire feu sur place quand l'ennemi est trop près pour courir à couvert.
 
 ### Mesures
 
@@ -204,22 +228,22 @@ Banc (`wr_combat_essai <wr_declares.json> duel|escouade|bataillon|piece`), ville
 | | Duel | 8 contre 8 | 512 contre 512 |
 |---|---|---|---|
 | Parties | 2 000 | 300 | 2, arrêtées à 200 s |
-| Victoires camp A / camp B / aucune | 1 023 / 946 / 31 | 115 / 104 / 81 | aucune ; pertes 374 / 358 |
-| Durée moyenne | 15 s | 100 s | 200 s |
+| Victoires camp A / camp B / aucune | 1 023 / 946 / 31 | 126 / 107 / 67 | aucune ; pertes 354 / 391 |
+| Durée moyenne | 15 s | 98 s | 200 s |
 | Tirs au but | 20 % | 10 % | 16 % |
-| Balles sur un allié | 0 | 19 sur 99 161 | 30 sur 17 695 |
-| Temps de l'IA par image, moyenne / 99 % / pire | moins de 0,01 ms | 0,002 / 0,013 / 2,1 ms | 0,31 / 0,92 / 3,6 ms |
+| Balles sur un allié | 0 | 16 sur 99 690 | 28 sur 18 256 |
+| Temps de l'IA par image, moyenne / 99 % / pire | moins de 0,01 ms | 0,003 / 0,015 / 2,5 ms | 0,34 / 1,04 / 2,2 ms |
 
-Temps relevés sur la machine de compilation, plusieurs bancs en parallèle, lancers de rayon du banc compris. Le banc fait tirer les hommes dans l'ordre de la liste : le premier gagne 51 % des duels, quel que soit son camp (14 000 duels en inversant l'ordre). En bataillon : 147 rayons et 5 itinéraires par image en moyenne.
+Temps relevés sur la machine de compilation, plusieurs bancs en parallèle, lancers de rayon du banc compris. Le banc fait tirer les hommes dans l'ordre de la liste : le premier gagne 51 % des duels, quel que soit son camp (14 000 duels en inversant l'ordre). En bataillon : 141 rayons et 5 itinéraires par image en moyenne.
 
 Assaut d'un bâtiment de deux pièces, 6 contre 2 défenseurs actifs, 200 parties :
 
 | Ordre | Défenseurs éliminés | Pertes par assaut | Balles sur un allié |
 |---|---|---|---|
 | `Nettoyer` | 199 sur 200 | 0,74 | 0 |
-| `Bonds` (simple avance) | 157 sur 200 | 1,10 | 1 |
+| `Bonds` (simple avance) | 158 sur 200 | 1,14 | 1 |
 
-**Limites.** Contour de pièce convexe : découper une pièce en L. Une porte par entrée, pas de grenade ni d'ouverture de porte. Le banc remplace Jolt et le jeu par des boîtes et des balles simples : l'équilibrage se fera en jeu. Le temps de la navigation n'est pas compté. Pas encore de fumigènes, de véhicules, de grenades, ni d'étages.
+**Limites.** Contour de pièce convexe : découper une pièce en L. Une porte par entrée, ni grenade lancée ni porte à ouvrir. Le banc remplace Jolt et le jeu par des boîtes et des balles simples : l'équilibrage se fera en jeu. Le temps de la navigation n'est pas compté. Les hommes fuient les grenades mais n'en lancent pas. Pas encore de fumigènes, de véhicules ni d'étages.
 
 ## Scores de `wr_ai`
 

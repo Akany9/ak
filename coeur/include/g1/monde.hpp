@@ -12,6 +12,7 @@
 #include <memory>
 
 namespace g1 {
+class IaEscouade;   // ia_escouade.hpp : wr_combat branché sur le Monde
 
 struct Donnees {   // phase de chargement (donnees.cpp, seul fichier qui analyse du JSON)
   std::vector<Materiau> materiaux; std::vector<Arme> armes; std::vector<FactionCfg> factions; ScenarioCfg scenario; Reglages reglages;
@@ -61,6 +62,7 @@ class Monde {
   size_t prochainEvenement = 0;
   std::string journal;   // événements JSON en attente
   std::unique_ptr<IPhysicsWorld> physique; void synchroniserPhysique(bool terrain); Boite boiteDe(const Structure& s) const;
+  std::unique_ptr<IaEscouade> ia;               // nul : tickIA ("ia": "simple")
   std::unique_ptr<Script> script; std::vector<std::pair<std::string, std::string>> aDiffuser; bool diffusion = false;
   std::string narratif = "arrivee"; int meteo = 0; float meteoIntensite = 0; int nbDetaillees = 0, nbMacro = 0;
 
@@ -78,6 +80,7 @@ class Monde {
   void tickCombat(double dt);                          // combat.cpp (4.7)
   void tickProjectiles(double dt);
   void tickIA(Unite& u, double dt);
+  void ravitailler(Unite& u); double porteeVue() const;   // cartouches aux avant-postes ; m, selon l'heure et la météo
   void tickJoueur(Unite& u, double dt);
   void tickMacro(Unite& u, double dt);   // SimLOD
   void tirer(Unite& u, float lacet, float tangage);

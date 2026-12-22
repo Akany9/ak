@@ -26,6 +26,13 @@ double playedLength(const std::vector<Volta>& v, double from, double end);
 // grid ≤ 0 : brut ; strength 0..1 (1 = calé net) ; la durée est arrondie à la grille (au moins un pas)
 void quantizeTake(double& t, double& d, double grid, double strength);
 
+// ---- calques de réglage (P.extra["adjust"] = [{s, e, semis, vel, tid, on}]) : modificateur non destructif
+// sur une plage, comme un calque d'effet After Effects. tid vide : toutes les pistes ; vel : facteur (1 = inchangé).
+struct Adjust { double s = 0, e = 0; int semis = 0; double vel = 1; std::string tid; bool on = true; };
+std::vector<Adjust> adjusts(const Project& P);
+void setAdjusts(Project& P, std::vector<Adjust> v);
+void applyAdjust(const std::vector<Adjust>& v, const std::string& tid, double beat, bool pitched, int& m, int& vel);
+
 // ---- marqueurs (P.extra["markers"] = [{t, c, n}])
 struct Marker { double t = 0; int c = 0; std::string n; };
 constexpr int kMarkerColors = 6;

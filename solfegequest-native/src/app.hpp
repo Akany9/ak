@@ -36,6 +36,8 @@ struct EditState {
     int scoreLastPitch = 67;
     int prTool = 0;           // 0 crayon, 1 sélection, 2 gomme, 3 glissement
     bool follow = true;       // suivre la tête de lecture
+    int plView = 1;           // Pistes : 0 blocs (motifs nommés, sans détail), 1 notes (miniatures)
+    bool scoreVel = false;    // partition : courbe de vélocité sous la portée
     std::vector<int> prSel;   // notes sélectionnées (indices dans la région)
     bool prScale = false;     // verrouiller les notes dans la gamme du projet
     std::string prLane = "vel";   // couloir sous le piano roll : « vel » (vélocité), « » (masqué) ou une cible d'automation

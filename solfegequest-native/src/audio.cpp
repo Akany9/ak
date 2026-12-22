@@ -1074,6 +1074,7 @@ void Audio::update(const Project& p) {
     bool anySolo = false;
     for (auto& t : p.tracks) anySolo = anySolo || t.solo;
     double end = 0;
+    const auto adj = montage::adjusts(p);   // calques de réglage (transposition, vélocité) non destructifs
     for (size_t ti = 0; ti < p.tracks.size() && ti < size_t(kMaxTracks); ++ti) {
         const Track& t = p.tracks[ti];
         Snapshot::Tr tr;
@@ -1176,12 +1177,15 @@ void Audio::update(const Project& p) {
             double inner = r.loop && r.ll > 0.01 ? r.ll : r.len;
             const std::vector<Note> rn = regionNotes(p, r);
             const int hand = montage::handMode(t);   // clé de Sol / clé de Fa seule (solo par portée)
+            const bool pitched = !isDrummer(r) && !(in && in->drum);   // calques de réglage : pas de transposition des percussions
             for (double off = 0; off < r.len - 1e-9; off += inner) {
                 for (auto& n : rn) {
                     double st = off + n.t;
                     if (n.t >= inner - 1e-9 || st >= r.len - 1e-9 || !montage::handPlays(hand, n.m)) continue;
                     double d = std::min(n.d, r.len - st);
-                    s->evs.push_back({r.s + st, d, n.m, n.v, int(ti), n.gl, n.gs, n.gc});
+                    int mm = n.m, vv = n.v;
+                    if (!adj.empty()) montage::applyAdjust(adj, t.id, r.s + st, pitched, mm, vv);
+                    s->evs.push_back({r.s + st, d, mm, vv, int(ti), n.gl, n.gs, n.gc});
                 }
                 if (!r.loop) break;
             }

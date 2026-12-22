@@ -434,6 +434,14 @@ void App::playlistPanel() {
     if (iconButton("th-", ICON_CHEVRON_UP, "Pistes moins hautes")) ed.trackH = std::max(44.f, ed.trackH - 11);
     ImGui::SameLine();
     if (iconButton("th+", ICON_CHEVRON_DOWN, "Pistes plus hautes")) ed.trackH = std::min(132.f, ed.trackH + 11);
+    ImGui::SameLine(0, 12 * s);
+    {   // densité d'affichage : blocs (structure du morceau) ou notes (miniatures)
+        static const char* views[] = {"Blocs", "Notes"};
+        ImGui::SetNextItemWidth(120 * s);
+        skeuo::segmented("plview", views, 2, &ed.plView);
+        tooltip("Blocs : vue d'ensemble légère (motifs nommés, répétitions, liens) — double-clic pour déplier un bloc.\n"
+                "Notes : miniatures des notes et formes d'onde.");
+    }
     panels.headerButtons(P_Playlist);
 
     const float headW = 252 * s, rowH = std::round(ed.trackH * s), rulerH = 30 * s, laneH = 64 * s;
@@ -716,8 +724,9 @@ void App::playlistPanel() {
                 dl->AddLine(ImVec2(x0 + 1, y0 + hb), ImVec2(x1 - 1, y0 + hb), IM_COL32(0, 0, 0, 60));
                 dl->AddRect(ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y1), sel ? IM_COL32_WHITE : col::rgb(0, 0, 0, 90), rr, 0, sel ? 2.f : 1.f);
             }
+            if (ed.plView == 0) montage_ui::regionBlock(*this, dl, t, r, ImVec2(x0, y0), ImVec2(x1, y1));   // vue Blocs
             // prise audio : forme d'onde
-            if (r.extra.contains("wav") && r.extra["wav"].is_string()) {
+            if (ed.plView == 1 && r.extra.contains("wav") && r.extra["wav"].is_string()) {
                 if (auto pcm = Audio::clip(r.extra["wav"].get<std::string>())) {
                     float mid = (y0 + 14 * s + y1) / 2, hh = (y1 - y0 - 18 * s) / 2;
                     double spb = 60.0 / P.bpm * Audio::kRate;   // échantillons par noire
@@ -732,7 +741,7 @@ void App::playlistPanel() {
                 }
             }
             // contenu miniature
-            const std::vector<Note> rnotes = regionNotes(P, r);
+            const std::vector<Note> rnotes = ed.plView == 1 ? regionNotes(P, r) : std::vector<Note>{};
             if (!rnotes.empty()) {
                 int lo = 127, hi = 0;
                 for (auto& n : rnotes) { lo = std::min(lo, n.m); hi = std::max(hi, n.m); }
@@ -1131,8 +1140,7 @@ void App::pianoRollPanel() {
             ImGui::Dummy(ImVec2(12 * s, 1));
             ImGui::SameLine();
         }
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("%s · %s", t->name.c_str(), r->name.empty() ? "Région" : r->name.c_str());
+        montage_ui::breadcrumb(*this, *t, *r);   // Projet › piste › motif
     }
     panels.headerButtons(P_PianoRoll);
 
@@ -1978,6 +1986,8 @@ void App::scorePanel() {
         if (doc.P.region(r->id, &ow) && ow) {
             ImGui::SameLine(0, 14 * s);
             montage_ui::handsControl(*this, ow->id);
+            ImGui::SameLine(0, 8 * s);
+            if (pillButton("Vélocité", ed.scoreVel, "Courbe de vélocité sous la portée : glisser pour dessiner les nuances")) ed.scoreVel = !ed.scoreVel;
         }
     }
     panels.headerButtons(P_Score);
@@ -2135,7 +2145,7 @@ void App::scorePanel() {
     float lineW = ws.x - marginL - marginR - ImGui::GetStyle().ScrollbarSize;
     int perLine = std::clamp(int((lineW - clefW) / (30 * sp)), 1, 6);
     float barW = (lineW - clefW) / perLine;
-    float sysH = 15 * sp;
+    float sysH = (ed.scoreVel ? 19.5f : 15.f) * sp;   // + courbe de vélocité sous la portée
     int nLines = (nBars + perLine - 1) / perLine;
     float paperH = nLines * sysH + 4 * sp;
     {
@@ -2279,6 +2289,16 @@ void App::scorePanel() {
             gap(p, b1);
         }
     }
+
+    // courbe de vélocité sous chaque portée (avant la zone de saisie : elle a la priorité à la souris)
+    if (ed.scoreVel)
+        for (int L = 0; L < nLines; ++L) {
+            int b0 = L * perLine, b1 = std::min(nBars, b0 + perLine);
+            ImVec2 q0(barX(b0), lineY(L) + 8.6f * sp), q1(barX(b1 - 1) + barW, lineY(L) + 13.2f * sp);
+            ImGui::PushID(L);
+            montage_ui::scoreVelocityLane(*this, r->id, dl, q0, q1, [&](double b) { return noteX(b) + 0.59f * sp; }, b0 * bb, b1 * bb);
+            ImGui::PopID();
+        }
 
     // ------------------------------------------------ souris : aperçu + pose
     ImGui::SetCursorScreenPos(o);

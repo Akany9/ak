@@ -11,6 +11,7 @@
 #include "catalog.hpp"
 #include "icons.hpp"
 #include "montage.hpp"
+#include "panels.hpp"
 #include "project.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
@@ -22,6 +23,19 @@ namespace {
 const ImU32 kMarkCol[montage::kMarkerColors] = {IM_COL32(255, 196, 0, 255), IM_COL32(255, 90, 80, 255), IM_COL32(70, 200, 120, 255),
                                                 IM_COL32(80, 160, 255, 255), IM_COL32(190, 120, 255, 255), IM_COL32(235, 235, 240, 255)};
 const char* kMarkName[montage::kMarkerColors] = {"Jaune (temps fort)", "Rouge (erreur)", "Vert", "Bleu", "Violet", "Blanc"};
+
+std::string ellipsize(ImFont* f, const std::string& t, float maxW) {
+    if (f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, t.c_str()).x <= maxW) return t;
+    std::string r = t;
+    while (!r.empty()) {
+        do r.pop_back(); while (!r.empty() && (static_cast<unsigned char>(r.back()) & 0xC0) == 0x80);   // UTF-8
+        while (!r.empty() && r.back() == ' ') r.pop_back();
+        std::string c = r + "…";
+        if (f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, c.c_str()).x <= maxW) return c;
+    }
+    return "…";
+}
+void smallText(ImDrawList* dl, ImVec2 p, ImU32 c, const char* t) { dl->AddText(theme().f.small, theme().f.small->FontSize, p, c, t); }
 
 double snapTo(double b, double g) { return g > 0 ? std::round(b / g) * g : b; }
 
@@ -356,6 +370,25 @@ void drawRuler(App& a, ImDrawList* dl, ImVec2 o, float ppb, float yTop, float ru
             bracket(xe, x2, "2.", false);
         }
     }
+    // calques de réglage : bande violette en bas de la règle, teinte légère sur la plage
+    for (auto& x : montage::adjusts(P)) {
+        float xa = o.x + float(x.s - off) * ppb, xb = o.x + float(x.e - off) * ppb;
+        ImU32 c = x.on ? IM_COL32(175, 110, 255, 255) : IM_COL32(130, 130, 140, 255);
+        dl->AddRectFilled(ImVec2(xa, yTop + rulerH - 5 * s), ImVec2(xb, yTop + rulerH), c, 2 * s);
+        if (yBottom > yTop + rulerH + 30 * s) {
+            dl->AddRectFilled(ImVec2(xa, yTop + rulerH), ImVec2(xb, yBottom), (c & 0x00FFFFFF) | 0x10000000);
+            char lab[48];
+            std::snprintf(lab, sizeof lab, "%s%+d dt · %.0f %%%s", x.on ? "" : "(inactif) ", x.semis, x.vel * 100,
+                          x.tid.empty() ? "" : (" · " + (P.track(x.tid) ? P.track(x.tid)->name : std::string("?"))).c_str());
+            ImFont* f = theme().f.tiny;
+            ImVec2 ts = f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, lab);
+            ImVec2 q(xa + 3 * s, yTop + rulerH + 18 * s);   // sous les noms des marqueurs
+            if (xb - xa > ts.x + 8 * s) {
+                dl->AddRectFilled(q, ImVec2(q.x + ts.x + 6 * s, q.y + ts.y + 2 * s), IM_COL32(40, 20, 70, 210), 3 * s);
+                dl->AddText(f, f->FontSize, ImVec2(q.x + 3 * s, q.y + 1 * s), c, lab);
+            }
+        }
+    }
     // prise en cours : bande rouge du début de l'enregistrement à la tête de lecture
     if (gRec.on) {
         float xp = o.x + float(audio().position() - off) * ppb;
@@ -398,6 +431,7 @@ void drawRuler(App& a, ImDrawList* dl, ImVec2 o, float ppb, float yTop, float ru
             a.doc.edit("Marqueur", [&](Project& Q) { montage::addMarker(Q, at); });
         }
         voltaMenu(a, rulerBeat);
+        adjustMenu(a, rulerBeat);
         ImGui::EndPopup();
     }
     if (ImGui::BeginPopup(id)) {
@@ -659,6 +693,177 @@ void regionBadges(App& a, ImDrawList* dl, const Region& r, ImVec2 a0, ImVec2 a1)
     }
 }
 
+// ======================================================================== vue Blocs, fil d'Ariane
+void regionBlock(App& a, ImDrawList* dl, const Track& t, const Region& r, ImVec2 a0, ImVec2 a1) {
+    const float s = theme().scale;
+    if (a1.x - a0.x < 30 * s) return;
+    const double bb = a.doc.P.barBeats();
+    std::string nm = r.name.empty() ? t.name : r.name;
+    char sub[64];
+    double inner = r.loop && r.ll > 0.01 ? r.ll : r.len;
+    int reps = r.loop ? int(std::ceil(r.len / inner - 1e-9)) : 1;
+    std::snprintf(sub, sizeof sub, "%g mes.%s", std::round(inner / bb * 10) / 10, reps > 1 ? ("  ×" + std::to_string(reps)).c_str() : "");
+    ImFont* bf = theme().f.bold;
+    ImFont* tf = theme().f.tiny;
+    float cy = (a0.y + a1.y) / 2 + 4 * s;
+    std::string e = ellipsize(bf, nm, a1.x - a0.x - 14 * s);
+    ImVec2 ts = bf->CalcTextSizeA(bf->FontSize, FLT_MAX, 0, e.c_str());
+    ImGui::PushClipRect(a0, a1, true);
+    dl->AddText(bf, bf->FontSize, ImVec2(std::round((a0.x + a1.x - ts.x) / 2), std::round(cy - ts.y + 2 * s)), IM_COL32(255, 255, 255, 235), e.c_str());
+    ImVec2 ss = tf->CalcTextSizeA(tf->FontSize, FLT_MAX, 0, sub);
+    if (a1.y - a0.y > 40 * s) dl->AddText(tf, tf->FontSize, ImVec2(std::round((a0.x + a1.x - ss.x) / 2), std::round(cy + 3 * s)), IM_COL32(255, 255, 255, 150), sub);
+    if (r.loop && reps > 1)   // séparations des répétitions
+        for (int k = 1; k < reps; ++k) {
+            float x = a0.x + float((a1.x - a0.x) * (k * inner / r.len));
+            dl->AddLine(ImVec2(x, a0.y + 16 * s), ImVec2(x, a1.y - 3 * s), IM_COL32(255, 255, 255, 60), 1.f);
+        }
+    ImGui::PopClipRect();
+}
+
+void breadcrumb(App& a, const Track& t, const Region& r) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::PushStyleColor(ImGuiCol_TextLink, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    if (ImGui::TextLink("Projet")) {   // remonter à la structure du morceau
+        a.ed.plView = 0;
+        a.panels.show(P_Playlist);
+    }
+    tooltip("Revenir à la vue d'ensemble (Pistes en blocs)");
+    ImGui::SameLine(0, 4);
+    ImGui::TextDisabled(ICON_CHEVRON_RIGHT);
+    ImGui::SameLine(0, 4);
+    if (ImGui::TextLink((t.name + "##bct").c_str())) a.panels.show(P_Playlist);
+    ImGui::PopStyleColor();
+    ImGui::SameLine(0, 4);
+    ImGui::TextDisabled(ICON_CHEVRON_RIGHT);
+    ImGui::SameLine(0, 4);
+    ImGui::TextUnformatted(r.name.empty() ? "Région" : r.name.c_str());
+    std::string link = montage::linkOf(r);
+    if (!link.empty()) {
+        ImGui::SameLine(0, 6);
+        ImGui::TextDisabled("(motif lié ×%d : les modifications s'appliquent partout)", montage::linkCount(a.doc.P, link));
+    }
+}
+
+// ======================================================================== calques de réglage
+void adjustMenu(App& a, double beat) {
+    const float s = theme().scale;
+    Project& P = a.doc.P;
+    const double bb = P.barBeats();
+    auto v = montage::adjusts(P);
+    int idx = -1;
+    for (size_t i = 0; i < v.size(); ++i)
+        if (beat >= v[i].s && beat < v[i].e) idx = int(i);
+    ImGui::Separator();
+    if (idx >= 0) {
+        montage::Adjust x = v[size_t(idx)];
+        ImGui::SeparatorText("Calque de réglage");
+        bool ch = false;
+        ch |= ImGui::Checkbox("Actif", &x.on);
+        ImGui::SetNextItemWidth(200 * s);
+        ch |= ImGui::SliderInt("Transposition", &x.semis, -12, 12, "%+d demi-tons");
+        float pc = float(x.vel * 100);
+        ImGui::SetNextItemWidth(200 * s);
+        if (ImGui::SliderFloat("Vélocité", &pc, 25, 200, "%.0f %%")) { x.vel = pc / 100; ch = true; }
+        Track* tt = x.tid.empty() ? nullptr : P.track(x.tid);
+        ImGui::SetNextItemWidth(200 * s);
+        if (ImGui::BeginCombo("Cible", tt ? tt->name.c_str() : "Toutes les pistes")) {
+            if (ImGui::Selectable("Toutes les pistes", x.tid.empty())) { x.tid.clear(); ch = true; }
+            for (auto& t : P.tracks)
+                if (ImGui::Selectable((t.name + "##" + t.id).c_str(), x.tid == t.id)) { x.tid = t.id; ch = true; }
+            ImGui::EndCombo();
+        }
+        if (ch) {
+            double s0 = x.s;
+            a.doc.editCoalesced("adj" + std::to_string(s0), [&](Project& Q) {
+                auto w = montage::adjusts(Q);
+                for (auto& y : w) if (std::fabs(y.s - s0) < 1e-9) y = x;
+                montage::setAdjusts(Q, w);
+            });
+        }
+        if (ImGui::IsItemDeactivated() || ImGui::IsMouseReleased(ImGuiMouseButton_Left)) a.doc.endCoalesce();
+        ImGui::TextDisabled("Non destructif : les notes ne sont pas modifiées.");
+        if (ImGui::MenuItem(ICON_TRASH "  Supprimer le calque")) {
+            double s0 = x.s;
+            a.doc.edit("Supprimer le calque", [&](Project& Q) {
+                auto w = montage::adjusts(Q);
+                w.erase(std::remove_if(w.begin(), w.end(), [&](auto& y) { return std::fabs(y.s - s0) < 1e-9; }), w.end());
+                montage::setAdjusts(Q, w);
+            });
+        }
+        return;
+    }
+    double s0 = P.loopOn && P.loopE > P.loopS ? P.loopS : std::floor(beat / bb + 1e-9) * bb;
+    double e0 = P.loopOn && P.loopE > P.loopS ? P.loopE : s0 + 4 * bb;
+    if (ImGui::BeginMenu("Calque de réglage (non destructif)")) {
+        ImGui::TextDisabled("Mesures %d à %d%s", int(s0 / bb) + 1, int(std::ceil(e0 / bb - 1e-9)), P.loopOn ? " (zone I / O)" : "");
+        struct Pr { const char* n; int st; double v; };
+        static const Pr pr[] = {{"Octave au-dessus", 12, 1}, {"Octave au-dessous", -12, 1}, {"Un ton plus haut", 2, 1}, {"Un demi-ton plus haut", 1, 1},
+                                {"Plus doux (-30 %)", 0, 0.7}, {"Plus fort (+30 %)", 0, 1.3}, {"Neutre (à régler)", 0, 1}};
+        for (auto& x : pr)
+            if (ImGui::MenuItem(x.n)) {
+                a.doc.edit("Calque de réglage", [&](Project& Q) {
+                    auto w = montage::adjusts(Q);
+                    w.push_back({s0, e0, x.st, x.v, "", true});
+                    montage::setAdjusts(Q, w);
+                });
+                a.notify("Calque ajouté — clic droit sur sa bande violette pour le régler");
+            }
+        ImGui::EndMenu();
+    }
+}
+
+// ======================================================================== courbe de vélocité (partition)
+void scoreVelocityLane(App& a, const std::string& rid, ImDrawList* dl, ImVec2 p0, ImVec2 p1, const std::function<float(double)>& xOf,
+                       double fromBeat, double toBeat) {
+    const float s = theme().scale;
+    Region* r = a.doc.P.region(rid);
+    if (!r || p1.x <= p0.x) return;
+    const ImU32 ink = IM_COL32(28, 28, 30, 255), faint = IM_COL32(28, 28, 30, 40);
+    dl->AddRectFilled(p0, p1, IM_COL32(0, 0, 0, 10), 3 * s);
+    for (float f : {0.f, 0.5f, 1.f}) dl->AddLine(ImVec2(p0.x, p1.y - f * (p1.y - p0.y)), ImVec2(p1.x, p1.y - f * (p1.y - p0.y)), faint, 1.f);
+    smallText(dl, ImVec2(p0.x - 2.2f * (p1.y - p0.y) * 0.35f, p0.y), IM_COL32(120, 120, 128, 255), "vél.");
+    auto yOf = [&](int v) { return p1.y - float(v) / 127.f * (p1.y - p0.y); };
+    // courbe reliant les notes
+    ImVec2 prev(-1, 0);
+    for (auto& n : r->notes) {
+        if (n.t < fromBeat - 1e-9 || n.t >= toBeat - 1e-9) continue;
+        ImVec2 q(xOf(n.t), yOf(n.v));
+        if (prev.x >= 0 && q.x > prev.x) dl->AddLine(prev, q, IM_COL32(28, 28, 30, 90), 1.2f * s);
+        prev = q;
+    }
+    for (auto& n : r->notes) {
+        if (n.t < fromBeat - 1e-9 || n.t >= toBeat - 1e-9) continue;
+        float x = xOf(n.t);
+        dl->AddLine(ImVec2(x, p1.y), ImVec2(x, yOf(n.v)), ink, 1.4f * s);
+        dl->AddCircleFilled(ImVec2(x, yOf(n.v)), 2.6f * s, ink);
+    }
+    // dessiner : la note la plus proche (horizontalement) prend la hauteur de la souris
+    ImGui::SetCursorScreenPos(ImVec2(p0.x - 4 * s, p0.y));
+    ImGui::InvisibleButton("##vlane", ImVec2(p1.x - p0.x + 8 * s, p1.y - p0.y));
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Glisser pour dessiner les nuances (vélocité des notes)");
+    if (ImGui::IsItemActive()) {
+        ImVec2 mp = ImGui::GetIO().MousePos;
+        int v = std::clamp(int(std::lround((p1.y - mp.y) / (p1.y - p0.y) * 127)), 1, 127);
+        int best = -1;
+        float bd = 10 * s;
+        for (size_t i = 0; i < r->notes.size(); ++i) {
+            const Note& n = r->notes[i];
+            if (n.t < fromBeat - 1e-9 || n.t >= toBeat - 1e-9) continue;
+            float d = std::fabs(xOf(n.t) - mp.x);
+            if (d < bd) { bd = d; best = int(i); }
+        }
+        if (best >= 0) {
+            double bt = r->notes[size_t(best)].t;
+            a.doc.editCoalesced("scvel" + rid, [&](Project& Q) {
+                if (Region* x = Q.region(rid))
+                    for (auto& n : x->notes)   // l'accord entier suit
+                        if (std::fabs(n.t - bt) < 1e-6) n.v = v;
+            });
+        }
+    }
+    if (ImGui::IsItemDeactivated()) a.doc.endCoalesce();
+}
+
 // ======================================================================== tests (SQ_TEST)
 void testAction(App& a, const std::string& k, const std::string& v) {
     if (k == "mtgmark") a.doc.edit("Marqueur", [&](Project& Q) { montage::addMarker(Q, std::atof(v.c_str()), int(montage::markers(Q).size()) % montage::kMarkerColors, "Repère"); });
@@ -712,6 +917,15 @@ void testAction(App& a, const std::string& k, const std::string& v) {
         }
         std::fprintf(stderr, "mtgrender: %.2f noires (attendu 24), attaques : %s(attendu 9 21)\n", double(pcm.size() / 2) / spb, on.c_str());
     }
+    if (k == "mtgadj") {   // mtgadj=début,fin,demi-tons
+        double s0 = std::atof(v.c_str());
+        size_t c1 = v.find(','), c2 = v.find(',', c1 + 1);
+        double e0 = std::atof(v.substr(c1 + 1).c_str());
+        int st = std::atoi(v.substr(c2 + 1).c_str());
+        a.doc.edit("Calque", [&](Project& Q) { auto w = montage::adjusts(Q); w.push_back({s0, e0, st, 0.7, "", true}); montage::setAdjusts(Q, w); });
+    }
+    if (k == "mtgview") a.ed.plView = std::atoi(v.c_str());
+    if (k == "mtgscvel") a.ed.scoreVel = true;
     if (k == "mtgnote") a.ed.prSel = {std::atoi(v.c_str())};
     if (k == "mtghand") a.doc.edit("Mains", [&](Project& Q) { if (Track* t = Q.track(a.doc.selTrack)) t->extra["hand"] = std::atoi(v.c_str()); });
 }

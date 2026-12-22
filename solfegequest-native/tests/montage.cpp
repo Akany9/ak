@@ -177,6 +177,27 @@ int main() {
         quantizeTake(t, d, 0, 1);
         assert(t == 2.13 && d == 0.2);
     }
+    {   // calques de réglage
+        Project P;
+        setAdjusts(P, {{4, 8, 12, 0.5, "", true}, {6, 10, -2, 1, "t2", true}, {0, 2, 5, 1, "", false}});
+        auto v = adjusts(P);
+        assert(v.size() == 3);
+        int m = 60, vel = 100;
+        applyAdjust(v, "t1", 5, true, m, vel);
+        assert(m == 72 && vel == 50);
+        m = 60; vel = 100;
+        applyAdjust(v, "t2", 7, true, m, vel);   // deux calques empilés
+        assert(m == 70 && vel == 50);
+        m = 60; vel = 100;
+        applyAdjust(v, "t1", 1, true, m, vel);   // calque désactivé
+        assert(m == 60 && vel == 100);
+        m = 36; vel = 100;
+        applyAdjust(v, "t1", 4, false, m, vel);  // batterie : la hauteur ne bouge pas
+        assert(m == 36 && vel == 50);
+        rippleInsert(P, 5, 3);
+        v = adjusts(P);
+        assert(v[1].s == 4 && v[1].e == 11 && v[2].s == 9 && v[2].e == 13);
+    }
     std::printf("montage : ok\n");
     return 0;
 }

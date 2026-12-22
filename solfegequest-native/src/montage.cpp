@@ -62,6 +62,35 @@ double nextMarker(const Project& P, double beat, int dir) {
     return best;
 }
 
+// ======================================================================== calques de réglage
+std::vector<Adjust> adjusts(const Project& P) {
+    std::vector<Adjust> v;
+    auto it = P.extra.find("adjust");
+    if (it == P.extra.end() || !it->is_array()) return v;
+    for (auto& j : *it)
+        if (j.is_object())
+            v.push_back({j.value("s", 0.0), j.value("e", 0.0), j.value("semis", 0), j.value("vel", 1.0), j.value("tid", std::string()), j.value("on", true)});
+    return v;
+}
+
+void setAdjusts(Project& P, std::vector<Adjust> v) {
+    std::sort(v.begin(), v.end(), [](auto& x, auto& y) { return x.s < y.s; });
+    nlohmann::json a = nlohmann::json::array();
+    for (auto& x : v)
+        if (x.e > x.s + kEps)
+            a.push_back({{"s", x.s}, {"e", x.e}, {"semis", std::clamp(x.semis, -24, 24)}, {"vel", std::clamp(x.vel, 0.1, 2.0)}, {"tid", x.tid}, {"on", x.on}});
+    if (a.empty()) P.extra.erase("adjust");
+    else P.extra["adjust"] = a;
+}
+
+void applyAdjust(const std::vector<Adjust>& v, const std::string& tid, double beat, bool pitched, int& m, int& vel) {
+    for (auto& x : v) {
+        if (!x.on || beat < x.s - kEps || beat >= x.e - kEps || (!x.tid.empty() && x.tid != tid)) continue;
+        if (pitched) m = std::clamp(m + x.semis, 0, 127);
+        vel = std::clamp(int(std::lround(vel * x.vel)), 1, 127);
+    }
+}
+
 // ======================================================================== reprises (1re / 2e fois)
 std::vector<Volta> voltas(const Project& P) {
     std::vector<Volta> v;
@@ -167,6 +196,12 @@ void rippleInsert(Project& P, double at, double beats) {
         x.v1 = x.e - v1s;
     }
     setVoltas(P, vv);
+    auto aa = adjusts(P);
+    for (auto& x : aa) {
+        if (x.s >= at - kEps) x.s += beats;
+        if (x.e >= at - kEps) x.e += beats;
+    }
+    setAdjusts(P, aa);
 }
 
 void rippleDelete(Project& P, double a, double b) {
@@ -219,6 +254,9 @@ void rippleDelete(Project& P, double a, double b) {
         x.v1 = x.e - v1s;
     }
     setVoltas(P, vv);
+    auto aa = adjusts(P);
+    for (auto& x : aa) { mv(x.s); mv(x.e); }
+    setAdjusts(P, aa);
 }
 
 int razorNotes(Region& r, double local) {

@@ -1,6 +1,7 @@
 // Montage façon Premiere / After Effects dans la Composition (voir montage.hpp) : raccourcis, marqueurs et points
 // d'entrée / sortie sur les règles, balayage audio, menu « Expressions », mains, motifs liés, hauteur des clips.
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,12 @@ void noteInspector(App& a, const Region& r, const Track& t);   // note sélectio
 void regionMenuItems(App& a, const std::string& rid);     // menu d'une région : motif lié, rendre unique, hauteur du clip
 void regionBadges(App& a, ImDrawList* dl, const Region& r, ImVec2 a0, ImVec2 a1);   // « ⛓ ×3 », « +3 dt »
 
+void regionBlock(App& a, ImDrawList* dl, const Track& t, const Region& r, ImVec2 a0, ImVec2 a1);   // vue Blocs
+void breadcrumb(App& a, const Track& t, const Region& r);  // fil d'Ariane du piano roll
+void adjustMenu(App& a, double beat);                     // menu de la règle : calques de réglage
+// courbe de vélocité sous une portée (partition) : xOf(beat local) ; renvoie true si une vélocité a changé
+void scoreVelocityLane(App& a, const std::string& rid, ImDrawList* dl, ImVec2 p0, ImVec2 p1, const std::function<float(double)>& xOf,
+                       double fromBeat, double toBeat);
 void testAction(App& a, const std::string& k, const std::string& v);   // SQ_TEST : mtgmark, mtgio, mtglink, mtgnote, mtghand
 
 }  // namespace sq::montage_ui

@@ -55,7 +55,7 @@ accroupi, `R` recharger, `G` grenade, **molette : zoom continu** de la vue TPS j
 `Échap` libérer la souris.
 
 Escouades : `Tab` choisir, `1` tenir, `2` avancer, `3` / `4` déborder par la gauche / la droite, `5` fixer par le feu, `6` se replier,
-`7` me suivre, `8` nettoyer le bâtiment visé, `0` rendre à l'état-major, `V` tir à vue seulement. L'endroit est celui du viseur, ou de la souris sur la carte.
+`7` me suivre, `8` nettoyer le bâtiment visé, `9` poser un pont provisoire, `0` rendre à l'état-major, `V` tir à vue seulement. L'endroit est celui du viseur, ou de la souris sur la carte.
 
 ## Modules Warender (`warender/`)
 
@@ -118,6 +118,11 @@ contacts, les patrouilles et la neutralité, 0,2 Hz pour le reste.
 **Ponts et convois.** Un pont coupé est réparé par un camp qui en ravitaille une rive, sans ennemi à moins de 150 m, contre des biens (ou leur achat, sauf embargo) :
 12 h de jeu pour 100 m, soit une quinzaine de secondes en vue stratégique, mais 12 heures réelles en vue tactique. Le bombarder fait reculer les travaux. Le Commandant peut
 interdire une réparation (panneau « Théâtre », « Ponts »). Un convoi bloqué attend au bord et repart dès qu'une route se rouvre ; si sa destination est perdue, il livre ailleurs.
+
+**Pont provisoire** (`coeur/src/genie.cpp`). Une escouade pose un pont flottant en **5 minutes de jeu** : touche `9` en visant un pont coupé (il se place dans son axe) ou la rivière
+(franchissement le plus court, 130 m au plus). En vue tactique, ce sont 5 minutes réelles, sous le feu s'il le faut : il faut quatre hommes à moins de 30 m de la rive et non cloués par le tir ;
+à deux, c'est deux fois plus long ; sans personne, le chantier s'arrête et peut être repris. Il porte les hommes et les camions, un obus suffit à le couper, il est démonté quand l'ancien pont rouvre.
+Deux par camp, 30 biens chacun. L'IA en pose aussi, pour relier un secteur isolé ou débloquer un convoi. Durée, coût, longueur : `provisoire_*` dans `reglages.json`.
 
 Dans le jeu : panneau « Théâtre » et vue carte (`M`). Frapper : choisir l'arme, puis cliquer sur la carte. Cartes de chaleur « Moral des secteurs » et « Ravitaillement des secteurs ».
 Lua : `r88.treaty(a, b, "alliance"|"passage"|"embargo", actif)`, `r88.strike(faction, 0..2, x, z)`, `r88.tension()`, `r88.sector_morale(x, z)`.

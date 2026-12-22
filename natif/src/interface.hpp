@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-extern const char* const ORDRES[9];                          // même numérotation que g1_ordre
+extern const char* const ORDRES[10];                          // même numérotation que g1_ordre
 // Phrase du journal pour un événement du cœur (JSON déjà lu : voir evenements). `grave` : à montrer en rouge. Vide : rien à dire au joueur.
 struct Evenement { std::string type, texte; bool grave = false; int de = -1, vers = -1, joueur = 0; float x = 0, y = 0, z = 0, r = 0, utilite = 0; };
 std::vector<Evenement> evenements(const std::string& json);

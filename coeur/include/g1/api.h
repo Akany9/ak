@@ -49,7 +49,7 @@ G1_API void g1_reponse_diplomatique(int de, int vers, int accord, const char* te
 G1_API int g1_heightmap16(const void* pixels, int cote, float altMin, float altMax);
 
 /* escouades de la faction du joueur. ordre : 0 aucun (objectif de l'état-major), 1 tenir, 2 fixer par le feu, 3 déborder par la gauche,
-   4 par la droite, 5 avancer, 6 se replier, 8 me suivre ; donné : 0 rend l'escouade à l'état-major. etat : 0 aucun, 1 en transmission,
+   4 par la droite, 5 avancer, 6 se replier, 8 me suivre, 9 poser un pont provisoire (elle rejoint la rive et tient, 5 min de jeu) ; donné : 0 rend l'escouade à l'état-major. etat : 0 aucun, 1 en transmission,
    2 en cours, 3 en place, 4 rompu, 5 sans réponse. Point facultatif (repère local) sauf pour avancer ; sans lui : tenir sur place, se replier
    vers l'avant-poste le plus proche, fixer ou déborder l'ennemi signalé. Le Commandant joint toutes ses escouades (radio, 0,3 à 0,8 s ; de vive
    voix à moins de 15 m), l'Agent celles à portée de voix. Renvoie 0 si l'ordre est refusé (événement « refus »). */
@@ -94,8 +94,9 @@ G1_API const float* g1_strategie(void);        /* tension (0 à 100), moral mond
 G1_API const unsigned char* g1_traites(void);  /* nf × nf : bits 1 alliance, 2 passage, 4 embargo (de la ligne contre la colonne) */
 G1_API int g1_traite(int faction, int type, int actif);   /* proposition du Commandant : 1 alliance, 2 passage, 4 embargo ; 0 si refusée (événement « refus ») */
 G1_API int g1_frappe(int type, float x, float z);         /* Commandant : 0 artillerie, 1 missile de croisière, 2 CBRN ; repère local */
-#define G1_STRIDE_PONT 8        /* x z etat (0 intact, 1 abîmé, 2 coupé) solidité (0 à 1 ; rouvert à 0,6) faction au travail (-1 : personne)
-                                   arret (0 aucun, 1 pas de rive ravitaillée, 2 ennemi proche, 3 pas de matériel, 4 interdit) heures avant réouverture (0 : ouvert) interdit */
+#define G1_STRIDE_PONT 9        /* x z etat (0 intact, 1 abîmé, 2 coupé) solidité (0 à 1 ; rouvert à 0,6) faction au travail (-1 : personne)
+                                   arret (0 aucun, 1 pas de rive ravitaillée, 2 ennemi proche, 3 pas de matériel, 4 interdit, 5 personne sur le chantier) heures avant réouverture (0 : ouvert) interdit
+                                   provisoire (1 : pont flottant ; rangés après les autres, sans g1_reparation) */
 G1_API int g1_ponts_count(void);       G1_API const float* g1_ponts(void);
 G1_API int g1_reparation(int pont, int autoriser);        /* Commandant : laisser ou non son camp et ses alliés réparer ce pont (autorisé au départ) */
 G1_API const float* g1_strates(int faction);   /* 12 × 3 : population, satisfaction, radicalisation */

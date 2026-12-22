@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
     if (ordres && ticks < 3600 && ticks % 400 == 40) { static const int SUITE[] = {5, 3, 8, 2, 4, 6, 1, 0}; const int n = g1_escouades_count(); const std::vector<float> e(g1_escouades(), g1_escouades() + n * G1_STRIDE_ESCOUADE);
       for (int k = 0; k < n; ++k) { const float* q = &e[size_t(k * G1_STRIDE_ESCOUADE)]; g1_ordre(int(q[0]), SUITE[(ticks / 400 + k) % 8], k & 1, k % 3 != 2, q[1] + 30, q[3] + 40); } }
     if (pont && ticks == 40 && g1_ponts_count()) { const float* p = g1_ponts() + (g1_ponts_count() - 1) * G1_STRIDE_PONT; g1_frappe(1, p[0], p[1]); }   // le dernier pont est détruit, puis réparé
+    if (pont && ticks == 60 && g1_ponts_count()) { const float* p = g1_ponts(); const float x = p[0] + 200, z = p[1]; for (int k = 0; k < g1_escouades_count(); ++k) g1_ordre(int(g1_escouades()[k * G1_STRIDE_ESCOUADE]), 9, 0, 1, x, z); }   // et un pont provisoire, posé par toutes les escouades
     g1_tick(); ++ticks;
     std::string e = g1_events();
     if (e.find("\"ralenti\"") != std::string::npos && mode != 0) g1_mode(mode);   // banc : on garde la compression demandée

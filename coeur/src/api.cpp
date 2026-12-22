@@ -82,6 +82,7 @@ const float* g1_structures(void) {
     const Structure& s = S[i]; float* o = &b_struct[i * G1_STRIDE_STRUCTURE];
     o[0] = float(s.c.x - g_m->origineX); o[1] = float(s.y); o[2] = float(s.c.z - g_m->origineZ); o[3] = s.c.l; o[4] = s.c.h; o[5] = s.c.p; o[6] = s.c.lacet;
     o[7] = s.etat; o[8] = float(s.c.role); o[9] = s.pvMax > 0 ? s.pv / s.pvMax : 0; o[10] = float(s.c.faction); o[11] = float(s.c.materiau); o[12] = s.chaleur; o[13] = s.interieur >= 0 && s.etat != 2 ? g_m->interieurs[size_t(s.interieur)].plafond : 0;
+    if (s.provisoire && s.etat == 2) { const float f = s.pv / s.pvMax, d = (1 - f) * s.c.p * 0.5f; o[0] -= float(dsin(s.c.lacet)) * d; o[2] -= float(dcos(s.c.lacet)) * d; o[5] = s.c.p * f; o[7] = 0; }   // en chantier : le tablier avance depuis la rive ; retiré : longueur nulle
   }
   return b_struct.data();
 }
@@ -188,10 +189,11 @@ int g1_traite(int f, int type, int actif) {
 int g1_frappe(int type, float x, float z) {
   if (!pret()) return 0; std::string r; if (g_m->statut != Statut::Commandant) return refuser("frappes réservées au Commandant"); if (type < 0 || type > 2) return 0; return g_m->strat->frapper(g_m->D.scenario.factionJoueur, wr::strat::StrikeKind(type), x + g_m->origineX, z + g_m->origineZ, false, r) ? 1 : refuser(r);
 }
-int g1_ponts_count(void) { return pret() ? int(g_m->strat->ponts.size()) : 0; }
+int g1_ponts_count(void) { return pret() ? int(g_m->strat->ponts.size() + g_m->strat->provisoires.size()) : 0; }
 const float* g1_ponts(void) {
   if (!pret()) return nullptr; b_ponts.clear(); const auto& R = g_m->D.reglages.strategie;
-  for (auto& c : g_m->strat->ponts) { const Structure& s = g_m->structures[size_t(c.structure)]; const float q = s.pv / s.pvMax, o[G1_STRIDE_PONT] = {float(s.c.x - g_m->origineX), float(s.c.z - g_m->origineZ), float(s.etat), q, float(c.faction), float(int(c.arret)), s.etat == 2 ? std::max(0.f, 1 - q / 0.6f) * R.pontHeures * s.c.p / 100 : 0.f, float(c.interdit)}; b_ponts.insert(b_ponts.end(), o, o + G1_STRIDE_PONT); }
+  for (auto& c : g_m->strat->ponts) { const Structure& s = g_m->structures[size_t(c.structure)]; const float q = s.pv / s.pvMax, o[G1_STRIDE_PONT] = {float(s.c.x - g_m->origineX), float(s.c.z - g_m->origineZ), float(s.etat), q, float(c.faction), float(int(c.arret)), s.etat == 2 ? std::max(0.f, 1 - q / 0.6f) * R.pontHeures * s.c.p / 100 : 0.f, float(c.interdit), 0.f}; b_ponts.insert(b_ponts.end(), o, o + G1_STRIDE_PONT); }
+  for (auto& c : g_m->strat->provisoires) { const Structure& s = g_m->structures[size_t(c.structure)]; const float q = s.pv / s.pvMax, k = std::min(1.f, float(c.hommes) / 4), o[G1_STRIDE_PONT] = {float(s.c.x - g_m->origineX), float(s.c.z - g_m->origineZ), float(s.etat), q, float(c.faction), s.etat == 2 && k <= 0 ? 5.f : 0.f, s.etat == 2 ? (1 - q) * R.provisoireMinutes / 60 / std::max(0.25f, k) : 0.f, 0.f, 1.f}; b_ponts.insert(b_ponts.end(), o, o + G1_STRIDE_PONT); }
   return b_ponts.data();
 }
 int g1_reparation(int k, int oui) {

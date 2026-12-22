@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-const char* const ORDRES[9] = {"objectif de l'état-major", "tenir", "fixer par le feu", "déborder par la gauche", "déborder par la droite", "avancer", "se replier", "nettoyer", "me suivre"};
+const char* const ORDRES[10] = {"objectif de l'état-major", "tenir", "fixer par le feu", "déborder par la gauche", "déborder par la droite", "avancer", "se replier", "nettoyer", "me suivre", "pont provisoire"};
 
 using nlohmann::json;
 static std::string texteDe(const json& e, const char* k) { const auto i = e.find(k); return i == e.end() ? "" : i->is_string() ? i->get<std::string>() : i->dump(); }
@@ -21,7 +21,8 @@ std::string nomSecteur(int i) {   // par sa place sur la carte : aucun nom de li
   if (*o) r += (r.empty() ? "" : "-") + std::string(o); return std::to_string(i + 1) + " " + (r.empty() ? "centre" : r);
 }
 std::string etatPont(int i) {
-  const float* q = g1_ponts() + i * G1_STRIDE_PONT; const int f = int(q[4]), j = int(g1_etat()[16]); const bool nous = f == j || (f >= 0 && (g1_traites()[j * g1_factions_count() + f] & 1)); char t[96]; const char* e = q[2] >= 2 ? "coupé" : q[2] >= 1 ? "abîmé" : "intact"; if (q[2] < 1) return e;
+  const float* q = g1_ponts() + i * G1_STRIDE_PONT; const int f = int(q[4]), j = int(g1_etat()[16]); const bool nous = f == j || (f >= 0 && (g1_traites()[j * g1_factions_count() + f] & 1)); char t[96]; if (q[8] > 0) { if (q[2] < 2) return "provisoire, ouvert"; if (!nous) return "provisoire, en chantier"; if (q[5] > 0) std::snprintf(t, sizeof t, "provisoire, %.0f %%, personne au travail", q[3] * 100); else std::snprintf(t, sizeof t, "provisoire, %.0f %%, encore %.0f min", q[3] * 100, std::ceil(q[6] * 60)); return t; }
+  const char* e = q[2] >= 2 ? "coupé" : q[2] >= 1 ? "abîmé" : "intact"; if (q[2] < 1) return e;
   static const char* ARRET[5] = {"", "pas de rive ravitaillée", "ennemi trop proche", "pas de matériel", "réparation interdite"};
   if (nous && q[2] >= 2) std::snprintf(t, sizeof t, "coupé, travaux : %.0f %%, encore %.0f h", q[3] / 0.6f * 100, q[6]); else if (nous) std::snprintf(t, sizeof t, "abîmé, travaux : %.0f %%", q[3] * 100); else if (f < 0 && q[5] > 0) std::snprintf(t, sizeof t, "%s, %s", e, ARRET[std::clamp(int(q[5]), 0, 4)]); else return e;   // travaux adverses : inconnus
   return t;
@@ -38,6 +39,8 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   if (t == "convoi_repart") return "Convoi reparti (" + faction(e, "faction") + ")";
   if (t == "convoi_deroute") return "Convoi dérouté (" + faction(e, "faction") + ") : sa destination est perdue";
   if (t == "pont_repare") return "Pont rouvert par " + faction(e, "par");
+  if (t == "provisoire") { const std::string s = texteDe(e, "etat"); const int p = int(nombre(e, "par", -1)), j = int(g1_etat()[16]); const bool nous = p == j || (p >= 0 && (g1_traites()[j * g1_factions_count() + p] & 1));
+    if (s == "demonte") return "Pont provisoire démonté : l'ancien pont a rouvert"; if (s == "detruit") return "Pont provisoire détruit"; if (!nous) return ""; return s == "debut" ? "Pont provisoire commencé par " + faction(e, "par") + " (" + texteDe(e, "longueur") + " m)" : s == "arret" ? "Pont provisoire : plus personne au travail" : "Pont provisoire ouvert par " + faction(e, "par"); }
   if (t == "pont_chantier") { const int p = int(nombre(e, "par", -1)), j = int(g1_etat()[16]); return p == j || (p >= 0 && (g1_traites()[j * g1_factions_count() + p] & 1)) ? "Réparation d'un pont par " + faction(e, "par") : ""; }   // un chantier adverse ne s'annonce pas
   if (t == "convoi_arrive") return "Convoi livré (" + texteDe(e, "quantite") + ")";
   if (t == "crime_de_guerre") { grave = true; return "CRIME DE GUERRE, " + faction(e, "faction") + " : sanctions internationales" + (nombre(e, "mandat_arret") > 0 ? ", mandat d'arrêt contre vous" : ""); }
@@ -138,7 +141,7 @@ void Theatre::dessiner(const float* m, float W, float H, float (*sol)(float, flo
   const float* P = g1_pistes(); for (int i = 0; i < g1_pistes_count(); ++i) { const float* q = P + i * G1_STRIDE_PISTE; const int a = int(255 * std::max(0.3f, 1 - q[6] / 60)); ImVec2 p; if (!ecran(q[0], q[1], p)) continue; const bool vu = q[3] >= 2; const ImU32 c = vu ? teinte(int(q[4]), a) : IM_COL32(242, 194, 48, a);
     if (!vu || q[6] > 0) cercle(q[0], q[1], q[2], c, 1.5f); L->AddQuadFilled({p.x, p.y - 8}, {p.x + 8, p.y}, {p.x, p.y + 8}, {p.x - 8, p.y}, c); L->AddQuad({p.x, p.y - 8}, {p.x + 8, p.y}, {p.x, p.y + 8}, {p.x - 8, p.y}, IM_COL32(15, 15, 15, a)); const std::string t = vu ? std::to_string(int(q[5])) : "?"; L->AddText({p.x - 3.5f * float(t.size()), p.y - 7}, IM_COL32(15, 15, 15, a), t.c_str()); }
   const float* B = g1_ponts(); for (int i = 0; i < g1_ponts_count(); ++i) { const float* q = B + i * G1_STRIDE_PONT; ImVec2 p; if (q[2] < 2 || !ecran(q[0], q[1], p)) continue;   // pont coupé : croix rouge, et l'avancement
-    for (float s : {-1.f, 1.f}) L->AddLine({p.x - 9, p.y - 9 * s}, {p.x + 9, p.y + 9 * s}, IM_COL32(235, 70, 50, 255), 3); const std::string t = etatPont(i); L->AddText({p.x + 13, p.y - 7}, IM_COL32(255, 255, 255, 255), t.c_str()); }
+    for (float s : {-1.f, 1.f}) L->AddLine({p.x - 9, p.y - 9 * s}, {p.x + 9, p.y + 9 * s}, IM_COL32(235, 70, 50, 255), 3); const std::string t = etatPont(i); L->AddText({p.x + 13, p.y - 7 + (q[8] > 0 ? 14.f : 0.f)}, IM_COL32(255, 255, 255, 255), t.c_str()); }
   const float* S = g1_secteurs(); const unsigned char* Tr = g1_traites();
   for (int i = 0; i < g1_secteurs_count(); ++i) { const float* q = S + i * G1_STRIDE_SECTEUR; ImVec2 p; if (!ecran(q[0], q[1], p)) continue; const int f = int(q[2]); const bool nous = f == fj || (f >= 0 && (Tr[fj * nf + f] & 1)); char t[96];
     if (nous) std::snprintf(t, sizeof t, "%d : moral %.0f %%, ravit. %.0f %%", i + 1, q[4] * 100, q[5] * 100); else std::snprintf(t, sizeof t, "%d : moral %.0f %%", i + 1, q[4] * 100);   // le ravitaillement adverse n'est pas connu

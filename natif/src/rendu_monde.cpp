@@ -194,6 +194,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   std::vector<Inst> bat; batimentsVisibles = batimentsCulles = 0;
   for (int i = 0; i < nS; ++i) {
     const float* s = St + i * G1_STRIDE_STRUCTURE; int etat = int(s[7]), role = int(s[8]), mat = std::clamp(int(s[11]), 0, 5); bool pont = role == 3;
+    if (s[5] <= 0.05f) continue;   // pont provisoire retiré
     float h = etat == 2 ? std::max(0.6f, s[4] * 0.3f) : s[4]; SceneNode* nd = scene_.get(noeudsBatiments_[i]);
     const float bas = pont ? 0.f : s[13] > 0 ? -s[13] : 1.f; trs(nd->transform, s[0], s[1] - bas, s[2], s[6], 0, s[3], h + bas, s[5]);   // bâtiment ouvert : l'étage seul, les murs du bas suivent
     float r = std::hypot(s[3], s[5]) * 0.5f; nd->world_bounds = {{s[0] - r, s[1] - 1, s[2] - r}, {s[0] + r, s[1] + h, s[2] + r}};

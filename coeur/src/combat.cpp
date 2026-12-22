@@ -46,7 +46,11 @@ bool Monde::pointVise(double& x, double& z) const {
 }
 bool Monde::ordonner(int escouade, int type, bool discret, bool avecPoint, double x, double z) {
   std::string refus = "l'IA simple n'exécute pas d'ordres"; const wr::ai::Point p{float(x), 0, float(z)};
-  if (ia && ia->ordre(escouade, type, discret, avecPoint ? &p : nullptr, refus)) return true;
+  if (type == 9 && ia) {   // pont provisoire : l'escouade rejoint la rive la plus proche d'elle et le construit
+    for (auto& v : ia->escouades()) if (v.id == escouade) { StructureCfg c; const double lx = v.pos.x, lz = v.pos.z, px = avecPoint ? x : lx, pz = avecPoint ? z : lz; const int f = unites[size_t(v.unite)].faction; if (!strat->site(px, pz, lx, lz, c, refus)) break;
+        if (!v.commandable) { refus = "cette escouade ne répond pas à vos ordres"; break; } const Provisoire* w = strat->pontProvisoire(f, px, pz, lx, lz, refus); if (!w) break;
+        const wr::ai::Point ou{float(w->x), 0, float(w->z)}; if (ia->ordre(escouade, 1, discret, &ou, refus)) return true; break; } else refus = "cette escouade ne répond pas à vos ordres";
+  } else if (ia && ia->ordre(escouade, type, discret, avecPoint ? &p : nullptr, refus)) return true;
   emettre("{\"type\":\"refus\",\"raison\":\"" + refus + "\"}"); return false;
 }
 bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double dz, double maxT, int ignorer, Touche& res) const {

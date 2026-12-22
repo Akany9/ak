@@ -58,13 +58,14 @@ Boite Monde::boiteDe(const Structure& s) const {   // même volume que l'ancien 
   float h = (s.etat == 2 ? s.c.h * 0.3f + 1.f : s.c.h + 1.f) + 1.f; Boite b;
   b.cx = float(s.c.x); b.cz = float(s.c.z); b.cy = float(s.y - 1.0) + h * 0.5f; b.hx = s.c.l * 0.5f; b.hy = h * 0.5f; b.hz = s.c.p * 0.5f; b.lacet = s.c.lacet;
   if (s.interieur >= 0 && s.etat != 2) { const float p = interieurs[size_t(s.interieur)].plafond; b.cy = float(s.y + (s.c.h + 1.f + p) * 0.5f); b.hy = (s.c.h + 1.f - p) * 0.5f; }   // au-dessus du rez-de-chaussée
+  b.active = !(s.provisoire && s.etat == 2);   // un pont provisoire en chantier ou retiré n'arrête rien
   return b;
 }
 void Monde::synchroniserPhysique(bool terrain) {
   if (!physique) return;
   if (terrain) physique->set_heightfield(h.data(), uint32_t(n + 1), uint32_t(n + 1), float(cell));
   boites.clear(); proprietaires.clear(); for (auto& s : structures) boites.push_back(boiteDe(s));
-  for (auto& r : interieurs) for (auto& p : r.murs) { boites.push_back(boitePan(structures[size_t(r.structure)], p)); proprietaires.push_back(r.structure); }
+  for (auto& r : interieurs) for (auto& p : r.murs) { boites.push_back(boitePan(structures[size_t(r.structure)], p)); proprietaires.push_back(r.structure); boites.back().active = structures[size_t(r.structure)].etat != 2; }
   physique->set_boites(boites);
 }
 bool Monde::chargerScript(const std::string& src, const std::string& nom, std::string& erreur) {

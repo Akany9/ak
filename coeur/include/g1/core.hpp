@@ -72,7 +72,7 @@ struct ReglagesStrategie {   // DÉCLARÉS, justifiés dans data/reglages.json (
   float chocObus = 0.004f, chocLogement = 0.01f, chocInfra = 0.08f, moralCapture = 0.45f, stockPlein = 800;
   float radar = 2000, radio = 1500, signaturePieton = 1.2f, signatureConvoi = 4, vueConvoi = 1.5f, erreurRadar = 35, pisteDuree = 60, alerteAlliee = 150;
   float tensionGuerre = 5, tensionBaisse = 0.3f, tensionMissile = 20, tensionCbrn = 60, retombeeHeures = 48, retombeeRayon = 220, retombeeDegats = 3;
-  float violationDelai = 30, patrouilleRayon = 700, caserne = 0.15f, pontHeures = 12, pontBiens = 100, pontSecurite = 150; std::vector<DoctrineCfg> doctrines;
+  float violationDelai = 30, patrouilleRayon = 700, caserne = 0.15f, pontHeures = 12, pontBiens = 100, pontSecurite = 150, provisoireMinutes = 5, provisoireBiens = 30, provisoireMax = 130, provisoireNombre = 2; std::vector<DoctrineCfg> doctrines;
 };
 struct Reglages {   // valeurs DÉCLARÉES (absentes du document), chacune justifiée dans data/reglages.json
   float marche = 1.6f, course = 3.6f, sprint = 5.6f, accel = 9.f, gravite = 9.81f;
@@ -86,7 +86,7 @@ struct Reglages {   // valeurs DÉCLARÉES (absentes du document), chacune justi
 // ------------------------------------------------------------------------------------------------ état (temps réel)
 struct Cellule { Zone zone = Zone::Aucune; Biome biome = Biome::Prairie; uint8_t verrou = 0; int8_t proprio = -1;
   float humidite = 0.5f, usure = 0, ressource = 0, densite = 0, pib = 0, chomage = 0.1f, pollution = 0; };
-struct Structure { StructureCfg c; float pv = 1, pvMax = 1, chaleur = 0.25f; uint8_t etat = 0; int arete = -1; double y = 0; float stock[NB_BIENS] = {}; float capture = 0; int captureFaction = -1; int interieur = -1; };
+struct Structure { StructureCfg c; float pv = 1, pvMax = 1, chaleur = 0.25f; uint8_t etat = 0; int arete = -1; double y = 0; float stock[NB_BIENS] = {}; float capture = 0; int captureFaction = -1; int interieur = -1; bool provisoire = false; };   // provisoire : pont flottant du génie (genie.cpp)
 struct Pan { float x = 0, z = 0, hx = 0, hz = 0, y0 = 0, y1 = 0; };                       // repère de la structure ; y au-dessus de son sol
 struct Passage { float x = 0, z = 0, dx = 0, dz = 0, largeur = 0; int a = -1, b = -1; };   // de la salle a (−1 : dehors) vers la salle b
 struct Interieur { int structure = -1; float plafond = 3; std::vector<Pan> murs, salles; std::vector<Passage> portes, fenetres; };

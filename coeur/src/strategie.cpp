@@ -66,8 +66,8 @@ void Strategie::tick() {
   const bool c3 = t % CADENCE3 == 0, c4 = t % CADENCE4 == 0; if (!c3 && !c4 && !aRefaire_) return;
   const auto t0 = std::chrono::steady_clock::now();                // mesure seulement : rien n'en dépend
   if (aRefaire_) { infrastructures(); ravitaillement(); aRefaire_ = false; }
-  if (c3) { presence(); detecter(); transmettre(); patrouiller(); neutralite(float(CADENCE3 * TICK)); }
-  if (c4) { const double h = CADENCE4 * TICK * m_.echelle / 3600; infrastructures(); ravitaillement(); subirRetombees(h); reparer(h); moral(h); decider(); }
+  if (c3) { construire(CADENCE3 * TICK * m_.echelle); presence(); detecter(); transmettre(); patrouiller(); neutralite(float(CADENCE3 * TICK)); }
+  if (c4) { const double h = CADENCE4 * TICK * m_.echelle / 3600; infrastructures(); ravitaillement(); subirRetombees(h); reparer(h); moral(h); decider(); sapeurs(); }
   coutUs = std::max(coutUs * 0.95, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count());
 }
 
@@ -113,9 +113,9 @@ void Strategie::reparer(double h) {
     for (int e = -2; e < int(nf) && par < 0; ++e) { const int f = e == -2 ? avant : e == -1 ? chez : e; if (f < 0) continue; bool rive = false; for (int n : c.rives) rive |= desservi_[size_t(f) * N + size_t(n)] != 0; if (!rive) continue;
       if (c.interdit && allies(f, fj)) a = std::max(a, Arret::Interdit); else if (menace(f)) a = std::max(a, Arret::Ennemi); else {
         // 60 % de la solidité en pont_heures ; le matériel suit l'avancement
-        Faction& F = m_.factions[size_t(f)]; const double L = std::max(0.1, double(s.c.p) / 100), part = std::min(0.6 * h / (std::max(0.01, double(R.pontHeures)) * L), 1 - double(s.pv) / s.pvMax), biens = part * R.pontBiens * L, achat = std::max(0.0, biens - F.stock[Biens]), prix = achat * m_.prix[Biens] * 50;
-        if (achat > 0 && (F.tresor < prix || embargo(f) > 0.5f)) { a = std::max(a, Arret::Materiel); continue; }
-        F.stock[Biens] = float(std::max(0.0, F.stock[Biens] - biens)); F.tresor -= prix; par = f; s.pv = std::min(s.pvMax, s.pv + float(part) * s.pvMax); } }
+        const double L = std::max(0.1, double(s.c.p) / 100), part = std::min(0.6 * h / (std::max(0.01, double(R.pontHeures)) * L), 1 - double(s.pv) / s.pvMax);
+        if (!payer(f, part * R.pontBiens * L)) { a = std::max(a, Arret::Materiel); continue; }
+        par = f; s.pv = std::min(s.pvMax, s.pv + float(part) * s.pvMax); } }
     c.faction = par; c.arret = par < 0 ? a : Arret::Aucun; if (par < 0) continue;
     const std::string id = ",\"structure\":" + T(c.structure) + ",\"par\":" + T(par); if (par != avant) evenement("\"pont_chantier\"" + id);
     if (s.etat == 2 && s.pv >= s.pvMax * 0.6f) { m_.rouvrirPont(c.structure); evenement("\"pont_repare\"" + id); }
@@ -133,6 +133,7 @@ void Strategie::moral(double h) {
 void Strategie::detruite(int si) {
   const Structure& s = m_.structures[size_t(si)]; const ReglagesStrategie& q = m_.D.reglages.strategie; const bool grave = infra(s.c.role) || s.c.role == Role::Pont; const SectorRules R = regles(q); aRefaire_ |= grave; const int k = secteurDe(s.c.x, s.c.z);
   if (k >= 0) { Secteur& c = secteurs[size_t(k)]; const int p = c.s.owner_faction == NO_OWNER ? -1 : int(c.s.owner_faction); shock(c.s, (grave ? q.chocInfra : q.chocLogement) / doctrine(p).resistance, R); }
+  if (s.provisoire) { evenement("\"provisoire\",\"etat\":\"detruit\",\"par\":-1"); retirer(si); return; }
   if (stocke(s.c.role)) evenement("\"depot_detruit\",\"structure\":" + T(si) + ",\"faction\":" + T(s.c.faction));
 }
 void Strategie::bombarde(double x, double z, float r) {

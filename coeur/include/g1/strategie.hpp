@@ -22,6 +22,7 @@ struct Piste {   // contact tel qu'une faction le connaît : position estimée, 
 // Pont abîmé ou détruit : qui le répare, ou pourquoi personne ne le fait. L'avancement est la solidité de la structure (Structure::pv).
 enum class Arret : uint8_t { Aucun, Rive, Ennemi, Materiel, Interdit };              // en travaux ou intact ; aucune rive ravitaillée ; ennemi proche ; ni biens ni achat possible ; refus du Commandant
 struct Chantier { int structure = -1, faction = -1; Arret arret = Arret::Aucun; bool interdit = false; std::vector<int> rives; };
+struct Provisoire { int structure = -1, faction = -1, hommes = 0, escouade = -1; double x = 0, z = 0, avX = 0, avZ = 0; bool arretee = true; };   // x, z : où se tiennent les sapeurs ; escouade, avX, avZ : IA seulement, objectif à lui rendre
 struct Frappe { wr::strat::StrikeKind type; int faction, cible; double x, z; uint64_t arrivee; bool represailles; };
 struct Retombee { double x, z; float rayon, heures; };
 
@@ -45,18 +46,22 @@ class Strategie {
   void diplomatie(); void guerreDeclaree(int agresseur, int cible); float embargo(int f) const;   // part des partenaires qui ne commercent plus
   // escalade
   bool frapper(int faction, wr::strat::StrikeKind type, double x, double z, bool represailles, std::string& refus);
+  // génie (genie.cpp)
+  bool site(double x, double z, double dx, double dz, StructureCfg& c, std::string& refus) const;   // franchissement le plus court à cet endroit, ou axe du pont coupé
+  const Provisoire* pontProvisoire(int faction, double x, double z, double dx, double dz, std::string& refus);   // nul si refusé
+  void construire(double secondes); static bool vivante(const Unite& u);
   float moralMondial() const;
   void reparer(double heures);                                                     // ponts : par la faction dont une rive est ravitaillée et sans ennemi proche
 
   std::vector<Secteur> secteurs; std::vector<uint8_t> carte; std::vector<std::vector<Piste>> pistes;   // carte : secteur de chaque cellule ; pistes : par faction
-  std::vector<Chantier> ponts; std::vector<uint8_t> traites; std::vector<Frappe> frappes; std::vector<Retombee> retombees; std::vector<std::array<int, 3>> arsenal; float tension = 0;
+  std::vector<Chantier> ponts; std::vector<Provisoire> provisoires; std::vector<uint8_t> traites; std::vector<Frappe> frappes; std::vector<Retombee> retombees; std::vector<std::array<int, 3>> arsenal; float tension = 0;
   size_t nf = 0; bool enFrappe = false; int civilesDetruites = -1; double coutUs = 0; int patrouilles() const { return int(patrouilles_.size()); }
  private:
   struct Patrouille { int faction, escouade, secteur; double avX, avZ; };
   void presence(); void detecter(); void transmettre(); void patrouiller(); void neutralite(float dt);
   void infrastructures(); void ravitaillement(); void moral(double heures); void subirRetombees(double heures); void decider(); void impact(const Frappe& f);
   bool masque(double x0, double y0, double z0, double x1, double y1, double z1) const; const DoctrineCfg& doctrine(int f) const;
-  void evenement(const std::string& corps);
+  void evenement(const std::string& corps); bool payer(int f, double biens); void ouvrir(Provisoire& p); void retirer(int structure); void sapeurs();
   Monde& m_; std::vector<int> noeudSecteur_; std::vector<char> desservi_; std::vector<char> avaitSource_; std::vector<float> violation_; std::vector<int> effectif_; std::vector<uint64_t> tireA_; std::vector<Patrouille> patrouilles_; bool aRefaire_ = true; int prochaine_ = 1; uint64_t derniereAlerte_ = 0;
 };
 }  // namespace g1

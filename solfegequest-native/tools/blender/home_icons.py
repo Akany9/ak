@@ -983,11 +983,192 @@ def _about_y(objs, pivot, ang):
         o.rotation_euler[1] += a
 
 
+_KNIT = {}
+
+
+def knit_images(n=512, cells=16):
+    """tuile de maille tricotée (points en V, fils bicolores) : hauteur/teinte (R, G) + normales, générées en numpy"""
+    if _KNIT:
+        return _KNIT["h"], _KNIT["n"]
+    import numpy as np
+    v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n * cells
+    cu, cv = u % 1.0, v % 1.0
+    row = np.floor(v).astype(np.int32)
+    h = np.zeros((n, n), np.float32)
+    tint = np.zeros((n, n), np.float32)
+    for cx, ang in ((0.28, 38.0), (0.72, -38.0)):           # deux jambes du point en V
+        a = math.radians(ang)
+        dx, dy = cu - cx, cv - 0.5
+        along = dx * math.sin(a) + dy * math.cos(a)
+        across = dx * math.cos(a) - dy * math.sin(a)
+        r2 = (along / 0.34) ** 2 + (across / 0.16) ** 2
+        lobe = np.sqrt(np.clip(1 - r2, 0, 1))
+        fib = 0.82 + 0.18 * np.sin(across * 90.0)            # fibres du fil
+        h = np.maximum(h, lobe * fib)
+        tint = np.where(lobe > 0.05, ((row + (1 if ang > 0 else 0)) % 2) * 0.6 + 0.4 * np.sin(along * 20) ** 2, tint)
+    gy, gx = np.gradient(h)
+    st = 6.0
+    nx, ny, nz = -gx * st * n / cells / 4, -gy * st * n / cells / 4, np.ones_like(h)
+    ln = np.sqrt(nx * nx + ny * ny + nz * nz)
+    def mk(name, r, g, b, noncolor):
+        img = bpy.data.images.new(name, n, n, alpha=False, float_buffer=False)
+        if noncolor:
+            img.colorspace_settings.name = "Non-Color"
+        px = np.stack([r, g, b, np.ones_like(r)], -1).astype(np.float32)
+        img.pixels.foreach_set(px.ravel())
+        img.pack()
+        return img
+    _KNIT["h"] = mk("knit_h", h, tint, np.zeros_like(h), True)
+    _KNIT["n"] = mk("knit_n", nx / ln * 0.5 + 0.5, ny / ln * 0.5 + 0.5, nz / ln * 0.5 + 0.5, True)
+    return _KNIT["h"], _KNIT["n"]
+
+
+def knit_pbr(name, color, light, scale=(90.0, 18.0)):
+    """maille PBR sur UV : couleur (creux sombres, fils clairs), rugosité et normales tirées de la tuile"""
+    hi, ni = knit_images()
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (scale[0], scale[1], 1)
+    nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
+    th, tn = nt.nodes.new("ShaderNodeTexImage"), nt.nodes.new("ShaderNodeTexImage")
+    th.image, tn.image = hi, ni
+    for t in (th, tn):
+        nt.links.new(mp.outputs["Vector"], t.inputs["Vector"])
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(th.outputs["Color"], sep.inputs["Color"])
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (*[c * 0.25 for c in color], 1)
+    ramp.color_ramp.elements[1].position = 0.55
+    ramp.color_ramp.elements[1].color = (*color, 1)
+    nt.links.new(sep.outputs["Red"], ramp.inputs[0])
+    mix = nt.nodes.new("ShaderNodeMix")          # fils clairs mêlés aux fils de couleur
+    mix.data_type = "RGBA"
+    fm = nt.nodes.new("ShaderNodeMath")
+    fm.operation = "MULTIPLY"
+    fm.inputs[1].default_value = 0.35
+    nt.links.new(sep.outputs["Green"], fm.inputs[0])
+    nt.links.new(fm.outputs[0], mix.inputs["Factor"])
+    nt.links.new(ramp.outputs["Color"], mix.inputs[6])
+    mix.inputs[7].default_value = (*light, 1)
+    nt.links.new(mix.outputs[2], b.inputs["Base Color"])
+    rr = nt.nodes.new("ShaderNodeMapRange")
+    rr.inputs["To Min"].default_value = 0.95
+    rr.inputs["To Max"].default_value = 0.72
+    nt.links.new(sep.outputs["Red"], rr.inputs["Value"])
+    nt.links.new(rr.outputs["Result"], b.inputs["Roughness"])
+    b.inputs["Sheen Weight"].default_value = 0.25
+    b.inputs["Sheen Tint"].default_value = (*light, 1)
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nm.inputs["Strength"].default_value = 1.2
+    nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+    nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def alu_pbr(name, color):
+    """aluminium anodisé microbillé : métal, rugosité variable, micro-relief en normales"""
+    m = mat(name, color, metal=1.0, rough=0.3)
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 18.0
+    nz.inputs["Detail"].default_value = 4
+    rr = nt.nodes.new("ShaderNodeMapRange")
+    rr.inputs["To Min"].default_value = 0.26
+    rr.inputs["To Max"].default_value = 0.36
+    nt.links.new(nz.outputs["Fac"], rr.inputs["Value"])
+    nt.links.new(rr.outputs["Result"], b.inputs["Roughness"])
+    gr = nt.nodes.new("ShaderNodeTexNoise")
+    gr.inputs["Scale"].default_value = 2200.0
+    bp = nt.nodes.new("ShaderNodeBump")
+    bp.inputs["Strength"].default_value = 0.05
+    bp.inputs["Distance"].default_value = 0.002
+    nt.links.new(gr.outputs["Fac"], bp.inputs["Height"])
+    nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def rubber_pbr(name, color):
+    m = mat(name, color, rough=0.55)
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    gr = nt.nodes.new("ShaderNodeTexNoise")
+    gr.inputs["Scale"].default_value = 900.0
+    bp = nt.nodes.new("ShaderNodeBump")
+    bp.inputs["Strength"].default_value = 0.08
+    bp.inputs["Distance"].default_value = 0.002
+    nt.links.new(gr.outputs["Fac"], bp.inputs["Height"])
+    nt.links.new(bp.outputs["Normal"], b.inputs["Normal"])
+    b.inputs["Coat Weight"].default_value = 0.15
+    b.inputs["Coat Roughness"].default_value = 0.4
+    return m
+
+
+def cushion_ring(name, cx, cz, side, m, hy=0.40, hz=0.42, iy=0.17, iz=0.25, depth=0.28, NT=96, NP=40):
+    """coussin en anneau : section arrondie entre un contour en superellipse et une ouverture ovale ; UV le long de l'anneau"""
+    def se(t, a, b, n, flare=0.0):
+        c, s_ = math.cos(t), math.sin(t)
+        z = math.copysign(abs(s_) ** (2 / n), s_) * b
+        y = math.copysign(abs(c) ** (2 / n), c) * a * (1 + flare * (-z / b))
+        return y, z
+    vs, uv_grid, fs = [], [], []
+    for i in range(NT):
+        t = 2 * math.pi * i / NT
+        oy, oz = se(t, hy, hz, 3.0, 0.04)
+        iy_, iz_ = se(t, iy, iz, 2.2)
+        for k in range(NP):
+            ph = 2 * math.pi * k / NP
+            c, s_ = math.cos(ph), math.sin(ph)
+            cr = math.copysign(abs(c) ** (2 / 2.6), c)
+            sr = math.copysign(abs(s_) ** (2 / 2.6), s_)
+            f = 0.5 + 0.5 * cr
+            # face côté oreille plus bombée que la face collée à la coque
+            x = sr * depth / 2 * (1.0 if sr * side < 0 else 0.85)
+            vs.append((cx + x, iy_ + (oy - iy_) * f, cz + iz_ + (oz - iz_) * f))
+    for i in range(NT):
+        for k in range(NP):
+            a, b2 = i * NP + k, ((i + 1) % NT) * NP + k
+            c2, d = ((i + 1) % NT) * NP + (k + 1) % NP, i * NP + (k + 1) % NP
+            fs.append((a, b2, c2, d) if side > 0 else (a, d, c2, b2))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(vs, [], fs)
+    uvl = me.uv_layers.new(name="UVMap")
+    for pl in me.polygons:
+        pl.use_smooth = True
+        for li in pl.loop_indices:
+            vi = me.loops[li].vertex_index
+            i, k = divmod(vi, NP)
+            uu, vv = i / NT, k / NP
+            uvl.data[li].uv = (uu, vv)
+    # couture : corrige les UV qui bouclent (dernière rangée → 1.0)
+    for pl in me.polygons:
+        us = [uvl.data[li].uv[0] for li in pl.loop_indices]
+        vs2 = [uvl.data[li].uv[1] for li in pl.loop_indices]
+        if max(us) - min(us) > 0.5:
+            for li in pl.loop_indices:
+                if uvl.data[li].uv[0] < 0.5:
+                    uvl.data[li].uv[0] += 1.0
+        if max(vs2) - min(vs2) > 0.5:
+            for li in pl.loop_indices:
+                if uvl.data[li].uv[1] < 0.5:
+                    uvl.data[li].uv[1] += 1.0
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    o.modifiers.new("sub", "SUBSURF").levels = 1
+    me.materials.append(m)
+    return o
+
+
 def m_ch_oreille():        # casque circum-auriculaire bleu ciel, aux cotes du plan (1 unité = 100 mm), sans logo
-    alu = bump(mat("alu", (0.50, 0.66, 0.78), metal=1.0, rough=0.36), scale=600, strength=0.03, detail=4)
-    knit = knit_mat("knit", (0.40, 0.52, 0.60))
-    knitD = knit_mat("knitD", (0.16, 0.21, 0.25))
-    rub = mat("rubber", (0.30, 0.40, 0.47), rough=0.55)
+    alu = alu_pbr("alu", (0.50, 0.66, 0.78))
+    knit = knit_pbr("knit", (0.28, 0.52, 0.74), (0.86, 0.92, 0.96), scale=(15.0, 3.2))
+    knitB = knit_pbr("knitB", (0.28, 0.52, 0.74), (0.86, 0.92, 0.96), scale=(22.0, 1.4))
+    knitD = knit_mat("knitD", (0.13, 0.18, 0.22), scale=160.0, strength=0.8)
+    rub = rubber_pbr("rubber", (0.30, 0.40, 0.47))
     inner = mat("inner", (0.10, 0.13, 0.15), rough=0.9)
     HX, HZ = 0.80, 0.93           # charnières (haut des coques), d'après la vue de face
     TILT = 20                     # les coques au repos rentrent vers le bas
@@ -995,22 +1176,37 @@ def m_ch_oreille():        # casque circum-auriculaire bleu ciel, aux cotes du p
         objs = []
         cz = HZ - 0.47            # centre de la coque (hauteur 87 mm, profondeur 84 mm)
         objs.append(_pill("cup%d" % sx, sx * (HX + 0.02), cz, 0.42, 0.44, 0.18, alu, n=3.0, dome=0.06, side=sx, flare=0.04, bev=0.085, seg=10))
-        objs.append(_pill("cush%d" % sx, sx * (HX - 0.19), cz, 0.40, 0.42, 0.24, knit, n=3.0, side=-sx, flare=0.04, bev=0.11, seg=10))
-        objs.append(_pill("rec%d" % sx, sx * (HX - 0.30), cz, 0.20, 0.27, 0.03, knitD, n=2.6, side=-sx, flare=0.0, bev=0.015, seg=3))
-        t = torus((sx * (HX - 0.31), 0, cz), 0.24, 0.03, knit, rot=(0, 90, 0))
-        t.scale = (1, 1, 1.28)
-        objs.append(t)
+        # coussin épais (28 mm) en anneau, ouverture ovale profonde ; au fond, la maille ajourée
+        objs.append(cushion_ring("cush%d" % sx, sx * (HX - 0.205), cz, sx, knit))
+        objs.append(_pill("rec%d" % sx, sx * (HX - 0.085), cz, 0.19, 0.27, 0.02, knitD, n=2.2, side=-sx, flare=0.0, bev=0.006, seg=2))
         # micro-perforations (fentes) en haut et en bas de la coque
-        objs.append(box((sx * (HX + 0.02), 0.22, cz + 0.445), (0.03, 0.07, 0.02), inner, bev=0.008))
         objs.append(box((sx * (HX + 0.02), -0.02, cz - 0.455), (0.03, 0.07, 0.02), inner, bev=0.008))
-        if sx > 0:   # couronne crantée (avant) et bouton oblong (arrière)
-            cr = cyl((HX + 0.02, -0.22, cz + 0.455), 0.065, 0.05, alu, seg=48, bev=0.008)
-            objs.append(cr)
-            for k in range(24):
-                a = math.radians(k * 15)
-                objs.append(box((HX + 0.02 + 0.066 * math.cos(a), -0.22 + 0.066 * math.sin(a), cz + 0.455), (0.006, 0.006, 0.04), alu, bev=0))
-            objs.append(cyl((HX + 0.02, -0.22, cz + 0.483), 0.05, 0.008, mat("capW", (0.92, 0.93, 0.94), rough=0.25), seg=40))
-            objs.append(box((HX + 0.02, 0.22, cz + 0.45), (0.06, 0.12, 0.03), alu, bev=0.014))
+        if sx > 0:   # dessus de la coque droite : couronne (avant), bouton oblong (arrière), fentes de micro aux extrémités
+            top = cz + 0.44
+            capW = mat("capW", (0.93, 0.94, 0.95), rough=0.22, coat=0.6)
+            objs.append(cyl((HX + 0.02, -0.21, top + 0.01), 0.09, 0.02, inner, seg=64))              # gorge
+            objs.append(cyl((HX + 0.02, -0.21, top + 0.035), 0.078, 0.05, alu, seg=96, bev=0.006))  # jupe
+            for k in range(48):                                                                   # crans fins
+                a = math.radians(k * 7.5)
+                r = 0.079
+                objs.append(box((HX + 0.02 + r * math.cos(a), -0.21 + r * math.sin(a), top + 0.035), (0.005, 0.005, 0.044), alu, bev=0))
+            objs.append(_pill("crowncap", 0, 0, 0.062, 0.062, 0.012, capW, n=2.0, dome=0.006, side=1, flare=0.0, bev=0.004, seg=3))
+            cc = objs[-1]
+            cc.rotation_euler = (0, math.radians(-90), 0)
+            cc.location = (HX + 0.02, -0.21, top + 0.064)
+            # bouton oblong en relief dans sa gorge
+            g = _pill("btnGroove", 0, 0, 0.042, 0.085, 0.02, inner, n=2.0, side=1, flare=0.0, bev=0.006, seg=3)
+            g.rotation_euler = (0, math.radians(-90), 0)
+            g.location = (HX + 0.02, 0.19, top + 0.005)
+            bt = _pill("btn", 0, 0, 0.035, 0.078, 0.035, alu, n=2.0, dome=0.008, side=1, flare=0.0, bev=0.012, seg=4)
+            bt.rotation_euler = (0, math.radians(-90), 0)
+            bt.location = (HX + 0.02, 0.19, top + 0.02)
+            objs += [g, bt]
+        for yy in (-0.30, 0.30):     # fentes de micro sur le dessus
+            sl = _pill("mic", 0, 0, 0.012, 0.03, 0.02, inner, n=2.0, side=1, flare=0.0, bev=0.004, seg=2)
+            sl.rotation_euler = (0, math.radians(-90), 0)
+            sl.location = (sx * (HX + 0.02), yy, cz + 0.425)
+            objs.append(sl)
         # rotule et tige en acier
         objs.append(torus((sx * (HX + 0.02), 0, HZ - 0.03), 0.045, 0.012, alu))          # logement de la tige
         objs.append(cyl((sx * (HX + 0.02), 0, HZ - 0.035), 0.04, 0.02, inner, seg=32))
@@ -1046,6 +1242,11 @@ def m_ch_oreille():        # casque circum-auriculaire bleu ciel, aux cotes du p
             fs.append((jj - 2, jj - 1, jj + 1, jj))
     me = bpy.data.meshes.new("canopy")
     me.from_pydata(vs, [], fs)
+    uvl = me.uv_layers.new(name="UVMap")
+    for pl in me.polygons:
+        for li in pl.loop_indices:
+            vi = me.loops[li].vertex_index
+            uvl.data[li].uv = ((vi // 2) / max(1, len(ts) - 1), vi % 2)
     o = bpy.data.objects.new("canopy", me)
     bpy.context.scene.collection.objects.link(o)
     sd = o.modifiers.new("s", "SOLIDIFY")
@@ -1053,7 +1254,7 @@ def m_ch_oreille():        # casque circum-auriculaire bleu ciel, aux cotes du p
     sd.offset = 0.0
     for pl in me.polygons:
         pl.use_smooth = True
-    me.materials.append(knit)
+    me.materials.append(knitB)
 
 BUILDERS = {
     "edu": m_edu, "studio": m_studio, "comp": m_comp,
@@ -1071,7 +1272,7 @@ VIEW = {
     "instruments": (20, 24), "pedalier": (22, 36), "enregistreur": (20, 18), "boite": (18, 38), "console": (14, 40),
     "pistes": (14, 44), "pianoroll": (16, 44), "partition": (14, 34), "mixeur": (12, 44), "accords": (10, 40),
     "ch_bases": (18, 10), "ch_rythme": (16, 10), "ch_mesure": (18, 10), "ch_alter": (20, 12), "ch_gammes": (14, 40),
-    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (18, 24),
+    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (22, 30),
 }
 EXPOSURE = {"ch_oreille": -0.3, "partitions": 0.0, "partition": 0.05, "cours": 0.1, "exercices": 0.15}
 ACCENT = {

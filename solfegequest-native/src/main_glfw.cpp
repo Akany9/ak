@@ -96,6 +96,27 @@ static void runTest(const std::string& script, ImVec2* hover) {
             if (const char* o = std::getenv("SQ_WAV"))
                 if (FILE* f = std::fopen(o, "wb")) { std::fwrite(pcm.data(), sizeof(float), pcm.size(), f); std::fclose(f); }
         }
+        if (k == "demo") {   // demo=-1|0|1 : charge une démonstration ; avec SQ_WAV, la rend entièrement hors temps réel
+            a.loadDemo(std::atoi(v.c_str()));
+            if (std::getenv("SQ_DUMP"))
+                for (auto& t : a.doc.P.tracks) {
+                    size_t n = 0;
+                    for (auto& r : t.regions) n += r.notes.size();
+                    std::fprintf(stderr, "piste %s inst=%s kind=%s vol=%.2f mute=%d régions=%zu notes=%zu extra=%s\n", t.name.c_str(), t.inst.c_str(), t.kind.c_str(), t.vol, int(t.mute),
+                                 t.regions.size(), n, t.extra.dump().substr(0, 160).c_str());
+                }
+            if (const char* so = std::getenv("SQ_SOLO")) {   // SQ_SOLO=i : une seule piste
+                size_t i = size_t(std::atoi(so));
+                if (i < a.doc.P.tracks.size()) a.doc.P.tracks[i].solo = true;
+            }
+            if (const char* o = std::getenv("SQ_WAV")) {
+                sq::Audio::RenderJob job;
+                job.end = a.doc.P.endBeat();
+                job.tail = 2;
+                auto pcm = sq::Audio::renderProject(a.doc.P, job);
+                if (FILE* f = std::fopen(o, "wb")) { std::fwrite(pcm.data(), sizeof(float), pcm.size(), f); std::fclose(f); }
+            }
+        }
         if (k == "clipkf") a.ed.clipKf = v != "0";
         if (k == "aud") sq::audio().audition(v.empty() ? "grand" : v, 60, 90, 1.5);   // préécoute (comme l'Éducation)
         if (k == "audseq") {   // séquence indépendante (comme l'Éducation)

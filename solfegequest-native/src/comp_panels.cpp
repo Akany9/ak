@@ -107,7 +107,8 @@ std::string ellipsize(ImFont* f, const std::string& t, float maxW) {
     if (f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, t.c_str()).x <= maxW) return t;
     std::string r = t;
     while (!r.empty()) {
-        do r.pop_back(); while (!r.empty() && (static_cast<unsigned char>(r.back()) & 0xC0) == 0x80);   // UTF-8
+        unsigned char gone;
+        do { gone = static_cast<unsigned char>(r.back()); r.pop_back(); } while (!r.empty() && (gone & 0xC0) == 0x80);   // caractère UTF-8 entier
         while (!r.empty() && r.back() == ' ') r.pop_back();
         std::string c = r + "…";
         if (f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, c.c_str()).x <= maxW) return c;

@@ -97,7 +97,7 @@ void Catalog::load() {
         struct G { const char* n; const char* inst; json p, fx; };
         const G gs[] = {
             {"Électrique — Merseybeat 60s (type Beatles)", "eclean", {{"bright", 0.6}},
-             {{"amp", amp("british", 0.3f, 0.6f, 0, 0.2f)}, {"comp", 0.25}, {"eq", eq(0, 1.5f, 1)}}},
+             {{"amp", amp("british", 0.3f, 0.6f, 0, 0.2f)}, {"comp", 0.25}, {"eq", eq(0, 0.12f, 0.08f)}}},
             {"Électrique — Jangle 12 cordes (type The Hollies)", "eclean", {{"bright", 0.75}},
              {{"amp", amp("clean", 0.35f, 0.7f, 0, 0.25f)},
               {"pedals", {ped("octave", {{"mix", 0.32}, {"tone", 0.6}, {"level", 0.6}}), ped("chorus", {{"rate", 0.2}, {"depth", 0.3}, {"mix", 0.35}})}},
@@ -107,11 +107,11 @@ void Catalog::load() {
             {"Électrique — Thrash métal (type Metallica)", "edrive", {{"drive", 0.9}, {"bright", 0.45}},
              {{"amp", amp("stack", 0.85f, 0.45f, 0.7f, 0.05f)},
               {"pedals", {ped("drive", {{"drive", 0.2}, {"tone", 0.7}, {"level", 0.6}}), ped("comp", {{"amount", 0.45}, {"level", 0.55}})}},
-              {"eq", eq(3, -5, 2)}}},
+              {"eq", eq(0.2f, -0.35f, 0.15f)}}},
             {"Électrique — Soul / Motown", "eclean", {{"bright", 0.55}},
              {{"amp", amp("clean", 0.3f, 0.55f, 0, 0.2f)}, {"pedals", {ped("trem", {{"rate", 0.5}, {"depth", 0.35}})}}, {"comp", 0.3}}},
             {"Électrique — Jazz (archtop chaud)", "eclean", {{"bright", 0.25}},
-             {{"amp", amp("clean", 0.3f, 0.3f, 0, 0.18f)}, {"eq", eq(2, 0, -4)}}},
+             {{"amp", amp("clean", 0.3f, 0.3f, 0, 0.18f)}, {"eq", eq(0.15f, 0, -0.3f)}}},
             {"Électrique — Rumba (catalane / congolaise)", "eclean", {{"bright", 0.65}},
              {{"amp", amp("clean", 0.35f, 0.65f, 0, 0.3f, 0.2f, 0.3f)}, {"pedals", {ped("chorus", {{"rate", 0.3}, {"depth", 0.25}, {"mix", 0.3}})}}}},
             {"Électrique — Cuba (son, tres électrique)", "eclean", {{"bright", 0.7}},

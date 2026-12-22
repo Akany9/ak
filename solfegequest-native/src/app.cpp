@@ -114,8 +114,10 @@ void App::newProject() {
     notify("Nouveau projet");
 }
 
-void App::loadDemo() {
-    doc.setProject(demoProject());
+Project psychedelicDemo(int which);   // demos67.cpp
+
+void App::loadDemo(int which) {
+    doc.setProject(which < 0 ? demoProject() : psychedelicDemo(which));
     doc.path.clear();
     audio().stop();
     audio().seek(0);

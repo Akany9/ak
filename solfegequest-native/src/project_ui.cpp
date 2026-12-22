@@ -20,7 +20,7 @@ void beginImportModal(const char* title, bool* open, ImVec2 size);
 
 namespace {
 bool gShare = false, gHelp = false;
-int gConfirm = 0;   // 1 nouveau projet, 2 démonstration
+int gConfirm = 0;   // 1 nouveau projet, 2 démonstration Bach, 3–4 démonstrations psychédéliques
 
 // Tuile : icône, titre, sous-titre (grille de la 1.6)
 bool tile(const char* id, const char* icon, const char* title, const char* sub, float w, bool enabled = true) {
@@ -146,6 +146,10 @@ void shareWindow(App& A) {
     grid(3, &i, tw);
     if (tile("demo", ICON_SPARK, "Projet de démonstration", "« Jesus bleibet meine Freude » (Bach)", tw)) gConfirm = 2;
     grid(3, &i, tw);
+    if (tile("demo67a", ICON_SPARK, "Démo psychédélique 1967", "« Le jardin des lanternes » : mellotron, jangle, violoncelles", tw)) gConfirm = 3;
+    grid(3, &i, tw);
+    if (tile("demo67b", ICON_SPARK, "Démo psychédélique 1967", "« Hymne aux couleurs » : chœurs, cuivres, coda en fondu", tw)) gConfirm = 4;
+    grid(3, &i, tw);
     if (tile("help", ICON_HELP, "Aide rapide", "Raccourcis clavier (F1)", tw)) { gShare = false; gHelp = true; }
     ImGui::Spacing();
     ImGui::TextDisabled(ICON_CHECK "  Sauvegarde automatique : le projet est enregistré toutes les 3 secondes après une modification.");
@@ -154,7 +158,7 @@ void shareWindow(App& A) {
         ImGui::TextColored(ImVec4(1, 0.7f, 0.3f, 1), "%s", gConfirm == 1 ? "Le projet actuel sera remplacé (pensez à l'enregistrer)." : "Le projet actuel sera remplacé par la démonstration.");
         if (ImGui::Button(gConfirm == 1 ? "Nouveau projet" : "Charger la démonstration")) {
             if (gConfirm == 1) A.newProject();
-            else A.loadDemo();
+            else A.loadDemo(gConfirm - 3);
             gConfirm = 0;
             gShare = false;
         }
@@ -234,6 +238,10 @@ void helpWindow() {
     ImGui::TextDisabled("Projet de démonstration : J.-S. Bach, « Jesus bleibet meine Freude » (cantate BWV 147, 1723, domaine public). "
                         "Voix d'après la transcription flûte et piano de flutetunes.com (usage personnel, non commercial) ; harmonisation "
                         "du chœur et orchestration réalisées par l'application.");
+    ImGui::Spacing();
+    ImGui::TextDisabled("Démonstrations « psychédéliques 1967 » (« Le jardin des lanternes », « Hymne aux couleurs ») : compositions originales "
+                        "écrites pour l'application dans l'esprit de l'époque ; la coda de l'hymne cite des airs traditionnels du domaine "
+                        "public (« Au clair de la lune », « Frère Jacques », « Greensleeves »).");
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
     if (skeuo::glossButton("hclose", "Fermer", true, ImVec2(120 * s, 30 * s))) gHelp = false;

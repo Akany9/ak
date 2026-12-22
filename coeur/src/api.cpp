@@ -12,7 +12,7 @@
 using namespace g1;
 namespace {
 Donnees g_d; std::unique_ptr<Monde> g_m; std::string g_err, g_warn, g_ev, g_tmp;
-std::vector<float> b_unites, b_struct, b_murs, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3);
+std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3);
 bool pret() { return g_m != nullptr; }
 std::string echapper(const std::string& s) { std::string r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r; }
 }
@@ -82,6 +82,12 @@ const float* g1_structures(void) {
     o[7] = s.etat; o[8] = float(s.c.role); o[9] = s.pvMax > 0 ? s.pv / s.pvMax : 0; o[10] = float(s.c.faction); o[11] = float(s.c.materiau); o[12] = s.chaleur; o[13] = s.interieur >= 0 && s.etat != 2 ? g_m->interieurs[size_t(s.interieur)].plafond : 0;
   }
   return b_struct.data();
+}
+int g1_civils_count(void) { return pret() ? int(g_m->civils.size()) : 0; }
+const float* g1_civils(void) {
+  if (!pret() || !g_m->ia) return nullptr; b_civils.resize(g_m->civils.size() * G1_STRIDE_CIVIL);
+  for (size_t i = 0; i < g_m->civils.size(); ++i) { const Unite& u = g_m->civils[i]; float* o = &b_civils[i * G1_STRIDE_CIVIL]; o[0] = float(u.x - g_m->origineX); o[1] = float(u.y); o[2] = float(u.z - g_m->origineZ); o[3] = u.lacet; o[4] = std::sqrt(u.vx * u.vx + u.vz * u.vz); o[5] = u.etat == EtatUnite::Mort ? 4.f : float(g_m->ia->F.C[i].etat); o[6] = u.chaleur; }
+  return b_civils.data();
 }
 int g1_murs_count(void) { return pret() ? int(g_m->proprietaires.size()) : 0; }
 const float* g1_murs(void) {   // bâtiment détruit : dimensions nulles
@@ -179,6 +185,7 @@ const char* g1_events(void) { if (!pret()) return "[]"; g_ev = g_m->evenements()
 unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au mm / centime pour rester portable)
   if (!pret()) return 0; uint32_t h = 2166136261u; auto mix = [&](int64_t v) { for (int k = 0; k < 8; ++k) { h ^= uint8_t(v >> (8 * k)); h *= 16777619u; } };
   for (auto& u : g_m->unites) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); mix(int(u.etat)); }
+  for (auto& u : g_m->civils) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); }
   for (auto& f : g_m->factions) { mix(std::llround(f.tresor)); mix(std::llround(f.stabilite * 1e4)); }
   for (auto& s : g_m->structures) mix(std::llround(s.pv * 10));
   mix(int64_t(g_m->ticks)); return h;

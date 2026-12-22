@@ -51,7 +51,7 @@ coeur/construire.sh                       # 40 vérifications, puis build/g1_coe
 coeur/tests/determinisme.sh               # empreinte natif = WebAssembly (4 parties)
 
 # 2. prototype web (le .wasm compilé est déjà dans le dépôt)
-cd web && python3 -m http.server 8000     # http://localhost:8000/?scenario=berlin_1945  (ou cuba_1958)
+cd web && python3 -m http.server 8000     # http://localhost:8000/?scenario=berlin_1945  (ou cuba_1958, quartier_1945)
 
 # 3. hôte natif (récupère SDL3, bgfx.cmake et Dear ImGui ; voir natif/CMakeLists.txt pour réutiliser les sources de r88)
 cmake -G Ninja -S natif -B build_natif -DCMAKE_BUILD_TYPE=Release && ninja -C build_natif g1_natif

@@ -21,9 +21,9 @@
   ],
   "relations": [["armee_rouge", "wehrmacht", -100, "guerre"], ["marche_noir", "armee_rouge", 10], ["marche_noir", "wehrmacht", 5]],
   "quartiers": [
-    { "rect": [-704, -704, -64, -128], "zone": "residentiel_dense", "densite": 0.8, "hauteur": [12, 22], "materiau": "brique", "ruine": 0.7, "interieurs": 0.35, "faction": "armee_rouge" },
-    { "rect": [64, -704, 704, -128],   "zone": "residentiel_dense", "densite": 0.7, "hauteur": [12, 22], "materiau": "brique", "ruine": 0.7, "interieurs": 0.35, "faction": "armee_rouge" },
-    { "rect": [-704, 128, -64, 704],   "zone": "residentiel_dense", "densite": 0.8, "hauteur": [14, 24], "materiau": "brique", "ruine": 0.5, "interieurs": 0.35, "faction": "wehrmacht" },
+    { "rect": [-704, -704, -64, -128], "zone": "residentiel_dense", "civils": 15, "densite": 0.8, "hauteur": [12, 22], "materiau": "brique", "ruine": 0.7, "interieurs": 0.35, "faction": "armee_rouge" },
+    { "rect": [64, -704, 704, -128],   "zone": "residentiel_dense", "civils": 15, "densite": 0.7, "hauteur": [12, 22], "materiau": "brique", "ruine": 0.7, "interieurs": 0.35, "faction": "armee_rouge" },
+    { "rect": [-704, 128, -64, 704],   "zone": "residentiel_dense", "civils": 15, "densite": 0.8, "hauteur": [14, 24], "materiau": "brique", "ruine": 0.5, "interieurs": 0.35, "faction": "wehrmacht" },
     { "rect": [64, 128, 704, 512],     "zone": "commercial",        "densite": 0.6, "hauteur": [10, 18], "materiau": "pierre", "ruine": 0.5, "interieurs": 0.35, "faction": "wehrmacht" },
     { "rect": [64, 576, 704, 704],     "zone": "industriel",        "densite": 0.5, "hauteur": [8, 14],  "materiau": "beton",  "ruine": 0.4, "faction": "wehrmacht" }
   ],

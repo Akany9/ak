@@ -50,8 +50,8 @@ struct FactionCfg {
   float moral = 0.6f, stabilite = 0.6f; bool ia = true; std::string grenade; int grenades = 2;   // arme à délai portée par chaque homme ; vide : aucune
 };
 struct StructureCfg { Role role = Role::Residentiel; double x = 0, z = 0; float l = 10, h = 10, p = 10, lacet = 0; int materiau = 0, faction = -1; float interieur = 0; };   // interieur : chance (0 à 1) d'avoir un rez-de-chaussée praticable
-struct QuartierCfg { double x0, z0, x1, z1; Zone zone; float densite = 0.6f, hauteurMin = 8, hauteurMax = 20; int materiau = 0; float ruine = 0; int faction = -1; float interieur = 0; };
-struct EscouadeCfg { int faction = 0; double x = 0, z = 0; int nb = 4; std::string arme; double objX = 0, objZ = 0; std::vector<std::array<double, 2>> ronde; };   // ronde : points suivis en boucle par les deux premiers
+struct QuartierCfg { double x0, z0, x1, z1; Zone zone; float densite = 0.6f, hauteurMin = 8, hauteurMax = 20; int materiau = 0; float ruine = 0; int faction = -1; float interieur = 0; int civils = 0; };
+struct EscouadeCfg { int faction = 0; double x = 0, z = 0; int nb = 4; std::string arme; double objX = 0, objZ = 0; std::vector<std::array<double, 2>> ronde; float releve = 0; std::string bataillon; };   // ronde : points suivis en boucle par deux hommes, relevés toutes les `releve` s (0 : jamais) ; bataillon : escouades de même nom, commandées ensemble vers l'objectif de la première
 struct EvenementCfg { double heure = 0; std::string type, cible; float valeur = 0; std::string texte; };   // séquenceur (« logiciel de montage »)
 struct ScenarioCfg {
   std::string id, nom, epoque, script; uint64_t graine = 1;

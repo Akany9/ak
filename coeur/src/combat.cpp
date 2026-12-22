@@ -64,6 +64,9 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
     double lat = std::fabs((ox + dx * t - u.x) * dcos(u.lacet) - (oz + dz * t - u.z) * dsin(u.lacet));
     res.partie = y > haut * 0.86 ? 1 : y > haut * 0.53 ? (lat > 0.22 ? 3 : 2) : 4;
   }
+  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; if (!vivant(u)) continue;
+    const double ux = u.x - ox, uz = u.z - oz, a = dx * dx + dz * dz; if (a < 1e-12) continue; const double b = -2 * (ux * dx + uz * dz), c = ux * ux + uz * uz - RAYON_CORPS * RAYON_CORPS, disc = b * b - 4 * a * c; if (disc < 0) continue;
+    const double t = (-b - std::sqrt(disc)) / (2 * a), y = oy + dy * t - u.y; if (t < 0 || t >= best || y < 0 || y > (u.couvert ? TAILLE_ACCROUPI : TAILLE_DEBOUT)) continue; best = t; touche = true; res = Touche{}; res.civil = int(i); }
   for (size_t i = 0; i < convois.size(); ++i) {
     const Convoi& v = convois[i]; if (v.etat == 2) continue; Structure s; s.c.x = v.x; s.c.z = v.z; s.c.l = 2.5f; s.c.p = 7.f; s.c.h = 2.f; s.c.lacet = v.lacet; s.y = hauteur(v.x, v.z) + 1;
     double t, sortie; if (rayonOBB(s, ox, oy, oz, dx, dy, dz, t, sortie) && t < best) { best = t; touche = true; res = Touche{}; res.convoi = int(i); }
@@ -110,6 +113,9 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
       if (ia) ia->blesse(u, avant, tireur);
     }
   }
+  if (ia) ia->bruit(x, z, true);
+  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; const double d = dhypot(dhypot(u.x - x, u.z - z), u.y + 1 - y); if (!vivant(u) || d >= a.rayonExplosion) continue; const float dx = float(u.x - x), dy = float(u.y + 0.8 - y), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (a.delai > 0 && l > 0.1f && physique && physique->raycast(float(x), float(y + 0.3), float(z), dx, dy, dz, l, r, b)) continue; const float k = float(1 - d / a.rayonExplosion); blesserCivil(int(i), a.degats * k * k, tireur, faction); }
   if (a.impulsion > 0) for (size_t i = 0; i < structures.size(); ++i) {
     const Structure& s = structures[i]; double d = std::max(0.0, dhypot(s.c.x - x, s.c.z - z) - std::max(s.c.l, s.c.p) * 0.5);
     if (d < a.rayonExplosion) degatsStructure(int(i), a.impulsion * float(1 - d / a.rayonExplosion), faction, x, z);
@@ -205,6 +211,7 @@ void Monde::tickProjectiles(double dt) {
         if (p.tireur == joueur && statut != Statut::Commandant) suspicion = 1;   // tirer sur quelqu'un démasque l'agent
         p.actif = false; continue;
       }
+      if (T.civil >= 0) { blesserCivil(T.civil, p.degats * float(ratio), p.tireur, p.faction); if (p.tireur == joueur && statut != Statut::Commandant) suspicion = 1; p.actif = false; continue; }
       if (T.convoi >= 0) { Convoi& c = convois[T.convoi]; c.pv -= p.degats * 0.2f; if (c.pv <= 0 && c.etat != 2) { c.etat = 2; emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(c.faction) + ",\"par\":" + std::to_string(p.faction) + "}"); ralentir("convoi détruit"); } p.actif = false; continue; }
       if (T.structure >= 0) {   // pénétration : épaisseur × résistance du matériau contre le pouvoir perforant restant
         Structure& s = structures[T.structure]; const Materiau& m = D.materiaux[size_t(s.c.materiau) % D.materiaux.size()];

@@ -101,7 +101,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
     QuartierCfg x{}; double r[4]; if (!L.vec(q, "rect", r)) continue;
     x.x0 = r[0]; x.z0 = r[1]; x.x1 = r[2]; x.z1 = r[3]; x.zone = enumParNom(q, "zone", ZONES, Zone::ResidentielMoyen);
     L.opt(q, "densite", x.densite); double hh[2] = {x.hauteurMin, x.hauteurMax}; if (L.vec(q, "hauteur", hh)) { x.hauteurMin = float(hh[0]); x.hauteurMax = float(hh[1]); }
-    x.materiau = mat(q); L.opt(q, "ruine", x.ruine); L.opt(q, "interieurs", x.interieur); x.faction = fac(q); s.quartiers.push_back(x);
+    x.materiau = mat(q); L.opt(q, "ruine", x.ruine); L.opt(q, "interieurs", x.interieur); L.opt(q, "civils", x.civils); x.faction = fac(q); s.quartiers.push_back(x);
   }
   for (auto& o : js["structures"]) {
     StructureCfg x; double p[2], dim[3]; if (!L.vec(o, "pos", p)) continue;
@@ -113,7 +113,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
   for (auto& e : js["escouades"]) {
     EscouadeCfg x; double p[2], o[2]; if (!L.vec(e, "pos", p)) continue; x.x = p[0]; x.z = p[1]; x.objX = p[0]; x.objZ = p[1];
     if (L.vec(e, "objectif", o)) { x.objX = o[0]; x.objZ = o[1]; }
-    x.faction = std::max(0, fac(e)); L.opt(e, "nb", x.nb); L.str(e, "arme", x.arme); if (auto r = e.find("ronde"); r != e.end() && r->is_array()) for (auto& q : *r) if (q.is_array() && q.size() == 2 && q[0].is_number() && q[1].is_number()) x.ronde.push_back({q[0].get<double>(), q[1].get<double>()}); s.escouades.push_back(x);
+    x.faction = std::max(0, fac(e)); L.opt(e, "nb", x.nb); L.opt(e, "releve", x.releve); if (e.contains("bataillon")) L.str(e, "bataillon", x.bataillon); L.str(e, "arme", x.arme); if (auto r = e.find("ronde"); r != e.end() && r->is_array()) for (auto& q : *r) if (q.is_array() && q.size() == 2 && q[0].is_number() && q[1].is_number()) x.ronde.push_back({q[0].get<double>(), q[1].get<double>()}); s.escouades.push_back(x);
   }
   for (auto& r : js["relations"]) {   // [faction a, faction b, valeur −100..100, "guerre" | "paix"]
     if (!r.is_array() || r.size() < 3 || !r[0].is_string() || !r[1].is_string() || !r[2].is_number()) continue;

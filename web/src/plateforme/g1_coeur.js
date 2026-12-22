@@ -2,7 +2,7 @@
    aucune règle ni décision de jeu ici (même rôle que web/pg_gameplay.js dans PES Hub r88). Elle transmet les textes JSON
    au chargement, l'entrée du joueur à chaque image, et expose l'état (Float32Array partagés avec la mémoire WebAssembly)
    au rendu three.js. Fonctionne dans le navigateur et sous Node (tests). */
-export const STRIDE = { unite: 18, structure: 14, mur: 9, projectile: 7, convoi: 8, faction: 24, route: 5, escouade: 18 };   // include/g1/api.h
+export const STRIDE = { unite: 18, structure: 14, mur: 9, civil: 7, projectile: 7, convoi: 8, faction: 24, route: 5, escouade: 18 };   // include/g1/api.h
 export const MODE = { tactique: 0, exploration: 1, strategique: 2 };
 export const DECRETS = ["État d'urgence", "Couvre-feu", "Conscription", "Nationalisation", "Liberté de la presse", "Planche à billets", "Travail forcé"];
 export const POSTES = ["Éducation", "Défense", "Santé", "Infrastructures", "Dette"];
@@ -78,6 +78,7 @@ export class Coeur {
   heatmap(type) { const n = this.x.g1_terrain_n(); return this.f32(this.x.g1_heatmap(type), n * n); }
   structures() { const n = this.x.g1_structures_count(); return { n, d: this.f32(this.x.g1_structures(), n * STRIDE.structure) }; }
   murs() { const n = this.x.g1_murs_count(); return { n, d: this.f32(this.x.g1_murs(), n * STRIDE.mur) }; }
+  civils() { const n = this.x.g1_civils_count(); return { n, d: this.f32(this.x.g1_civils(), n * STRIDE.civil) }; }
   libre(a, b) { return this.x.g1_libre(a.x, a.y, a.z, b.x, b.y, b.z); }
   unites() { const n = this.x.g1_unites_count(); return { n, d: this.f32(this.x.g1_unites(), n * STRIDE.unite) }; }
   /* escouades de la faction du joueur (copie : lisible après un autre appel au cœur) */

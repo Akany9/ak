@@ -11,7 +11,8 @@ import { Hud } from "./ui/hud.js";
 import { Escouades } from "./ui/escouades.js";
 
 const SCENARIOS = [["berlin_1945.json", "Berlin, avril 1945 — la Spree", "Agent infiltré de l'Armée rouge. Combat urbain, ponts, convois."],
-                   ["cuba_1958.json", "Cuba, 1958 — Sierra Maestra", "Chef de la résistance. Guérilla, Radio Rebelde, casinos, embargo."]];
+                   ["cuba_1958.json", "Cuba, 1958 — Sierra Maestra", "Chef de la résistance. Guérilla, Radio Rebelde, casinos, embargo."],
+                   ["quartier_1945.json", "Berlin 1945 — bataillon contre bataillon", "Commandant. Combat de rue et de maison, civils, garde relevée."]];
 const lire = async (p) => { const r = await fetch(p); if (!r.ok) throw new Error(`${p} : ${r.status}`); return r.text(); };
 
 async function demarrer(fichier) {
@@ -149,6 +150,7 @@ async function demarrer(fichier) {
     acte: (e) => `— Acte ${["", "I", "II", "III", "IV", "V"][e.acte]} —`, statut: () => "Vous êtes désormais Commandant : commande stratégique débloquée", identite_revelee: () => "Identité révélée !",
     enrayement: () => "Arme enrayée — R pour dégager", ralenti: (e) => `Retour au temps réel : ${e.raison}`, refus: (e) => `Refusé : ${e.raison}`, traite: (e) => `Traité ${e.accord ? "signé" : "rejeté"} : ${e.texte}`,
     terraformation: (e) => `Terrassement ${e.volume_m3} m³, coût ${e.cout.toLocaleString("fr")}, ${e.ressources_detruites_t} t de ressources détruites`, renforts: (e) => `Renforts pour ${coeur.factionsNoms[e.faction]}`,
+    civil_tue: (e) => "un civil a été tué", releve: () => "relève de la garde",
     ordre: (e) => `${escouades.nom(e.escouade)} : ${{ recu: "reçu — " + ORDRES_NOMS[e.ordre], en_place: "en place", nettoye: "bâtiment nettoyé", incomplet: "bâtiment parcouru, des recoins restent à voir", rompu: "ordre rompu, elle décroche ou s'arrête", sans_reponse: "ne répond pas" }[e.etat]}`,
     chronologie: (e) => e.texte, script: (e) => e.texte, narratif: (e) => `Récit : ${e.de} → ${e.vers}`, erreur_script: (e) => `Erreur de script (${e.ou}) : ${e.message}`,
     meteo: (e) => `Météo : ${{ clair: "clair", pluie: "pluie", brouillard: "brouillard", rain_fog: "pluie et brouillard", neige: "neige" }[e.meteo] ?? e.meteo}`, mort: (e) => e.unite === (coeur.etat()[7] | 0) ? "Vous êtes à terre." : null };
@@ -175,7 +177,7 @@ async function demarrer(fichier) {
       (k("ShiftLeft") && BOUTONS.sprint) | (k("KeyC") && BOUTONS.accroupi) | (tir && cam.verrouille && BOUTONS.tir) | (vise && BOUTONS.visee) | (k("KeyR") && BOUTONS.recharger) | (k("KeyG") && BOUTONS.grenade));
     coeur.step(dt); evenements();
     entites.majUnites(dt, j, Math.max(1, cam.distance / 60), { flir: params.flir, contours: params.contours, terrain, origine });
-    entites.majProjectiles(); entites.majConvois(params.flir); entites.majStructures(params.flir); entites.majEffets(dt);
+    entites.majCivils(params.flir, Math.max(1, cam.distance / 60)); entites.majProjectiles(); entites.majConvois(params.flir); entites.majStructures(params.flir); entites.majEffets(dt);
     arbres.uniformes.temps.value = now / 1000; arbres.maillage.position.set(-origine.x, 0, -origine.z); decor.groupeArbres.position.copy(arbres.maillage.position);
     if ((minuteur -= dt) <= 0) {   // à 4 Hz : streaming, cartes de chaleur, brouillard, tableau diplomatique
       minuteur = 0.25; terrain.toutVisible = cam.strategique; terrain.streaming(pl, origine);

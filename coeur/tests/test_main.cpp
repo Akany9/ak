@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <set>
 #include <string>
 #include "g1/api.h"
 #include "g1/ia_escouade.hpp"
@@ -207,6 +208,21 @@ int main(int argc, char** argv) {
       for (int t = 0; t < 5; ++t) m.tick(); std::string refus; const auto L = m.ia->escouades(); if (L.empty()) continue; const wr::ai::Point ou{float(s.c.x), 0, float(s.c.z)}; if (!m.ia->ordre(L[0].id, 7, false, &ou, refus)) { res += refus; continue; }
       bool fini = false; int t = 0; for (; t < 20 * 240 && !fini; ++t) { m.tick(); const std::string ev = m.evenements(); if (ev.find("nettoye") != std::string::npos) { fini = true; ++claires; } else if (ev.find("incomplet") != std::string::npos || m.ia->escouades().empty()) fini = true; } int v = 0; for (int q : E) v += m.unites[size_t(q)].etat == EtatUnite::Mort; tues += v; for (int q = 0; q < n; ++q) pertes += m.unites[size_t(q)].etat == EtatUnite::Mort; gagnes += v == 2; duree = std::max(duree, t / 20.f); }
     VERIFIER(gagnes >= essais - 1 && claires >= essais - 1, "nettoyage : %d bâtiments sur %d vidés de leurs occupants, %d entièrement vus, %d ennemis tués, %d pertes, %.0f s au plus %s", gagnes, essais, claires, tues, pertes, duree, res.c_str());
+  }
+  {  // relève, bataillons, civils : quartier_1945.json
+    Donnees q; const std::string D(argc > 1 ? argv[1] : "data"); std::string err; const bool lu = chargerDonnees(q, lire(D + "/materiaux.json").c_str(), lire(D + "/armes.json").c_str(), lire(D + "/scenarios/quartier_1945.json").c_str(), lire(D + "/reglages.json").c_str(), err); VERIFIER(lu && q.avertissements.empty(), "quartier_1945.json : chargé sans avertissement %s", err.c_str());
+    { Donnees k = q; k.reglages.bulleTps = 5000; Monde m(k); m.statut = Statut::Commandant; const size_t nb = m.ia->C.B.size(); std::set<int> types; int tues = 0, mur = 0; double avance = 1e9; const double d0 = 420 - 112; const auto civ0 = m.civils; double bouge = 0; for (int t = 0; t < 20 * 480; ++t) { m.tick(); m.evenements(); for (int e : m.ia->C.B[0].escouades) types.insert(int(m.ia->C.E[size_t(e)].effectif));
+        if (t % 20 == 0) for (auto& u : m.civils) if (u.etat != EtatUnite::Mort) for (auto& s : m.structures) { double lx, lz; Monde::versLocal(s, u.x, u.z, lx, lz); mur += s.etat != 2 && s.interieur < 0 && std::fabs(lx) < s.c.l * 0.5 - 0.1 && std::fabs(lz) < s.c.p * 0.5 - 0.1; } }
+      for (auto& u : m.unites) if (u.faction == 0 && !u.humain) avance = std::min(avance, dhypot(u.x - 288, u.z - 420)); int morts[2] = {}; for (auto& u : m.unites) if (u.etat == EtatUnite::Mort) ++morts[u.faction]; tues = m.civilsTues; for (size_t i = 0; i < m.civils.size(); ++i) bouge += dhypot(m.civils[i].x - civ0[i].x, m.civils[i].z - civ0[i].z); 
+      VERIFIER(nb == 2 && types.size() >= 3 && avance < d0 / 2 && morts[0] && morts[1], "deux bataillons : %zu ordres différents donnés, l'attaque arrive à %.0f m de l'objectif, %d et %d morts en 8 min", types.size(), avance, morts[0], morts[1]);
+      VERIFIER(m.civils.size() == 40 && bouge > 200 && !mur && tues < 20, "civils : %zu, déplacés de %.0f m en moyenne, %d tués, aucun dans un mur", m.civils.size(), bouge / double(m.civils.size()), tues); }
+    { Donnees k = q; k.reglages.bulleTps = 5000; k.scenario.escouades = {q.scenario.escouades.back()}; Monde m(k); int releves = 0; std::set<int> gardes; bool vide = false; for (int t = 0; t < 20 * 900; ++t) { m.tick(); const std::string ev = m.evenements(); releves += ev.find("\"releve\"") != std::string::npos; const auto& r = m.ia->C.rondes[0]; vide |= r.hommes.empty(); for (int h : r.hommes) gardes.insert(h); }
+      VERIFIER(releves >= 3 && gardes.size() >= 4 && !vide, "relève toutes les 3 min : %d en 15 min, %zu hommes différents ont monté la garde, jamais de poste vide", releves, gardes.size()); }
+    { Donnees k = q; k.scenario.escouades.clear(); Monde m(k); Unite& j = m.unites[size_t(m.joueur)]; int occupes = 0, changes = 0; std::vector<int> pt; for (auto& c : m.ia->F.C) pt.push_back(c.point); for (int t = 0; t < 20 * 60; ++t) m.tick(); for (size_t i = 0; i < pt.size(); ++i) { changes += m.ia->F.C[i].point != pt[i]; occupes += m.ia->F.C[i].etat == wr::ai::EtatCivil::Fuite; } VERIFIER(changes > 20 && !occupes, "sans combat : %d civils sur %zu ont changé de place en 1 min, aucun ne fuit", changes, pt.size());
+      Unite& c = m.civils[0]; j.x = c.x + 3; j.z = c.z + 3; m.ia->tir(j); int fuient = 0; for (int t = 0; t < 40; ++t) { m.tick(); } for (auto& z : m.ia->F.C) fuient += z.etat == wr::ai::EtatCivil::Fuite; const float moral = m.factions[0].moral; m.blesserCivil(1, 500, m.joueur, 0); VERIFIER(fuient > 5 && m.civils[1].etat == EtatUnite::Mort && m.factions[0].moral < moral && m.evenements().find("civil_tue") != std::string::npos, "un coup de feu : %d civils fuient ; un civil tué coûte du moral", fuient);
+ }
+    { Monde m(q); m.statut = Statut::Commandant; for (int t = 0; t < 60; ++t) m.tick(); const auto L = m.ia->escouades(); std::string refus; const int b0 = m.ia->C.E[1].bataillon; const wr::ai::Point p{L[0].pos.x, 0, L[0].pos.z}; const bool ok = m.ia->ordre(L[0].id, 1, false, &p, refus); int rompu = 0; for (int t = 0; t < 20 * 20; ++t) { m.tick(); rompu += m.ia->escouades()[0].etat == IaEscouade::EtatOrdre::Rompu; } const int pris = m.ia->C.B[0].escouades[0], apres = m.ia->C.E[size_t(pris)].bataillon; m.ia->ordre(L[0].id, 0, false, nullptr, refus); (void)b0;
+      VERIFIER(ok && !rompu && apres == -1 && m.ia->C.E[size_t(pris)].bataillon == 0, "escouade prise en main par le joueur : elle quitte son bataillon, et le rejoint quand il la rend"); }
   }
   {  // SimLOD : hors de la bulle TPS, simulation 2D ; dans la bulle, simulation 3D complète
     Monde m(d); m.tick();

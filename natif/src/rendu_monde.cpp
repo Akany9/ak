@@ -237,6 +237,10 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     const float* c = Cv + i * G1_STRIDE_CONVOI; if (c[7] == 1) continue; Inst in; trs(in.m, c[0], c[1], c[2], c[3], 0, 2.4f, 2.2f, 6.5f);
     int f = int(c[4]); if (o.flir) temperature(in.c, c[7] == 2 ? 1.f : 0.75f); else couleur(in.c, c[7] == 2 ? 0x262220 : uint32_t(F[f * G1_STRIDE_FACTION + 22])); cam.push_back(in);
   }
+  const float* Ci = g1_civils(); const int nCi = g1_civils_count(); static const float CORPS[3][4] = {{0.42f, 0.62f, 0.24f, 0.81f}, {0.24f, 0.26f, 0.24f, 1.49f}, {0.34f, 0.82f, 0.2f, 0}}; static const uint32_t HABITS[4] = {0x6b5a48, 0x4a5a6b, 0x7a6a5a, 0x5a4a5a};   // civils : buste, tête, jambes
+  for (int i = 0; i < nCi; ++i) { const float* c = Ci + i * G1_STRIDE_CIVIL; const float e = o.echelleUnites; if (!culler_.test_aabb({{c[0] - e, c[1] - 1, c[2] - e}, {c[0] + e, c[1] + 2 * e, c[2] + e}})) continue; const bool mort = c[5] == 4;
+    for (int k = 0; k < 3; ++k) { Inst in; if (mort) trs(in.m, c[0] - std::sin(c[3]) * (CORPS[k][3] + CORPS[k][1] / 2 - 0.9f) * e, c[1], c[2] - std::cos(c[3]) * (CORPS[k][3] + CORPS[k][1] / 2 - 0.9f) * e, c[3], 0, CORPS[k][0] * e, CORPS[k][2] * e, CORPS[k][1] * e); else trs(in.m, c[0], c[1] + CORPS[k][3] * e, c[2], c[3], 0, CORPS[k][0] * e, CORPS[k][1] * e, CORPS[k][2] * e);
+      if (o.flir) temperature(in.c, c[6]); else couleur(in.c, k == 0 ? HABITS[i & 3] : k == 1 ? 0xc9a183 : 0x35322e); cam.push_back(in); } }
   soumettre(VUE_SCENE, pInstance_, cam, vbBoite_, opaque | BGFX_STATE_CULL_CW);
   // ---- lignes : routes drapées et traceurs des projectiles
   struct LV { float x, y, z; uint32_t abgr; }; std::vector<LV> L; const float* R = g1_routes(); const int nR = g1_routes_count();

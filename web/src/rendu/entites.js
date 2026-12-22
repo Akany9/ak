@@ -51,6 +51,8 @@ export class Entites {
       transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc,
       stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp }), this.max);
     this.contour.renderOrder = 10; this.contour.frustumCulled = false; this.contour.setColorAt(0, col.setRGB(1, 1, 1)); this.contour.count = 0; scene.add(this.contour);   // attribut instanceColor créé d'emblée
+    const nc = coeur.civils().n, geoC = [[0.42, 0.62, 0.24, 1.12], [0.24, 0.26, 0.24, 1.62], [0.34, 0.82, 0.2, 0.41]].map(([l, h, p, y]) => new THREE.BoxGeometry(l, h, p).translate(0, y, 0));   // civils : buste, tête, jambes
+    this.civils = geoC.map(() => null).map((_, k) => { const m = new THREE.InstancedMesh(geoC[k], new THREE.MeshStandardMaterial({ roughness: 0.9 }), Math.max(1, nc)); m.count = nc; m.castShadow = true; m.frustumCulled = false; scene.add(m); return m; });
     const mu = coeur.murs(); this.murs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.bat.material, Math.max(1, mu.n)); this.murs.count = mu.n; this.murs.castShadow = this.murs.receiveShadow = true; this.murs.frustumCulled = false; scene.add(this.murs);   // rez-de-chaussée ouverts
     this.matBat = this.bat.material; this.matBasique = new THREE.MeshBasicMaterial();
     this.marqueur = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.65, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2c230, transparent: true, opacity: 0.8 })); scene.add(this.marqueur);
@@ -87,6 +89,13 @@ export class Entites {
     this.murs.instanceMatrix.needsUpdate = true; if (this.murs.instanceColor) this.murs.instanceColor.needsUpdate = true;
     this.bat.instanceMatrix.needsUpdate = this.toits.instanceMatrix.needsUpdate = true; if (this.bat.instanceColor) this.bat.instanceColor.needsUpdate = true;
     this.decor?.majBatiments();
+  }
+
+  majCivils(flir, echelle) {
+    const { n, d } = this.coeur.civils(); if (!n) return;
+    for (let i = 0; i < n; i++) { const o = i * STRIDE.civil, mort = d[o + 5] === 4; tmp.position.set(d[o], d[o + 1] + (mort ? 0.15 : 0), d[o + 2]); tmp.rotation.set(mort ? -Math.PI / 2 : 0, d[o + 3], 0, "YXZ"); tmp.scale.setScalar(echelle); tmp.updateMatrix();
+      this.civils.forEach((m, k) => { m.setMatrixAt(i, tmp.matrix); if (flir) gris(d[o + 6]); else col.setHex([[0x6b5a48, 0x4a5a6b, 0x7a6a5a, 0x5a4a5a][i % 4], 0xc9a183, 0x35322e][k]); m.setColorAt(i, col); }); }
+    tmp.rotation.order = "XYZ"; for (const m of this.civils) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
   }
 
   majRoutes() {

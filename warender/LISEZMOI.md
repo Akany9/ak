@@ -219,7 +219,7 @@ Berlin, 10 minutes, 57 hommes tous détaillés, moyenne de 6 parties :
 
 **Bâtiments ouverts** (`coeur/src/interieurs.cpp`). `interieurs` par quartier (part des bâtiments, 0 à 1) ou `interieur` par structure, dans le scénario : 1 à 9 salles au rez-de-chaussée, une ou deux portes sur la rue, des fenêtres, un étage plein au-dessus. Restent pleins ceux de plus de 40 m ou de moins de 7 m de côté, ceux de moins de 4 m de haut, sur un sol inégal, ou sans façade dégagée. À Berlin, 111 sur 709 s'ouvrent. Toutes les dimensions sont DÉCLARÉES. Les unités entrent, se postent aux fenêtres, et meurent si le bâtiment s'effondre. L'ordre `Nettoyer` (touche `8`) les fait passer salle par salle ; une escouade de l'IA le décide seule quand un ennemi confirmé s'y est caché à moins de 35 m. Au banc : 5 bâtiments sur 6 vidés de deux défenseurs, 9 pertes sur 36 hommes.
 
-Pas encore branchés dans le `coeur` : la relève, les bataillons et les civils.
+**Relève, bataillons, civils.** Dans le scénario : `releve` (s) à côté de `ronde`, `bataillon` (même nom = même chef, objectif de la première escouade), `civils` par quartier. Une escouade prise en main par le joueur quitte son bataillon et le rejoint quand il la rend. Les civils vont d'une façade à l'autre et fuient les tirs ; l'IA retient son tir si l'un d'eux est dans la ligne. Chaque civil tué coûte 2 points de moral et 3 de relation au camp responsable (DÉCLARÉ). `quartier_1945.json` réunit le tout : deux bataillons, 67 hommes, 40 civils. Au banc, en 8 min : 22 et 29 morts, 7 types d'ordre utilisés, 6 civils tués. Pire tick mesuré ici : 4,8 ms (machine de calcul partagée, pas la vôtre).
 
 ### Ce qui vient des jeux
 

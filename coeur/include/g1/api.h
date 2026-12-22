@@ -18,6 +18,7 @@ extern "C" {
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
 #define G1_STRIDE_MUR 9         /* x y z (centre) l h p lacet materiau structure : murs des rez-de-chaussée ouverts */
 #define G1_STRIDE_PROJECTILE 7  /* x y z vx vy vz explosif (2 : grenade) */
+#define G1_STRIDE_CIVIL 7       /* x y z lacet vitesse etat (0 marche, 1 occupé, 2 doute, 3 fuite, 4 mort) chaleur(FLIR) */
 #define G1_STRIDE_CONVOI 8      /* x y z lacet faction bien quantite etat */
 #define G1_STRIDE_FACTION 24    /* tresor dette masse inflation taux prixIndice moral stabilite risque pib recettes depenses
                                    sanctions fmi unites effectifs stocks[6] couleur structures */
@@ -68,7 +69,7 @@ G1_API const float* g1_cellules(void);         /* n² × 4 : biome, zone, propri
 G1_API const float* g1_heatmap(int type);      /* n² valeurs 0..1 : 0 PIB, 1 chômage, 2 pollution, 3 densité, 4 ressources, 5 contrôle, 6 incertitude */
 
 /* entités */
-G1_API int g1_structures_count(void);  G1_API const float* g1_structures(void); G1_API int g1_murs_count(void);  G1_API const float* g1_murs(void);
+G1_API int g1_structures_count(void);  G1_API const float* g1_structures(void); G1_API int g1_civils_count(void);  G1_API const float* g1_civils(void);  G1_API int g1_murs_count(void);  G1_API const float* g1_murs(void);
 G1_API float g1_libre(float x0, float y0, float z0, float x1, float y1, float z1);   /* part du segment (0 à 1) sans terrain ni mur : recul de la caméra */
 G1_API int g1_unites_count(void);      G1_API const float* g1_unites(void);
 G1_API int g1_projectiles_count(void); G1_API const float* g1_projectiles(void);

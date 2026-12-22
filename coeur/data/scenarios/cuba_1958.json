@@ -24,8 +24,8 @@
   ],
   "relations": [["regime", "m26j", -90, "guerre"], ["regime", "mafia", 60], ["regime", "usa", 40], ["m26j", "usa", -10], ["m26j", "mafia", -40]],
   "quartiers": [
-    { "rect": [704, 704, 1088, 1536],  "zone": "residentiel_moyen", "densite": 0.6, "hauteur": [5, 9],  "materiau": "adobe",  "faction": "regime" },
-    { "rect": [1152, 704, 1536, 1088], "zone": "commercial",        "densite": 0.6, "hauteur": [6, 12], "materiau": "pierre", "interieurs": 0.35, "faction": "mafia" },
+    { "rect": [704, 704, 1088, 1536],  "zone": "residentiel_moyen", "civils": 40, "densite": 0.6, "hauteur": [5, 9],  "materiau": "adobe",  "faction": "regime" },
+    { "rect": [1152, 704, 1536, 1088], "zone": "commercial", "civils": 30,        "densite": 0.6, "hauteur": [6, 12], "materiau": "pierre", "interieurs": 0.35, "faction": "mafia" },
     { "rect": [1152, 1152, 1536, 1536],"zone": "industriel",        "densite": 0.5, "hauteur": [6, 10], "materiau": "beton",  "faction": "regime" }
   ],
   "structures": [

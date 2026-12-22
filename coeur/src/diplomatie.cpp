@@ -10,6 +10,7 @@
 #include <cmath>
 #include <sstream>
 #include "g1/monde.hpp"
+#include "g1/strategie.hpp"
 
 namespace g1 {
 
@@ -51,6 +52,7 @@ void Monde::tickDiplomatie() {
       r += (0.f - r) * 0.01f;                                  // érosion vers la neutralité
       if (factions[b].sanctions > 0.5f) r -= 2;                 // le paria
       if (guerre[a * N + b]) r = std::min(r, -40.f);
+      if (strat && strat->a(int(b), int(a), wr::strat::Embargo)) r -= 1;
       r = std::clamp(r, -100.f, 100.f);
     }
   for (size_t a = 0; a < N; ++a) {
@@ -60,14 +62,16 @@ void Monde::tickDiplomatie() {
       if (!guerre[a * N + b] && r < -60 && ratio > 1.2f + fa.c.prudence && rng.unif() < fa.c.agressivite * 0.3f) {
         guerre[a * N + b] = guerre[b * N + a] = 1;
         emettre("{\"type\":\"guerre\",\"agresseur\":" + std::to_string(a) + ",\"cible\":" + std::to_string(b) + ",\"rapport\":" + std::to_string(ratio) + "}");
+        if (strat) strat->guerreDeclaree(int(a), int(b));
         ralentir("déclaration de guerre");
       } else if (guerre[a * N + b] && ratio < 0.5f && rng.unif() < fa.c.prudence * 0.5f) {
         negocier(int(a), int(b), ratio);
-      } else if (!guerre[a * N + b] && r > 40 && factions[b].sanctions < 0.5f) {
+      } else if (!guerre[a * N + b] && r > 40 && factions[b].sanctions < 0.5f && !(strat && (strat->a(int(a), int(b), wr::strat::Embargo) || strat->a(int(b), int(a), wr::strat::Embargo)))) {
         factions[a].tresor += factions[a].recettes * 0.05;     // accords commerciaux
       }
     }
   }
+  if (strat) strat->diplomatie();
 }
 
 void Monde::reponseDiplomatique(int a, int b, int accord, const std::string& texte) {

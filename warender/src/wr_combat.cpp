@@ -77,7 +77,8 @@ void Combat::blesse(int id, float degats, Point origine, bool silencieux) {
   Soldat& s = S[size_t(id)]; if (!s.vivant()) return;
   s.sante -= degats; if (!s.vivant()) { mourir(id, silencieux); return; } s.stress = u01(s.stress + R.stressTouche); balleProche(id, 0, origine);
 }
-void Combat::signaler(int id, int ennemi, Point ou) { Contact c; c.cible = ennemi; c.pos = ou; c.vuA = temps; c.rayon0 = R.incertVue; c.confirme = true; recevoir(id, c, Origine::Transmis, 1); }
+void Combat::signaler(int id, int ennemi, Point ou, float rayon) {   // rayon : erreur connue (écho radar), l'indice n'est alors pas confirmé
+  Contact c; c.cible = ennemi; c.pos = ou; c.vuA = temps; c.rayon0 = rayon > 0 ? rayon : R.incertVue; c.confirme = rayon <= 0; recevoir(id, c, Origine::Transmis, rayon > 0 ? 0.f : 1.f); }
 void Combat::mourir(int id, bool silencieux) {
   Soldat& s = S[size_t(id)]; lacherAbri(s); s.intention.tir = false; s.intention.vitesse = 0; if (s.escouade < 0) return; Escouade& e = E[size_t(s.escouade)];
   if (s.examen >= 0 && !s.transmis) { auto& c = S[size_t(s.examen)].connuDe; c.erase(std::remove(c.begin(), c.end(), s.escouade), c.end()); if (e.corps == s.examen) e.corps = -1; }   // il emporte sa découverte

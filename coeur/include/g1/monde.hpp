@@ -13,6 +13,7 @@
 
 namespace g1 {
 class IaEscouade;   // ia_escouade.hpp : wr_combat branché sur le Monde
+class Strategie;    // strategie.hpp : secteurs, radar, frappes, coalitions
 
 struct Donnees {   // phase de chargement (donnees.cpp, seul fichier qui analyse du JSON)
   std::vector<Materiau> materiaux; std::vector<Arme> armes; std::vector<FactionCfg> factions; ScenarioCfg scenario; Reglages reglages;
@@ -65,6 +66,7 @@ class Monde {
   std::string journal;   // événements JSON en attente
   std::unique_ptr<IPhysicsWorld> physique; void synchroniserPhysique(bool terrain); Boite boiteDe(const Structure& s) const;
   std::unique_ptr<IaEscouade> ia;               // nul : tickIA ("ia": "simple")
+  std::unique_ptr<Strategie> strat;
   std::unique_ptr<Script> script; std::vector<std::pair<std::string, std::string>> aDiffuser; bool diffusion = false;
   std::string narratif = "arrivee"; int meteo = 0; float meteoIntensite = 0; int nbDetaillees = 0, nbMacro = 0;
 
@@ -72,10 +74,11 @@ class Monde {
   void genererTerritoire();                            // territoire.cpp  (4.1)
   void genererVille();                                 // infrastructures.cpp (4.2)
   void construireGraphe();
-  std::vector<int> chemin(int depart, int arrivee) const;
+  std::vector<int> chemin(int depart, int arrivee, int faction = -1) const;   // faction : évite les secteurs où elle ne passe pas
   int noeudProche(double x, double z) const;
   void services();
   void tickEconomie();                                 // economie.cpp (4.3, 4.4)
+  void soulever(int faction, const std::vector<int>& logements);   // cellule armée au pied d'un de ces immeubles
   void tickSociete();                                  // societe.cpp (4.5, 4.10)
   void tickDiplomatie();                               // diplomatie.cpp (4.6, 4.8)
   void negocier(int a, int b, float rapport);

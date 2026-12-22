@@ -66,7 +66,8 @@ G1_API int g1_terrain_revision(void);          /* change à chaque modification 
 G1_API const float* g1_terrain_hauteurs(void);
 G1_API const unsigned char* g1_splatmap(void);   /* n² × 4 octets : poids herbe, terre, roche, neige (somme ≈ 255) */
 G1_API const float* g1_cellules(void);         /* n² × 4 : biome, zone, propriétaire, ressource */
-G1_API const float* g1_heatmap(int type);      /* n² valeurs 0..1 : 0 PIB, 1 chômage, 2 pollution, 3 densité, 4 ressources, 5 contrôle, 6 incertitude */
+G1_API const float* g1_heatmap(int type);      /* n² valeurs 0..1 : 0 PIB, 1 chômage, 2 pollution, 3 densité, 4 ressources, 5 contrôle, 6 incertitude,
+                                                  7 moral des secteurs, 8 ravitaillement des secteurs */
 
 /* entités */
 G1_API int g1_structures_count(void);  G1_API const float* g1_structures(void); G1_API int g1_civils_count(void);  G1_API const float* g1_civils(void);  G1_API int g1_murs_count(void);  G1_API const float* g1_murs(void);
@@ -80,6 +81,19 @@ G1_API const char* g1_faction_nom(int i);
 G1_API const char* g1_faction_id(int i);
 G1_API int g1_armes_count(void); G1_API const char* g1_arme_id(int i);
 G1_API const float* g1_relations(void);        /* nf × nf : relation (−100..100) ; puis nf × nf : guerre (0/1) */
+/* couche stratégique (secteurs, contacts, frappes, coalitions) */
+#define G1_STRIDE_SECTEUR 14    /* x z proprietaire (-1 : personne) infra (bits : 1 caserne, 2 usine, 4 aérodrome, 8 dépôt, 16 radar, 32 base navale) moral ravitaillement
+                                   degats conteste insurrection relie source amis hostiles production ; pour les secteurs ennemis, le jeu ne montre que ce qu'il veut */
+#define G1_STRIDE_PISTE 8       /* x z rayon etat (1 écho radar inconnu, 2 identifié) faction (-1 : inconnue) nb (0 : inconnu) age (s) id */
+#define G1_STRIDE_ZONE 5        /* x z rayon nature (0 à 2 : frappe en route, 3 : retombées) reste (s réelles ; h de jeu pour les retombées) */
+G1_API int g1_secteurs_count(void);    G1_API const float* g1_secteurs(void);
+G1_API const unsigned char* g1_secteurs_carte(void);   /* n² : secteur de chaque cellule */
+G1_API int g1_pistes_count(void);      G1_API const float* g1_pistes(void);   /* ce que sait la faction du joueur, alliés compris */
+G1_API int g1_zones_count(void);       G1_API const float* g1_zones(void);
+G1_API const float* g1_strategie(void);        /* tension (0 à 100), moral mondial, salves d'artillerie, missiles, CBRN, patrouilles alliées, coût de la couche (µs, pire tick récent) */
+G1_API const unsigned char* g1_traites(void);  /* nf × nf : bits 1 alliance, 2 passage, 4 embargo (de la ligne contre la colonne) */
+G1_API int g1_traite(int faction, int type, int actif);   /* proposition du Commandant : 1 alliance, 2 passage, 4 embargo ; 0 si refusée (événement « refus ») */
+G1_API int g1_frappe(int type, float x, float z);         /* Commandant : 0 artillerie, 1 missile de croisière, 2 CBRN ; repère local */
 G1_API const float* g1_strates(int faction);   /* 12 × 3 : population, satisfaction, radicalisation */
 G1_API const float* g1_decrets(int faction);   /* NB_DECRETS (0/1) puis budget[5] */
 G1_API int g1_tuiles_count(void);      G1_API const float* g1_tuiles(void);   /* centres (x, z) des tuiles actives */

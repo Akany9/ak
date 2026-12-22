@@ -56,6 +56,7 @@ class IaEscouade final : public wr::ai::Terrain {
   std::vector<VueEscouade> escouades() const;                                      // celles de la faction du joueur qui ont encore quelqu'un
   bool ordre(int groupe, int type, bool discret, const wr::ai::Point* ou, std::string& refus);   // type : TypeOrdre (Autonome = reprendre l'objectif) ou SUIVRE ; ou : point désigné, facultatif
 
+  bool renseigner(int faction, double x, double z, float rayon, float portee);
   void bruit(double x, double z, bool tir) { F.bruit({float(x), 0, float(z)}, tir); }
   Navigation nav; wr::ai::Combat C; wr::ai::Foule F; long bloques = 0;
  private:

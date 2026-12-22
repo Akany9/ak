@@ -25,14 +25,14 @@ constexpr int MAX_FACTIONS = 8;
 enum class Zone : uint8_t { Aucune, ResidentielFaible, ResidentielMoyen, ResidentielDense, Bidonville, Commercial, Industriel,
                             Ressource, Militaire, Agricole, NB };
 enum class Biome : uint8_t { Prairie, Foret, Roche, Sable, Eau, Urbain, Marais, NB };
-enum class Role : uint8_t { Residentiel, Hopital, Usine, Pont, QG, AvantPoste, Mine, Radio, Banque, Ruine, Stade, NB };
+enum class Role : uint8_t { Residentiel, Hopital, Usine, Pont, QG, AvantPoste, Mine, Radio, Banque, Ruine, Stade, Depot, Caserne, Aerodrome, BaseNavale, Radar, NB };
 enum class EtatUnite : uint8_t { Patrouille, Engagement, Couverture, Repli, Mort, Joueur };
 enum class Statut : uint8_t { Voyageur, Agent, Commandant };          // § 7 module 4.7 : trois statuts d'incarnation
 enum class Mode : uint8_t { Tactique, Exploration, Strategique };      // § 3 : compression temporelle
 enum Decret : int { EtatUrgence, CouvreFeu, Conscription, Nationalisation, LibertePresse, PlancheABillets, TravailForce, NB_DECRETS };
 enum Poste : int { Education, Defense, Sante, Infrastructures, ServiceDette, NB_POSTES };
 enum Bien : int { Nourriture, Carburant, Munitions, Minerai, Petrole, Biens, NB_BIENS };
-enum Heatmap : int { HPib, HChomage, HPollution, HDensite, HRessource, HControle, HIncertitude, NB_HEATMAPS };
+enum Heatmap : int { HPib, HChomage, HPollution, HDensite, HRessource, HControle, HIncertitude, HMoral, HRavitaillement, NB_HEATMAPS };
 
 // ------------------------------------------------------------------------------------------------ données (JSON, lues une fois)
 struct Materiau { std::string nom; float epaisseurMm = 200, resistance = 1, pvParM3 = 50; };
@@ -47,7 +47,8 @@ struct FactionCfg {
   double tresor = 1e6, dette = 0, masseMonetaire = 1e7, impot = 0.2;
   std::array<float, NB_POSTES> budget{0.2f, 0.4f, 0.15f, 0.2f, 0.05f};   // part des recettes
   std::string doctrine = "usure"; float agressivite = 0.5f, prudence = 0.5f, corruption = 0.1f;
-  float moral = 0.6f, stabilite = 0.6f; bool ia = true; std::string grenade; int grenades = 2;   // arme à délai portée par chaque homme ; vide : aucune
+  float moral = 0.6f, stabilite = 0.6f; bool ia = true; std::string arme, doctrineStrategique; std::array<int, 3> frappes{}; std::string grenade; int grenades = 2;   // frappes : salves d'artillerie, missiles, CBRN disponibles
+    // arme à délai portée par chaque homme ; vide : aucune
 };
 struct StructureCfg { Role role = Role::Residentiel; double x = 0, z = 0; float l = 10, h = 10, p = 10, lacet = 0; int materiau = 0, faction = -1; float interieur = 0; };   // interieur : chance (0 à 1) d'avoir un rez-de-chaussée praticable
 struct QuartierCfg { double x0, z0, x1, z1; Zone zone; float densite = 0.6f, hauteurMin = 8, hauteurMax = 20; int materiau = 0; float ruine = 0; int faction = -1; float interieur = 0; int civils = 0; };
@@ -61,9 +62,17 @@ struct ScenarioCfg {
   std::vector<QuartierCfg> quartiers; std::vector<StructureCfg> structures;
   std::vector<std::array<double, 4>> routes;     // segments x0 z0 x1 z1 (graphe routier)
   std::vector<EscouadeCfg> escouades; std::vector<EvenementCfg> chronologie;
-  struct Relation { int a, b; float valeur; bool guerre; }; std::vector<Relation> relations;
+  struct Relation { int a, b; float valeur; bool guerre; }; std::vector<Relation> relations; struct Traite { int a, b; uint8_t type; }; std::vector<Traite> traites;   // type : wr::strat::TreatyFlags
   int factionJoueur = 0; Statut statut = Statut::Voyageur; double joueurX = 0, joueurZ = 0; std::string armeJoueur;
   double capitalActeII = 5e5; double heureDepart = 6;
+};
+struct DoctrineCfg { std::string id; float production = 1, radar = 1, resistance = 1, dispersion = 1; };   // facteurs ; resistance divise les chocs de moral, dispersion multiplie l'écart des frappes
+struct ReglagesStrategie {   // DÉCLARÉS, justifiés dans data/reglages.json (« strategie »)
+  float ravitaillement = 0.35f, degats = 0.4f, presence = 0.2f, hausse = 0.02f, baisse = 0.05f, insurrection = 0.35f, productionPleine = 0.6f, garnisonMin = 0.25f, garnisonPleine = 0.85f;
+  float chocObus = 0.004f, chocLogement = 0.01f, chocInfra = 0.08f, moralCapture = 0.45f, stockPlein = 800;
+  float radar = 2000, radio = 1500, signaturePieton = 1.2f, signatureConvoi = 4, vueConvoi = 1.5f, erreurRadar = 35, pisteDuree = 60, alerteAlliee = 150;
+  float tensionGuerre = 5, tensionBaisse = 0.3f, tensionMissile = 20, tensionCbrn = 60, retombeeHeures = 48, retombeeRayon = 220, retombeeDegats = 3;
+  float violationDelai = 30, patrouilleRayon = 700, caserne = 0.15f; std::vector<DoctrineCfg> doctrines;
 };
 struct Reglages {   // valeurs DÉCLARÉES (absentes du document), chacune justifiée dans data/reglages.json
   float marche = 1.6f, course = 3.6f, sprint = 5.6f, accel = 9.f, gravite = 9.81f;
@@ -71,7 +80,7 @@ struct Reglages {   // valeurs DÉCLARÉES (absentes du document), chacune justi
   float suppressionSeuil = 0.6f, captureRayon = 25, captureTemps = 10, ravitaillementRayon = 15;
   float convoiVitesse = 12, convoiCharge = 400, inflationInertie = 0.92f, fmiSeuil = -2e5f, fmiPret = 1e6f;
   float suspicionMontee = 0.08f, suspicionDescente = 0.03f, sanctionsDuree = 720;
-  float bulleTps = 350, chunk = 64, rayonAction = 900, grenadeGeste = 0.8f; std::string physique = "r88", ia = "simple", combat;   // SimLOD et streaming (document d'architecture r88, § 2)
+  float bulleTps = 350, chunk = 64, rayonAction = 900, grenadeGeste = 0.8f; std::string physique = "r88", ia = "simple", combat; ReglagesStrategie strategie;   // SimLOD et streaming (document d'architecture r88, § 2)
 };
 
 // ------------------------------------------------------------------------------------------------ état (temps réel)

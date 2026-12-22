@@ -41,7 +41,7 @@ template <class E> E enumParNom(const J& o, const char* k, std::initializer_list
 }
 const std::initializer_list<const char*> ZONES = {"aucune", "residentiel_faible", "residentiel_moyen", "residentiel_dense", "bidonville",
                                                   "commercial", "industriel", "ressource", "militaire", "agricole"};
-const std::initializer_list<const char*> ROLES = {"residentiel", "hopital", "usine", "pont", "qg", "avant_poste", "mine", "radio", "banque", "ruine", "stade"};
+const std::initializer_list<const char*> ROLES = {"residentiel", "hopital", "usine", "pont", "qg", "avant_poste", "mine", "radio", "banque", "ruine", "stade", "depot", "caserne", "aerodrome", "base_navale", "radar"};
 }  // namespace
 
 int Donnees::arme(const std::string& id) const { for (size_t i = 0; i < armes.size(); ++i) if (armes[i].id == id) return int(i); return 0; }
@@ -90,7 +90,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
       for (int p = 0; p < NB_POSTES; ++p) L.opt(*b, postes[p], x.budget[p]);
     }
     L.str(f, "doctrine", x.doctrine); L.num(f, "agressivite", x.agressivite); L.num(f, "prudence", x.prudence); L.num(f, "corruption", x.corruption);
-    L.num(f, "moral", x.moral); L.num(f, "stabilite", x.stabilite); L.boolean(f, "ia", x.ia); L.opt(f, "grenades", x.grenades); if (f.contains("grenade")) { L.str(f, "grenade", x.grenade); if (!x.grenade.empty() && (d.arme(x.grenade) == 0 || d.armes[size_t(d.arme(x.grenade))].delai <= 0)) { d.avertissements.push_back("factions." + x.id + ".grenade : arme à délai inconnue"); x.grenade.clear(); } }
+    L.num(f, "moral", x.moral); L.num(f, "stabilite", x.stabilite); L.boolean(f, "ia", x.ia); L.opt(f, "grenades", x.grenades); L.str(f, "arme", x.arme); L.str(f, "doctrine_strategique", x.doctrineStrategique); if (double v[3]; L.vec(f, "frappes", v)) for (int k = 0; k < 3; ++k) x.frappes[size_t(k)] = std::max(0, int(v[k])); if (f.contains("grenade")) { L.str(f, "grenade", x.grenade); if (!x.grenade.empty() && (d.arme(x.grenade) == 0 || d.armes[size_t(d.arme(x.grenade))].delai <= 0)) { d.avertissements.push_back("factions." + x.id + ".grenade : arme à délai inconnue"); x.grenade.clear(); } }
     d.factions.push_back(x);
   }
   if (d.factions.empty()) { erreur = "scenario : aucune faction"; return false; }
@@ -120,6 +120,10 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
     int a = d.faction(r[0]), b = d.faction(r[1]); if (a < 0 || b < 0) continue;
     s.relations.push_back({a, b, r[2].get<float>(), r.size() > 3 && r[3] == "guerre"});
   }
+  for (auto& r : js["traites"]) {   // [faction a, faction b, "alliance" | "passage" | "embargo"] ; embargo : de a contre b
+    if (!r.is_array() || r.size() < 3 || !r[0].is_string() || !r[1].is_string() || !r[2].is_string()) continue; const int a = d.faction(r[0]), b = d.faction(r[1]); const std::string t = r[2].get<std::string>();
+    const uint8_t type = t == "alliance" ? 1 : t == "passage" ? 2 : t == "embargo" ? 4 : 0; if (a >= 0 && b >= 0 && a != b && type) s.traites.push_back({a, b, type}); else d.avertissements.push_back("scenario.traites : entrée ignorée");
+  }
   for (auto& e : js["chronologie"]) {
     EvenementCfg x; L.opt(e, "heure", x.heure); L.str(e, "type", x.type); L.str(e, "cible", x.cible); L.opt(e, "valeur", x.valeur); L.str(e, "texte", x.texte);
     s.chronologie.push_back(x);
@@ -138,6 +142,15 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
   L.num(jr, "ravitaillement_rayon", g.ravitaillementRayon); L.num(jr, "convoi_vitesse", g.convoiVitesse); L.num(jr, "convoi_charge", g.convoiCharge);
   L.num(jr, "inflation_inertie", g.inflationInertie); L.num(jr, "fmi_seuil", g.fmiSeuil); L.num(jr, "fmi_pret", g.fmiPret);
   L.str(jr, "physique", g.physique); L.str(jr, "ia", g.ia); if (auto c = jr.find("combat"); c != jr.end()) { J b; b["combat"] = *c; g.combat = b.dump(); }
+  if (auto t = jr.find("strategie"); t != jr.end() && t->is_object()) { L.ctx = "reglages.strategie"; ReglagesStrategie& q = g.strategie;
+    const struct { const char* nom; float* v; } CHAMPS[] = {{"ravitaillement", &q.ravitaillement}, {"degats", &q.degats}, {"presence", &q.presence}, {"hausse", &q.hausse}, {"baisse", &q.baisse}, {"insurrection", &q.insurrection}, {"production_pleine", &q.productionPleine},
+      {"garnison_min", &q.garnisonMin}, {"garnison_pleine", &q.garnisonPleine}, {"choc_obus", &q.chocObus}, {"choc_logement", &q.chocLogement}, {"choc_infra", &q.chocInfra}, {"moral_capture", &q.moralCapture}, {"stock_plein", &q.stockPlein}, {"radar", &q.radar}, {"radio", &q.radio},
+      {"signature_pieton", &q.signaturePieton}, {"signature_convoi", &q.signatureConvoi}, {"vue_convoi", &q.vueConvoi}, {"erreur_radar", &q.erreurRadar}, {"piste_duree", &q.pisteDuree}, {"alerte_alliee", &q.alerteAlliee}, {"tension_guerre", &q.tensionGuerre}, {"tension_baisse", &q.tensionBaisse},
+      {"tension_missile", &q.tensionMissile}, {"tension_cbrn", &q.tensionCbrn}, {"retombee_heures", &q.retombeeHeures}, {"retombee_rayon", &q.retombeeRayon}, {"retombee_degats", &q.retombeeDegats}, {"violation_delai", &q.violationDelai}, {"patrouille_rayon", &q.patrouilleRayon}, {"caserne", &q.caserne}};
+    for (auto& c : CHAMPS) L.num(*t, c.nom, *c.v);
+    if (auto l = t->find("doctrines"); l != t->end() && l->is_array()) for (auto& o : *l) { DoctrineCfg x; L.str(o, "id", x.id); L.num(o, "production", x.production); L.num(o, "radar", x.radar); L.num(o, "resistance", x.resistance); L.num(o, "dispersion", x.dispersion); q.doctrines.push_back(x); }
+    for (auto& f : d.factions) { bool ok = f.doctrineStrategique.empty(); for (auto& x : q.doctrines) ok |= x.id == f.doctrineStrategique; if (!ok) d.avertissements.push_back("factions." + f.id + ".doctrine_strategique inconnue : " + f.doctrineStrategique); }
+    L.ctx = "reglages"; } else d.avertissements.push_back("reglages.strategie absent : valeurs de repli");
   L.num(jr, "bulle_tps", g.bulleTps); L.opt(jr, "grenade_geste", g.grenadeGeste); L.num(jr, "chunk", g.chunk); L.num(jr, "rayon_action", g.rayonAction);
   L.num(jr, "suspicion_montee", g.suspicionMontee); L.num(jr, "suspicion_descente", g.suspicionDescente); L.num(jr, "sanctions_duree", g.sanctionsDuree);
   return true;

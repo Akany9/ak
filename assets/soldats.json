@@ -14,7 +14,7 @@
   {"nom": "civil_2", "prereglage": 19, "ton": 4, "sourcils": "10501", "cheveux": "#1d1511", "habits": ["top_100011_0", "bottom_400070_0", "shoe_820_0"], "veste": "#a49c88", "bas": "#3b3a3a", "chaussures": "#1a1512", "dessous": "#b9b2a0", "casque": "casquette", "casque_teinte": "#4a4540", "cuir": "", "sac": ""},
   {"nom": "civil_3", "prereglage": 11, "ton": 1, "sourcils": "10101", "cheveux": "#77736b", "habits": ["top_200010_0", "bottom_400070_0", "shoe_820_0"], "veste": "#3f4148", "bas": "#35343a", "chaussures": "#1a1512", "dessous": "#a9a493", "casque": "feutre", "casque_teinte": "#3a3734", "cuir": "", "sac": ""}
  ],
- "factions": {"armee_rouge": ["sovietique_1", "sovietique_2"], "wehrmacht": ["allemand_1", "allemand_2"], "marche_noir": ["mafieux"], "mafia": ["mafieux"], "regime": ["kaki_1"], "usa": ["kaki_1"], "m26j": ["rebelle_1", "rebelle_2"]},
+ "factions": {"armee_rouge": ["sovietique_1", "sovietique_2"], "wehrmacht": ["allemand_1", "allemand_2"], "marche_noir": ["mafieux"], "mafia": ["mafieux"], "regime": ["kaki_1"], "usa": ["kaki_1"], "m26j": ["rebelle_1", "rebelle_2"], "ouest": ["kaki_1"], "garde_nord": ["allemand_2"], "est": ["sovietique_1", "sovietique_2"], "neutre": ["allemand_1"], "milice": ["rebelle_1", "rebelle_2"]},
  "defaut": ["kaki_1"],
  "civils": ["civil_1", "civil_2", "civil_3"]
 }

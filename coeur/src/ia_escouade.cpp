@@ -4,6 +4,7 @@
 #include <cmath>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
+#include "g1/strategie.hpp"
 
 namespace g1 {
 using wr::ai::Geste; using wr::ai::Point; using wr::ai::Soldat; using wr::ai::TypeOrdre;
@@ -161,11 +162,16 @@ void IaEscouade::tenirOrdre(int k, double dt) {
   const bool place = g.ordre.type != TypeOrdre::Nettoyer && dhypot(u.x - g.ordre.cible.x, u.z - g.ordre.cible.z) < g.ordre.rayon + 5; g.etat = place ? EtatOrdre::EnPlace : EtatOrdre::EnCours; if (place && !g.arrive) { g.arrive = true; annoncer(k, "en_place"); }
 }
 
+bool IaEscouade::renseigner(int faction, double x, double z, float rayon, float portee) {   // écho radar proche : l'escouade la plus voisine sait qu'il y a quelqu'un, ni qui ni combien
+  int g = -1; double best = portee; for (size_t k = 0; k < G.size(); ++k) { const int c = chef(G[k]); if (G[k].joueur || !G[k].detail || c < 0 || m_.unites[size_t(c)].faction != faction || C.E[size_t(G[k].esc)].aContact) continue; const double d = dhypot(m_.unites[size_t(c)].x - x, m_.unites[size_t(c)].z - z); if (d < best) { best = d; g = int(k); } }
+  if (g < 0) return false; C.signaler(chef(G[size_t(g)]), -1, {float(x), 0, float(z)}, rayon); return true;
+}
+
 void IaEscouade::avant(double dt) {
   auto& U = m_.unites; if (U.size() < C.S.size()) return; nav.actualiser(); relations(); ajouter(); const bool reprise = m_.ticks != dernier_ + 1; dernier_ = m_.ticks;
   for (size_t k = 0; k < U.size(); ++k) { const Unite& u = U[k]; Soldat& s = C.S[k]; s.pos = {float(u.x), 0, float(u.z)}; if (!debout(u)) { s.sante = 0; continue; }
     s.regard = {dsin(u.lacet), 0, dcos(u.lacet)}; s.vitesse = std::sqrt(u.vx * u.vx + u.vz * u.vz); s.accroupi = u.couvert; s.sante = std::max(0.001f, u.pv / 100);
-    s.munitions = u.enraye || u.recharge > 0 ? 0.f : float(u.munitions) / float(std::max(1, m_.D.armes[size_t(u.arme) % m_.D.armes.size()].chargeur)); s.grenades = u.lancer == 0 && u.recharge <= 0 ? u.grenades : 0; s.moral = std::min(s.moral, 0.6f + 0.4f * std::clamp(m_.factions[size_t(u.faction)].moral, 0.f, 1.f));
+    s.munitions = u.enraye || u.recharge > 0 ? 0.f : float(u.munitions) / float(std::max(1, m_.D.armes[size_t(u.arme) % m_.D.armes.size()].chargeur)); s.grenades = u.lancer == 0 && u.recharge <= 0 ? u.grenades : 0; s.moral = std::min(s.moral, 0.6f + 0.4f * std::clamp(m_.factions[size_t(u.faction)].moral, 0.f, 1.f)); if (m_.strat && !u.humain) s.moral = std::min(s.moral, m_.strat->plafondMoral(u));
     if (reprise) { s.contacts = {}; s.stress = 0; s.route.clear(); } }                                                                                    // retour de la vue stratégique : des heures ont passé
   sommeil(); ordres(dt); const Unite& J = U[size_t(m_.joueur)]; C.camera = {float(J.x), 0, float(J.z)}; C.visibilite = float(m_.porteeVue() / std::max(1.f, m_.D.reglages.perception));
   for (size_t k = 0; k < U.size(); ++k) { Suivi& v = suivi_[k]; v.son -= float(dt); if (C.S[k].present() && C.S[k].vitesse > 3 && v.son <= 0) { v.son = 0.5f; C.pasEntendu(int(k)); } }

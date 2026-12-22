@@ -134,7 +134,7 @@ class Combat {
   void balleProche(int id, float distance, Point origine);
   void blesse(int id, float degats, Point origine, bool silencieux = false);              // silencieux : la chute ne s'entend pas
   void explosif(Point ou, float rayon, float delai);                                        // grenade ou charge au sol qui éclatera dans delai secondes : ceux qui la voient préviennent les leurs, à portée de voix
-  void signaler(int id, int ennemi, Point ou);                                             // renseignement sûr donné à un agent (joueur qui désigne une cible, caméra)
+  void signaler(int id, int ennemi, Point ou, float rayon = -1);                                           // renseignement sûr donné à un agent (joueur qui désigne une cible, caméra)
   const Contact* menace(int id) const;                                                     // contact confirmé le plus pressant, ou nul
   float incertitude(const Contact& c) const;
   const Reglages& reglages() const { return R; }

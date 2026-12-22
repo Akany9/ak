@@ -8,11 +8,12 @@
 #include <memory>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
+#include "g1/strategie.hpp"
 
 using namespace g1;
 namespace {
 Donnees g_d; std::unique_ptr<Monde> g_m; std::string g_err, g_warn, g_ev, g_tmp;
-std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3);
+std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_strat(7);
 bool pret() { return g_m != nullptr; }
 std::string echapper(const std::string& s) { std::string r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r; }
 }
@@ -66,10 +67,11 @@ const float* g1_heatmap(int t) {
     const Cellule& c = C[i]; float v = 0;
     switch (t) { case HPib: v = c.pib; break; case HChomage: v = c.chomage; break; case HPollution: v = c.pollution; break; case HDensite: v = c.densite; break;
       case HRessource: v = c.ressource; break; case HControle: v = c.proprio == g_m->D.scenario.factionJoueur ? 1.f : c.proprio < 0 ? 0.5f : 0.f; break;
-      case HIncertitude: v = std::min(1.f, g_m->connaissance[i] / 24.f); break; default: break; }
-    b_heat[i] = v; if (t != HControle && t != HIncertitude && t != HChomage) mx = std::max(mx, v);
+      case HIncertitude: v = std::min(1.f, g_m->connaissance[i] / 24.f); break;
+      case HMoral: v = g_m->strat->secteurs[g_m->strat->carte[i]].s.morale; break; case HRavitaillement: v = g_m->strat->secteurs[g_m->strat->carte[i]].s.supply_level; break; default: break; }
+    b_heat[i] = v; if (t != HControle && t != HIncertitude && t != HChomage && t != HMoral && t != HRavitaillement) mx = std::max(mx, v);
   }
-  if (t != HControle && t != HIncertitude && t != HChomage) for (auto& v : b_heat) v /= mx;
+  if (t != HControle && t != HIncertitude && t != HChomage && t != HMoral && t != HRavitaillement) for (auto& v : b_heat) v /= mx;
   return b_heat.data();
 }
 
@@ -156,6 +158,36 @@ const float* g1_relations(void) {
   for (size_t i = 0; i < N * N; ++i) { b_rel[i] = g_m->relations[i]; b_rel[N * N + i] = g_m->guerre[i]; }
   return b_rel.data();
 }
+int g1_secteurs_count(void) { return pret() ? int(g_m->strat->secteurs.size()) : 0; }
+const float* g1_secteurs(void) {
+  if (!pret()) return nullptr; b_sect.clear();
+  for (auto& q : g_m->strat->secteurs) { const auto& s = q.s; const float o[G1_STRIDE_SECTEUR] = {float(q.x - g_m->origineX), float(q.z - g_m->origineZ), s.owner_faction == wr::strat::NO_OWNER ? -1.f : float(s.owner_faction), float(s.infra_mask), s.morale, s.supply_level, s.damage_ratio, float(s.is_contested), float(s.insurgency_risk), float(q.relie), float(q.source), float(q.amis), float(q.hostiles), q.ancre >= 0 ? g_m->strat->production(g_m->structures[size_t(q.ancre)]) : 0.f}; b_sect.insert(b_sect.end(), o, o + G1_STRIDE_SECTEUR); }
+  return b_sect.data();
+}
+const unsigned char* g1_secteurs_carte(void) { return pret() ? g_m->strat->carte.data() : nullptr; }
+static const std::vector<Piste>& pistesJoueur() { return g_m->strat->pistes[size_t(g_m->D.scenario.factionJoueur)]; }
+int g1_pistes_count(void) { return pret() ? int(pistesJoueur().size()) : 0; }
+const float* g1_pistes(void) {
+  if (!pret()) return nullptr; b_pist.clear(); for (auto& p : pistesJoueur()) { const float o[G1_STRIDE_PISTE] = {float(p.x - g_m->origineX), float(p.z - g_m->origineZ), p.rayon, float(int(p.etat)), float(p.faction), float(p.nb), p.age, float(p.id)}; b_pist.insert(b_pist.end(), o, o + G1_STRIDE_PISTE); }
+  return b_pist.data();
+}
+int g1_zones_count(void) { return pret() ? int(g_m->strat->frappes.size() + g_m->strat->retombees.size()) : 0; }
+const float* g1_zones(void) {
+  if (!pret()) return nullptr; b_zones.clear(); const auto mettre = [&](double x, double z, float r, float n, float t) { const float o[G1_STRIDE_ZONE] = {float(x - g_m->origineX), float(z - g_m->origineZ), r, n, t}; b_zones.insert(b_zones.end(), o, o + G1_STRIDE_ZONE); };
+  for (auto& f : g_m->strat->frappes) mettre(f.x, f.z, f.type == wr::strat::StrikeKind::Artillery ? 40.f : f.type == wr::strat::StrikeKind::CruiseMissile ? 35.f : 220.f, float(int(f.type)), float((double(f.arrivee) - double(g_m->ticks)) * TICK)); for (auto& r : g_m->strat->retombees) mettre(r.x, r.z, r.rayon, 3, r.heures);
+  return b_zones.data();
+}
+const float* g1_strategie(void) {
+  if (!pret()) return b_strat.data(); const Strategie& s = *g_m->strat; b_strat[0] = s.tension; b_strat[1] = s.moralMondial(); for (int k = 0; k < 3; ++k) b_strat[size_t(2 + k)] = float(s.arsenal[size_t(g_m->D.scenario.factionJoueur)][size_t(k)]); b_strat[5] = float(s.patrouilles()); b_strat[6] = float(s.coutUs); return b_strat.data();
+}
+const unsigned char* g1_traites(void) { return pret() ? g_m->strat->traites.data() : nullptr; }
+static int refuser(const std::string& r) { g_m->emettre("{\"type\":\"refus\",\"raison\":\"" + echapper(r) + "\"}"); return 0; }
+int g1_traite(int f, int type, int actif) {
+  if (!pret()) return 0; std::string r; if (g_m->statut != Statut::Commandant) return refuser("traités réservés au Commandant"); return type > 0 && type < 8 && g_m->strat->traiter(g_m->D.scenario.factionJoueur, f, uint8_t(type), actif != 0, r) ? 1 : refuser(r);
+}
+int g1_frappe(int type, float x, float z) {
+  if (!pret()) return 0; std::string r; if (g_m->statut != Statut::Commandant) return refuser("frappes réservées au Commandant"); if (type < 0 || type > 2) return 0; return g_m->strat->frapper(g_m->D.scenario.factionJoueur, wr::strat::StrikeKind(type), x + g_m->origineX, z + g_m->origineZ, false, r) ? 1 : refuser(r);
+}
 const float* g1_strates(int f) {
   if (!pret() || f < 0 || f >= int(g_m->factions.size())) return nullptr; b_strates.resize(36);
   for (int c = 0; c < 3; ++c) for (int o = 0; o < 4; ++o) { const Groupe& g = g_m->factions[f].strates[c][o]; float* p = &b_strates[(c * 4 + o) * 3]; p[0] = g.pop; p[1] = g.satisfaction; p[2] = g.radicalisation; }
@@ -190,6 +222,7 @@ unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au
   for (auto& u : g_m->civils) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); }
   for (auto& f : g_m->factions) { mix(std::llround(f.tresor)); mix(std::llround(f.stabilite * 1e4)); }
   for (auto& s : g_m->structures) mix(std::llround(s.pv * 10));
+  for (auto& q : g_m->strat->secteurs) { mix(std::llround(q.s.morale * 1e4)); mix(std::llround(q.s.supply_level * 1e4)); } mix(std::llround(g_m->strat->tension * 100)); for (auto& p : g_m->strat->pistes) mix(int64_t(p.size())); for (uint8_t t : g_m->strat->traites) mix(t);
   mix(int64_t(g_m->ticks)); return h;
 }
 }  // extern "C"

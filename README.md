@@ -34,11 +34,12 @@ Captures : [TPS](docs/captures/natif_tps.png) · [FLIR](docs/captures/natif_flir
 ```sh
 # 1. cœur : simulateur et tests
 coeur/construire.sh
-coeur/tests/determinisme.sh               # même empreinte avec GCC et Clang (8 parties)
+coeur/tests/determinisme.sh               # même empreinte avec GCC et Clang (10 parties)
 
 # 2. hôte natif (récupère SDL3, bgfx.cmake et Dear ImGui ; voir natif/CMakeLists.txt pour réutiliser les sources de r88)
 cmake -G Ninja -S natif -B build_natif -DCMAKE_BUILD_TYPE=Release && ninja -C build_natif g1_natif
 build_natif/g1_natif --scenario berlin_1945            # F : vision thermique FLIR, O : contours d'escouade
+build_natif/g1_natif --scenario frontiere_1987         # couche stratégique : cinq camps, joueur Commandant
 build_natif/g1_natif --scenario cuba_1958 --headless 720   # AppState Headless : 30 jours sans fenêtre ni GPU
 build_natif/g1_natif --editeur                         # AppState Editor : sculpture du terrain (vue carte)
 
@@ -99,6 +100,27 @@ Les assets du Workshop appartiennent à leurs auteurs : ni les `.crp` ni les `.g
 Scénarios fournis : **Berlin 1945** (Seconde Guerre mondiale, Europe — l'exemple de la note de cadrage) et
 **Cuba 1958** (« de la guérilla à l'État »). Un scénario est un fichier JSON : relief, zones aplanies, factions,
 relations, quartiers, structures, routes, escouades, joueur, chronologie.
+
+## Couche stratégique
+
+Mécaniques inspirées de *Conflict of Nations*, sans ses minuteries ni son modèle économique. Règles pures dans `warender/include/wr/strategic_sector.hpp`,
+branchement dans `coeur/src/strategie.cpp`, réglages dans `coeur/data/reglages.json` (« strategie », tous **DÉCLARÉS**). Cadence : 0,5 Hz pour les
+contacts, les patrouilles et la neutralité, 0,2 Hz pour le reste.
+
+| Mécanique | Effet dans la simulation |
+|---|---|
+| Secteurs et moral local | la carte est partagée autour des points forts ; le moral fait la production et plafonne celui de la garnison, qui décroche plus tôt ; sous 0,35, des insurgés |
+| Infrastructures | caserne (renforts), usine, aérodrome, base navale, dépôt, radar : ce sont des bâtiments de la carte. Dépôt détruit : stock perdu. Route ou pont coupé : secteur isolé, moral en baisse |
+| Radar et brouillard | un écho est un « ? » avec son cercle d'erreur ; il faut le voir pour l'identifier. Les escouades reçoivent l'indice, pas la vérité ; la vue carte ne montre que les ennemis identifiés |
+| Doctrines et escalade | masse, précision, défense ; artillerie, missile, CBRN. La tension monte, le moral mondial baisse, l'adversaire riposte. CBRN : alliances rompues, embargo, retombées |
+| Coalitions | alliance (radar et sources de ravitaillement partagés, patrouilles de secours), droit de passage, embargo ; entrer chez un neutre déclenche une sommation, puis la rupture |
+
+Dans le jeu : panneau « Théâtre » et vue carte (`M`). Frapper : choisir l'arme, puis cliquer sur la carte. Cartes de chaleur « Moral des secteurs » et « Ravitaillement des secteurs ».
+Lua : `r88.treaty(a, b, "alliance"|"passage"|"embargo", actif)`, `r88.strike(faction, 0..2, x, z)`, `r88.tension()`, `r88.sector_morale(x, z)`.
+Scénario `frontiere_1987.json` : uchronie, camps et lieux fictifs. Tests : `coeur/tests/test_strategie.cpp`, lancés par `coeur/construire.sh`.
+
+**Limites** : ni véhicules de combat, ni avions, ni drones (les usines produisent des munitions) ; seul le relief masque un radar ; rien ne se répare ;
+l'IA n'évite pas les retombées ; un convoi bloqué ne repart pas.
 
 ## Document d'architecture r88 — mise en œuvre
 

@@ -1,0 +1,58 @@
+// Couche stratégique légère : secteurs et moral local, ravitaillement réel, radar et contacts, frappes et tension, coalitions.
+// Règles de calcul : warender (wr/strategic_sector.hpp). Ici, le branchement sur le Monde. Deux cadences, en temps RÉEL :
+//   couche 3, 0,5 Hz : présence ennemie, contacts, patrouilles alliées, violations de neutralité
+//   couche 4, 0,2 Hz : infrastructures, ravitaillement, moral, insurrection, retombées, décisions de frappe
+// Un secteur = les cellules les plus proches d'un point fort (QG, avant-poste, caserne, aérodrome…) ; il appartient à qui tient ce point.
+#pragma once
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <wr/strategic_sector.hpp>
+#include "core.hpp"
+
+namespace g1 {
+class Monde;
+struct Secteur {
+  wr::strat::StrategicSector s; int ancre = -1; double x = 0, z = 0; int cellules = 0; double pvDepart = 0; int amis = 0, hostiles = 0; bool relie = true, source = false;
+};
+struct Piste {   // contact tel qu'une faction le connaît : position estimée, jamais la composition tant qu'il n'est pas vu
+  int id = 0; double x = 0, z = 0; float rayon = 0, age = 0; wr::strat::DetectionState etat = wr::strat::DetectionState::Unseen; int faction = -1, nb = 0; bool transmise = false;   // faction, nb : −1 et 0 tant qu'il est inconnu
+};
+struct Frappe { wr::strat::StrikeKind type; int faction, cible; double x, z; uint64_t arrivee; bool represailles; };
+struct Retombee { double x, z; float rayon, heures; };
+
+class Strategie {
+ public:
+  explicit Strategie(Monde& m);
+  void tick();                                                                     // à chaque tick : ne fait rien hors de ses cadences
+  int secteurDe(double x, double z) const;                                         // −1 : hors de la carte
+  const Secteur* secteur(double x, double z) const { const int k = secteurDe(x, z); return k < 0 ? nullptr : &secteurs[size_t(k)]; }
+  float production(const Structure& s) const;                                      // 0 à 1, doctrine non comprise
+  float plafondMoral(const Unite& u) const;                                        // moral au plus d'un soldat, selon le secteur où il est
+  void marquer() { aRefaire_ = true; }                                             // dépôt, pont ou point fort touché : ravitaillement refait au tick suivant
+  void detruite(int structure); void bombarde(double x, double z, float rayon);
+  // coalitions
+  bool a(int de, int vers, wr::strat::TreatyFlags t) const { return de >= 0 && vers >= 0 && (traites[size_t(de) * nf + size_t(vers)] & t) != 0; }
+  bool allies(int p, int q) const { return p == q || a(p, q, wr::strat::Alliance); }
+  bool peutPasser(int faction, int proprio) const;                                 // chez soi, chez l'allié, avec un droit de passage, ou en pays ennemi
+  bool noeudInterdit(int faction, int noeud) const;                                // un convoi ne traverse ni secteur ennemi, ni neutralité
+  void fixer(int de, int vers, uint8_t t, bool actif);                             // sans condition (scénario, script) ; alliance et passage : réciproques
+  bool traiter(int de, int vers, uint8_t t, bool actif, std::string& refus);       // proposition du joueur : l'autre accepte ou non
+  void diplomatie(); void guerreDeclaree(int agresseur, int cible); float embargo(int f) const;   // part des partenaires qui ne commercent plus
+  // escalade
+  bool frapper(int faction, wr::strat::StrikeKind type, double x, double z, bool represailles, std::string& refus);
+  float moralMondial() const;
+
+  std::vector<Secteur> secteurs; std::vector<uint8_t> carte; std::vector<std::vector<Piste>> pistes;   // carte : secteur de chaque cellule ; pistes : par faction
+  std::vector<uint8_t> traites; std::vector<Frappe> frappes; std::vector<Retombee> retombees; std::vector<std::array<int, 3>> arsenal; float tension = 0;
+  size_t nf = 0; bool enFrappe = false; int civilesDetruites = -1; double coutUs = 0; int patrouilles() const { return int(patrouilles_.size()); }
+ private:
+  struct Patrouille { int faction, escouade, secteur; double avX, avZ; };
+  void presence(); void detecter(); void transmettre(); void patrouiller(); void neutralite(float dt);
+  void infrastructures(); void ravitaillement(); void moral(double heures); void subirRetombees(double heures); void decider(); void impact(const Frappe& f);
+  bool masque(double x0, double y0, double z0, double x1, double y1, double z1) const; const DoctrineCfg& doctrine(int f) const;
+  void evenement(const std::string& corps);
+  Monde& m_; std::vector<int> noeudSecteur_; std::vector<char> avaitSource_; std::vector<float> violation_; std::vector<int> effectif_; std::vector<uint64_t> tireA_; std::vector<Patrouille> patrouilles_; bool aRefaire_ = true; int prochaine_ = 1; uint64_t derniereAlerte_ = 0;
+};
+}  // namespace g1

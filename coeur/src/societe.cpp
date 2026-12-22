@@ -70,20 +70,21 @@ void Monde::tickSociete() {
     f.risque = popTotale > 0 ? (radical / popTotale) * (1.2f - f.stabilite) : 0;
     // insurrection : des cellules armées se forment et prennent les armes dans les quartiers de la faction
     if (f.risque > 0.35f && rng.unif() < (f.risque - 0.35f) * 0.04f) {
-      int insurge = -1; for (size_t j = 0; j < factions.size(); ++j) if (factions[j].c.type == "insurge" && j != fi) insurge = int(j);
-      if (insurge >= 0) {
-        std::vector<int> zones; for (size_t s = 0; s < structures.size(); ++s) if (structures[s].c.faction == int(fi) && structures[s].c.role == Role::Residentiel) zones.push_back(int(s));
-        if (!zones.empty()) {
-          const Structure& s = structures[zones[rng.u32() % zones.size()]];
-          for (int k = 0; k < 4; ++k) { double ex = rng.sym() * 10, ez = rng.unif() * 4; int u = creerUnite(insurge, s.c.x + ex, s.c.z + s.c.p * 0.5 + 4 + ez, 0, false); unites[u].objX = s.c.x; unites[u].objZ = s.c.z; }
-          guerre[fi * factions.size() + insurge] = guerre[insurge * factions.size() + fi] = 1;
-          emettre("{\"type\":\"insurrection\",\"faction\":" + std::to_string(fi) + ",\"insurges\":" + std::to_string(insurge) + ",\"x\":" + std::to_string(s.c.x - origineX) +
-                  ",\"z\":" + std::to_string(s.c.z - origineZ) + "}");
-          ralentir("insurrection");
-        }
-      }
+      std::vector<int> zones; for (size_t s = 0; s < structures.size(); ++s) if (structures[s].c.faction == int(fi) && structures[s].c.role == Role::Residentiel) zones.push_back(int(s));
+      soulever(int(fi), zones);
     }
   }
+}
+
+void Monde::soulever(int fi, const std::vector<int>& zones) {
+  int insurge = -1; for (size_t j = 0; j < factions.size(); ++j) if (factions[j].c.type == "insurge" && int(j) != fi) insurge = int(j);
+  if (insurge < 0 || zones.empty()) return;   // sans faction insurgée au scénario, la colère ne prend pas les armes
+  const Structure& s = structures[zones[rng.u32() % zones.size()]];
+  for (int k = 0; k < 4; ++k) { double ex = rng.sym() * 10, ez = rng.unif() * 4; int u = creerUnite(insurge, s.c.x + ex, s.c.z + s.c.p * 0.5 + 4 + ez, 0, false); unites[u].objX = s.c.x; unites[u].objZ = s.c.z; }
+  guerre[fi * factions.size() + insurge] = guerre[insurge * factions.size() + fi] = 1;
+  emettre("{\"type\":\"insurrection\",\"faction\":" + std::to_string(fi) + ",\"insurges\":" + std::to_string(insurge) + ",\"x\":" + std::to_string(s.c.x - origineX) +
+          ",\"z\":" + std::to_string(s.c.z - origineZ) + "}");
+  ralentir("insurrection");
 }
 
 void Monde::crimeDeGuerre(int faction, int s) {   // § 2 : attaque délibérée d'une zone résidentielle non militarisée ou d'un hôpital

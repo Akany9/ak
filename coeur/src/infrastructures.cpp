@@ -5,6 +5,7 @@
 #include <map>
 #include <queue>
 #include "g1/monde.hpp"
+#include "g1/strategie.hpp"
 
 namespace g1 {
 
@@ -24,7 +25,7 @@ void Monde::genererVille() {
       st.y = std::max(hauteur(c.x + ex, c.z + ez), hauteur(c.x - ex, c.z - ez)) - c.h;
     }
     if (ruine > 0 && r.unif() < ruine) { st.etat = 1; st.pv = st.pvMax * (0.3f + 0.4f * r.unif()); }
-    if (c.role == Role::AvantPoste || c.role == Role::QG) { st.stock[Munitions] = 2000; st.stock[Nourriture] = 500; st.stock[Carburant] = 300; }
+    if (c.role == Role::AvantPoste || c.role == Role::QG || c.role == Role::Depot) { st.stock[Munitions] = 2000; st.stock[Nourriture] = 500; st.stock[Carburant] = 300; }
     structures.push_back(st);
   };
   for (auto& c : s.structures) ajouter(c, 0);
@@ -106,7 +107,7 @@ int Monde::noeudProche(double x, double z) const {
   return best;
 }
 
-std::vector<int> Monde::chemin(int depart, int arrivee) const {   // A* (heuristique euclidienne), arêtes coupées exclues
+std::vector<int> Monde::chemin(int depart, int arrivee, int faction) const {   // A* (heuristique euclidienne), arêtes coupées exclues
   std::vector<int> res; if (depart < 0 || arrivee < 0) return res;
   const size_t N = noeuds.size(); std::vector<std::vector<std::pair<int, int>>> adj(N);
   for (size_t i = 0; i < aretes.size(); ++i) if (!aretes[i].coupee) { adj[aretes[i].a].push_back({aretes[i].b, int(i)}); adj[aretes[i].b].push_back({aretes[i].a, int(i)}); }
@@ -116,7 +117,7 @@ std::vector<int> Monde::chemin(int depart, int arrivee) const {   // A* (heurist
   g[depart] = 0; ouvert.push({hh(depart), depart});
   while (!ouvert.empty()) {
     auto [f, u] = ouvert.top(); ouvert.pop(); if (u == arrivee) break; if (f - hh(u) > g[u] + 1e-9) continue;
-    for (auto [v, e] : adj[u]) { double ng = g[u] + aretes[e].longueur; if (ng < g[v]) { g[v] = ng; pred[v] = u; ouvert.push({ng + hh(v), v}); } }
+    for (auto [v, e] : adj[u]) { if (faction >= 0 && strat && v != arrivee && strat->noeudInterdit(faction, v)) continue; double ng = g[u] + aretes[e].longueur; if (ng < g[v]) { g[v] = ng; pred[v] = u; ouvert.push({ng + hh(v), v}); } }
   }
   if (depart != arrivee && pred[arrivee] < 0) return res;
   for (int v = arrivee; v >= 0; v = pred[v]) { res.push_back(v); if (v == depart) break; }

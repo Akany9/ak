@@ -5,6 +5,7 @@
 #include <cmath>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
+#include "g1/strategie.hpp"
 
 namespace g1 {
 void expedierHoraire(Monde& m);
@@ -39,6 +40,7 @@ Monde::Monde(const Donnees& d) : D(d), rng(d.scenario.graine) {
   }
   joueur = creerUnite(s.factionJoueur, s.joueurX, s.joueurZ, D.arme(s.armeJoueur), true);
   if (statut == Statut::Commandant) suspicion = 1;
+  strat = std::make_unique<Strategie>(*this);
   if (D.reglages.ia == "wr") { std::string av; ia = std::make_unique<IaEscouade>(*this, D.reglages.combat, av); if (!av.empty()) emettre("{\"type\":\"avertissement\",\"texte\":\"" + av + "\"}"); }
   origineX = std::round(s.joueurX / TUILE) * TUILE; origineZ = std::round(s.joueurZ / TUILE) * TUILE;
   tickStreaming(); tickBrouillard();
@@ -97,7 +99,7 @@ void Monde::tick() {
   temps += dtJeu; heure += dtJeu / 3600.0; ++ticks;
   if (mode != Mode::Strategique) { tickCombat(TICK); tickCapture(TICK); }
   else for (auto& p : projectiles) p.actif = false;   // en vue macro, le combat de détail est suspendu
-  tickLogistique(dtJeu);
+  tickLogistique(dtJeu); strat->tick();
   const double hApres = temps / 3600.0;
   for (int h = int(std::floor(hAvant)) + 1; h <= int(std::floor(hApres)); ++h) {   // une fois par heure de jeu
     tickEconomie(); tickSociete(); expedierHoraire(*this); if (script) script->heure(h);
@@ -143,7 +145,7 @@ void Monde::tickChronologie() {
     else if (e.type == "famine" && f >= 0) factions[f].stock[Nourriture] *= 1 - e.valeur;
     else if (e.type == "guerre") {
       auto p = e.cible.find(':'); int a = D.faction(e.cible.substr(0, p)), b = p == std::string::npos ? -1 : D.faction(e.cible.substr(p + 1));
-      if (a >= 0 && b >= 0) { const size_t N = factions.size(); guerre[a * N + b] = guerre[b * N + a] = 1; relations[a * N + b] = relations[b * N + a] = -100; }
+      if (a >= 0 && b >= 0) { const size_t N = factions.size(); guerre[a * N + b] = guerre[b * N + a] = 1; relations[a * N + b] = relations[b * N + a] = -100; strat->guerreDeclaree(a, b); }
     } else if (e.type == "statut") statut = Statut(std::clamp(int(e.valeur), 0, 2));
     emettre("{\"type\":\"chronologie\",\"evenement\":\"" + e.type + "\",\"cible\":\"" + e.cible + "\",\"texte\":\"" + t + "\"}");
     if (e.type == "guerre" || e.type == "renforts" || e.type == "crise") ralentir(e.type.c_str());

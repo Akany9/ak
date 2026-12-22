@@ -16,10 +16,16 @@ static std::string escouade(int id) {   // même numéro que dans le panneau « 
   return "";
 }
 
+std::string nomSecteur(int i) {   // par sa place sur la carte : aucun nom de lieu inventé
+  if (i < 0 || i >= g1_secteurs_count()) return "?"; const float *q = g1_secteurs() + i * G1_STRIDE_SECTEUR, *E = g1_etat(), x = q[0] + E[8], z = q[1] + E[9], c = g1_terrain_taille() * 0.12f; std::string r = z < -c ? "nord" : z > c ? "sud" : ""; const char* o = x < -c ? "ouest" : x > c ? "est" : "";
+  if (*o) r += (r.empty() ? "" : "-") + std::string(o); return std::to_string(i + 1) + " " + (r.empty() ? "centre" : r);
+}
+std::string infrastructures(int b) { static const struct { int bit; const char* nom; } N[] = {{1, "caserne"}, {2, "usine"}, {4, "aérodrome"}, {8, "dépôt"}, {16, "radar"}, {32, "port"}}; std::string r; for (auto& n : N) if (b & n.bit) r += (r.empty() ? "" : ", ") + std::string(n.nom); return r.empty() ? "aucune" : r; }
+
 static std::string phrase(const std::string& t, const json& e, bool& grave) {
-  static const char* ROLES[11] = {"Résidentiel", "Hôpital", "Usine", "Pont", "QG", "Avant-poste", "Mine", "Radio", "Banque", "Ruine", "Stade"};
+  static const char* ROLES[16] = {"Résidentiel", "Hôpital", "Usine", "Pont", "QG", "Avant-poste", "Mine", "Radio", "Banque", "Ruine", "Stade", "Dépôt", "Caserne", "Aérodrome", "Base navale", "Radar"};
   static const char* ACTES[6] = {"", "I", "II", "III", "IV", "V"};
-  if (t == "capture") return std::string(ROLES[std::clamp(int(nombre(e, "role")), 0, 10)]) + " : prise par " + faction(e, "par");
+  if (t == "capture") return std::string(ROLES[std::clamp(int(nombre(e, "role")), 0, 15)]) + " : prise par " + faction(e, "par");
   if (t == "pont_coupe") return "Pont détruit : itinéraires recalculés";
   if (t == "convoi_detruit") return "Convoi détruit : " + faction(e, "faction");
   if (t == "convoi_bloque") return "Convoi bloqué : plus aucun itinéraire";
@@ -27,6 +33,19 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   if (t == "crime_de_guerre") { grave = true; return "CRIME DE GUERRE, " + faction(e, "faction") + " : sanctions internationales" + (nombre(e, "mandat_arret") > 0 ? ", mandat d'arrêt contre vous" : ""); }
   if (t == "guerre") { grave = true; return faction(e, "agresseur") + " déclare la guerre à " + faction(e, "cible"); }
   if (t == "insurrection") { grave = true; return "Insurrection sur le territoire de " + faction(e, "faction"); }
+  // couche stratégique
+  static const char* FRAPPES[3] = {"Artillerie", "Missile de croisière", "Frappe CBRN"}; const int nat = std::clamp(int(nombre(e, "nature")), 0, 2); const auto secteur = [&] { return nomSecteur(int(nombre(e, "secteur", -1))); };
+  if (t == "secteur_pris") return "Secteur " + secteur() + " : pris par " + faction(e, "par");
+  if (t == "secteur_coupe") { grave = int(nombre(e, "faction", -1)) == int(g1_etat()[16]); return "Secteur " + secteur() + " (" + faction(e, "faction") + ") : ravitaillement coupé"; }
+  if (t == "secteur_relie") return "Secteur " + secteur() + " (" + faction(e, "faction") + ") : ravitaillement rétabli";
+  if (t == "secteur_instable") return "Secteur " + secteur() + " (" + faction(e, "faction") + ") : au bord de l'insurrection";
+  if (t == "depot_detruit") return "Dépôt détruit, stock perdu : " + faction(e, "faction");
+  if (t == "frappe") { grave = nat > 0; return std::string(FRAPPES[nat]) + (nombre(e, "represailles") > 0 ? ", en représailles" : "") + " : " + faction(e, "faction") + (texteDe(e, "etat") == "tir" ? " tire vers le secteur " : " touche le secteur ") + secteur(); }
+  if (t == "riposte_possible") return "Réponse à votre appréciation contre " + faction(e, "contre");
+  if (t == "neutralite") { grave = true; return faction(e, "chez") + (texteDe(e, "nature") == "sommation" ? " : sommation, ses frontières sont violées par " : " : relations dégradées, neutralité violée par ") + faction(e, "par"); }
+  if (t == "coalition") { const int n = int(nombre(e, "nature")); return faction(e, "de") + " et " + faction(e, "vers") + " : " + (n == 1 ? "alliance" : n == 2 ? "droit de passage" : "embargo") + (nombre(e, "actif") > 0 ? "" : ", fin"); }
+  if (t == "radio") { const std::string n = texteDe(e, "nature"), q = faction(e, "de"); const float *E = g1_etat(), *J = g1_unites() + int(E[7]) * G1_STRIDE_UNITE; const float dx = float(nombre(e, "x")) - J[0], dz = float(nombre(e, "z")) - J[2]; static const char* CAP[8] = {"nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"};
+    const std::string ou = "à " + std::to_string(int(std::hypot(dx, dz) / 10) * 10) + " m au " + CAP[(int(std::floor(std::atan2(dx, -dz) / 0.785398f + 0.5f)) + 8) % 8]; return n == "patrouille" ? "Radio, " + q + " : patrouille en route vers le secteur " + secteur() : n == "contact" ? "Radio, " + q + " : ennemi en vue, " + ou : "Radio : écho non identifié " + ou; }
   if (t == "fmi") return "FMI : prêt d'urgence à " + faction(e, "faction") + " contre rigueur budgétaire";
   if (t == "sanctions") return "Embargo ONU contre " + faction(e, "faction") + " (" + texteDe(e, "raison") + ")";
   if (t == "acte") return std::string("Acte ") + ACTES[std::clamp(int(nombre(e, "acte")), 0, 5)];
@@ -87,10 +106,29 @@ void MiniCarte::dessiner(float cx, float cy, float rayon, const float* J, float 
   for (int i = 0; i < g1_structures_count(); ++i) { const float* q = S + i * G1_STRIDE_STRUCTURE; const float dx = q[0] - J[0], dz = q[2] - J[2], d = std::hypot(q[3], q[5]) / 2; if (std::hypot(dx, dz) + d > PORTEE) continue;
     const float a = std::cos(q[6]), b = std::sin(q[6]), l = q[3] / 2, p = q[5] / 2; ImVec2 P[4]; const float X[4] = {-l, l, l, -l}, Z[4] = {-p, -p, p, p}; for (int k = 0; k < 4; ++k) P[k] = ecran(dx + X[k] * a + Z[k] * b, dz - X[k] * b + Z[k] * a);
     const int role = int(q[8]); L->AddQuadFilled(P[0], P[1], P[2], P[3], q[7] == 2 ? IM_COL32(58, 53, 50, 255) : role == 4 || role == 5 ? teinte(int(q[10])) : IM_COL32(216, 208, 196, 255)); }
-  const float* U = g1_unites(); const int moi = int(E[7]), fj = int(E[16]), n = g1_terrain_n(); const float* inc = g1_heatmap(6), cell = g1_terrain_cellule();
+  const float* U = g1_unites(); const int moi = int(E[7]), fj = int(E[16]), nf = g1_factions_count(); const unsigned char* Tr = g1_traites();
   for (int i = 0; i < g1_unites_count(); ++i) { const float* u = U + i * G1_STRIDE_UNITE; if (i == moi || u[8] == 4) continue; const float dx = u[0] - J[0], dz = u[2] - J[2]; if (dx * dx + dz * dz > PORTEE * PORTEE) continue; const int f = int(u[7]);
-    if (f != fj) { const int ci = int((u[0] + E[8] + T / 2) / cell), cj = int((u[2] + E[9] + T / 2) / cell); if (ci < 0 || cj < 0 || ci >= n || cj >= n || inc[cj * n + ci] >= 0.01f) continue; }   // un ennemi non repéré n'est pas montré
-    L->AddCircleFilled(ecran(dx, dz), 3, f == fj ? IM_COL32(93, 173, 226, 255) : teinte(f)); }
+    if (f == fj || (Tr[fj * nf + f] & 1)) L->AddCircleFilled(ecran(dx, dz), 3, f == fj ? IM_COL32(93, 173, 226, 255) : teinte(f)); }
+  const float* P = g1_pistes(); for (int i = 0; i < g1_pistes_count(); ++i) { const float* p = P + i * G1_STRIDE_PISTE; const float dx = p[0] - J[0], dz = p[1] - J[2]; if (std::hypot(dx, dz) > PORTEE) continue; const ImVec2 q = ecran(dx, dz); const int a = int(255 * std::max(0.25f, 1 - p[6] / 60));   // contacts : ce que l'on croit, pas ce qui est
+    if (p[3] < 2) { L->AddCircle(q, std::max(4.f, p[2] * ech), IM_COL32(242, 194, 48, a), 20, 1.5f); L->AddText({q.x - 3, q.y - 7}, IM_COL32(242, 194, 48, a), "?"); }
+    else { const ImU32 c = (teinte(int(p[4])) & 0x00ffffffu) | (ImU32(a) << 24); L->AddCircleFilled(q, 3.5f, c); if (p[6] > 0) L->AddCircle(q, std::max(4.f, p[2] * ech), c, 20, 1); } }
   L->AddCircle({cx, cy}, rayon, IM_COL32(20, 24, 28, 230), 64, 3); const ImVec2 nord = ecran(0, -PORTEE); L->AddText({nord.x - 4, nord.y - 7}, IM_COL32(255, 255, 255, 255), "N");
   L->AddTriangleFilled({cx, cy - 8}, {cx + 5, cy + 6}, {cx - 5, cy + 6}, IM_COL32(242, 194, 48, 255));
+}
+
+void Theatre::dessiner(const float* m, float W, float H, float (*sol)(float, float, const void*), const void* ctx) {
+  const float *E = g1_etat(), T = g1_terrain_taille(), cell = g1_terrain_cellule(); const int n = g1_terrain_n(), nf = g1_factions_count(), fj = int(E[16]); const unsigned char* C = g1_secteurs_carte(); ImDrawList* L = ImGui::GetBackgroundDrawList(); if (!C) return;
+  const auto ecran = [&](float x, float z, ImVec2& r) { const float y = sol(x, z, ctx) + 2, w = x * m[3] + y * m[7] + z * m[11] + m[15]; if (w <= 0.01f) return false; r = {((x * m[0] + y * m[4] + z * m[8] + m[12]) / w * 0.5f + 0.5f) * W, (0.5f - (x * m[1] + y * m[5] + z * m[9] + m[13]) / w * 0.5f) * H}; return r.x > -200 && r.y > -200 && r.x < W + 200 && r.y < H + 200; };
+  if (carte_ != C) { carte_ = C; bords_.clear(); const auto ajouter = [&](int i0, int j0, int i1, int j1) { for (int v : {i0, j0, i1, j1}) bords_.push_back(float(v) * cell - T / 2); };
+    for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) { if (i + 1 < n && C[j * n + i] != C[j * n + i + 1]) ajouter(i + 1, j, i + 1, j + 1); if (j + 1 < n && C[j * n + i] != C[(j + 1) * n + i]) ajouter(i, j + 1, i + 1, j + 1); } }
+  for (size_t k = 0; k + 3 < bords_.size(); k += 4) { ImVec2 a, b; if (ecran(bords_[k] - E[8], bords_[k + 1] - E[9], a) && ecran(bords_[k + 2] - E[8], bords_[k + 3] - E[9], b)) L->AddLine(a, b, IM_COL32(245, 240, 225, 150), 1.5f); }
+  const float* F = g1_factions(); const auto teinte = [&](int f, int a) { const uint32_t v = f >= 0 && f < nf ? uint32_t(F[f * G1_STRIDE_FACTION + 22]) : 0x999999u; return IM_COL32((v >> 16) & 255, (v >> 8) & 255, v & 255, a); };
+  const auto cercle = [&](float x, float z, float r, ImU32 c, float ep) { ImVec2 P[33]; int k = 0; for (int i = 0; i <= 32; ++i) if (ecran(x + r * std::cos(float(i) * 0.19635f), z + r * std::sin(float(i) * 0.19635f), P[k])) ++k; if (k > 1) L->AddPolyline(P, k, c, 0, ep); };
+  const float* Z = g1_zones(); for (int i = 0; i < g1_zones_count(); ++i) { const float* z = Z + i * G1_STRIDE_ZONE; cercle(z[0], z[1], z[2], z[3] >= 3 ? IM_COL32(170, 220, 60, 230) : IM_COL32(235, 70, 50, 240), 2.5f); ImVec2 p; if (ecran(z[0], z[1], p)) { char t[64]; std::snprintf(t, sizeof t, z[3] >= 3 ? "retombées, %.0f h" : "impact dans %.0f s", z[4]); L->AddText({p.x + 6, p.y - 7}, IM_COL32(255, 255, 255, 255), t); } }
+  const float* P = g1_pistes(); for (int i = 0; i < g1_pistes_count(); ++i) { const float* q = P + i * G1_STRIDE_PISTE; const int a = int(255 * std::max(0.3f, 1 - q[6] / 60)); ImVec2 p; if (!ecran(q[0], q[1], p)) continue; const bool vu = q[3] >= 2; const ImU32 c = vu ? teinte(int(q[4]), a) : IM_COL32(242, 194, 48, a);
+    if (!vu || q[6] > 0) cercle(q[0], q[1], q[2], c, 1.5f); L->AddQuadFilled({p.x, p.y - 8}, {p.x + 8, p.y}, {p.x, p.y + 8}, {p.x - 8, p.y}, c); L->AddQuad({p.x, p.y - 8}, {p.x + 8, p.y}, {p.x, p.y + 8}, {p.x - 8, p.y}, IM_COL32(15, 15, 15, a)); const std::string t = vu ? std::to_string(int(q[5])) : "?"; L->AddText({p.x - 3.5f * float(t.size()), p.y - 7}, IM_COL32(15, 15, 15, a), t.c_str()); }
+  const float* S = g1_secteurs(); const unsigned char* Tr = g1_traites();
+  for (int i = 0; i < g1_secteurs_count(); ++i) { const float* q = S + i * G1_STRIDE_SECTEUR; ImVec2 p; if (!ecran(q[0], q[1], p)) continue; const int f = int(q[2]); const bool nous = f == fj || (f >= 0 && (Tr[fj * nf + f] & 1)); char t[96];
+    if (nous) std::snprintf(t, sizeof t, "%d : moral %.0f %%, ravit. %.0f %%", i + 1, q[4] * 100, q[5] * 100); else std::snprintf(t, sizeof t, "%d : moral %.0f %%", i + 1, q[4] * 100);   // le ravitaillement adverse n'est pas connu
+    const ImVec2 d = ImGui::CalcTextSize(t); const float x = p.x - d.x / 2, y = p.y + 14; L->AddRectFilled({x - 5, y - 3}, {x + d.x + 5, y + d.y + 5}, IM_COL32(18, 20, 24, 205), 3); L->AddRectFilled({x - 5, y + d.y + 2}, {x - 5 + (d.x + 10) * q[4], y + d.y + 5}, teinte(f, 255)); const bool alerte = q[8] > 0 || (nous && q[9] <= 0); L->AddText({x, y}, alerte ? IM_COL32(255, 120, 90, 255) : q[7] > 0 ? IM_COL32(255, 215, 90, 255) : IM_COL32(240, 240, 240, 255), t); }
 }

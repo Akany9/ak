@@ -9,6 +9,15 @@ extern const char* const ORDRES[9];                          // même numérotat
 struct Evenement { std::string type, texte; bool grave = false; int de = -1, vers = -1, joueur = 0; float x = 0, y = 0, z = 0, r = 0, utilite = 0; };
 std::vector<Evenement> evenements(const std::string& json);
 
+// Vue carte : limites et état des secteurs, contacts (écho inconnu « ? » ou identifié), frappes en route, retombées. vp : vue × projection.
+class Theatre {
+ public:
+  void dessiner(const float* vp, float largeur, float hauteur, float (*sol)(float, float, const void*), const void* ctx);
+ private:
+  std::vector<float> bords_; const unsigned char* carte_ = nullptr;      // segments entre deux secteurs, repère du monde
+};
+std::string nomSecteur(int i); std::string infrastructures(int bits);
+
 // Mini-carte ronde orientée selon la vue, rayon 300 m : relief ombré et biomes, bâtiments, unités, nord.
 class MiniCarte {
  public:

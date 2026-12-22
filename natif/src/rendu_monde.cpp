@@ -7,7 +7,7 @@
 #include "shaders_g1.hpp"
 
 namespace {
-const uint32_t ROLE_COULEUR[11] = {0xb9a68f, 0xe8e2d8, 0x8d8a84, 0x9b9488, 0x6f7a5a, 0x7d7356, 0x6b6157, 0xa0a4a8, 0xc8b88a, 0x77706a, 0xb0b0a0};
+const uint32_t ROLE_COULEUR[16] = {0xb9a68f, 0xe8e2d8, 0x8d8a84, 0x9b9488, 0x6f7a5a, 0x7d7356, 0x6b6157, 0xa0a4a8, 0xc8b88a, 0x77706a, 0xb0b0a0, 0x7a6f52, 0x66704e, 0x8c9298, 0x5f7486, 0xb3b9be};
 const float MAT_TEINTE[6][3] = {{1.0f, 0.82f, 0.72f}, {0.92f, 0.92f, 0.9f}, {0.95f, 0.92f, 0.85f}, {0.8f, 0.62f, 0.42f}, {0.7f, 0.72f, 0.75f}, {1.0f, 0.9f, 0.75f}};
 constexpr int CHUNK = 32;   // cellules par côté de chunk de rendu (document r88, § 7)
 
@@ -201,7 +201,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     ++batimentsVisibles; Inst in; std::memcpy(in.m, nd->transform, sizeof in.m);
     if (o.flir) temperature(in.c, s[12]);
     else {
-      couleur(in.c, ROLE_COULEUR[std::clamp(role, 0, 10)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[mat][k];
+      couleur(in.c, ROLE_COULEUR[std::clamp(role, 0, 15)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[mat][k];
       if (etat == 1) for (int k = 0; k < 3; ++k) in.c[k] *= 0.72f;
       if (etat == 2) { in.c[0] = 0.35f; in.c[1] = 0.32f; in.c[2] = 0.3f; }
     }
@@ -209,13 +209,16 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   }
   const float* Mu = g1_murs(); const int nM = g1_murs_count();
   for (int i = 0; i < nM; ++i) { const float *m = Mu + i * G1_STRIDE_MUR, *s = St + int(m[8]) * G1_STRIDE_STRUCTURE; if (m[3] <= 0) continue; const float r = std::hypot(m[3], m[5]) * 0.5f; if (!culler_.test_aabb({{m[0] - r, m[1] - m[4] / 2, m[2] - r}, {m[0] + r, m[1] + m[4] / 2, m[2] + r}})) continue;
-    Inst in; trs(in.m, m[0], m[1] - m[4] / 2, m[2], m[6], 0, m[3], m[4], m[5]); if (o.flir) temperature(in.c, s[12]); else { couleur(in.c, ROLE_COULEUR[std::clamp(int(s[8]), 0, 10)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[std::clamp(int(m[7]), 0, 5)][k] * (int(s[7]) == 1 ? 0.72f : 1.f); } bat.push_back(in); }
+    Inst in; trs(in.m, m[0], m[1] - m[4] / 2, m[2], m[6], 0, m[3], m[4], m[5]); if (o.flir) temperature(in.c, s[12]); else { couleur(in.c, ROLE_COULEUR[std::clamp(int(s[8]), 0, 15)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[std::clamp(int(m[7]), 0, 5)][k] * (int(s[7]) == 1 ? 0.72f : 1.f); } bat.push_back(in); }
   soumettre(VUE_SCENE, pInstance_, bat, vbBoite_, opaque | BGFX_STATE_CULL_CW);
   // ---- personnages : passe normale (écrit stencil = 1), puis contours à travers les murs pour l'escouade et les ennemis repérés
   const float *U = g1_unites(), *F = g1_factions(); const int nU = g1_unites_count(), j = int(S[7]), fj = int(S[16]); const float eu = o.echelleUnites; persos.debut();
   const auto place = [&](Perso& p) { p.visible = culler_.test_aabb({{p.e.x - 2.2f * eu, p.e.y - 1, p.e.z - 2.2f * eu}, {p.e.x + 2.2f * eu, p.e.y + 2.2f * eu, p.e.z + 2.2f * eu}}); p.distance = std::hypot(p.e.x - o.eye[0], p.e.y - o.eye[1], p.e.z - o.eye[2]) / eu; };
+  // vue carte : un ennemi n'y paraît que là où un contact identifié le place (en vue tactique, c'est l'œil du joueur qui juge)
+  const float* Pi = g1_pistes(); const int nPi = g1_pistes_count(), camp = int(g1_etat()[16]); const unsigned char* Tr = g1_traites();
+  const auto cache = [&](int f, float x, float z) { if (!o.toutesTuiles || f == camp || (f >= 0 && (Tr[camp * g1_factions_count() + f] & 1))) return false; for (int k = 0; k < nPi; ++k) { const float* q = Pi + k * G1_STRIDE_PISTE; if (q[3] >= 2 && q[6] <= 0 && int(q[4]) == f && std::hypot(q[0] - x, q[1] - z) < 60) return false; } return true; };
   for (int i = 0; i < nU; ++i) {
-    const float* u = U + i * G1_STRIDE_UNITE; const int f = int(u[7]), id = int(u[15]), etat = int(u[8]); const bool faction = f >= 0 && f < g1_factions_count(); Perso p; const std::vector<int>& M = persos.deFaction(faction ? g1_faction_id(f) : ""); p.modele = M[size_t(id) % M.size()]; p.arme = int(u[9]);
+    const float* u = U + i * G1_STRIDE_UNITE; const int f = int(u[7]), id = int(u[15]), etat = int(u[8]); if (i != j && cache(f, u[0], u[2])) continue; const bool faction = f >= 0 && f < g1_factions_count(); Perso p; const std::vector<int>& M = persos.deFaction(faction ? g1_faction_id(f) : ""); p.modele = M[size_t(id) % M.size()]; p.arme = int(u[9]);
     p.e.x = u[0]; p.e.y = u[1]; p.e.z = u[2]; p.e.lacet = u[3]; p.e.tangage = u[4]; p.e.pv = u[6]; p.e.mort = etat == 4; p.e.accroupi = u[14] == 1; p.e.vise = etat == 1 || etat == 2 || etat == 5; p.e.recharge = u[18]; p.e.lancer = u[19]; place(p);
     float c[4]; couleur(c, faction ? uint32_t(F[f * G1_STRIDE_FACTION + 22]) : 0x9a9a9a); std::memcpy(p.teinte, c, sizeof p.teinte); p.chaleur = u[17]; if (p.e.mort) p.clarte = 0.6f;
     if (o.contours && !p.e.mort && i != j && !inc_.empty()) {   // escouade du joueur (bleu) ; ennemi repéré = cellule confirmée par le brouillard d'information (rouge)
@@ -237,7 +240,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   // ---- camions
   std::vector<Inst> cam; const float* Cv = g1_convois(); const int nC = g1_convois_count();
   for (int i = 0; i < nC; ++i) {
-    const float* c = Cv + i * G1_STRIDE_CONVOI; if (c[7] == 1) continue; Inst in; trs(in.m, c[0], c[1], c[2], c[3], 0, 2.4f, 2.2f, 6.5f);
+    const float* c = Cv + i * G1_STRIDE_CONVOI; if (c[7] == 1 || cache(int(c[4]), c[0], c[2])) continue; Inst in; trs(in.m, c[0], c[1], c[2], c[3], 0, 2.4f, 2.2f, 6.5f);
     int f = int(c[4]); if (o.flir) temperature(in.c, c[7] == 2 ? 1.f : 0.75f); else couleur(in.c, c[7] == 2 ? 0x262220 : uint32_t(F[f * G1_STRIDE_FACTION + 22])); cam.push_back(in);
   }
   soumettre(VUE_SCENE, pInstance_, cam, vbBoite_, opaque | BGFX_STATE_CULL_CW);

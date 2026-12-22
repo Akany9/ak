@@ -1,6 +1,6 @@
 // « Game 1 » — hôte natif. SDL3 (fenêtre, entrées) + bgfx (rendu) + Dear ImGui (commandement), comme le Hub de r88.
 // Toute la simulation est dans le cœur C++ (../coeur, API g1/api.h) : cet hôte ne contient AUCUNE règle de jeu.
-//   g1_natif [--data <dossier>] [--scenario berlin_1945.json] [--capture f.png] [--images n] [--distance m]
+//   g1_natif [--chaleur 0-9] [--frappe arme x z] [--data <dossier>] [--scenario berlin_1945.json] [--capture f.png] [--images n] [--distance m]
 //            [--largeur l] [--hauteur h] [--avance s] [--flir] [--headless <heures>] [--editeur]
 // Modes (AppStateManager, document r88 brique 3) : --headless simule sans fenêtre ni contexte graphique et affiche
 // l'empreinte d'état ; --editeur active la sculpture du terrain au pinceau (clic gauche monter, droit creuser).
@@ -11,6 +11,7 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -93,7 +94,7 @@ struct Camera {
 };
 
 int main(int argc, char** argv) {
-  std::string data, scenario = "berlin_1945.json", capture; int images = 120, W = 1600, H = 900; float distance = 3.2f, avance = 0, lacetArg = -999, heuresHeadless = 1;
+  std::string data, scenario = "berlin_1945.json", capture; std::vector<std::array<float, 3>> frappes; std::vector<Evenement> passes; int chaleur = 0, images = 120, W = 1600, H = 900; float distance = 3.2f, avance = 0, lacetArg = -999, heuresHeadless = 1;
   bool flir = false, contours = true, vitrine = false; std::string assets; AppStateManager& app = AppStateManager::instance();
   fs::path exe = fs::absolute(argc ? argv[0] : ".");
   for (fs::path p : {exe.parent_path() / "data", exe.parent_path() / "../coeur/data", exe.parent_path() / "../../coeur/data", fs::path("coeur/data"), fs::path("../coeur/data")})
@@ -105,7 +106,7 @@ int main(int argc, char** argv) {
     else if (a == "--images") images = std::atoi(suite().c_str()); else if (a == "--distance") distance = float(std::atof(suite().c_str()));
     else if (a == "--largeur") W = std::atoi(suite().c_str()); else if (a == "--hauteur") H = std::atoi(suite().c_str());
     else if (a == "--avance") avance = float(std::atof(suite().c_str())); else if (a == "--lacet") lacetArg = float(std::atof(suite().c_str()));
-    else if (a == "--flir") flir = true; else if (a == "--editeur") app.set_mode(EngineMode::Editor);
+    else if (a == "--flir") flir = true; else if (a == "--frappe") { std::array<float, 3> f{}; for (float& v : f) v = float(std::atof(suite().c_str())); frappes.push_back(f); } else if (a == "--chaleur") chaleur = std::clamp(std::atoi(suite().c_str()), 0, 9); else if (a == "--editeur") app.set_mode(EngineMode::Editor);
     else if (a == "--headless") { app.set_mode(EngineMode::HeadlessSimulation); heuresHeadless = float(std::atof(suite().c_str())); }
   }
   if (scenario.find(".json") == std::string::npos) scenario += ".json";
@@ -119,7 +120,8 @@ int main(int argc, char** argv) {
     std::printf("headless : %.1f h simulées, acte %d, état narratif « %s », empreinte %08x\n", g1_etat()[1] / 3600.f, int(g1_etat()[4]), g1_narratif(), g1_hash());
     return 0;
   }
-  for (int i = 0; i < int(avance * 20); ++i) { g1_tick(); g1_events(); }   // avance rapide (captures automatiques)
+  for (const auto& f : frappes) g1_frappe(int(f[0]), f[1], f[2]);   // contrôle : arme, x, z
+  for (int i = 0; i < int(avance * 20); ++i) { g1_tick(); for (Evenement& v : evenements(g1_events())) if (!v.texte.empty()) passes.push_back(std::move(v)); }   // avance rapide (captures automatiques)
 
   if (!SDL_Init(SDL_INIT_VIDEO)) { std::fprintf(stderr, "SDL : %s\n", SDL_GetError()); return 1; }
   SDL_Window* win = SDL_CreateWindow("Game 1 — hôte natif (SDL3 · bgfx · Dear ImGui)", W, H, SDL_WINDOW_RESIZABLE);
@@ -146,9 +148,9 @@ int main(int argc, char** argv) {
 
   const char* DECRETS[] = {"État d'urgence", "Couvre-feu", "Conscription", "Nationalisation", "Liberté de la presse", "Planche à billets", "Travail forcé"};
   const char* POSTES[] = {"Éducation", "Défense", "Santé", "Infrastructures", "Dette"};
-  const char* HEAT[] = {"aucune", "PIB local", "Chômage", "Pollution", "Densité", "Ressources", "Contrôle", "Incertitude"};
+  const char* HEAT[] = {"aucune", "PIB local", "Chômage", "Pollution", "Densité", "Ressources", "Contrôle", "Incertitude", "Moral des secteurs", "Ravitaillement des secteurs"};
   const char* MODES[] = {"tactique 1:1", "exploration ×10", "stratégique 1 s = 1 h"}; const char* STATUTS[] = {"Voyageur", "Agent", "Commandant"};
-  int heat = 0, modeDemande = -1, image = 0; bool fin = false, tir = false, viser = false, souris = false; float minuteur = 0; std::deque<std::pair<std::string, bool>> fil; MiniCarte mini;
+  int heat = chaleur, arme = -1, modeDemande = -1, image = 0; bool fin = false, tir = false, viser = false, souris = false; float minuteur = 0; std::deque<std::pair<std::string, bool>> fil; MiniCarte mini; Theatre theatre; for (const Evenement& v : passes) { fil.push_front({v.texte, v.grave}); if (fil.size() > 9) fil.pop_back(); }
   uint64_t avant = SDL_GetTicksNS(); const int fj = int(g1_etat()[16]);
   // ordres aux escouades : le cœur juge (statut, portée de voix, accès)
   const char* ETATS[] = {"", " · transmission…", " · en cours", " · en place", " · ROMPU", " · sans réponse"}; int choix = -1; bool discret = false; float carteX = 0, carteZ = 0; bool carteOk = false;
@@ -176,6 +178,7 @@ int main(int argc, char** argv) {
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) pinceau = 0;
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) continue;
       }
+      if (arme >= 0 && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !io.WantCaptureMouse && cam.mode() == 2) { if (e.button.button == SDL_BUTTON_LEFT && carteOk) g1_frappe(arme, carteX, carteZ); arme = -1; continue; }   // frappe armée : clic gauche tire, clic droit annule
       if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && !io.WantCaptureMouse) {
         if (!souris && cam.mode() < 2) { souris = true; SDL_SetWindowRelativeMouseMode(win, true); }
         else { if (e.button.button == SDL_BUTTON_LEFT) tir = true; if (e.button.button == SDL_BUTTON_RIGHT) viser = true; }
@@ -237,11 +240,12 @@ int main(int argc, char** argv) {
     ImGui::Begin("vitals", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
     ImGui::Text("%d / %d · %d grenades (G) %s", int(E[10]), int(E[11]), int(E[38]), E[39] > 0 ? "lancer…" : E[13] ? "ENRAYÉ — R" : E[12] > 0 ? "rechargement…" : ""); ImGui::ProgressBar(std::max(0.f, E[14]) / 100.f, {180, 6}, "");
     ImGui::End();
+    if (cam.mode() == 2) { float vp[16]; bx::mtxMul(vp, O.view, O.proj); theatre.dessiner(vp, float(pw), float(ph), [](float x, float z, const void* r) { return static_cast<const RenduMonde*>(r)->hauteur(x, z); }, &rendu); } else arme = -1;
     if (cam.mode() < 2) { mini.maj(); mini.dessiner(120, float(ph) - 120, 105, rendu.joueur, cam.lacet); }
     if (cam.mode() < 2) ImGui::GetForegroundDrawList()->AddCircle({pw * 0.5f, ph * 0.5f}, 8, IM_COL32(255, 255, 255, 200));
     ImGui::SetNextWindowPos({float(pw) - 12, 12}, ImGuiCond_FirstUseEver, {1, 0}); ImGui::SetNextWindowSize({340, 0}, ImGuiCond_FirstUseEver);
     ImGui::Begin("Commandement");
-    ImGui::Combo("carte de chaleur", &heat, HEAT, 8);
+    ImGui::Combo("carte de chaleur", &heat, HEAT, 10);
     if (ImGui::Button("tactique")) cam.cible = 3.2f; ImGui::SameLine(); if (ImGui::Button("exploration")) cam.cible = 200; ImGui::SameLine(); if (ImGui::Button("carte")) cam.cible = 1200;
     if (ImGui::CollapsingHeader("Escouades (Tab)", ImGuiTreeNodeFlags_DefaultOpen)) {
       choisir(0); const int n = g1_escouades_count(); const float* e = g1_escouades();
@@ -249,7 +253,22 @@ int main(int argc, char** argv) {
         if (q[13] <= 0) ImGui::PushStyleColor(ImGuiCol_Text, {0.55f, 0.58f, 0.62f, 1}); if (ImGui::Selectable(l, int(q[0]) == choix)) choix = int(q[0]); if (q[13] <= 0) ImGui::PopStyleColor(); }
       ImGui::TextDisabled("1 tenir · 2 avancer · 3/4 déborder · 5 fixer\n6 se replier · 7 me suivre · 8 nettoyer · 0 état-major"); ImGui::Checkbox("tir à vue seulement (V)", &discret);
     }
-    if (ImGui::CollapsingHeader("Décrets", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader("Théâtre", ImGuiTreeNodeFlags_DefaultOpen)) {
+      const float* T = g1_strategie(); char l[96]; std::snprintf(l, sizeof l, "tension %.0f / 100", T[0]); ImGui::ProgressBar(T[0] / 100, {-1, 0}, l); std::snprintf(l, sizeof l, "moral mondial %.0f %%", T[1] * 100); ImGui::ProgressBar(T[1], {-1, 0}, l);
+      if (int(E[5]) == 2 && T[2] + T[3] + T[4] > 0) { static const char* N[] = {"artillerie", "missile", "CBRN"};
+        for (int k = 0; k < 3; ++k) { if (k) ImGui::SameLine(); std::snprintf(l, sizeof l, "%s (%.0f)", N[k], T[2 + k]); ImGui::BeginDisabled(T[2 + k] <= 0 || cam.mode() != 2); if (ImGui::RadioButton(l, arme == k)) arme = arme == k ? -1 : k; ImGui::EndDisabled(); }
+        ImGui::TextDisabled("%s", cam.mode() != 2 ? "frappes : depuis la vue carte" : arme < 0 ? "choisir une arme, puis un point de la carte" : arme == 2 ? "CBRN : ruine la zone, rompt vos alliances, embargo général" : "clic gauche : tirer ; clic droit : annuler"); }
+      const int ns = g1_secteurs_count(); const float* S = g1_secteurs(); const unsigned char* Tr = g1_traites(); const int nf = g1_factions_count();
+      if (ImGui::BeginTable("s", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, {0, std::min(180.f, 24.f + 18.f * float(ns))})) { ImGui::TableSetupScrollFreeze(0, 1); ImGui::TableSetupColumn("secteur", 0, 2.2f); ImGui::TableSetupColumn("moral"); ImGui::TableSetupColumn("ravit."); ImGui::TableSetupColumn("état", 0, 1.6f); ImGui::TableHeadersRow(); const float* F = g1_factions();
+        for (int k = 0; k < ns; ++k) { const float* q = S + k * G1_STRIDE_SECTEUR; const int f = int(q[2]); const bool nous = f == fj || (f >= 0 && (Tr[fj * nf + f] & 1)); const uint32_t c = f >= 0 ? uint32_t(F[f * G1_STRIDE_FACTION + 22]) : 0x999999u; ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextColored({((c >> 16) & 255) / 255.f, ((c >> 8) & 255) / 255.f, (c & 255) / 255.f, 1}, "%s", nomSecteur(k).c_str());
+          if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\ninfrastructures : %s\ndégâts %.0f %%", f >= 0 ? g1_faction_nom(f) : "à personne", infrastructures(int(q[3])).c_str(), q[6] * 100);
+          ImGui::TableNextColumn(); ImGui::Text("%.0f %%", q[4] * 100); ImGui::TableNextColumn(); if (nous) ImGui::Text("%.0f %%", q[5] * 100); else ImGui::TextDisabled("?"); ImGui::TableNextColumn(); ImGui::TextUnformatted(q[8] > 0 ? "instable" : nous && q[9] <= 0 ? "coupé" : q[7] > 0 ? "attaqué" : ""); }
+        ImGui::EndTable(); }
+      if (int(E[5]) == 2 && ImGui::TreeNode("Coalitions")) { const float* R = g1_relations(); static const struct { int bit; const char* nom; } TR[] = {{1, "alliance"}, {2, "passage"}, {4, "embargo"}};
+        for (int f = 0; f < nf; ++f) { if (f == fj) continue; ImGui::Text("%s : relation %.0f%s", g1_faction_nom(f), R[f * nf + fj], R[nf * nf + f * nf + fj] > 0 ? ", en guerre" : ""); for (int k = 0; k < 3; ++k) { bool v = Tr[fj * nf + f] & TR[k].bit; if (k) ImGui::SameLine(); if (ImGui::Checkbox((std::string(TR[k].nom) + "##" + std::to_string(f)).c_str(), &v)) g1_traite(f, TR[k].bit, v); } }
+        ImGui::TreePop(); }
+    }
+    if (ImGui::CollapsingHeader("Décrets")) {
       const float* Dc = g1_decrets(fj);
       for (int d = 0; d < 7; ++d) { bool v = Dc[d] > 0.5f; if (ImGui::Checkbox(DECRETS[d], &v)) g1_decret(fj, d, v); }
     }

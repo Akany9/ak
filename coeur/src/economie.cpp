@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include "g1/monde.hpp"
+#include "g1/strategie.hpp"
 
 namespace g1 {
 
@@ -22,8 +23,8 @@ void Monde::tickEconomie() {
     if (c.zone == Zone::Agricole) agri[c.proprio] += 1.f;
   }
   for (size_t i = 0; i < factions.size(); ++i) {
-    Faction& f = factions[i]; int usines = 0;
-    for (auto& s : structures) if (s.c.faction == int(i) && s.c.role == Role::Usine && s.etat < 2) ++usines;
+    Faction& f = factions[i]; float usines = 0;   // chacune compte selon le moral et le ravitaillement de son secteur
+    for (auto& s : structures) if (s.c.faction == int(i) && s.etat < 2) { if (s.c.role == Role::Usine) usines += strat ? strat->production(s) : 1.f; else if (s.c.role == Role::Caserne && strat) f.effectifs += R.strategie.caserne * strat->production(s); }
     // production horaire, freinée par l'instabilité, les sanctions et la corruption
     float rendement = (0.4f + 0.6f * f.stabilite) * (1 - 0.5f * f.sanctions);
     f.stock[Biens] += usines * 2.f * rendement; f.stock[Munitions] += usines * 6.f * rendement * (f.decrets[Conscription] ? 1.3f : 1.f);
@@ -31,7 +32,7 @@ void Monde::tickEconomie() {
     for (auto& c : cellules) if (c.proprio == int(i) && c.zone == Zone::Ressource && c.ressource > 0) c.ressource = std::max(0.f, c.ressource - 0.01f);   // épuisement
     f.pib = (pib[i] + usines * 400.0) * rendement;
     double exportations = f.stock[Biens] > 200 ? (f.stock[Biens] - 200) * prix[Biens] * 50 : 0; if (exportations > 0) f.stock[Biens] = 200;
-    exportations *= (1 - f.sanctions);   // embargo
+    exportations *= (1 - f.sanctions) * (1 - (strat ? strat->embargo(int(i)) : 0.f));   // embargo de l'ONU, puis de chaque faction
     f.recettes = f.pib * f.c.impot * (1 - f.corruption) + exportations;
     if (f.c.type == "insurge" || f.c.type == "mafia") f.recettes += prixNoir[Carburant] * 40 * (1 - f.stabilite * 0.5);   // trafics
     double parts = 0; for (int p = 0; p < NB_POSTES; ++p) parts += f.c.budget[p];

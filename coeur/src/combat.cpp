@@ -7,6 +7,7 @@
 #include <cmath>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
+#include "g1/strategie.hpp"
 
 namespace g1 {
 
@@ -95,8 +96,10 @@ void Monde::degatsStructure(int si, float degats, int faction, double, double) {
     for (auto& f : factions) f.moral -= 0.02f;
   }
   if (s.c.faction >= 0) factions[s.c.faction].nbStructures--;
-  if ((s.c.role == Role::Residentiel || s.c.role == Role::Hopital) && faction >= 0 && faction != s.c.faction) crimeDeGuerre(faction, si);
-  services();
+  for (float& q : s.stock) q = 0;   // ce qu'il contenait est perdu
+  if (strat) strat->detruite(si);
+  if ((s.c.role == Role::Residentiel || s.c.role == Role::Hopital) && faction >= 0 && faction != s.c.faction) { if (strat && strat->enFrappe) strat->civilesDetruites = si; else crimeDeGuerre(faction, si); }   // une frappe : un seul crime, jugé après l'impact
+  if (!strat || !strat->enFrappe) services();
 }
 
 void Monde::explosion(double x, double y, double z, const Arme& a, int faction, int tireur) {
@@ -114,6 +117,7 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
     }
   }
   if (ia) ia->bruit(x, z, true);
+  if (strat) strat->bombarde(x, z, a.rayonExplosion);
   for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; const double d = dhypot(dhypot(u.x - x, u.z - z), u.y + 1 - y); if (!vivant(u) || d >= a.rayonExplosion) continue; const float dx = float(u.x - x), dy = float(u.y + 0.8 - y), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz);
     if (a.delai > 0 && l > 0.1f && physique && physique->raycast(float(x), float(y + 0.3), float(z), dx, dy, dz, l, r, b)) continue; const float k = float(1 - d / a.rayonExplosion); blesserCivil(int(i), a.degats * k * k, tireur, faction); }
   if (a.impulsion > 0) for (size_t i = 0; i < structures.size(); ++i) {
@@ -338,10 +342,10 @@ double Monde::porteeVue() const {
 void Monde::ravitailler(Unite& u) {   // aux avant-postes amis (stocks physiques, alimentés par les convois)
   const Reglages& R = D.reglages; const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
   const bool grenades = armeGrenade(u) >= 0 && u.grenades < factions[size_t(u.faction)].c.grenades && ticks % 20 == 0;
-  if (grenades) for (auto& s : structures) if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG) && s.c.faction == u.faction && s.etat != 2 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) { u.grenades = factions[size_t(u.faction)].c.grenades; break; }
+  if (grenades) for (auto& s : structures) if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.etat != 2 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) { u.grenades = factions[size_t(u.faction)].c.grenades; break; }
   if (u.reserve < a.chargeur * 2)
     for (auto& s : structures)
-      if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) {
+      if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) {
         int pris = std::min(int(s.stock[Munitions]), a.chargeur * 4 - u.reserve); u.reserve += pris; s.stock[Munitions] -= float(pris); break;
       }
 }

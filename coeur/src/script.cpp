@@ -5,6 +5,7 @@
 #include "g1/script.hpp"
 #include <cmath>
 #include "g1/monde.hpp"
+#include "g1/strategie.hpp"
 
 namespace g1 {
 static const char* METEOS[] = {"clair", "pluie", "brouillard", "rain_fog", "neige"};
@@ -46,7 +47,7 @@ struct Script::Impl {
     r.set_function("declare_war", [this](const std::string& a, const std::string& b) {
       int fa = faction(a), fb = faction(b); if (fa < 0 || fb < 0) return; const size_t N = m.factions.size();
       m.guerre[fa * N + fb] = m.guerre[fb * N + fa] = 1; m.relations[fa * N + fb] = m.relations[fb * N + fa] = -100;
-      m.emettre("{\"type\":\"guerre\",\"agresseur\":" + std::to_string(fa) + ",\"cible\":" + std::to_string(fb) + ",\"rapport\":0}"); m.ralentir("déclaration de guerre");
+      m.emettre("{\"type\":\"guerre\",\"agresseur\":" + std::to_string(fa) + ",\"cible\":" + std::to_string(fb) + ",\"rapport\":0}"); m.strat->guerreDeclaree(fa, fb); m.ralentir("déclaration de guerre");
     });
     r.set_function("make_peace", [this](const std::string& a, const std::string& b) {
       int fa = faction(a), fb = faction(b); if (fa < 0 || fb < 0) return; const size_t N = m.factions.size(); m.guerre[fa * N + fb] = m.guerre[fb * N + fa] = 0;
@@ -57,6 +58,11 @@ struct Script::Impl {
     r.set_function("decree", [this](const std::string& f, const std::string& d, bool on) {
       int fi = faction(f); for (int k = 0; k < NB_DECRETS; ++k) if (d == DECRETS[k] && fi >= 0) { Statut s = m.statut; m.statut = Statut::Commandant; m.decreter(fi, k, on); m.statut = s; }
     });
+    // couche stratégique : traités (« alliance », « passage », « embargo »), frappes (0 artillerie, 1 missile, 2 CBRN), tension (0 à 100), moral du secteur à cet endroit
+    r.set_function("treaty", [this](const std::string& a, const std::string& b, const std::string& t, bool on) { m.strat->fixer(faction(a), faction(b), t == "alliance" ? 1 : t == "passage" ? 2 : t == "embargo" ? 4 : 0, on); });
+    r.set_function("strike", [this](const std::string& f, int type, double x, double z) { std::string refus; return type >= 0 && type <= 2 && m.strat->frapper(faction(f), wr::strat::StrikeKind(type), x, z, false, refus); });
+    r.set_function("tension", [this]() { return double(m.strat->tension); });
+    r.set_function("sector_morale", [this](double x, double z) { const Secteur* q = m.strat->secteur(x, z); return q ? double(q->s.morale) : 0.0; });
     r.set_function("reinforce", [this](const std::string& f, double n) { int fi = faction(f); if (fi >= 0) m.factions[fi].effectifs += float(n); });
     r.set_function("price_shock", [this](const std::string& b, double k) { for (int i = 0; i < NB_BIENS; ++i) if (b == BIENS[i]) m.prix[i] *= float(1 + k); });
     r.set_function("crisis", [this](const std::string& f, double k) { int fi = faction(f); if (fi >= 0) { m.factions[fi].stabilite = std::max(0.f, m.factions[fi].stabilite - float(k)); m.factions[fi].moral -= float(k) * 0.5f; } });
@@ -77,7 +83,7 @@ struct Script::Impl {
       int fi = faction(f), n = 0; for (auto& u : m.unites) if (u.etat != EtatUnite::Mort && (fi < 0 || u.faction == fi) && std::hypot(u.x - x, u.z - z) <= rayon) ++n; return n;
     });
     r.set_function("held", [this](const std::string& f, const std::string& role) {   // nombre de structures d'un rôle tenues par la faction
-      static const char* R[] = {"residentiel", "hopital", "usine", "pont", "qg", "avant_poste", "mine", "radio", "banque", "ruine", "stade"};
+      static const char* R[] = {"residentiel", "hopital", "usine", "pont", "qg", "avant_poste", "mine", "radio", "banque", "ruine", "stade", "depot", "caserne", "aerodrome", "base_navale", "radar"};
       int fi = faction(f), n = 0; for (auto& s : m.structures) if (s.c.faction == fi && s.etat < 2 && role == R[int(s.c.role)]) ++n; return n;
     });
     // machine à états narrative déterministe : l'état courant est exporté (g1_narratif) et chaque transition est un événement

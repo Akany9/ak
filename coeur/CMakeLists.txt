@@ -14,7 +14,7 @@ add_library(g1_lua STATIC ${LUA_SRC})
 target_include_directories(g1_lua PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/lua)
 target_compile_options(g1_lua PRIVATE "-Dluai_makeseed(L)=0" "-Dl_randomizePivot()=0")   # en option : CMake retire des définitions les macros à parenthèses
 
-file(GLOB G1_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
+file(GLOB G1_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 set(WARENDER ${CMAKE_CURRENT_SOURCE_DIR}/../warender)   # IA de combat, partagée avec le moteur
 list(APPEND G1_SRC ${WARENDER}/src/wr_combat.cpp ${WARENDER}/src/wr_combat_taches.cpp)
 add_library(g1_coeur STATIC ${G1_SRC})
@@ -54,6 +54,9 @@ if(PROJECT_IS_TOP_LEVEL)
   target_link_libraries(g1_sim g1_coeur)
   add_executable(g1_tests tests/test_main.cpp)
   target_link_libraries(g1_tests g1_coeur)
+  add_executable(g1_tests_strategie tests/test_strategie.cpp)
+  target_link_libraries(g1_tests_strategie g1_coeur)
   enable_testing()
   add_test(NAME verifications COMMAND g1_tests ${CMAKE_CURRENT_SOURCE_DIR}/data)
+  add_test(NAME strategie COMMAND g1_tests_strategie ${CMAKE_CURRENT_SOURCE_DIR}/data)
 endif()

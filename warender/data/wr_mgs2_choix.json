@@ -1,0 +1,13 @@
+{
+  "_doc": "Mouvements de MGS2 Substance (PC) à convertir. Les mouvements n'ont pas de nom dans le jeu : le rôle de chaque numéro est DÉCLARÉ, après lecture des 358 mouvements de raiden.mar en silhouettes.",
+  "dar": "cdrom.img/stage/r_plt0/resident.dar",
+  "squelette": "rai_def.kmy",
+  "mouvements": "raiden.mar",
+  "appui_vitesse": 0.6, "_appui_vitesse": "m/s, DÉCLARÉ, remplace celui de wr_declares.json (réglé sur le football) : dans les glissements au mur, un pied posé reste sous 0,4 m/s et un pied levé dépasse 0,8",
+  "clips": [
+    { "nom": "mgs2_visee_debout", "famille": "visee", "mouvement": 2, "mains_jointes": true, "masque": ["torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_mur_attente", "famille": "couverture", "mouvement": 55, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_mur_glisse_g", "famille": "couverture", "mouvement": 57, "boucle": true, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_mur_glisse_d", "famille": "couverture", "mouvement": 58, "boucle": true, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] }
+  ]
+}

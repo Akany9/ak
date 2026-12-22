@@ -59,7 +59,35 @@ Le graphe donne les clips, images et poids. Le mélange des os, l'IK du verrou d
 | autre moitié | 86,7 % | 74,4 % | 1,2 % | 1 336 / 1 425 |
 | tous | 86,3 % | 74,6 % | 1,4 % | 2 702 / 2 886 |
 
-Un appui détecté hors fenêtre n'est pas compté. Ces seuils n'ont été mesurés que sur PES : à contrôler à l'œil sur les premiers clips MGS2 et WD2.
+Un appui détecté hors fenêtre n'est pas compté. Ces seuils n'ont été mesurés que sur PES : trop larges pour les mouvements lents de MGS2, qui ont leur propre seuil de vitesse (ci-dessous).
+
+## Extraction des clips MGS2 et WD2
+
+```sh
+build_wr/wr_mgs2_clips MGS2.mdf warender/data/wr_mgs2_choix.json mgs2_clips.json mgs2_poses.bin --declares warender/data/wr_declares.json
+build_wr/wr_anim_unifier donnees/gameplay/clips_jeu.json clips_unifies.json --ajouter mgs2_clips.json
+```
+
+`mgs2_clips.json` est au schéma, avec en plus `provenance` et `root` (x, z, lacet par image, comme `clips_jeu.json`). `mgs2_poses.bin` a la disposition d'`os_clips.bin` (« PGOS » v2, 15 points, mm, bassin sur place). Les deux contiennent des données de jeu : **ne pas les versionner**.
+
+| Clip | Mouvement de `raiden.mar` | Images | Déplacement | Glissement d'un pied posé | But d'IK manqué |
+|---|---|---|---|---|---|
+| `mgs2_visee_debout` (haut seul) | 2 | 45, boucle | 0 | 0 mm | main gauche 5 mm |
+| `mgs2_mur_attente` | 55 | 50, boucle | 0 | 1 mm | pieds 6 mm |
+| `mgs2_mur_glisse_g` | 57 | 24, boucle | +0,576 m en x | 29 mm | pieds 3 mm |
+| `mgs2_mur_glisse_d` | 58 | 24, boucle | −0,576 m en x | 18 mm | pieds 11 mm |
+
+- **EXTRAIT** : squelette de 21 os (`.kmy`), clés de rotation et de racine (`.mar`). Les 716 mouvements de Raiden et Snake se lisent : durées des 15 036 pistes exactes, quaternions unitaires.
+- **MESURÉ** : unité de la racine (128 mm, par la hauteur des pieds), appuis, longueurs du squelette cible (`os_clips.bin`).
+- **DÉDUIT** : 60 images par seconde dans la source ; une image sur deux est gardée. À 30, la course ne ferait que 90 pas par minute.
+- **DÉCLARÉ** : le rôle de chaque mouvement (ils n'ont pas de nom), les boucles des glissements (non marquées dans le fichier ; raccord à 5 et 7 mm), le seuil d'appui de 0,6 m/s. Celui du football, 1,8 m/s, prenait un pied qui glisse pour un pied posé.
+
+Recalage : directions de la source, longueurs de la cible, chevilles placées par IK deux os, main gauche gardée à sa place sur l'arme. Les rotations d'os (`anim_clips.bin`) ne sont pas produites : il faut `squelette.glb`, qui n'était pas dans l'archive.
+
+**Watch Dogs 2 : aucun clip.** `wr_wd2_extrait` lit les index `.fat` v11, retrouve un fichier par son chemin et décompresse LZ4LW. Il reste deux obstacles au franchissement :
+
+1. Les clips `vaultover` sont dans `san_francisco_preload.dat` (868 446 543 octets), absent du Drive : seul son `.fat` y est. Clip visé : `animations\locomotion\generic_interactions\a00-000-00_vaultover-sprint-100cm-long-vaultover_male_000f_norm_nowep.mab`.
+2. Le corps des `.mab` n'est pas décodé. L'en-tête l'est en partie (durée, 30 images par seconde, 58 os, sections), mais les pistes sont un flux de bits dont le codage varie par os. Le squelette de référence reste aussi à trouver.
 
 ## Scores de `wr_ai`
 

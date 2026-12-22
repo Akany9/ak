@@ -4,6 +4,7 @@ Deux modules C++20 pour Warender (TYRANNY), sans dépendance au reste de ce dép
 
 - **`wr_anim`** : schéma de clip commun à PES 2019, MGS2 et Watch Dogs 2, et graphe à trois couches.
 - **`wr_ai`** : scores Couvrir, Flanquer, Supprimer, Avancer, et répartition des rôles d'une escouade.
+- **`wr_combat`** : IA de combat, du duel au bataillon, et civils. Elle remplace les quatre scores de `wr_ai`, gardés pour comparaison ; ne pas brancher les deux.
 
 Aucune donnée de jeu n'est versionnée ici.
 
@@ -142,6 +143,46 @@ build_wr/wr_wd2_extrait --catalogue noms.txt wd2_catalogue.json san_francisco_pr
 
 1. Les clips `vaultover` sont dans `san_francisco_preload.dat` (868 446 543 octets), absent du Drive : seul son `.fat` y est. Clip visé : `animations\locomotion\generic_interactions\a00-000-00_vaultover-sprint-100cm-long-vaultover_male_000f_norm_nowep.mab`.
 2. Le corps des `.mab` n'est pas décodé. L'en-tête l'est en partie (durée, 30 images par seconde, 58 os, sections), mais les pistes sont un flux de bits dont la quantification n'est pas connue : rien n'est décodé à l'aveugle. Le squelette de référence reste aussi à trouver.
+
+## IA de combat (`wr_combat`)
+
+| Niveau | Décide | Rythme |
+|---|---|---|
+| Bataillon (`Bataillon`, ou le joueur par `ordonner`) | un ordre par escouade : fixer, déborder, progresser, réserve, repli | 0,5 Hz |
+| Escouade (`Escouade`) | binômes appui / manœuvre, bonds alternés, côté du débordement le plus abrité | 2,5 Hz |
+| Soldat (`Soldat`) | abri, tir, déplacement, recharge, décrochage | 10, 5 ou 2 Hz selon la distance à la caméra |
+
+```cpp
+Combat combat(terrain, reglages, graine);          // terrain : vue(), abris(), chemin() fournis par Jolt et la navigation
+int esc = combat.escouade(camp, places, regard);   // un seul homme : duel
+combat.ordonner(esc, {TypeOrdre::DeborderGauche, Posture::Agressive, cible}, positionCommandant);
+combat.pas(dt);                                    // puis lire combat.S[i].intention et versGraphe(combat.S[i])
+combat.tirEntendu(i); combat.balleProche(i, distance, origine); combat.blesse(i, degats, origine);
+```
+
+Le jeu écrit `pos`, `regard`, `vitesse`, `sante`, `munitions` et `accroupi`, et exécute l'intention. `joueur = true` : l'agent est perçu et prévenu, jamais commandé.
+
+1. **Croyance.** Un soldat n'agit que sur ce qu'il a vu, entendu ou appris. Un ennemi perdu de vue garde sa dernière position, avec un rayon d'incertitude qui grandit. Test : déplacer l'ennemi caché ne change aucune décision, au bit près.
+2. **Transmission.** Cri à 30 m, radio en 0,3 à 0,8 s. Un guetteur tué avant la fin du message n'alerte personne. Le bataillon ne connaît que les comptes rendus des chefs.
+3. **Stress et moral.** Les balles proches clouent au sol, même à pleine santé. Pertes vues, chef tué, isolement et tenaille usent le moral, jusqu'au décrochage. Une escouade éprouvée cesse de suivre un ordre d'attaque : elle tient, puis se replie.
+4. **Géométrie.** Un abri est retenu si des lancers de rayon montrent qu'il protège, et de préférence qu'il permet de tirer. Entre trois itinéraires, le moins exposé l'emporte sur le plus court. Un allié dans la ligne de feu retient le tir.
+5. **Exécution.** Pas de tir en courant ni avant que les épaules soient tournées vers la cible. La dispersion monte avec la vitesse et le stress. `versGraphe` donne vitesse et angle à la couche PES ; `viser`, `accroupi` et `geste` disent quel clip de la couche tactique demander.
+6. **Civils (`Foule`).** Marche, place occupée (banc, mur, téléphone, discussion), doute, fuite. Délai de réaction de 0,2 à 0,45 s. Règles écrites ici, rien n'est importé de Watch Dogs 2.
+
+Mesures du banc (`wr_combat_essai <wr_declares.json> duel|escouade|bataillon`), ville tirée au hasard et symétrique :
+
+| | Duel | 8 contre 8 | 512 contre 512 |
+|---|---|---|---|
+| Parties | 2 000 | 300 | 2, arrêtées à 200 s |
+| Victoires camp A / camp B / aucune | 970 / 923 / 107 | 119 / 119 / 62 | aucune ; pertes 371 / 378 |
+| Durée moyenne | 21 s | 92 s | 200 s |
+| Tirs au but | 19 % | 10 % | 15 % |
+| Balles sur un allié | 0 | 14 sur 97 102 | 22 sur 18 890 |
+| Temps de l'IA par image, moyenne / 99 % / pire | moins de 0,01 ms | 0,003 / 0,015 / 4,8 ms | 0,28 / 0,88 / 2,5 ms |
+
+Temps relevés sur la machine de compilation, plusieurs bancs en parallèle, lancers de rayon du banc compris. En bataillon : 130 rayons et 5 itinéraires par image en moyenne.
+
+**Limites.** Le banc remplace Jolt et le jeu par des boîtes et des balles simples : l'équilibrage se fera en jeu. Le temps de la navigation n'est pas compté. Pas encore de fumigènes, de véhicules, de grenades, ni d'étages.
 
 ## Scores de `wr_ai`
 

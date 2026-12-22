@@ -28,5 +28,19 @@
     "fragilite": 0.6, "flanc_seul": 0.35, "tir_sans_besoin": 0.6, "avance_seul": 0.5, "_parts": "0..1, voir wr_ai.hpp",
     "inertie": 0.10, "engagement": 0.8, "urgence": 0.6, "_stabilite": "bonus de l'action en cours ; durée minimale (s) ; suppression qui force la mise à couvert",
     "flanqueurs_max": 0.34, "_flanqueurs_max": "part de l'escouade, au moins un agent"
+  },
+  "combat": {
+    "vue_max": 150, "vue_cone": 0.5, "vue_pres": 4, "_vue": "m ; cosinus du demi-angle du champ de vision (0.5 : 120° en tout) ; m perçus même de dos",
+    "reaction_min": 0.2, "reaction_max": 0.4, "_reaction": "s : agent en alerte, agent calme",
+    "incert_vue": 0.5, "incert_vitesse": 2.5, "incert_max": 40, "oubli": 45, "doute": 4, "_incert": "m, m/s, m : rayon où l'ennemi perdu de vue peut se trouver ; s avant l'oubli ; s d'observation avant d'aller voir",
+    "ouie_tir": 220, "ouie_pas": 12, "ouie_erreur": 0.15, "_ouie": "m, m, part de la distance",
+    "cri": 30, "cri_delai": 0.25, "radio_min": 0.3, "radio_max": 0.8, "_transmissions": "m, s, s, s",
+    "balle_pres": 3, "stress_balle": 0.12, "stress_touche": 0.35, "stress_baisse": 0.12, "cloue": 0.6, "_stress": "m ; par balle ; par blessure ; par s ; stress qui cloue au sol",
+    "rupture": 0.3, "moral_allie": 0.12, "moral_chef": 0.2, "moral_seul": 0.04, "moral_hausse": 0.01, "succession": 3, "_moral": "seuil de décrochage ; perte d'un allié vue ; du chef ; par s isolé ou en tenaille ; par s au calme ; s sans chef",
+    "abri_rayon": 22, "bond": 18, "flanc": 40, "portee": 120, "_distances": "m",
+    "rafale": 1.6, "pause": 1.4, "recharge_seuil": 0.15, "_tir": "s, s, part du chargeur",
+    "marche": 1.4, "course": 4.5, "tactique": 2.6, "_vitesses": "m/s",
+    "dispersion": 0.004, "disp_mouvement": 0.012, "disp_stress": 0.03, "ligne_allie": 0.9, "_dispersion": "rad : base, en pleine course, au stress maximal ; m de marge autour d'un allié",
+    "lod_proche": 60, "lod_moyen": 150, "_lod": "m de la caméra : décisions à 10 Hz, 5 Hz, puis 2 Hz"
   }
 }

@@ -994,7 +994,7 @@ def m_ch_oreille():        # casque circum-auriculaire bleu ciel, aux cotes du p
     for sx in (-1, 1):
         objs = []
         cz = HZ - 0.47            # centre de la coque (hauteur 87 mm, profondeur 84 mm)
-        objs.append(_pill("cup%d" % sx, sx * (HX + 0.02), cz, 0.42, 0.44, 0.17, alu, n=3.0, dome=0.05, side=sx, flare=0.04, bev=0.07, seg=8))
+        objs.append(_pill("cup%d" % sx, sx * (HX + 0.02), cz, 0.42, 0.44, 0.18, alu, n=3.0, dome=0.06, side=sx, flare=0.04, bev=0.085, seg=10))
         objs.append(_pill("cush%d" % sx, sx * (HX - 0.19), cz, 0.40, 0.42, 0.24, knit, n=3.0, side=-sx, flare=0.04, bev=0.11, seg=10))
         objs.append(_pill("rec%d" % sx, sx * (HX - 0.30), cz, 0.20, 0.27, 0.03, knitD, n=2.6, side=-sx, flare=0.0, bev=0.015, seg=3))
         t = torus((sx * (HX - 0.31), 0, cz), 0.24, 0.03, knit, rot=(0, 90, 0))
@@ -1009,29 +1009,36 @@ def m_ch_oreille():        # casque circum-auriculaire bleu ciel, aux cotes du p
             for k in range(24):
                 a = math.radians(k * 15)
                 objs.append(box((HX + 0.02 + 0.066 * math.cos(a), -0.22 + 0.066 * math.sin(a), cz + 0.455), (0.006, 0.006, 0.04), alu, bev=0))
-            objs.append(box((HX + 0.02, 0.10, cz + 0.45), (0.06, 0.13, 0.03), alu, bev=0.014))
+            objs.append(cyl((HX + 0.02, -0.22, cz + 0.483), 0.05, 0.008, mat("capW", (0.92, 0.93, 0.94), rough=0.25), seg=40))
+            objs.append(box((HX + 0.02, 0.22, cz + 0.45), (0.06, 0.12, 0.03), alu, bev=0.014))
         # rotule et tige en acier
-        objs.append(cyl((sx * (HX + 0.02), 0, HZ + 0.005), 0.05, 0.04, M["chrome"], seg=32))
+        objs.append(torus((sx * (HX + 0.02), 0, HZ - 0.03), 0.045, 0.012, alu))          # logement de la tige
+        objs.append(cyl((sx * (HX + 0.02), 0, HZ - 0.035), 0.04, 0.02, inner, seg=32))
+        objs.append(cyl((sx * (HX + 0.02), 0, HZ + 0.005), 0.024, 0.08, M["chrome"], seg=32))
         _about_y(objs, (sx * HX, 0, HZ), sx * TILT)
         cyl((sx * HX, 0, HZ + 0.06), 0.028, 0.11, M["chrome"], seg=24)
         cyl((sx * HX, 0, HZ + 0.125), 0.05, 0.03, rub, seg=32)
     # arceau : superellipse (largeur hors tout 168,6 mm, hauteur 187,3 mm), fourche en Y de 40 mm
-    R, C, V, n = HX + 0.02, HZ + 0.12, 1.873 - (HZ + 0.12) - 0.03, 2.6
+    # ellipse continue qui s'évase au-delà des tiges (t de -E à 180 + E degrés), sans partie verticale
+    E = 14
+    sx0 = HX + 0.02
+    R = sx0 / math.cos(math.radians(E))
+    V = (1.873 - 0.03 - (HZ + 0.12)) / (1 + math.sin(math.radians(E)))
+    C = HZ + 0.12 + V * math.sin(math.radians(E))
     def P(t):
-        c, s_ = math.cos(math.radians(t)), math.sin(math.radians(t))
-        return math.copysign(abs(c) ** (2 / n), c) * R, C + abs(s_) ** (2 / n) * V
+        return R * math.cos(math.radians(t)), C + V * math.sin(math.radians(t))
     def off(t):
-        u = min(t, 180 - t)
-        k = max(0.0, min(1.0, (u - 2) / 16))
+        u = min(t + E, 180 + E - t)
+        k = max(0.0, min(1.0, (u - 2) / 18))
         return 0.20 * (k * k * (3 - 2 * k))
     for sg in (-1, 1):
         pts = []
-        for t in range(0, 181, 1):
+        for t in range(-E, 181 + E, 1):
             x, z = P(t)
             pts.append((x, sg * off(t), z))
         tube("rail%d" % sg, pts, 0.032, rub)
     vs, fs = [], []
-    ts = list(range(10, 171, 2))
+    ts = list(range(-E + 12, 181 + E - 12, 2))
     for i, t in enumerate(ts):
         x, z = P(t)
         w = max(0.0, off(t) - 0.01)

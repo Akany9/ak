@@ -50,19 +50,17 @@ bgfx::TextureHandle couche(uint32_t graine, const float base[3], const float var
 }
 }  // namespace
 
-void RenduMonde::init() {
+void RenduMonde::init(const std::string& assets) {
+  persos.init(assets);
   lTerrain_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true).end();
   lPos_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float).end();
   lCouleur_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true).end();
   lEcran_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float).end();
   pTerrain_ = g1shaders::programme("vs_terrain", "fs_terrain"); pInstance_ = g1shaders::programme("vs_instance", "fs_instance");
-  pCouleur_ = g1shaders::programme("vs_couleur", "fs_couleur"); pContour_ = g1shaders::programme("vs_outline", "fs_outline");
+  pCouleur_ = g1shaders::programme("vs_couleur", "fs_couleur");  
   pThermique_ = g1shaders::programme("vs_ecran", "fs_thermal"); pCopie_ = g1shaders::programme("vs_ecran", "fs_copie");
   std::vector<PN> b; boite(b, 1, 1, 1, 0, 0.5f, 0);
   vbBoite_ = bgfx::createVertexBuffer(bgfx::copy(b.data(), uint32_t(b.size() * sizeof(PN))), lPos_);
-  std::vector<PN> s;   // soldat low-poly : jambes, torse, tête, arme
-  boite(s, 0.34f, 0.85f, 0.22f, 0, 0.42f, 0); boite(s, 0.46f, 0.62f, 0.28f, 0, 1.15f, 0); boite(s, 0.22f, 0.24f, 0.24f, 0, 1.6f, 0); boite(s, 0.06f, 0.06f, 0.9f, 0.18f, 1.25f, 0.35f);
-  vbSoldat_ = bgfx::createVertexBuffer(bgfx::copy(s.data(), uint32_t(s.size() * sizeof(PN))), lPos_);
   { std::vector<PN> v; boule(v, 8); vbBoule_ = bgfx::createVertexBuffer(bgfx::copy(v.data(), uint32_t(v.size() * sizeof(PN))), lPos_); v.clear(); anneau(v, 1.2f, 1.6f); vbAnneau_ = bgfx::createVertexBuffer(bgfx::copy(v.data(), uint32_t(v.size() * sizeof(PN))), lPos_); }
   auto U = [](const char* n) { return bgfx::createUniform(n, bgfx::UniformType::Vec4); };
   auto S = [](const char* n) { return bgfx::createUniform(n, bgfx::UniformType::Sampler); };
@@ -79,11 +77,12 @@ void RenduMonde::init() {
 }
 
 void RenduMonde::shutdown() {
+  persos.shutdown();
   for (auto& c : chunks_) if (bgfx::isValid(c.vb)) bgfx::destroy(c.vb);
   for (auto h : {uMonde_, uSoleil_, uCouleurSoleil_, uCiel_, uSol_, uBrouillard_, uOeil_, uParams_, uMode_, uContour_, uThermique_, sChaleur_, sInc_, sCouches_[0], sCouches_[1], sCouches_[2], sCouches_[3], sGBuffer_, sBruit_}) bgfx::destroy(h);
   for (auto t : tCouches_) bgfx::destroy(t);
-  bgfx::destroy(tBruit_); bgfx::destroy(vbBoite_); bgfx::destroy(vbSoldat_); bgfx::destroy(vbBoule_); bgfx::destroy(vbAnneau_);
-  for (auto p : {pTerrain_, pInstance_, pCouleur_, pContour_, pThermique_, pCopie_}) bgfx::destroy(p);
+  bgfx::destroy(tBruit_); bgfx::destroy(vbBoite_); bgfx::destroy(vbBoule_); bgfx::destroy(vbAnneau_);
+  for (auto p : {pTerrain_, pInstance_, pCouleur_, pThermique_, pCopie_}) bgfx::destroy(p);
   if (bgfx::isValid(tChaleur_)) { bgfx::destroy(tChaleur_); bgfx::destroy(tInc_); }
   if (bgfx::isValid(fb_)) bgfx::destroy(fb_);
 }
@@ -212,43 +211,35 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   for (int i = 0; i < nM; ++i) { const float *m = Mu + i * G1_STRIDE_MUR, *s = St + int(m[8]) * G1_STRIDE_STRUCTURE; if (m[3] <= 0) continue; const float r = std::hypot(m[3], m[5]) * 0.5f; if (!culler_.test_aabb({{m[0] - r, m[1] - m[4] / 2, m[2] - r}, {m[0] + r, m[1] + m[4] / 2, m[2] + r}})) continue;
     Inst in; trs(in.m, m[0], m[1] - m[4] / 2, m[2], m[6], 0, m[3], m[4], m[5]); if (o.flir) temperature(in.c, s[12]); else { couleur(in.c, ROLE_COULEUR[std::clamp(int(s[8]), 0, 10)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[std::clamp(int(m[7]), 0, 5)][k] * (int(s[7]) == 1 ? 0.72f : 1.f); } bat.push_back(in); }
   soumettre(VUE_SCENE, pInstance_, bat, vbBoite_, opaque | BGFX_STATE_CULL_CW);
-  // ---- unités : passe normale (écrit stencil = 1), puis contours à travers les murs pour l'escouade et les ennemis repérés
-  std::vector<Inst> sol, contour; const float* U = g1_unites(); const int nU = g1_unites_count(); lisse_.resize(size_t(nU) * 4, 1e30f);
-  const int j = int(S[7]), fj = int(S[16]); const float* F = g1_factions();
+  // ---- personnages : passe normale (écrit stencil = 1), puis contours à travers les murs pour l'escouade et les ennemis repérés
+  const float *U = g1_unites(), *F = g1_factions(); const int nU = g1_unites_count(), j = int(S[7]), fj = int(S[16]); const float eu = o.echelleUnites; persos.debut();
+  const auto place = [&](Perso& p) { p.visible = culler_.test_aabb({{p.e.x - 2.2f * eu, p.e.y - 1, p.e.z - 2.2f * eu}, {p.e.x + 2.2f * eu, p.e.y + 2.2f * eu, p.e.z + 2.2f * eu}}); p.distance = std::hypot(p.e.x - o.eye[0], p.e.y - o.eye[1], p.e.z - o.eye[2]) / eu; };
   for (int i = 0; i < nU; ++i) {
-    const float* u = U + i * G1_STRIDE_UNITE; float* l = &lisse_[size_t(i) * 4];
-    if (std::fabs(l[0] - u[0]) > 20 || std::fabs(l[2] - u[2]) > 20) { l[0] = u[0]; l[1] = u[1]; l[2] = u[2]; l[3] = u[3]; }
-    const float k = 0.3f; l[0] += (u[0] - l[0]) * k; l[1] += (u[1] - l[1]) * k; l[2] += (u[2] - l[2]) * k; l[3] += std::atan2(std::sin(u[3] - l[3]), std::cos(u[3] - l[3])) * k;
-    if (i == j) { joueur[0] = l[0]; joueur[1] = l[1]; joueur[2] = l[2]; joueur[3] = l[3]; }
-    bool mort = u[8] == 4, couvert = u[14] == 1; Inst in;
-    trs(in.m, l[0], l[1] + (mort ? 0.2f : 0), l[2], l[3], mort ? -1.5708f : 0, o.echelleUnites, (couvert && !mort ? 0.68f : 1) * o.echelleUnites, o.echelleUnites);
-    AABB box{{l[0] - 1.5f * o.echelleUnites, l[1] - 1, l[2] - 1.5f * o.echelleUnites}, {l[0] + 1.5f * o.echelleUnites, l[1] + 2 * o.echelleUnites, l[2] + 1.5f * o.echelleUnites}};
-    if (!culler_.test_aabb(box)) continue;
-    int f = int(u[7]); uint32_t c = (f >= 0 && f < g1_factions_count()) ? uint32_t(F[f * G1_STRIDE_FACTION + 22]) : 0x9a9a9a;
-    if (o.flir) temperature(in.c, u[17]); else { couleur(in.c, c, mort ? 0.35f : 1); if (i == j) { in.c[0] = std::min(1.f, in.c[0] + 0.3f); in.c[1] = std::min(1.f, in.c[1] + 0.25f); } }
-    sol.push_back(in);
-    if (o.contours && !mort && i != j && !inc_.empty()) {   // escouade du joueur (bleu) ; ennemi repéré = cellule confirmée par le brouillard d'information (rouge)
-      int ci = int((u[0] + ox + taille_ / 2) / cell_), cj = int((u[2] + oz + taille_ / 2) / cell_); bool repere = ci >= 0 && cj >= 0 && ci < n_ && cj < n_ && inc_[size_t(cj) * n_ + ci] < 0.01f;
-      if (f == fj || repere) { Inst e = in; if (f == fj) couleur(e.c, 0x4aa3ff, 1, 0.75f); else couleur(e.c, 0xff4a3a, 1, 0.75f); contour.push_back(e); }
-    }
+    const float* u = U + i * G1_STRIDE_UNITE; const int f = int(u[7]), id = int(u[15]), etat = int(u[8]); const bool faction = f >= 0 && f < g1_factions_count(); Perso p; const std::vector<int>& M = persos.deFaction(faction ? g1_faction_id(f) : ""); p.modele = M[size_t(id) % M.size()]; p.arme = int(u[9]);
+    p.e.x = u[0]; p.e.y = u[1]; p.e.z = u[2]; p.e.lacet = u[3]; p.e.tangage = u[4]; p.e.pv = u[6]; p.e.mort = etat == 4; p.e.accroupi = u[14] == 1; p.e.vise = etat == 1 || etat == 2 || etat == 5; p.e.recharge = u[18]; p.e.lancer = u[19]; place(p);
+    float c[4]; couleur(c, faction ? uint32_t(F[f * G1_STRIDE_FACTION + 22]) : 0x9a9a9a); std::memcpy(p.teinte, c, sizeof p.teinte); p.chaleur = u[17]; if (p.e.mort) p.clarte = 0.6f;
+    if (o.contours && !p.e.mort && i != j && !inc_.empty()) {   // escouade du joueur (bleu) ; ennemi repéré = cellule confirmée par le brouillard d'information (rouge)
+      const int ci = int((u[0] + ox + taille_ / 2) / cell_), cj = int((u[2] + oz + taille_ / 2) / cell_); const bool repere = ci >= 0 && cj >= 0 && ci < n_ && cj < n_ && inc_[size_t(cj) * n_ + ci] < 0.01f; if (f == fj) p.contour = 0x4aa3ff; else if (repere) p.contour = 0xff4a3a; }
+    const wr::anim::Soldat& s = persos.ajouter(uint32_t(id), p, o.dt, eu); if (i == j) { joueur[0] = s.position().x; joueur[1] = s.position().y; joueur[2] = s.position().z; joueur[3] = s.lacet(); }
   }
+  const float* Ci = g1_civils(); const int nCi = g1_civils_count();
+  for (int i = 0; i < nCi; ++i) { const float* c = Ci + i * G1_STRIDE_CIVIL; Perso p; p.modele = persos.civils()[size_t(i) % persos.civils().size()]; p.e.x = c[0]; p.e.y = c[1]; p.e.z = c[2]; p.e.lacet = c[3]; p.e.arme = false; p.e.mort = c[5] == 4; p.e.peur = c[5] == 3 && c[4] < 0.3f; p.chaleur = c[6]; if (p.e.mort) p.clarte = 0.6f;
+    static const float HABITS[4][3] = {{0.42f, 0.35f, 0.28f}, {0.29f, 0.35f, 0.42f}, {0.48f, 0.42f, 0.35f}, {0.35f, 0.29f, 0.35f}}; std::memcpy(p.teinte, HABITS[i & 3], sizeof p.teinte); place(p); persos.ajouter(0x40000000u + uint32_t(i), p, o.dt, eu); }
+  if (o.vitrine) for (int i = 0; i < 12; ++i) {   // contrôle visuel : chaque modèle, une situation par place ; les rangs qui marchent tournent en rond
+    Perso p; const float a = joueur[3], g = float(i % 6) * 1.3f - 3.2f, d = i < 6 ? 3.f : 6.f, t = o.temps; p.modele = i % persos.nombre(); p.arme = i % std::max(1, g1_armes_count()); p.e.arme = i < 8; const bool marche = i == 1 || i == 2 || i == 7 || i == 9; const float r = marche ? 0.9f + (i == 2 ? 1.2f : 0.f) : 0, w = marche ? (i == 2 ? 2.4f : 1.5f) : 0;
+    p.e.x = joueur[0] + std::sin(a) * d + std::cos(a) * g + std::sin(w * t) * r; p.e.z = joueur[2] + std::cos(a) * d - std::sin(a) * g + std::cos(w * t) * r; p.e.y = hauteur(p.e.x, p.e.z); p.e.lacet = marche ? w * t + 1.5708f : a + 3.14159f; p.e.vise = i == 0 || i == 3 || i == 4 || i == 5; p.e.accroupi = i == 3; p.e.recharge = i == 4 ? 3 - std::fmod(t, 3.f) : 0; p.e.lancer = i == 5 && std::fmod(t, 4.f) < 1.5f ? 1.f : 0.f; p.e.mort = i == 6; p.e.peur = i == 10;
+    p.teinte[1] = p.teinte[2] = 0.2f; place(p); persos.ajouter(0x60000000u + uint32_t(i), p, o.dt, 1); }
+  persos.envoyer(); const auto u1 = [&] { uniformes(o.eye, E, th); float p[4] = {2.5f, 0, 0, 0}; bgfx::setUniform(uContour_, p); };
   const uint32_t stencilEcrit = BGFX_STENCIL_TEST_ALWAYS | BGFX_STENCIL_FUNC_REF(1) | BGFX_STENCIL_FUNC_RMASK(0xff) | BGFX_STENCIL_OP_FAIL_S_KEEP | BGFX_STENCIL_OP_FAIL_Z_KEEP | BGFX_STENCIL_OP_PASS_Z_REPLACE;
-  soumettre(VUE_SCENE, pInstance_, sol, vbSoldat_, opaque, stencilEcrit);
-  if (!o.flir) {
-    float p[4] = {2.5f, 0, 0, 0}; bgfx::setUniform(uContour_, p);
-    const uint32_t stencilContour = BGFX_STENCIL_TEST_NOTEQUAL | BGFX_STENCIL_FUNC_REF(1) | BGFX_STENCIL_FUNC_RMASK(0xff) | BGFX_STENCIL_OP_FAIL_S_KEEP | BGFX_STENCIL_OP_FAIL_Z_KEEP | BGFX_STENCIL_OP_PASS_Z_KEEP;
-    soumettre(VUE_CONTOUR, pContour_, contour, vbSoldat_, BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_GREATER | BGFX_STATE_BLEND_ALPHA, stencilContour);
-  }
+  persos.dessiner(VUE_SCENE, opaque, stencilEcrit, u1);
+  const uint32_t stencilContour = BGFX_STENCIL_TEST_NOTEQUAL | BGFX_STENCIL_FUNC_REF(1) | BGFX_STENCIL_FUNC_RMASK(0xff) | BGFX_STENCIL_OP_FAIL_S_KEEP | BGFX_STENCIL_OP_FAIL_Z_KEEP | BGFX_STENCIL_OP_PASS_Z_KEEP;
+  if (!o.flir) persos.contours(VUE_CONTOUR, BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_GREATER | BGFX_STATE_BLEND_ALPHA, stencilContour, u1);
   // ---- camions
   std::vector<Inst> cam; const float* Cv = g1_convois(); const int nC = g1_convois_count();
   for (int i = 0; i < nC; ++i) {
     const float* c = Cv + i * G1_STRIDE_CONVOI; if (c[7] == 1) continue; Inst in; trs(in.m, c[0], c[1], c[2], c[3], 0, 2.4f, 2.2f, 6.5f);
     int f = int(c[4]); if (o.flir) temperature(in.c, c[7] == 2 ? 1.f : 0.75f); else couleur(in.c, c[7] == 2 ? 0x262220 : uint32_t(F[f * G1_STRIDE_FACTION + 22])); cam.push_back(in);
   }
-  const float* Ci = g1_civils(); const int nCi = g1_civils_count(); static const float CORPS[3][4] = {{0.42f, 0.62f, 0.24f, 0.81f}, {0.24f, 0.26f, 0.24f, 1.49f}, {0.34f, 0.82f, 0.2f, 0}}; static const uint32_t HABITS[4] = {0x6b5a48, 0x4a5a6b, 0x7a6a5a, 0x5a4a5a};   // civils : buste, tête, jambes
-  for (int i = 0; i < nCi; ++i) { const float* c = Ci + i * G1_STRIDE_CIVIL; const float e = o.echelleUnites; if (!culler_.test_aabb({{c[0] - e, c[1] - 1, c[2] - e}, {c[0] + e, c[1] + 2 * e, c[2] + e}})) continue; const bool mort = c[5] == 4;
-    for (int k = 0; k < 3; ++k) { Inst in; if (mort) trs(in.m, c[0] - std::sin(c[3]) * (CORPS[k][3] + CORPS[k][1] / 2 - 0.9f) * e, c[1], c[2] - std::cos(c[3]) * (CORPS[k][3] + CORPS[k][1] / 2 - 0.9f) * e, c[3], 0, CORPS[k][0] * e, CORPS[k][2] * e, CORPS[k][1] * e); else trs(in.m, c[0], c[1] + CORPS[k][3] * e, c[2], c[3], 0, CORPS[k][0] * e, CORPS[k][1] * e, CORPS[k][2] * e);
-      if (o.flir) temperature(in.c, c[6]); else couleur(in.c, k == 0 ? HABITS[i & 3] : k == 1 ? 0xc9a183 : 0x35322e); cam.push_back(in); } }
   soumettre(VUE_SCENE, pInstance_, cam, vbBoite_, opaque | BGFX_STATE_CULL_CW);
   // ---- lignes : routes drapées et traceurs des projectiles
   struct LV { float x, y, z; uint32_t abgr; }; std::vector<LV> L; const float* R = g1_routes(); const int nR = g1_routes_count();

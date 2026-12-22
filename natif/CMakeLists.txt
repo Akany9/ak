@@ -55,13 +55,19 @@ target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
 # ---------------------------------------------------------------- cœur de simulation
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../coeur ${CMAKE_BINARY_DIR}/coeur)
 
+# ---------------------------------------------------------------- personnages articulés (warender)
+set(WR ${CMAKE_CURRENT_SOURCE_DIR}/../warender)
+add_library(wr_personnages STATIC ${WR}/src/wr_anim.cpp ${WR}/src/wr_anim_json.cpp ${WR}/src/wr_buste.cpp ${WR}/src/wr_franchir.cpp ${WR}/src/wr_pose.cpp ${WR}/src/wr_soldats.cpp ${WR}/src/wr_soldats_formes.cpp)
+target_include_directories(wr_personnages PUBLIC ${WR}/include PRIVATE ../coeur/third_party)
+target_compile_definitions(wr_personnages PRIVATE JSON_NOEXCEPTION)
+
 # ---------------------------------------------------------------- shaders → en-têtes embarqués
 set(SHADERS_OUT ${CMAKE_BINARY_DIR}/shaders)
 FetchContent_GetProperties(bgfx SOURCE_DIR BGFX_SRC)   # bgfx_shader.sh (déclaré par bgfx.cmake)
 set(SH_INC INCLUDE_DIRS ${BGFX_SRC}/src)
-bgfx_compile_shaders(TYPE VERTEX SHADERS shaders/vs_terrain.sc shaders/vs_instance.sc shaders/vs_couleur.sc shaders/vs_outline.sc shaders/vs_ecran.sc
+bgfx_compile_shaders(TYPE VERTEX SHADERS shaders/vs_terrain.sc shaders/vs_instance.sc shaders/vs_couleur.sc shaders/vs_ecran.sc shaders/vs_perso.sc shaders/vs_perso_contour.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_VS ${SH_INC} AS_HEADERS)
-bgfx_compile_shaders(TYPE FRAGMENT SHADERS shaders/fs_terrain.sc shaders/fs_instance.sc shaders/fs_couleur.sc shaders/fs_outline.sc shaders/fs_thermal.sc shaders/fs_copie.sc
+bgfx_compile_shaders(TYPE FRAGMENT SHADERS shaders/fs_terrain.sc shaders/fs_instance.sc shaders/fs_couleur.sc shaders/fs_outline.sc shaders/fs_thermal.sc shaders/fs_copie.sc shaders/fs_perso.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_FS ${SH_INC} AS_HEADERS)
 bgfx_compile_shaders(TYPE VERTEX SHADERS shaders/vs_imgui.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying_imgui.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_VI ${SH_INC} AS_HEADERS)
@@ -69,9 +75,14 @@ bgfx_compile_shaders(TYPE FRAGMENT SHADERS shaders/fs_imgui.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying_imgui.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_FI ${SH_INC} AS_HEADERS)
 
 # ---------------------------------------------------------------- application
-add_executable(g1_natif src/main.cpp src/interface.cpp src/rendu_monde.cpp src/imgui_bgfx.cpp ${SH_VS} ${SH_FS} ${SH_VI} ${SH_FI})
+add_executable(g1_natif src/main.cpp src/interface.cpp src/rendu_monde.cpp src/rendu_persos.cpp src/imgui_bgfx.cpp ${SH_VS} ${SH_FS} ${SH_VI} ${SH_FI})
 target_include_directories(g1_natif PRIVATE src ${SHADERS_OUT} ../coeur/third_party)
-target_link_libraries(g1_natif PRIVATE bgfx bx bimg imgui g1_coeur SDL3::SDL3-static)
+target_link_libraries(g1_natif PRIVATE bgfx bx bimg imgui g1_coeur wr_personnages SDL3::SDL3-static)
 if(MINGW)
   target_link_options(g1_natif PRIVATE -static -static-libgcc -static-libstdc++ -mwindows)
 endif()
+
+# ---------------------------------------------------------------- personnages : exports de Warender Studio → modèles du jeu (voir outils/creer_soldats.sh)
+add_executable(g1_cuire_soldats outils/cuire_soldats.cpp)
+target_include_directories(g1_cuire_soldats PRIVATE ../coeur/third_party)
+target_link_libraries(g1_cuire_soldats PRIVATE wr_personnages bimg_encode bimg_decode bimg bx)

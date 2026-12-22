@@ -16,3 +16,14 @@ publiés dans ce dépôt. Pour une diffusion du jeu, il faut l'accord de chaque 
 emplacement, même manifeste).
 
 Le moteur fonctionne sans ce dossier : les rendus retombent sur les volumes low-poly provisoires.
+
+## Soldats et civils
+
+`soldats.json` (versionné) décrit chaque personnage : visage, habits du Studio, teintes, casque, équipement, et quels modèles porte chaque faction.
+`outils/creer_soldats.sh` les fabrique avec Warender Studio dans `personnages/` (**non versionné** : dérivé de données d'EA, de Konami et d'Ubisoft) :
+
+```sh
+outils/creer_soldats.sh <wr_studio> <donnees du Studio> <build natif>/g1_cuire_soldats squelette.glb clips.json anim.bin
+```
+
+`clips.json` et `anim.bin` sortent de `wr_wd2_clips` (voir `warender/LISEZMOI.md`). Compter environ 10 Mo par personnage.

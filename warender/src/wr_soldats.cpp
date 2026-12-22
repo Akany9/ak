@@ -1,0 +1,162 @@
+#include <wr/wr_soldats.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace wr::anim {
+static constexpr float PI = 3.14159265f;
+static float vers(float x, float but, float k) { return x + (but - x) * k; }
+static float angle(float a) { return std::remainder(a, 2 * PI); }
+static Quat lacetQ(float a) { return autour({0, 1, 0}, a); }
+
+// ------------------------------------------------------------------------------------------------ mouvements
+int Mouvements::trouver(const std::string& n) const { for (size_t i = 0; i < clips.size(); ++i) if (clips[i].nom == n) return int(i); return -1; }
+void Mouvements::lire(int clip, float image, bool boucle, PoseOs& p, Position* racine) const {
+  const Mouvement& c = clips[size_t(clip)]; const float n = float(c.images - 1); if (!std::isfinite(image)) image = 0;
+  if (boucle && n > 0) { image = std::fmod(image, n); if (image < 0) image += n; } else image = std::clamp(image, 0.f, n);
+  const int a = std::min(int(image), c.images - 1), b = std::min(a + 1, c.images - 1); const float w = image - float(a);
+  const auto cle = [&](int k, PoseOs& o, Position& r) { const int16_t* v = c.d.data() + size_t(k) * MOTS_MOUVEMENT;
+    for (size_t j = 0; j < NB_OS; ++j, v += 4) o.q[j] = normer({float(v[0]), float(v[1]), float(v[2]), float(v[3])});
+    o.bassin = {v[0] * 1e-3f, v[1] * 1e-3f, v[2] * 1e-3f}; r = {v[3] * 1e-3f, v[4] * 1e-3f, v[5] * 1e-3f}; };
+  PoseOs x, y; Position u, v; cle(a, x, u); cle(b, y, v); p = melanger(x, y, w);
+  if (racine) *racine = {vers(u.x, v.x, w), vers(u.z, v.z, w), vers(u.cap, v.cap, w)};
+}
+void mesurerCycles(const Armature& a, Mouvement& m) {   // première harmonique la plus forte de l'écart entre les chevilles, vers l'avant
+  Mouvements t; t.a = a; t.clips.push_back(m); const int n = m.images - 1; if (n < 2) return; std::vector<float> s;
+  for (int i = 0; i < n; ++i) { PoseOs p; t.lire(0, float(i), false, p); const Monde w = deployer(a, p); s.push_back(w.p[PIED_G].z - w.p[PIED_D].z); }
+  float mieux = 0;
+  for (int c = 1; c <= 12; ++c) { float re = 0, im = 0; for (int i = 0; i < n; ++i) { const float o = 2 * PI * float(c * i) / float(n); re += s[size_t(i)] * std::cos(o); im += s[size_t(i)] * std::sin(o); }
+    const float f = std::hypot(re, im); if (f > mieux * 1.05f) { mieux = f; m.cycles = c; m.phase = std::atan2(im, re) / (2 * PI); } }   // pied gauche le plus en avant à cette phase
+}
+
+// ------------------------------------------------------------------------------------------------ fichiers : en-tête, puis données brutes petit-boutistes
+namespace {
+struct Ecrit { std::vector<uint8_t> o; template <class T> void val(const T& v) { const auto* p = reinterpret_cast<const uint8_t*>(&v); o.insert(o.end(), p, p + sizeof v); }
+  template <class T> void tab(const std::vector<T>& v) { val(uint32_t(v.size())); const auto* p = reinterpret_cast<const uint8_t*>(v.data()); o.insert(o.end(), p, p + v.size() * sizeof(T)); }
+  void nom(const std::string& s) { tab(std::vector<char>(s.begin(), s.end())); } };
+struct Lit { const std::vector<uint8_t>& o; size_t p = 0; bool ok = true;
+  template <class T> void val(T& v) { if (o.size() - p < sizeof v) { ok = false; return; } std::memcpy(&v, o.data() + p, sizeof v); p += sizeof v; }
+  template <class T> void tab(std::vector<T>& v) { uint32_t n = 0; val(n); if (!ok || (o.size() - p) / sizeof(T) < n) { ok = false; return; } v.resize(n); if (n) std::memcpy(v.data(), o.data() + p, n * sizeof(T)); p += n * sizeof(T); }
+  void nom(std::string& s) { std::vector<char> v; tab(v); s.assign(v.begin(), v.end()); } };
+bool armatureValide(const Armature& a) { for (size_t i = 0; i < NB_OS; ++i) if (i ? a.parent[i] < 0 || a.parent[i] >= int(i) : a.parent[0] != -1) return false; return true; }
+}  // namespace
+std::vector<uint8_t> ecrireMouvements(const Mouvements& m) {
+  Ecrit e; e.val(uint32_t(0x564d5257)); e.val(uint32_t(1)); e.val(m.a); e.val(m.tenue); e.val(uint32_t(m.clips.size()));
+  for (const Mouvement& c : m.clips) { e.nom(c.nom); e.val(c.images); e.val(c.fps); e.val(c.vitesse); e.val(c.cycles); e.val(c.phase); e.tab(c.d); } return e.o;
+}
+bool lireMouvements(Mouvements& m, const std::vector<uint8_t>& o, std::string& err) {
+  Lit l{o}; uint32_t magie = 0, ver = 0, n = 0; l.val(magie); l.val(ver); Mouvements r; l.val(r.a); l.val(r.tenue); l.val(n);
+  if (!l.ok || magie != 0x564d5257 || ver != 1 || !armatureValide(r.a)) { err = "mouvements : « WRMV » version 1 attendu"; return false; }
+  for (uint32_t i = 0; i < n && l.ok; ++i) { Mouvement c; l.nom(c.nom); l.val(c.images); l.val(c.fps); l.val(c.vitesse); l.val(c.cycles); l.val(c.phase); l.tab(c.d);
+    if (!l.ok || c.images < 1 || c.cycles < 1 || !(c.fps > 0) || c.d.size() != size_t(c.images) * MOTS_MOUVEMENT) { err = "mouvements : clip « " + c.nom + " » illisible"; return false; } r.clips.push_back(std::move(c)); }
+  if (!l.ok) { err = "mouvements : fichier tronqué"; return false; }
+  for (const char* k : {"wd2_repos_combat", "wd2_repos_calme", "wd2_marche_fusil", "wd2_trot_tactique", "wd2_course_combat", "wd2_visee_tangage", "wd2_visee_accroupi_tangage", "wd2_recharge_fusil", "wd2_grenade_debout", "wd2_touche_torse",
+                        "wd2_mort_avant_1", "wd2_mort_abri", "wd2_civil_repos", "wd2_civil_marche", "wd2_civil_fuite", "wd2_civil_accroupi"}) if (r.trouver(k) < 0) { err = std::string("mouvements : clip absent : ") + k; return false; }
+  m = std::move(r); return true;
+}
+std::vector<uint8_t> ecrireModele(const Modele& m) {
+  Ecrit e; e.val(uint32_t(0x4d505257)); e.val(uint32_t(1)); e.nom(m.nom); e.val(m.a); e.val(m.repos); e.val(m.echelle); e.val(m.cheville); e.val(m.chevilleRef);
+  for (const Maillage& l : m.lod) { e.tab(l.s); e.tab(l.i); } e.val(m.taille); e.tab(m.couleur); e.tab(m.normale); return e.o;
+}
+bool lireModele(Modele& m, const std::vector<uint8_t>& o, std::string& err) {
+  Lit l{o}; uint32_t magie = 0, ver = 0; Modele r; l.val(magie); l.val(ver); if (!l.ok || magie != 0x4d505257 || ver != 1) { err = "personnage : « WRPM » version 1 attendu"; return false; }
+  l.nom(r.nom); l.val(r.a); l.val(r.repos); l.val(r.echelle); l.val(r.cheville); l.val(r.chevilleRef); for (Maillage& x : r.lod) { l.tab(x.s); l.tab(x.i); } l.val(r.taille); l.tab(r.couleur); l.tab(r.normale);
+  bool bon = l.ok && armatureValide(r.a) && r.taille >= 0 && r.taille <= 8192;
+  if (bon) for (const Maillage& x : r.lod) { bon = bon && !x.s.empty() && x.i.size() % 3 == 0; for (uint32_t i : x.i) bon = bon && i < x.s.size(); for (const SommetPerso& s : x.s) for (uint8_t b : s.os) bon = bon && b < NB_MATRICES; }
+  if (!bon) { err = "personnage : fichier illisible"; return false; } m = std::move(r); return true;
+}
+
+// ------------------------------------------------------------------------------------------------ animation
+void Soldat::vivant(float dt, const EntreeSoldat& e, const Mouvements& M, const Reglages& r, PoseOs& p) {
+  const auto clip = [&](const char* n) { return M.trouver(n); }; const float v = std::hypot(vitesse_.x, vitesse_.z);
+  // direction de la marche par rapport au cap : on marche en arrière au-delà de 100°, avec une marge pour ne pas osciller
+  if (v > 0.25f) { const float a = angle(std::atan2(vitesse_.x, vitesse_.z) - lacet_); if (std::fabs(a) > (recule_ ? 1.4f : 1.9f)) recule_ = true; else recule_ = false; jambes_ += angle((recule_ ? angle(a + PI) : a) - jambes_) * std::min(1.f, dt * r.reponse); }
+  else jambes_ = vers(jambes_, 0, std::min(1.f, dt * r.reponse));
+  jambes_ = std::clamp(jambes_, -r.torsionMax * 1.3f, r.torsionMax * 1.3f);
+  // allures : repos, marche, trot, course ; sous la marche, le mélange avec le repos raccourcit le pas
+  struct Allure { int c; float v; }; const Allure A[3] = {{clip(e.arme ? "wd2_marche_fusil" : "wd2_civil_marche"), 0}, {clip(e.arme ? "wd2_trot_tactique" : "wd2_civil_marche"), 0}, {clip(e.arme ? "wd2_course_combat" : "wd2_civil_fuite"), 0}};
+  const float pietine = v < 0.25f ? std::min(0.45f, std::max(0.f, std::fabs(virage_) - 0.5f) * 0.4f) : 0;   // tourne sur place : petits pas
+  const float vm = std::max(v, pietine); float cadence = 0; PoseOs x, y; const float repos = temps_ * 30;
+  M.lire(clip(e.arme ? "wd2_repos_calme" : "wd2_civil_repos"), repos + float(graine_ % 300), true, p);
+  if (e.arme && vise_ > 0) { M.lire(clip("wd2_repos_combat"), repos + float(graine_ % 300), true, x); p = melanger(p, x, vise_); }
+  const auto allure = [&](int k, PoseOs& o) { const Mouvement& c = M.clips[size_t(A[k].c)]; M.lire(A[k].c, float(c.images - 1) * (phase_ + c.phase) / float(c.cycles), true, o); };
+  const auto rythme = [&](int k) { const Mouvement& c = M.clips[size_t(A[k].c)]; return float(c.cycles) * c.fps / float(std::max(1, c.images - 1)); };   // foulées par seconde
+  const auto vit = [&](int k) { return std::max(0.5f, M.clips[size_t(A[k].c)].vitesse); };
+  if (vm > 0.05f) {
+    if (vm <= vit(0)) { allure(0, x); p = melanger(p, x, vm / vit(0)); cadence = rythme(0); }
+    else { int k = vm > vit(1) && A[1].c != A[0].c ? 1 : 0; const int s = A[k + 1].c == A[k].c ? k + 2 : k + 1; const float w = std::clamp((vm - vit(k)) / std::max(0.1f, vit(s) - vit(k)), 0.f, 1.f);
+      allure(k, x); allure(s, y); p = melanger(x, y, w); cadence = vers(rythme(k), rythme(s), w) * std::max(1.f, vm / vit(s)); }
+  }
+  phase_ = std::fmod(phase_ + (recule_ ? -1.f : 1.f) * cadence * dt + 27720.f, 27720.f);   // 27720 : multiple de 1 à 12, la phase reboucle sans saut
+  if (!e.arme) { if (accroupi_ > 0) { M.lire(clip("wd2_civil_accroupi"), 60 + std::fmod(repos, 300.f), false, x); p = melanger(p, x, accroupi_); } }
+  const float marche = std::min(1.f, vm / 1.2f);
+  if (e.arme && accroupi_ > 0) {   // à l'arrêt : la pose accroupie du clip ; en marche : bassin baissé, pieds tenus par l'IK
+    M.lire(clip("wd2_visee_accroupi_tangage"), 90, false, x); const Monde w = deployer(M.a, p); PoseOs bas = p; bas.bassin.y -= r.abaisse;
+    ikDeuxOs(M.a, bas, CUISSE_G, TIBIA_G, PIED_G, w.p[PIED_G]); ikDeuxOs(M.a, bas, CUISSE_D, TIBIA_D, PIED_D, w.p[PIED_D]); p = melanger(p, melanger(x, bas, marche), accroupi_); }
+  // calque du haut du corps : le ventre porte tout, on garde son orientation dans le repère du personnage
+  const auto calque = [&](const PoseOs& s, float poids, Quat plus) { if (poids <= 0) return; PoseOs h = p; h.q[VENTRE] = inverse(p.q[BASSIN_]) * plus * s.q[BASSIN_] * s.q[VENTRE]; for (int i = POITRINE; i < NB_OS; ++i) h.q[size_t(i)] = s.q[size_t(i)]; p = melanger(p, h, poids); };
+  if (e.arme) { M.lire(clip("wd2_repos_combat"), repos + float(graine_ % 300), true, x); calque(x, vise_, autour({1, 0, 0}, -std::clamp(e.tangage, -0.9f, 0.9f))); }
+  if (gesteClip_ >= 0) { M.lire(gesteClip_, gesteT_, false, x); calque(x, geste_, Quat{}); }
+  if (choc_ < 1) { M.lire(clip("wd2_touche_torse"), choc_ * 24, false, x); calque(x, 0.6f * std::sin(PI * choc_), Quat{}); }
+  // jambes dans le sens de la marche, buste vers le cap
+  if (std::fabs(jambes_) > 1e-3f) { const Quat t = lacetQ(jambes_ * 0.7f), buste = p.q[BASSIN_] * p.q[VENTRE], hanches = t * p.q[BASSIN_]; p.q[HANCHE] = inverse(hanches) * lacetQ(jambes_ * 0.3f) * hanches * p.q[HANCHE];
+    p.q[BASSIN_] = hanches; p.q[VENTRE] = inverse(hanches) * buste; }
+}
+
+void Soldat::procedural(float dt, const EntreeSoldat& e, const Modele& m, const Reglages& r, PoseOs& p) {   // allure DÉCLARÉE : pendules et IK
+  const float v = std::hypot(vitesse_.x, vitesse_.z), w = std::min(1.f, v / 1.4f), amp = std::min(0.42f, 0.24f + 0.09f * v) * w; phase_ = std::fmod(phase_ + dt * v / std::max(0.1f, 4 * amp), 1.f);   // le pied posé recule à la vitesse du corps
+  if (v > 0.25f) { const float a = angle(std::atan2(vitesse_.x, vitesse_.z) - lacet_); recule_ = std::fabs(a) > (recule_ ? 1.4f : 1.9f); jambes_ += angle((recule_ ? angle(a + PI) : a) - jambes_) * std::min(1.f, dt * r.reponse); } else jambes_ = vers(jambes_, 0, std::min(1.f, dt * r.reponse));
+  const Monde& R = m.repos; const float H = R.p[BASSIN_].y, bas = 0.38f * accroupi_; p = PoseOs{}; p.bassin = {0, H - bas - 0.03f * w, 0};
+  p.q[BASSIN_] = lacetQ(std::clamp(jambes_, -r.torsionMax, r.torsionMax)); p.q[VENTRE] = inverse(p.q[BASSIN_]) * autour({1, 0, 0}, 0.05f + 0.12f * std::min(1.f, v / 5) + 0.25f * accroupi_ - (e.arme ? vise_ * std::clamp(e.tangage, -0.8f, 0.8f) : 0));
+  for (int g = 0; g < 2; ++g) { const float f = 2 * PI * (phase_ * (recule_ ? -1.f : 1.f) + 0.5f * float(g)), c = g ? -1.f : 1.f; const Point but = tourner(p.q[BASSIN_], {R.p[g ? PIED_D : PIED_G].x + 0.03f * c * accroupi_, 0, std::cos(f) * amp + accroupi_ * (1 - w) * (g ? -0.18f : 0.2f)});
+    const Quat ouvre = autour({1, 0, 0}, -0.35f - accroupi_), ferme = autour({1, 0, 0}, 0.7f + accroupi_ * 1.6f); p.q[g ? CUISSE_D : CUISSE_G] = ouvre; p.q[g ? TIBIA_D : TIBIA_G] = ferme; p.q[g ? PIED_D : PIED_G] = inverse(ouvre * ferme);
+    ikDeuxOs(m.a, p, g ? CUISSE_D : CUISSE_G, g ? TIBIA_D : TIBIA_G, g ? PIED_D : PIED_G, {but.x, R.p[PIED_G].y + 0.16f * w * std::max(0.f, -std::sin(f)), but.z}); }
+  const auto bras = [&](bool d, Point but, Quat main) { const int a = d ? BRAS_D_ : BRAS_G_; p.q[size_t(a)] = autour({0, 0, 1}, d ? -0.25f : 0.25f); p.q[size_t(a + 1)] = autour({1, 0, 0}, -0.6f); ikDeuxOs(m.a, p, a, a + 1, a + 2, but); const Monde q = deployer(m.a, p); p.q[size_t(a + 2)] = inverse(q.q[size_t(a + 1)]) * main; };
+  const Monde q = deployer(m.a, p); const Point t = q.p[POITRINE]; const Quat T = q.q[POITRINE];
+  if (e.arme && !e.mort) { const Quat arme = slerp(T * autour({0, 1, 0}, 0.9f) * autour({1, 0, 0}, 0.5f), T, vise_); const Point pd = t + tourner(T, Point{-0.13f, vers(-0.02f, 0.14f, vise_), 0.2f}); bras(true, pd, arme); if (main_ > 0.5f) bras(false, pd + tourner(arme, Point{0.05f, -0.02f, 0.36f}), arme); }
+  else for (int d = 0; d < 2; ++d) { const float s = std::cos(2 * PI * (phase_ + 0.5f * float(1 - d))) * 0.3f * w; bras(d == 1, q.p[d ? BRAS_D_ : BRAS_G_] + tourner(T, Point{d ? -0.09f : 0.09f, -0.52f, 0.04f + s}), T); }
+}
+
+void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float echelle, float* o, const Reglages& r) {
+  dt = dt > 0 ? std::min(dt, 0.1f) : 0; const float k = 1 - std::exp(-dt * r.lissage), pres = 1 - std::exp(-dt * r.reponse);
+  bool dejaMort = false;   // vu mort dès la première fois : au sol, sans rejouer la chute
+  if (!vu_ || std::fabs(e.x - ou_.x) > 20 || std::fabs(e.z - ou_.z) > 20) { ou_ = {e.x, e.y, e.z}; lacet_ = e.lacet; vitesse_ = {}; pv_ = e.pv; dejaMort = !vu_ && e.mort; vu_ = true; }
+  const Point avant = ou_; const float l0 = lacet_; ou_ = {vers(ou_.x, e.x, k), vers(ou_.y, e.y, k), vers(ou_.z, e.z, k)}; lacet_ = angle(lacet_ + angle(e.lacet - lacet_) * k);
+  if (dt > 1e-4f) { const float kv = 1 - std::exp(-dt * 10); vitesse_ = vitesse_ + (Point{(ou_.x - avant.x) / dt, 0, (ou_.z - avant.z) / dt} - vitesse_) * kv; virage_ = vers(virage_, angle(lacet_ - l0) / dt, kv); }
+  temps_ = std::fmod(temps_ + dt, 3600.f); const float v = std::hypot(vitesse_.x, vitesse_.z);
+  vise_ = vers(vise_, e.vise && !e.mort && v < 4.8f ? 1.f : 0.f, pres); accroupi_ = vers(accroupi_, (e.accroupi || e.peur) && !e.mort ? 1.f : 0.f, pres); if (vise_ < 1e-3f) vise_ = 0; if (accroupi_ < 1e-3f) accroupi_ = 0;
+  if (e.pv < pv_ - 0.5f && !e.mort) choc_ = 0; pv_ = e.pv; if (choc_ < 1) choc_ += dt / 0.45f;
+  PoseOs p; Position racine;
+  if (e.mort && mort_ < 0) { mort_ = dejaMort ? 1e3f : 0.f; if (M) { static const char* const MORTS[] = {"wd2_mort_avant_1", "wd2_mort_avant_2", "wd2_mort_arriere_1", "wd2_mort_tete", "wd2_mort_tete_2"};
+      mortClip_ = M->trouver(accroupi_ > 0.5f && e.arme ? "wd2_mort_abri" : MORTS[graine_ % 5]); if (mortClip_ < 0) mortClip_ = M->trouver("wd2_mort_avant_1"); } }
+  if (!e.mort) { mort_ = -1; mortClip_ = -1; } else mort_ += dt;
+  // rechargement et grenade : gestes du haut du corps, main gauche libérée
+  const bool recharge = e.recharge > 0 && !e.mort, lance = e.lancer > 0 && !e.mort; if (recharge) rechargeMax_ = std::max(rechargeMax_, e.recharge); else rechargeMax_ = 0;
+  if (M && (recharge || lance)) { const int c = M->trouver(lance ? "wd2_grenade_debout" : "wd2_recharge_fusil"); if (c != gesteClip_) { gesteClip_ = c; gesteT_ = 0; }
+    gesteT_ = lance ? gesteT_ + dt * 30 : float(M->clips[size_t(c)].images - 1) * (1 - e.recharge / rechargeMax_); }
+  else if (gesteClip_ >= 0) gesteT_ += dt * 30;
+  geste_ = vers(geste_, recharge || lance ? 1.f : 0.f, 1 - std::exp(-dt * 12)); if (geste_ < 0.02f && !recharge && !lance) { geste_ = 0; gesteClip_ = -1; }
+  main_ = vers(main_, recharge || lance || e.mort || !e.arme ? 0.f : 1.f, 1 - std::exp(-dt * 12));
+
+  if (M) {
+    if (mortClip_ >= 0) { const Mouvement& c = M->clips[size_t(mortClip_)]; M->lire(mortClip_, mort_ * c.fps, false, p, &racine); if (mort_ < 0.15f) p = melanger(derniere_, p, mort_ / 0.15f); }
+    else { vivant(dt, e, *M, r, p); derniere_ = p; }
+    // bassin : même hauteur relative des cuisses que dans le clip, à la taille de ce corps
+    const Monde w = deployer(M->a, p); const Point c = (w.p[CUISSE_G] + w.p[CUISSE_D]) * 0.5f; PoseOs z = p; z.bassin = {}; const Monde u = deployer(m.a, z); const Point d = (u.p[CUISSE_G] + u.p[CUISSE_D]) * 0.5f;
+    p.bassin = Point{c.x * m.echelle, m.cheville + m.echelle * (c.y - m.chevilleRef), c.z * m.echelle} - d;
+  } else { procedural(dt, e, m, r, p);
+    if (e.mort) { const float t = std::min(1.f, mort_ / 0.7f), s = t * t; const Quat q = autour({1, 0, 0}, (graine_ & 1 ? 1.45f : -1.45f) * s); p.q[BASSIN_] = q * p.q[BASSIN_]; p.bassin = tourner(q, p.bassin); p.bassin.y = std::max(p.bassin.y, 0.14f); } }
+
+  // arme dans la main droite, main gauche sur le fût
+  Monde w = deployer(m.a, p); Quat qa; Point pa; const auto arme = [&] { if (M) { qa = w.q[MAIN_D] * M->tenue.q; pa = w.p[MAIN_D] + tourner(w.q[MAIN_D], M->tenue.p); } else { qa = w.q[MAIN_D]; pa = w.p[MAIN_D] + tourner(qa, {0, -0.02f, 0.07f}); } }; arme();
+  if (M && e.arme && main_ > 0.02f) { PoseOs t = p; const Quat main = w.q[MAIN_G]; ikDeuxOs(m.a, t, BRAS_G_, AVANT_BRAS_G, MAIN_G, pa + tourner(qa, M->tenue.mainGauche)); (void)main; p = melanger(p, t, main_); w = deployer(m.a, p); arme(); }
+  monde_ = w;
+  // T(ou) · Ry(lacet) · échelle · T(racine) · os · inverse(repos)
+  const Quat Y = lacetQ(lacet_), Z = lacetQ(racine.cap); const Point dec{racine.x * m.echelle, 0, racine.z * m.echelle};
+  const auto ecrire = [&](Quat q, Point t, Point origine) { q = Y * q; t = tourner(Y, t); const Point X = tourner(q, {1, 0, 0}), U = tourner(q, {0, 1, 0}), V = tourner(q, {0, 0, 1}), O = Point{X.x, X.y, X.z} * -origine.x + U * -origine.y + V * -origine.z + t;
+    const float R[3][4] = {{X.x, U.x, V.x, O.x}, {X.y, U.y, V.y, O.y}, {X.z, U.z, V.z, O.z}}; const float P[3] = {ou_.x, ou_.y, ou_.z}; for (int a = 0; a < 3; ++a) { for (int b = 0; b < 4; ++b) *o++ = R[a][b] * echelle; o[-1] += P[a]; } };
+  for (size_t b = 0; b < NB_OS; ++b) ecrire(Z * w.q[b] * inverse(m.repos.q[b]), dec + tourner(Z, w.p[b]), m.repos.p[b]);
+  ecrire(Z * qa, dec + tourner(Z, pa), {});
+}
+}  // namespace wr::anim

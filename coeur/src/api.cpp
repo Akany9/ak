@@ -105,7 +105,7 @@ const float* g1_unites(void) {
   for (size_t i = 0; i < U.size(); ++i) {
     const Unite& u = U[i]; float* o = &b_unites[i * G1_STRIDE_UNITE];
     o[0] = float(u.x - g_m->origineX); o[1] = float(u.y); o[2] = float(u.z - g_m->origineZ); o[3] = u.lacet; o[4] = u.tangage; o[5] = std::sqrt(u.vx * u.vx + u.vz * u.vz);
-    o[6] = u.pv; o[7] = float(u.faction); o[8] = float(u.etat); o[9] = float(u.arme); o[10] = float(u.munitions); o[11] = u.jambe; o[12] = u.bras; o[13] = u.humain; o[14] = u.couvert; o[15] = float(u.id); o[16] = u.macro; o[17] = u.chaleur;
+    o[6] = u.pv; o[7] = float(u.faction); o[8] = float(u.etat); o[9] = float(u.arme); o[10] = float(u.munitions); o[11] = u.jambe; o[12] = u.bras; o[13] = u.humain; o[14] = u.couvert; o[15] = float(u.id); o[16] = u.macro; o[17] = u.chaleur; o[18] = u.recharge; o[19] = std::max(0.f, u.lancer);
   }
   return b_unites.data();
 }
@@ -148,6 +148,8 @@ const float* g1_factions(void) {
   return b_fac.data();
 }
 const char* g1_faction_nom(int i) { return pret() && i >= 0 && i < int(g_m->factions.size()) ? g_m->factions[i].c.nom.c_str() : ""; }
+int g1_armes_count(void) { return pret() ? int(g_m->D.armes.size()) : 0; }
+const char* g1_arme_id(int i) { return pret() && i >= 0 && i < int(g_m->D.armes.size()) ? g_m->D.armes[size_t(i)].id.c_str() : ""; }
 const char* g1_faction_id(int i) { return pret() && i >= 0 && i < int(g_m->factions.size()) ? g_m->factions[i].c.id.c_str() : ""; }
 const float* g1_relations(void) {
   if (!pret()) return nullptr; size_t N = g_m->factions.size(); b_rel.resize(N * N * 2);

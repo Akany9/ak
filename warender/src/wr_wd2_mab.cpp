@@ -74,7 +74,7 @@ bool lireMab(Octets b, Mab& sortie, std::string& err) {
     if (r == 3) { uint16_t a[3]; if (!lis(section(5), 6 * nc++, a)) return rate("rotations constantes"); m.os[i].q = {quat15(a)}; } else { for (const auto& q : vr[na]) m.os[i].q.push_back(quat(q)); ++na; }
     if (t == 3) { int16_t a[3]; if (!lis(section(6), 6 * vc++, a)) return rate("translations constantes"); m.os[i].t = {Point{float(a[0]), float(a[1]), float(a[2])} * (1 / 32767.f)}; }
     else if (t == 1) { for (const auto& p : vt[va]) m.os[i].t.push_back({p[0], p[1], p[2]}); ++va; } }
-  sortie = std::move(m); return true;
+  redresser(m); sortie = std::move(m); return true;
 }
 
 // Bloc des nœuds : nombre, puis par nœud 100 (u32), décalage, échelle, quaternion, parent (u16, 0xffff : racine), rang (u16), CRC32 du nom, longueur, nom. Le début
@@ -89,6 +89,11 @@ bool lireSquelette(Octets b, std::vector<Noeud>& sortie, std::string& err) {
       s.push_back(std::move(x)); i += 56 + ((e[1] + 3) & ~3u); }
     if (s.size() == n) { sortie = std::move(s); return true; } }
   err = ".xbg : squelette introuvable"; return false;
+}
+
+void redresser(Mab& m) {
+  if (m.racineQ.empty() || tourner(m.racineQ[0], {0, 0, 1}).z < 0.7f) return;
+  const Quat r = {-0.70710678f, 0, 0, 0.70710678f}; for (Quat& q : m.racineQ) q = r * q; for (Point& p : m.racine) p = tourner(r, p);
 }
 
 PoseMab evaluer(const std::vector<Noeud>& s, const Mab& m, float image) {

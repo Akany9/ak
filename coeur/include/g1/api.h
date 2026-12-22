@@ -14,7 +14,7 @@ extern "C" {
 #define G1_API __attribute__((visibility("default")))
 #endif
 
-#define G1_STRIDE_UNITE 18      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) */
+#define G1_STRIDE_UNITE 20      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé) */
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
 #define G1_STRIDE_MUR 9         /* x y z (centre) l h p lacet materiau structure : murs des rez-de-chaussée ouverts */
 #define G1_STRIDE_PROJECTILE 7  /* x y z vx vy vz explosif (2 : grenade) */
@@ -78,6 +78,7 @@ G1_API int g1_routes_count(void);      G1_API const float* g1_routes(void);
 G1_API int g1_factions_count(void);    G1_API const float* g1_factions(void);
 G1_API const char* g1_faction_nom(int i);
 G1_API const char* g1_faction_id(int i);
+G1_API int g1_armes_count(void); G1_API const char* g1_arme_id(int i);
 G1_API const float* g1_relations(void);        /* nf × nf : relation (−100..100) ; puis nf × nf : guerre (0/1) */
 G1_API const float* g1_strates(int faction);   /* 12 × 3 : population, satisfaction, radicalisation */
 G1_API const float* g1_decrets(int faction);   /* NB_DECRETS (0/1) puis budget[5] */

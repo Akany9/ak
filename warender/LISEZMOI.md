@@ -276,3 +276,12 @@ Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.
 ## Valeurs déclarées
 
 `data/wr_declares.json`, relu à chaud par `chargerDeclares`, `chargerReglagesBuste`, `chargerReglagesPied` et `chargerPoids`. Les poids de l'IA n'ont pas été réglés en jeu.
+
+## Personnages affichés (`wr_soldats`)
+
+`Soldat::pas` lit position, cap, visée, état et rend 21 matrices (20 os et l'arme) ; rien ne revient à la simulation.
+- Allures mélangées selon la vitesse, foulées en phase (nombre de foulées et pied d'appui MESURÉS sur les chevilles), recul en lecture inverse, hanches tournées vers la marche et buste vers la cible.
+- Par-dessus : visée avec tangage, position accroupie, rechargement, grenade, impact, morts avec déplacement ; main gauche ramenée sur l'arme par IK.
+- Test `wr_soldats_test [assets/personnages]` : glisse du pied d'appui, hauteur des chevilles, continuité des mains, formats abîmés. Sans argument, le mannequin seul.
+- MESURÉ : `wd2_recharge_fusil` et `wd2_recharge_abri_d` ont la scène entière avec le haut en +z (les autres : +y) ; `redresser` les remet debout à la lecture.
+- Pas encore repris de `Animateur` : verrou des pieds au sol et adaptation à la pente.

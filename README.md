@@ -59,7 +59,7 @@ Escouades : `Tab` choisir, `1` tenir, `2` avancer, `3` / `4` déborder par la ga
 ## Modules Warender (`warender/`)
 
 `wr_anim` (clips unifiés PES / MGS2 / Watch Dogs 2, graphe à trois couches) et `wr_ai` (scores d'utilité d'escouade) : modules C++20
-autonomes, à copier dans le dépôt du moteur Warender. `wr_combat`, l'IA de combat, est branchée sur le cœur ; les animations ne le sont pas. Voir `warender/LISEZMOI.md`.
+autonomes, à copier dans le dépôt du moteur Warender. `wr_combat`, l'IA de combat, est branchée sur le cœur ; `wr_soldats` anime les personnages du rendu natif. Voir `warender/LISEZMOI.md`.
 
 ## Assets 3D (Cities: Skylines → glTF)
 
@@ -113,11 +113,11 @@ relations, quartiers, structures, routes, escouades, joueur, chronologie.
 | Chantier 3 : FSM narrative scriptée en Lua (sol2) | `script.cpp`, `data/scripts/*.lua` | fait : module `r88` (`spawn_squad`, `set_weather`, `set_state`…), hooks `on_scenario_init` / `on_hour` / `on_event` ; erreurs Lua rattrapées |
 | Chantier 4 : physique / navigation | `physique.hpp` | `IPhysicsWorld` + adaptateurs **r88** (défaut), **Jolt** (testé : 395 / 400 rayons identiques à 5 cm près, terrain compris), **Havok** (squelette non compilé : SDK propriétaire absent). Navigation : graphe de zones + A* ; **Recast/Detour pas encore intégré** |
 | Rendu bgfx, shaderc | `natif/` | fait (OpenGL vérifié ; Vulkan / D3D / Metal compilés selon la plate-forme) |
-| Contour d'escouade à travers les murs (stencil + extrusion) | `vs_outline.sc` | fait : escouade en bleu, ennemis repérés (brouillard d'information) en rouge |
+| Contour d'escouade à travers les murs (stencil + extrusion) | `vs_perso_contour.sc` | fait : escouade en bleu, ennemis repérés (brouillard d'information) en rouge |
 | Vision thermique FLIR (Ironbow, bruit capteur, vignettage) | `fs_thermal.sc` | fait : signatures thermiques simulées par le cœur (tir, cadavres qui refroidissent, incendies, moteurs) |
 | Briques Lean : SceneGraph à poignées générationnelles, frustum culling Gribb-Hartmann, AppState, Lua | `natif/src/scene`, `render`, `sim` | fait |
 | Terrain : heightfield, pinceau smoothstep, splatmap RGBA8 4 couches, chunks à mise à jour dynamique | `territoire.cpp`, `fs_terrain.sc` | fait (couches procédurales, pas encore de textures d'artiste) |
-| Animation squelettique maison (blendspaces, Two-Bone IK, aim offset) / MotionBricks | — | **pas encore** : aucun modèle riggé dans le projet |
+| Animation squelettique maison (mélange d'allures, IK à deux os, visée, gestes, morts) | `warender/src/wr_soldats.cpp`, `rendu_persos.cpp`, `vs_perso.sc` | fait : soldats et civils de Warender Studio, clips Watch Dogs 2, peau par instances, 3 niveaux de détail ; sans les fichiers locaux, un mannequin articulé (`outils/creer_soldats.sh`) |
 | Hot-reload des shaders, modèles Blender (.glb) | — | pas encore |
 
 **Écarts assumés** : le document de conception vise Unity/C#/Havok ; ici, conformément à la demande, tout est en
@@ -125,6 +125,7 @@ C++ sur l'architecture r88. L'adaptateur physique par défaut reste celui du cœ
 l'empreinte identique d'une machine à l'autre. Recast/Detour n'est pas encore intégré : le graphe routier et A* restent
 derrière `Monde::chemin`.
 Les valeurs de jeu absentes du document sont marquées **DÉCLARÉ** et justifiées dans `coeur/data/reglages.json`.
-Les personnages et bâtiments sont des volumes low-poly provisoires (pas encore de modèles glTF ni d'animation IK).
+Les bâtiments sont des volumes provisoires. Habits et visages viennent de Warender Studio, casques, équipement et armes sont construits par le code : silhouettes
+simplifiées, teintes DÉCLARÉES (`assets/soldats.json`). `--vitrine` montre tous les personnages devant le joueur.
 Il reste à faire côté rendu : végétation (l'ancien prototype en avait), modèles de bâtiments importés, import d'un MNT et
 choix de l'outil de terrassement depuis l'interface.

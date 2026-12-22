@@ -29,6 +29,7 @@ uint32_t crc32(const std::string& nom);
 struct PisteMab { uint32_t crc = 0; std::vector<Quat> q; std::vector<Point> t; };
 struct Mab { EnteteMab e; std::vector<int> cles; std::vector<Quat> racineQ; std::vector<Point> racine; std::vector<PisteMab> os; };   // cles : images ; racine en m, haut +y
 bool lireMab(std::span<const uint8_t> mab, Mab& m, std::string& err);         // m inchangé en cas d'erreur
+void redresser(Mab& m);                                                       // MESURÉ : quelques clips (wd2_recharge_fusil) ont la scène entière avec le haut en +z ; les ramène à +y. Fait par lireMab
 struct PoseMab { Point racine; Quat racineQ; std::vector<Point> p; std::vector<Quat> q; };   // os dans l'ordre du squelette, monde, haut +y
 PoseMab evaluer(const std::vector<Noeud>& s, const Mab& m, float image);
 

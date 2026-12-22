@@ -209,7 +209,7 @@ combat.blesse(i, degats, origine, true);           // mort silencieuse ; S[i].ca
   - En sommeil, l'ordre est exécuté aussi. En vue stratégique, il part au retour en vue tactique : le combat y est figé.
 - **Stratégie** (`strategic_sector.hpp`, `coeur/src/strategie.cpp`) : le moral du secteur plafonne celui de la garnison ; un écho radar arrive à l'escouade comme un indice flou (`signaler` avec un rayon), jamais comme un ennemi vu. Voir le README, « Couche stratégique ».
 - **Grenades** : `delai` dans `armes.json`, `grenade` et `grenades` par faction dans le scénario. Elles rebondissent, s'arrêtent et éclatent au bout du délai ; un mur arrête les éclats. L'IA les fuit dès qu'elles touchent le sol. À Berlin, elle n'en lance pas : on s'y bat à plus de 45 m, de part et d'autre du fleuve. En combat rapproché, 3 lancers en 6 parties de 2 min.
-- Même empreinte avec GCC et avec Clang (10 parties comparées, dont 3 avec des ordres, avec la physique r88).
+- Même empreinte avec GCC et avec Clang (11 parties comparées, dont 3 avec des ordres, avec la physique r88).
 
 Berlin, 10 minutes, 57 hommes tous détaillés, moyenne de 6 parties :
 

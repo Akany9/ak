@@ -94,6 +94,10 @@ G1_API const float* g1_strategie(void);        /* tension (0 à 100), moral mond
 G1_API const unsigned char* g1_traites(void);  /* nf × nf : bits 1 alliance, 2 passage, 4 embargo (de la ligne contre la colonne) */
 G1_API int g1_traite(int faction, int type, int actif);   /* proposition du Commandant : 1 alliance, 2 passage, 4 embargo ; 0 si refusée (événement « refus ») */
 G1_API int g1_frappe(int type, float x, float z);         /* Commandant : 0 artillerie, 1 missile de croisière, 2 CBRN ; repère local */
+#define G1_STRIDE_PONT 8        /* x z etat (0 intact, 1 abîmé, 2 coupé) solidité (0 à 1 ; rouvert à 0,6) faction au travail (-1 : personne)
+                                   arret (0 aucun, 1 pas de rive ravitaillée, 2 ennemi proche, 3 pas de matériel, 4 interdit) heures avant réouverture (0 : ouvert) interdit */
+G1_API int g1_ponts_count(void);       G1_API const float* g1_ponts(void);
+G1_API int g1_reparation(int pont, int autoriser);        /* Commandant : laisser ou non son camp et ses alliés réparer ce pont (autorisé au départ) */
 G1_API const float* g1_strates(int faction);   /* 12 × 3 : population, satisfaction, radicalisation */
 G1_API const float* g1_decrets(int faction);   /* NB_DECRETS (0/1) puis budget[5] */
 G1_API int g1_tuiles_count(void);      G1_API const float* g1_tuiles(void);   /* centres (x, z) des tuiles actives */

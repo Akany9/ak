@@ -13,7 +13,7 @@
 using namespace g1;
 namespace {
 Donnees g_d; std::unique_ptr<Monde> g_m; std::string g_err, g_warn, g_ev, g_tmp;
-std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_strat(7);
+std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_ponts, b_strat(7);
 bool pret() { return g_m != nullptr; }
 std::string echapper(const std::string& s) { std::string r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r; }
 }
@@ -129,7 +129,7 @@ const float* g1_projectiles(void) {
 int g1_convois_count(void) { return pret() ? int(g_m->convois.size()) : 0; }
 const float* g1_convois(void) {
   if (!pret()) return nullptr; b_conv.clear();
-  for (auto& c : g_m->convois) { float o[8] = {float(c.x - g_m->origineX), float(g_m->hauteur(c.x, c.z)), float(c.z - g_m->origineZ), c.lacet, float(c.faction), float(c.bien), c.quantite, float(c.etat)}; b_conv.insert(b_conv.end(), o, o + 8); }
+  for (auto& c : g_m->convois) { float o[8] = {float(c.x - g_m->origineX), float(g_m->solRoute(c.x, c.z)), float(c.z - g_m->origineZ), c.lacet, float(c.faction), float(c.bien), c.quantite, float(c.etat)}; b_conv.insert(b_conv.end(), o, o + 8); }
   return b_conv.data();
 }
 int g1_routes_count(void) { return pret() ? int(g_m->aretes.size()) : 0; }
@@ -188,6 +188,15 @@ int g1_traite(int f, int type, int actif) {
 int g1_frappe(int type, float x, float z) {
   if (!pret()) return 0; std::string r; if (g_m->statut != Statut::Commandant) return refuser("frappes réservées au Commandant"); if (type < 0 || type > 2) return 0; return g_m->strat->frapper(g_m->D.scenario.factionJoueur, wr::strat::StrikeKind(type), x + g_m->origineX, z + g_m->origineZ, false, r) ? 1 : refuser(r);
 }
+int g1_ponts_count(void) { return pret() ? int(g_m->strat->ponts.size()) : 0; }
+const float* g1_ponts(void) {
+  if (!pret()) return nullptr; b_ponts.clear(); const auto& R = g_m->D.reglages.strategie;
+  for (auto& c : g_m->strat->ponts) { const Structure& s = g_m->structures[size_t(c.structure)]; const float q = s.pv / s.pvMax, o[G1_STRIDE_PONT] = {float(s.c.x - g_m->origineX), float(s.c.z - g_m->origineZ), float(s.etat), q, float(c.faction), float(int(c.arret)), s.etat == 2 ? std::max(0.f, 1 - q / 0.6f) * R.pontHeures * s.c.p / 100 : 0.f, float(c.interdit)}; b_ponts.insert(b_ponts.end(), o, o + G1_STRIDE_PONT); }
+  return b_ponts.data();
+}
+int g1_reparation(int k, int oui) {
+  if (!pret() || k < 0 || k >= int(g_m->strat->ponts.size())) return 0; if (g_m->statut != Statut::Commandant) return refuser("ponts : réservé au Commandant"); g_m->strat->ponts[size_t(k)].interdit = !oui; return 1;
+}
 const float* g1_strates(int f) {
   if (!pret() || f < 0 || f >= int(g_m->factions.size())) return nullptr; b_strates.resize(36);
   for (int c = 0; c < 3; ++c) for (int o = 0; o < 4; ++o) { const Groupe& g = g_m->factions[f].strates[c][o]; float* p = &b_strates[(c * 4 + o) * 3]; p[0] = g.pop; p[1] = g.satisfaction; p[2] = g.radicalisation; }
@@ -223,6 +232,7 @@ unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au
   for (auto& f : g_m->factions) { mix(std::llround(f.tresor)); mix(std::llround(f.stabilite * 1e4)); }
   for (auto& s : g_m->structures) mix(std::llround(s.pv * 10));
   for (auto& q : g_m->strat->secteurs) { mix(std::llround(q.s.morale * 1e4)); mix(std::llround(q.s.supply_level * 1e4)); } mix(std::llround(g_m->strat->tension * 100)); for (auto& p : g_m->strat->pistes) mix(int64_t(p.size())); for (uint8_t t : g_m->strat->traites) mix(t);
+  for (auto& c : g_m->convois) { mix(std::llround(c.x * 1000)); mix(std::llround(c.z * 1000)); mix(c.etat); }
   mix(int64_t(g_m->ticks)); return h;
 }
 }  // extern "C"

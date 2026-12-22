@@ -94,6 +94,7 @@ class Monde {
   static void versLocal(const Structure& s, double x, double z, double& lx, double& lz); static void versMonde(const Structure& s, double lx, double lz, double& x, double& z);
   std::vector<Interieur> interieurs; std::vector<int> proprietaires; std::vector<Boite> boites;   // boites : structures, puis murs (proprietaires : structure de chacun)
   bool armerGrenade(Unite& u, double x, double z); void lancerGrenade(Unite& u); void tickGrenade(Projectile& p, double h); int armeGrenade(const Unite& u) const;   // −1 : aucune
+  void poser(Structure& s) const; double solRoute(double x, double z) const; void rouvrirPont(int s);
   void degatsStructure(int s, float degats, int faction, double x, double z);
   void explosion(double x, double y, double z, const Arme& a, int faction, int tireur);
   void tickLogistique(double dtJeu);                   // logistique.cpp (4.11)

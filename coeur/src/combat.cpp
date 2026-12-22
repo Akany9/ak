@@ -69,7 +69,7 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
     const double ux = u.x - ox, uz = u.z - oz, a = dx * dx + dz * dz; if (a < 1e-12) continue; const double b = -2 * (ux * dx + uz * dz), c = ux * ux + uz * uz - RAYON_CORPS * RAYON_CORPS, disc = b * b - 4 * a * c; if (disc < 0) continue;
     const double t = (-b - std::sqrt(disc)) / (2 * a), y = oy + dy * t - u.y; if (t < 0 || t >= best || y < 0 || y > (u.couvert ? TAILLE_ACCROUPI : TAILLE_DEBOUT)) continue; best = t; touche = true; res = Touche{}; res.civil = int(i); }
   for (size_t i = 0; i < convois.size(); ++i) {
-    const Convoi& v = convois[i]; if (v.etat == 2) continue; Structure s; s.c.x = v.x; s.c.z = v.z; s.c.l = 2.5f; s.c.p = 7.f; s.c.h = 2.f; s.c.lacet = v.lacet; s.y = hauteur(v.x, v.z) + 1;
+    const Convoi& v = convois[i]; if (v.etat == 2) continue; Structure s; s.c.x = v.x; s.c.z = v.z; s.c.l = 2.5f; s.c.p = 7.f; s.c.h = 2.f; s.c.lacet = v.lacet; s.y = solRoute(v.x, v.z) + 1;
     double t, sortie; if (rayonOBB(s, ox, oy, oz, dx, dy, dz, t, sortie) && t < best) { best = t; touche = true; res = Touche{}; res.convoi = int(i); }
   }
   if (!touche) return false;
@@ -79,7 +79,8 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
 // --------------------------------------------------------------------------------------------- destruction
 void Monde::degatsStructure(int si, float degats, int faction, double, double) {
   Structure& s = structures[si]; const Materiau& m = D.materiaux[size_t(s.c.materiau) % D.materiaux.size()];
-  if (s.etat == 2) return; s.pv -= degats / std::max(0.1f, m.resistance);
+  if (s.etat == 2) { if (s.c.role == Role::Pont) s.pv = std::max(0.f, s.pv - degats / std::max(0.1f, m.resistance)); return; }   // un pont en chantier : les travaux reculent
+  s.pv -= degats / std::max(0.1f, m.resistance);
   if (s.etat == 0 && s.pv < s.pvMax * 0.6f) { s.etat = 1; emettre("{\"type\":\"structure\",\"id\":" + std::to_string(si) + ",\"etat\":1}"); }
   if (s.pv > 0) return;
   s.etat = 2; s.pv = 0; s.chaleur = 1;   // bascule vers le maillage pré-fracturé ; incendie (signature thermique)
@@ -100,6 +101,12 @@ void Monde::degatsStructure(int si, float degats, int faction, double, double) {
   if (strat) strat->detruite(si);
   if ((s.c.role == Role::Residentiel || s.c.role == Role::Hopital) && faction >= 0 && faction != s.c.faction) { if (strat && strat->enFrappe) strat->civilesDetruites = si; else crimeDeGuerre(faction, si); }   // une frappe : un seul crime, jugé après l'impact
   if (!strat || !strat->enFrappe) services();
+}
+
+void Monde::rouvrirPont(int si) {   // assez solide pour rouler dessus : graphe routier, obstacles et navigation suivent
+  Structure& s = structures[size_t(si)]; s.etat = 1; s.chaleur = 0.25f; for (auto& e : aretes) if (e.pont == si) e.coupee = false;
+  if (physique) physique->maj_boite(si, boites[size_t(si)] = boiteDe(s)); if (s.c.faction >= 0) factions[size_t(s.c.faction)].nbStructures++;
+  emettre("{\"type\":\"structure\",\"id\":" + std::to_string(si) + ",\"etat\":1}"); if (strat) strat->marquer();
 }
 
 void Monde::explosion(double x, double y, double z, const Arme& a, int faction, int tireur) {

@@ -16,14 +16,18 @@ static float pvStructure(const Donnees& D, const StructureCfg& c) {
   return std::max(50.f, c.l * c.h * c.p * 0.15f * m.pvParM3 * m.resistance / 10.f);   // coque (15 % du volume) en dixièmes
 }
 
+void Monde::poser(Structure& s) const {
+  const StructureCfg& c = s.c; s.y = hauteur(c.x, c.z); if (c.role != Role::Pont) return;   // le tablier s'appuie sur les deux rives : y = rive la plus haute − épaisseur
+  const double ex = dsin(c.lacet) * c.p * 0.5, ez = dcos(c.lacet) * c.p * 0.5; s.y = std::max(hauteur(c.x + ex, c.z + ez), hauteur(c.x - ex, c.z - ez)) - c.h;
+}
+double Monde::solRoute(double x, double z) const {   // ce sur quoi roule un camion : le terrain, ou le tablier d'un pont
+  double y = hauteur(x, z); for (auto& s : structures) { if (s.c.role != Role::Pont || s.etat == 2) continue; double lx, lz; versLocal(s, x, z, lx, lz); if (std::fabs(lx) < s.c.l * 0.5 && std::fabs(lz) < s.c.p * 0.5) y = std::max(y, s.y + s.c.h); } return y;
+}
+
 void Monde::genererVille() {
   const auto& s = D.scenario; Rng r(s.graine * 31 + 5);
   auto ajouter = [&](StructureCfg c, float ruine) {
-    Structure st; st.c = c; st.pvMax = pvStructure(D, c); st.pv = st.pvMax; st.y = hauteur(c.x, c.z);
-    if (c.role == Role::Pont) {   // le tablier s'appuie sur les deux rives : y = rive la plus haute − épaisseur
-      double ex = dsin(c.lacet) * c.p * 0.5, ez = dcos(c.lacet) * c.p * 0.5;
-      st.y = std::max(hauteur(c.x + ex, c.z + ez), hauteur(c.x - ex, c.z - ez)) - c.h;
-    }
+    Structure st; st.c = c; st.pvMax = pvStructure(D, c); st.pv = st.pvMax; poser(st);
     if (ruine > 0 && r.unif() < ruine) { st.etat = 1; st.pv = st.pvMax * (0.3f + 0.4f * r.unif()); }
     if (c.role == Role::AvantPoste || c.role == Role::QG || c.role == Role::Depot) { st.stock[Munitions] = 2000; st.stock[Nourriture] = 500; st.stock[Carburant] = 300; }
     structures.push_back(st);

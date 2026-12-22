@@ -1,7 +1,7 @@
 // Module 4.11 — Logistique physicalisée et contrôle du territoire. AUCUNE ressource n'est transférée instantanément :
 // la production d'une faction arrive à son QG, puis voyage par convoi (graphe routier, A*) jusqu'aux avant-postes.
 // Un convoi détruit en vue TPS = les troupes de destination tombent à court de munitions. Un pont coupé force un
-// nouveau chemin (plus long) ou bloque le convoi. Capture d'avant-postes, renforts (conscrits adultes), brouillard.
+// nouveau chemin (plus long) ou bloque le convoi, qui repart dès qu'une route se rouvre. Destination perdue : il livre ailleurs. Capture d'avant-postes, renforts (conscrits adultes), brouillard.
 #include <algorithm>
 #include <cmath>
 #include "g1/monde.hpp"
@@ -11,19 +11,32 @@ namespace g1 {
 
 static bool capturable(Role r) { return r == Role::AvantPoste || r == Role::QG || r == Role::Mine || r == Role::Radio || r == Role::Banque || r == Role::Depot || r == Role::Caserne || r == Role::Aerodrome || r == Role::BaseNavale || r == Role::Radar; }
 
+static bool recoit(const Monde& m, const Convoi& c, int s) { const Structure& t = m.structures[size_t(s)]; return t.etat != 2 && t.c.faction >= 0 && (m.strat ? m.strat->allies(c.faction, t.c.faction) : t.c.faction == c.faction); }
+
+// Nouvel itinéraire depuis le dernier carrefour franchi ; destination prise ou détruite : le dépôt ami le plus proche par la route.
+static bool reprendre(Monde& m, Convoi& c) {
+  const int a = c.etape > 0 && c.etape <= int(c.chemin.size()) ? c.chemin[size_t(c.etape - 1)] : m.noeudProche(c.x, c.z); std::vector<int> v; int but = c.destination;
+  const auto vers = [&](int s) { return m.chemin(a, m.noeudProche(m.structures[size_t(s)].c.x, m.structures[size_t(s)].c.z), c.faction); };
+  if (recoit(m, c, but)) v = vers(but);
+  else { double best = 1e30; for (size_t s = 0; s < m.structures.size(); ++s) { const Structure& t = m.structures[s]; if ((t.c.role != Role::QG && t.c.role != Role::Depot && t.c.role != Role::AvantPoste) || t.c.faction != c.faction || t.etat == 2) continue;
+      std::vector<int> w = vers(int(s)); if (w.empty()) continue; double L = 0; for (size_t i = 1; i < w.size(); ++i) L += dhypot(m.noeuds[size_t(w[i])].x - m.noeuds[size_t(w[i - 1])].x, m.noeuds[size_t(w[i])].z - m.noeuds[size_t(w[i - 1])].z); if (L < best) { best = L; v.swap(w); but = int(s); } } }
+  const bool bloque = c.etat == 3; const auto dire = [&](const char* t) { m.emettre(std::string("{\"type\":\"") + t + "\",\"faction\":" + std::to_string(c.faction) + ",\"destination\":" + std::to_string(but) + "}"); };
+  if (v.empty()) { c.etat = 3; if (!bloque) dire("convoi_bloque"); return false; }
+  const bool ailleurs = but != c.destination; c.chemin.swap(v); c.etape = 0; c.etat = 0; c.destination = but; if (ailleurs) dire("convoi_deroute"); else if (bloque) dire("convoi_repart"); return true;
+}
+
 void Monde::tickLogistique(double dtJeu) {
-  const Reglages& R = D.reglages;
+  const Reglages& R = D.reglages; const bool essai = ticks % 100 == 0;   // un convoi bloqué retente toutes les 5 s
   for (auto& c : convois) {   // déplacement le long du chemin (vitesse en temps de JEU : les convois filent en vue stratégique)
-    if (c.etat != 0) continue; double reste = R.convoiVitesse * dtJeu;
+    if (c.etat == 3 && essai) reprendre(*this, c); if (c.etat == 0 && !recoit(*this, c, c.destination)) reprendre(*this, c); if (c.etat != 0) continue; double reste = R.convoiVitesse * dtJeu;
     while (reste > 0 && c.etape < int(c.chemin.size())) {
       const Noeud& nd = noeuds[c.chemin[c.etape]]; double dx = nd.x - c.x, dz = nd.z - c.z, d = dhypot(dx, dz);
       if (c.etape > 0) {   // l'arête empruntée a-t-elle été coupée (pont détruit) ?
         int a = c.chemin[c.etape - 1], b = c.chemin[c.etape]; bool coupee = false;
         for (auto& e : aretes) if (((e.a == a && e.b == b) || (e.a == b && e.b == a)) && e.coupee) coupee = true;
         if (coupee) {
-          auto nouveau = chemin(a, noeudProche(structures[c.destination].c.x, structures[c.destination].c.z), c.faction);
-          if (nouveau.empty()) { c.etat = 3; emettre("{\"type\":\"convoi_bloque\",\"faction\":" + std::to_string(c.faction) + "}"); break; }
-          c.chemin = nouveau; c.etape = 0; continue;
+          if (!reprendre(*this, c)) break;
+          continue;
         }
       }
       if (d <= reste) { c.x = nd.x; c.z = nd.z; reste -= d; ++c.etape; }

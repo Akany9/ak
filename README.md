@@ -34,7 +34,7 @@ Captures : [TPS](docs/captures/natif_tps.png) · [FLIR](docs/captures/natif_flir
 ```sh
 # 1. cœur : simulateur et tests
 coeur/construire.sh
-coeur/tests/determinisme.sh               # même empreinte avec GCC et Clang (10 parties)
+coeur/tests/determinisme.sh               # même empreinte avec GCC et Clang (11 parties)
 
 # 2. hôte natif (récupère SDL3, bgfx.cmake et Dear ImGui ; voir natif/CMakeLists.txt pour réutiliser les sources de r88)
 cmake -G Ninja -S natif -B build_natif -DCMAKE_BUILD_TYPE=Release && ninja -C build_natif g1_natif
@@ -115,12 +115,16 @@ contacts, les patrouilles et la neutralité, 0,2 Hz pour le reste.
 | Doctrines et escalade | masse, précision, défense ; artillerie, missile, CBRN. La tension monte, le moral mondial baisse, l'adversaire riposte. CBRN : alliances rompues, embargo, retombées |
 | Coalitions | alliance (radar et sources de ravitaillement partagés, patrouilles de secours), droit de passage, embargo ; entrer chez un neutre déclenche une sommation, puis la rupture |
 
+**Ponts et convois.** Un pont coupé est réparé par un camp qui en ravitaille une rive, sans ennemi à moins de 150 m, contre des biens (ou leur achat, sauf embargo) :
+12 h de jeu pour 100 m, soit une quinzaine de secondes en vue stratégique, mais 12 heures réelles en vue tactique. Le bombarder fait reculer les travaux. Le Commandant peut
+interdire une réparation (panneau « Théâtre », « Ponts »). Un convoi bloqué attend au bord et repart dès qu'une route se rouvre ; si sa destination est perdue, il livre ailleurs.
+
 Dans le jeu : panneau « Théâtre » et vue carte (`M`). Frapper : choisir l'arme, puis cliquer sur la carte. Cartes de chaleur « Moral des secteurs » et « Ravitaillement des secteurs ».
 Lua : `r88.treaty(a, b, "alliance"|"passage"|"embargo", actif)`, `r88.strike(faction, 0..2, x, z)`, `r88.tension()`, `r88.sector_morale(x, z)`.
 Scénario `frontiere_1987.json` : uchronie, camps et lieux fictifs. Tests : `coeur/tests/test_strategie.cpp`, lancés par `coeur/construire.sh`.
 
-**Limites** : ni véhicules de combat, ni avions, ni drones (les usines produisent des munitions) ; seul le relief masque un radar ; rien ne se répare ;
-l'IA n'évite pas les retombées ; un convoi bloqué ne repart pas.
+**Limites** : ni véhicules de combat, ni avions (les usines produisent des munitions) ; seul le relief masque un radar ; seuls les ponts se réparent ;
+l'IA n'évite pas les retombées, et répare un pont sans se demander à qui il servira.
 
 ## Document d'architecture r88 — mise en œuvre
 

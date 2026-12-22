@@ -97,7 +97,7 @@ bool Monde::chargerHeightmap16(const uint16_t* px, int taillePx, float altMin, f
       h[size_t(j) * w + i] = float(altMin + (altMax - altMin) * t / 65535.0);
     }
   classerBiomes(*this); terrainModifie = true; ++revisionTerrain;
-  for (auto& s : structures) s.y = hauteur(s.c.x, s.c.z);
+  for (auto& s : structures) poser(s);
   synchroniserPhysique(true);
   emettre("{\"type\":\"terrain\",\"source\":\"heightmap16\"}");
   return true;
@@ -138,7 +138,7 @@ bool Monde::terraformer(int outil, double x, double z, float rayon, float force,
       float perte = cellules[c].ressource * std::min(1.f, dh / 3.f); cellules[c].ressource -= perte; detruit += perte; cellules[c].usure = std::min(1.f, cellules[c].usure + dh * 0.1f);
     }
   h.swap(nv); classerBiomes(*this); terrainModifie = true; ++revisionTerrain;
-  for (auto& s : structures) s.y = hauteur(s.c.x, s.c.z);
+  for (auto& s : structures) poser(s);
   synchroniserPhysique(true);
   emettre("{\"type\":\"terraformation\",\"outil\":" + std::to_string(outil) + ",\"volume_m3\":" + std::to_string(int(volume)) + ",\"cout\":" +
           std::to_string(int64_t(cout)) + ",\"ressources_detruites_t\":" + std::to_string(int(detruit)) + "}");

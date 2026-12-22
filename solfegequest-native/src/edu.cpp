@@ -1633,7 +1633,7 @@ void block(App& a, const json& b, const std::string& key) {
         for (auto& x : b["x"]) {
             ImVec2 p = ImGui::GetCursorScreenPos();
             std::string m = t == "ol" ? std::to_string(++i) + "." : "•";
-            ImGui::GetWindowDrawList()->AddText(theme().f.bold, theme().f.bold->FontSize, ImVec2(p.x + 6 * s, p.y + 3 * s), col::accent, m.c_str());
+            ImGui::GetWindowDrawList()->AddText(theme().f.bold, theme().f.bold->FontSize, ImVec2(p.x + 6 * s, p.y + 3 * s), col::ink3, m.c_str());
             ImGui::SetCursorScreenPos(ImVec2(p.x + 26 * s, p.y));
             richText(x.get<std::string>(), W - 26 * s, col::ink, 1.02f);
         }
@@ -1658,7 +1658,7 @@ void block(App& a, const json& b, const std::string& key) {
                 float x = o.x + float(k - r0) * (cw + gap);
                 ImGui::SetCursorScreenPos(ImVec2(x + pad, y + pad - 2 * s));
                 ImGui::BeginGroup();
-                richText("<b>" + items[k][0].get<std::string>() + "</b>", cw - 2 * pad, col::accentHi, 1.12f);
+                richText("<b>" + items[k][0].get<std::string>() + "</b>", cw - 2 * pad, col::ink, 1.12f);
                 ImGui::Dummy(ImVec2(1, 2 * s));
                 richText(items[k][1].get<std::string>(), cw - 2 * pad, col::ink, 1.0f);
                 ImGui::EndGroup();
@@ -1667,8 +1667,7 @@ void block(App& a, const json& b, const std::string& key) {
             dl->ChannelsSetCurrent(0);
             for (size_t k = r0; k < std::min(items.size(), r0 + size_t(cols)); ++k) {
                 float x = o.x + float(k - r0) * (cw + gap);
-                dl->AddRectFilled(ImVec2(x, y), ImVec2(x + cw, y + rowH), col::rgb(255, 255, 255, 12), 12 * s);
-                dl->AddRect(ImVec2(x, y), ImVec2(x + cw, y + rowH), col::rgb(255, 255, 255, 18), 12 * s);
+                glassTile(dl, ImVec2(x, y), ImVec2(x + cw, y + rowH), 0.f, 12 * s);
             }
             dl->ChannelsMerge();
             y += rowH + gap;
@@ -1765,8 +1764,7 @@ void block(App& a, const json& b, const std::string& key) {
         ImGui::EndGroup();
         float h = ImGui::GetItemRectMax().y - p.y + 14 * s;
         dl->ChannelsSetCurrent(0);
-        dl->AddRectFilled(p, ImVec2(p.x + W, p.y + h), col::card, 12 * s);
-        dl->AddRect(p, ImVec2(p.x + W, p.y + h), col::accent, 12 * s);
+        glassTile(dl, p, ImVec2(p.x + W, p.y + h), 0.f, 12 * s);
         dl->ChannelsMerge();
         ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h));
         ImGui::Dummy(ImVec2(W, 1));
@@ -1798,11 +1796,10 @@ void chapterPage(App& a, int ch, int* lesson) {
         if (ImGui::InvisibleButton("l", ImVec2(W, 54 * s))) *lesson = k;
         bool hov = ImGui::IsItemHovered();
         ImGui::PopID();
-        dl->AddRectFilled(p, b, hov ? col::rgb(46, 46, 49) : col::card, 10 * s);
-        dl->AddRect(p, b, col::border, 10 * s);
+        glassTile(dl, p, b, hov ? 1.f : 0.f, 10 * s);
         ImVec2 cc(p.x + 28 * s, p.y + 27 * s);
         if (done) {
-            dl->AddCircleFilled(cc, 13 * s, col::accent);
+            dl->AddCircleFilled(cc, 13 * s, col::rgb(255, 255, 255, 40));
             svg::drawCentered(dl, ICON_CHECK, cc, 15 * s, IM_COL32_WHITE, 1.2f);
         } else {
             dl->AddCircle(cc, 13 * s, col::rgb(255, 255, 255, 60), 0, 1.5f * s);
@@ -1815,7 +1812,7 @@ void chapterPage(App& a, int ch, int* lesson) {
         dl->AddText(sf, sf->FontSize, ImVec2(p.x + 56 * s, p.y + 30 * s), col::ink3, sub.c_str());
         const char* st = done ? "Terminée" : "Commencer  ›";
         ImVec2 ss = sf->CalcTextSizeA(sf->FontSize, FLT_MAX, 0, st);
-        dl->AddText(sf, sf->FontSize, ImVec2(b.x - ss.x - 18 * s, p.y + (54 * s - ss.y) / 2), done ? col::accent : col::link, st);
+        dl->AddText(sf, sf->FontSize, ImVec2(b.x - ss.x - 18 * s, p.y + (54 * s - ss.y) / 2), done ? col::ink3 : col::ink2, st);
         ImGui::Dummy(ImVec2(1, 2 * s));
         ++k;
     }
@@ -1857,7 +1854,7 @@ void lessonPage(App& a, int ch, int* lesson) {
     ImGui::GetWindowDrawList()->AddLine(ImGui::GetCursorScreenPos(), ImVec2(ImGui::GetCursorScreenPos().x + W, ImGui::GetCursorScreenPos().y), col::sep);
     ImGui::Dummy(ImVec2(1, 14 * s));
     const char* dl1 = done ? ICON_CHECK "  Leçon terminée" : ICON_CHECK "  Marquer comme terminée (+10 XP)";
-    if (skeuo::glossButton("done", dl1, !done, ImVec2(labelSize(dl1).x + 32 * s, 34 * s)) && !done) {
+    if (skeuo::glossButton("done", dl1, false, ImVec2(labelSize(dl1).x + 32 * s, 34 * s)) && !done) {
         prog().done.insert(id);
         prog().addXP(10, "leçon terminée");
     }
@@ -1881,7 +1878,7 @@ void lessonPage(App& a, int ch, int* lesson) {
         ImGui::SetScrollY(0);
     }
     if (hasPrev) ImGui::SameLine();
-    if (hasNext && skeuo::glossButton("next", nn.c_str(), true, ImVec2(wn, 34 * s))) {
+    if (hasNext && skeuo::glossButton("next", nn.c_str(), false, ImVec2(wn, 34 * s))) {
         a.eduChapter = nc;
         *lesson = nl;
         audio().stopSeq();
@@ -1935,11 +1932,10 @@ static void cardGrid(const json& items, std::string* sel, const char* kind) {
         if (ImGui::InvisibleButton("c", ImVec2(cw, chh))) { *sel = id; audio().stopSeq(); }
         bool hov = ImGui::IsItemHovered();
         ImGui::PopID();
-        dl->AddRectFilled(p, ImVec2(p.x + cw, p.y + chh), hov ? col::rgb(46, 46, 49) : col::card, 12 * s);
-        dl->AddRect(p, ImVec2(p.x + cw, p.y + chh), col::border, 12 * s);
+        glassTile(dl, p, ImVec2(p.x + cw, p.y + chh), hov ? 1.f : 0.f, 12 * s);
         std::string ic = d.value("ic", "");
         if (std::string(kind) == "t") ic = id;
-        dl->AddRectFilled(ImVec2(p.x + 14 * s, p.y + 14 * s), ImVec2(p.x + 52 * s, p.y + 52 * s), col::accent, 9 * s);
+        dl->AddRectFilled(ImVec2(p.x + 14 * s, p.y + 14 * s), ImVec2(p.x + 52 * s, p.y + 52 * s), col::rgb(255, 255, 255, 22), 9 * s);
         svg::drawCentered(dl, lucide(ic), ImVec2(p.x + 33 * s, p.y + 33 * s), 22 * s, IM_COL32_WHITE, 1.f);
         dl->AddText(theme().f.bold, theme().f.bold->FontSize, ImVec2(p.x + 14 * s, p.y + 62 * s), col::ink, d.value("n", "").c_str());
         dl->AddText(theme().f.small, theme().f.small->FontSize, ImVec2(p.x + 14 * s, p.y + 84 * s), col::ink2, d.value("sub", "").c_str(), nullptr, cw - 28 * s);
@@ -2041,9 +2037,8 @@ void piecesTab(App& a) {
             if (ImGui::InvisibleButton("p", ImVec2(cw, chh))) sel = int(i);
             bool hov = ImGui::IsItemHovered();
             ImGui::PopID();
-            dl->AddRectFilled(p, ImVec2(p.x + cw, p.y + chh), hov ? col::rgb(46, 46, 49) : col::card, 12 * s);
-            dl->AddRect(p, ImVec2(p.x + cw, p.y + chh), col::border, 12 * s);
-            dl->AddRectFilled(ImVec2(p.x + 14 * s, p.y + 14 * s), ImVec2(p.x + 52 * s, p.y + 52 * s), col::accent, 9 * s);
+            glassTile(dl, p, ImVec2(p.x + cw, p.y + chh), hov ? 1.f : 0.f, 12 * s);
+            dl->AddRectFilled(ImVec2(p.x + 14 * s, p.y + 14 * s), ImVec2(p.x + 52 * s, p.y + 52 * s), col::rgb(255, 255, 255, 22), 9 * s);
             svg::drawCentered(dl, ICON_SCORE, ImVec2(p.x + 33 * s, p.y + 33 * s), 22 * s, IM_COL32_WHITE, 1.f);
             dl->AddText(theme().f.bold, theme().f.bold->FontSize, ImVec2(p.x + 64 * s, p.y + 16 * s), col::ink, ps[i].value("n", "").c_str());
             dl->AddText(theme().f.small, theme().f.small->FontSize, ImVec2(p.x + 64 * s, p.y + 38 * s), col::ink2, ps[i].value("sub", "").c_str(), nullptr, cw - 80 * s);
@@ -2125,7 +2120,7 @@ void piecesTab(App& a) {
         sectionTitle("Le saviez-vous ?");
         for (auto& f : p["facts"]) {
             ImVec2 q = ImGui::GetCursorScreenPos();
-            ImGui::GetWindowDrawList()->AddText(theme().f.bold, theme().f.bold->FontSize, ImVec2(q.x + 6 * s, q.y + 3 * s), col::accent, "•");
+            ImGui::GetWindowDrawList()->AddText(theme().f.bold, theme().f.bold->FontSize, ImVec2(q.x + 6 * s, q.y + 3 * s), col::ink3, "•");
             ImGui::SetCursorScreenPos(ImVec2(q.x + 24 * s, q.y));
             richText(f.is_string() ? f.get<std::string>() : f.dump(), ImGui::GetContentRegionAvail().x - 24 * s, col::ink);
         }

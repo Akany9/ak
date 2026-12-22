@@ -901,17 +901,55 @@ def m_ch_nuances():        # mezzo-forte et soufflet de crescendo
         tube("hp%d" % sgn, [(0.12, -0.02, 0.5), (0.85, -0.02, 0.5 + sgn * 0.22)], 0.022, M["chrome"])
 
 
-def m_ch_oreille():        # casque d'écoute
-    R = 0.62
-    pts = [(R * math.cos(math.radians(a)), 0, 0.85 + R * math.sin(math.radians(a))) for a in range(0, 181, 10)]
-    tube("band", pts, 0.06, M["brushed"])
-    tube("band2", [(x, -0.0, z - 0.06) for x, _, z in pts[4:-4]], 0.05, M["dark"])
+def m_ch_oreille():        # casque circum-auriculaire haut de gamme (coques alu, coussins et bandeau en maille), sans logo
+    alu = bump(mat("alu", (0.62, 0.63, 0.65), metal=1.0, rough=0.30), scale=600, strength=0.04, detail=4)
+    knit = bump(mat("knit", (0.42, 0.42, 0.43), rough=0.9), scale=260, strength=0.5, detail=4, voronoi=True)
+    inner = mat("inner", (0.10, 0.10, 0.11), rough=0.9)
+    X, Z = 0.58, 0.56                       # centre des coques
     for sx in (-1, 1):
-        cyl((sx * R, 0, 0.62), 0.27, 0.16, M["dark"], rot=(0, 90, 0), bev=0.03)
-        cyl((sx * (R + 0.09), 0, 0.62), 0.2, 0.03, M["brushed"], rot=(0, 90, 0))
-        torus((sx * (R - 0.1), 0, 0.62), 0.2, 0.07, M["dark"], rot=(0, 90, 0))
-        cyl((sx * R, 0, 0.9), 0.03, 0.22, M["chrome"], seg=16)
-
+        # coque : rectangle très arrondi en aluminium anodisé
+        box((sx * (X + 0.05), 0, Z), (0.20, 0.44, 0.56), alu, bev=0.13, seg=10)
+        # coussin en maille, plus épais côté oreille, et son fond sombre
+        box((sx * (X - 0.10), 0, Z), (0.16, 0.42, 0.54), knit, bev=0.12, seg=10)
+        box((sx * (X - 0.185), 0, Z), (0.02, 0.24, 0.34), inner, bev=0.01, seg=2)
+        # charnière et tige télescopique en acier
+        cyl((sx * (X + 0.05), 0, Z + 0.30), 0.045, 0.06, M["chrome"], seg=32)
+        cyl((sx * (X + 0.05), 0, Z + 0.43), 0.022, 0.24, M["chrome"], seg=24)
+        cyl((sx * (X + 0.05), 0, Z + 0.57), 0.032, 0.06, M["chrome"], seg=24)
+    # couronne et bouton sur la coque droite
+    cyl((X + 0.09, -0.09, Z + 0.29), 0.05, 0.05, alu, seg=40, bev=0.008)
+    for k in range(18):
+        a = math.radians(k * 20)
+        box((X + 0.09 + 0.052 * math.cos(a), -0.09 + 0.052 * math.sin(a), Z + 0.29), (0.006, 0.006, 0.04), alu, bev=0)
+    box((X + 0.09, 0.10, Z + 0.285), (0.05, 0.11, 0.03), alu, bev=0.012)
+    # arceau en acier inoxydable
+    R, C = X + 0.05, Z + 0.60
+    arc = [(R * math.cos(math.radians(t)), 0, C + R * 1.02 * math.sin(math.radians(t))) for t in range(0, 181, 5)]
+    tube("frame", arc, 0.028, M["chrome"])
+    # bandeau en maille tendue sous l'arceau
+    vs, fs = [], []
+    angs = list(range(14, 167, 4))
+    r2 = R - 0.07
+    for i, t in enumerate(angs):
+        x, z = r2 * math.cos(math.radians(t)), C + r2 * 1.0 * math.sin(math.radians(t)) - 0.02
+        vs += [(x, -0.15, z), (x, 0.15, z)]
+        if i:
+            j = 2 * i
+            fs.append((j - 2, j - 1, j + 1, j))
+    me = bpy.data.meshes.new("canopy")
+    me.from_pydata(vs, [], fs)
+    o = bpy.data.objects.new("canopy", me)
+    bpy.context.scene.collection.objects.link(o)
+    sd = o.modifiers.new("s", "SOLIDIFY")
+    sd.thickness = 0.03
+    o.modifiers.new("b", "BEVEL").width = 0.01
+    for pl in me.polygons:
+        pl.use_smooth = True
+    me.materials.append(knit)
+    # attaches du bandeau : fines tiges vers l'arceau
+    for sx in (-1, 1):
+        t = math.radians(14 if sx > 0 else 166)
+        tube("clip%d" % sx, [(r2 * math.cos(t), 0, C + r2 * math.sin(t) - 0.02), (R * math.cos(t) * 0.99, 0, C + R * 1.02 * math.sin(t))], 0.012, M["chrome"])
 
 BUILDERS = {
     "edu": m_edu, "studio": m_studio, "comp": m_comp,
@@ -929,9 +967,9 @@ VIEW = {
     "instruments": (20, 24), "pedalier": (22, 36), "enregistreur": (20, 18), "boite": (18, 38), "console": (14, 40),
     "pistes": (14, 44), "pianoroll": (16, 44), "partition": (14, 34), "mixeur": (12, 44), "accords": (10, 40),
     "ch_bases": (18, 10), "ch_rythme": (16, 10), "ch_mesure": (18, 10), "ch_alter": (20, 12), "ch_gammes": (14, 40),
-    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (20, 14),
+    "ch_inter": (18, 10), "ch_harm": (18, 10), "ch_nuances": (16, 12), "ch_oreille": (28, 12),
 }
-EXPOSURE = {"partitions": 0.0, "partition": 0.05, "cours": 0.1, "exercices": 0.15}
+EXPOSURE = {"ch_oreille": -0.9, "partitions": 0.0, "partition": 0.05, "cours": 0.1, "exercices": 0.15}
 ACCENT = {
     "edu": (0.3, 0.6, 1.0), "studio": (0.3, 1.0, 0.6), "comp": (1.0, 0.35, 0.5),
 }

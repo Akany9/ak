@@ -57,6 +57,8 @@ ImU32 glassFill();                         // remplissage translucide de l'écra
 void glassBackdrop(int mode);              // fond animé de l'écran (0 accueil, 1 éducation, 2 studio, 3 composition)
 void glassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding);
 void glassDecorate();                      // avant ImGui::Render
+// tuile en verre transparent sans liseré (hv : survol 0..1 ; rounding < 0 : 10 px)
+void glassTile(ImDrawList* dl, ImVec2 a, ImVec2 b, float hv = 0.f, float rounding = -1.f);
 
 // Dessin
 void gradientRect(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 top, ImU32 bottom, float rounding = 0);

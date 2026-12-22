@@ -20,7 +20,8 @@ Palette palette(int mode) {
     switch (mode) {
         // accueil : verre fumé chaud (taupe, brun, ambre)
         case 0: return {col::rgb(20, 18, 17), col::rgb(46, 40, 37), col::rgb(74, 64, 58), col::rgb(214, 160, 96), col::rgb(150, 110, 84), col::rgb(110, 96, 120), col::rgb(52, 46, 42, 150)};
-        case 1: return {col::rgb(6, 18, 15), col::rgb(12, 40, 34), col::rgb(22, 70, 58), col::rgb(11, 139, 120), col::rgb(229, 154, 45), col::rgb(60, 160, 200), col::rgb(26, 40, 36, 158)};
+        // éducation : verre fumé neutre (graphite), sans teinte verte
+        case 1: return {col::rgb(14, 14, 15), col::rgb(34, 33, 34), col::rgb(60, 58, 58), col::rgb(190, 176, 160), col::rgb(110, 110, 122), col::rgb(150, 132, 112), col::rgb(36, 35, 35, 150)};
         case 2: return {col::rgb(5, 5, 6), col::rgb(18, 18, 20), col::rgb(42, 42, 46), col::rgb(120, 120, 130), col::rgb(60, 90, 140), col::rgb(90, 90, 100), col::rgb(30, 30, 33, 160)};
         default: return {col::rgb(5, 4, 5), col::rgb(18, 16, 18), col::rgb(44, 14, 22), col::rgb(184, 40, 63), col::rgb(120, 30, 60), col::rgb(230, 227, 229), col::rgb(24, 21, 23, 168)};
     }
@@ -110,6 +111,37 @@ void glassSheen(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding) {
     for (int i = 1; i <= 3; ++i)
         dl->AddRect(ImVec2(a.x + i * s, a.y + i * s), ImVec2(b.x - i * s, b.y - i * s), IM_COL32(255, 255, 255, 6), std::max(0.f, rounding - i * s), 0, 1.f);
     dl->AddRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), IM_COL32(255, 255, 255, 40), rounding, 0, 1.f);
+}
+
+// Tuile en verre transparent (accueil, éducation) : ombre douce, voile clair dégradé, reflet diagonal, sans liseré.
+void glassTile(ImDrawList* dl, ImVec2 a, ImVec2 b, float hv, float rounding) {
+    const float s = theme().scale;
+    const float r = rounding < 0 ? 10 * s : rounding;
+    a = ImVec2(std::round(a.x), std::round(a.y));
+    b = ImVec2(std::round(b.x), std::round(b.y));
+    for (int k = 1; k <= 4; ++k)
+        dl->AddRectFilled(ImVec2(a.x + 2 * s, a.y + float(k) * 2.5f * s), ImVec2(b.x - 2 * s, b.y + float(k) * 2.5f * s), IM_COL32(0, 0, 0, 11), r);
+    // voile : plus clair en haut (dégradé vertical par bandes jointives)
+    const int n = 12;
+    for (int i = 0; i < n; ++i) {
+        float y0 = std::round(a.y + (b.y - a.y) * float(i) / n), y1 = std::round(a.y + (b.y - a.y) * float(i + 1) / n);
+        if (y1 <= y0) continue;
+        int al = int(20 + 14 * hv - 10 * float(i) / n);
+        ImDrawFlags f = i == 0 ? ImDrawFlags_RoundCornersTop : i == n - 1 ? ImDrawFlags_RoundCornersBottom : ImDrawFlags_RoundCornersNone;
+        dl->AddRectFilled(ImVec2(a.x, y0), ImVec2(b.x, y1), IM_COL32(255, 250, 244, al), (i == 0 || i == n - 1) ? std::min(r, y1 - y0) : 0.f, f);
+    }
+    dl->AddRectFilled(a, b, IM_COL32(12, 11, 10, 30), r);
+    // reflet diagonal
+    int v0 = dl->VtxBuffer.Size;
+    dl->AddRectFilled(a, b, IM_COL32_WHITE, r);
+    const ImVec2 c((a.x + b.x) / 2, (a.y + b.y) / 2), dir(0.42f, 0.906f);
+    const float half = dir.x * (b.x - a.x) / 2 + dir.y * (b.y - a.y) / 2;
+    for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
+        ImDrawVert& v = dl->VtxBuffer[i];
+        float t = ((v.pos.x - c.x) * dir.x + (v.pos.y - c.y) * dir.y) / std::max(1.f, 2 * half) + 0.5f;
+        float al = t < 0.4f ? 0.07f * (1 - t / 0.4f) : 0.f;
+        v.col = (v.col & 0x00FFFFFF) | (ImU32(255 * al) << 24);
+    }
 }
 
 // Appelé juste avant ImGui::Render : pose le verre sur chaque fenêtre visible (panneaux, popups, fenêtres flottantes).

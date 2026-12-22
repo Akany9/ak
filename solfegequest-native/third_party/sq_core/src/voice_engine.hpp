@@ -31,7 +31,7 @@ public:
         pos_ = 0.0; env_ = 0.0f; peak_ = gain;
         // Pas d'enveloppe en millisecondes reelles, independant de la frequence hote.
         attackStep_ = gain / float(0.002 * hostRate);
-        releaseStep_ = gain / float(0.120 * hostRate);
+        releaseStep_ = gain / float(double(z->releaseMs()) * 0.001 * hostRate);
         cacheValid_ = false; curBlock_ = UINT32_MAX;
         blocks_ = z->compressedFrameCount;
         stage_ = Stage::Attack; active_ = true; age_ = 0; sustainedByPedal_ = false;
@@ -157,7 +157,13 @@ public:
         if (!v) return;
         const double ratio = double(bank_->header().sampleRate) / rate_;
         const double inc = ratio * std::pow(2.0, (double(note) - double(z->rootNote)) / 12.0);
-        const float gain = (float(vel) / 127.0f) * (float(vel) / 127.0f);
+        float gain = (float(vel) / 127.0f) * (float(vel) / 127.0f);
+        if (z->velMode() == 2) gain = 0.15f + 0.85f * std::pow(float(vel) / 127.0f, 1.6f);   // une seule nuance
+        if (z->velMode() == 1) {   // couches de nuances : le timbre vient de la couche, gain doux à l'intérieur
+            const float span = float(std::max(1, int(z->highVel) - int(z->lowVel)));
+            const float t = std::clamp((float(vel) - float(z->lowVel)) / span, 0.0f, 1.0f);
+            gain = 0.62f + 0.38f * t;
+        }
         v->start(bank_, z, bank_->getPreloadBuffer(*z), note, inc, gain, rate_);
     }
 

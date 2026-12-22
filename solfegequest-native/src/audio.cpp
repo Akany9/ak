@@ -28,6 +28,7 @@
 #include "assets.hpp"
 #include "banks.hpp"
 #include "catalog.hpp"
+#include "hdsounds.hpp"
 #include "core/midi_theory_analyzer.hpp"
 #include "core/strip.hpp"
 #include "plugin_host.hpp"
@@ -794,6 +795,12 @@ bool Audio::allocate() {
     catalog();
     voices_ = new std::vector<Voice>(160);
     brt_ = std::make_unique<BankRt>();
+    for (auto& S : brt_->slots) {   // échantillonneurs créés d'avance : pas d'allocation dans le fil audio
+        S.smp = std::make_unique<audio::engine::PolyphonicSampler>();
+        S.smp->setSampleRate(kRate);
+        S.evs.reserve(4100);
+    }
+    hd::init();                     // sons haute définition inclus dans l'exécutable
     frt_ = std::make_unique<FileRt>();
     prt_ = std::make_unique<std::array<PlugRt, kMaxTracks>>();
     tbuf_.assign(size_t(kMaxTracks) * kMaxFrames * 2, 0.f);
@@ -1032,6 +1039,7 @@ void Audio::update(const Project& p) {
         tr.gr = g * float(std::sin((pan + 1) * kPi / 4));
         if (banks::isBank(t.inst)) tr.bank = banks::get(banks::bankName(t.inst));
         if (plug::isPluginKey(t.inst)) tr.plug = plugins::forTrack(t.id);
+        else if (!tr.bank) tr.bank = hd::find(t.inst);   // son haute définition inclus (échantillons réels)
         if (t.extra.contains("fx")) {
             auto d = std::make_shared<fx::ChainDesc>(fx::fromJson(t.extra["fx"]));
             if (d->active()) { tr.fxHash = d->hash(); tr.fx = std::move(d); }
@@ -1285,6 +1293,12 @@ void Audio::click(bool accent, uint32_t delay) {
 void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int midi, int vel, double durBeats,
                       double durSeconds, uint32_t delay, float bpm, int liveTag, float gl, float gs, uint8_t gc) {
     if (banks::isBank(inst) || plug::isPluginKey(inst)) return;   // banque ou plug-in absent : silence plutôt qu'un son de remplacement
+    if (gl == 0)
+        if (const auto& hb = hd::find(inst)) {   // son haute définition : échantillonneur de la piste ou des aperçus
+            double sec = durSeconds > 0 ? durSeconds : durBeats * 60.0 / bpm;
+            bankNote(track >= 0 && track < kMaxTracks ? track : kMaxTracks, hb, midi, vel, delay, int64_t(sec * kRate));
+            return;
+        }
     Voice* slot = nullptr;
     for (auto& v : *voices_)
         if (v.kind == VKind::Off) { slot = &v; break; }
@@ -1525,7 +1539,8 @@ void Audio::render(float* out, uint32_t frames) {
                     continue;
                 }
                 if (trk.plug) plugNote(it->track, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
-                else if (trk.bank) bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
+                else if (trk.bank && (it->gl == 0 || banks::isBank(trk.inst)))   // glissement : moteur interne
+                    bankNote(it->track, trk.bank, it->m, it->v, d, int64_t(it->d * 60.0 / bpm * kRate));
                 else startNote(*s, it->track, trk.inst, it->m, it->v, it->d, 0, d, bpm, -1, it->gl, it->gs, it->gc);
             }
             if (metronome) {

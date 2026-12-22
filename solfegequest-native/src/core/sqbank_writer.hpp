@@ -25,6 +25,8 @@ struct ZoneInput {
     uint8_t instrumentId = 0;
     uint8_t loopMode = 0;
     uint32_t loopStart = 0, loopEnd = 0;
+    uint16_t releaseMs = 0;     // 0 : 120 ms
+    uint8_t velMode = 0;        // 1 : couches de nuances
 };
 
 static_assert(sizeof(bank::BankHeader) == 128 && sizeof(bank::SampleZone) == 64 && sizeof(ui::UiSpriteAsset) == 32,
@@ -57,6 +59,9 @@ inline std::string writeBank(const std::vector<ZoneInput>& in, uint32_t sampleRa
         z.loopMode = p.loopMode;
         z.loopStartFrame = p.loopStart;
         z.loopEndFrame = p.loopEnd;
+        z.reserved[0] = uint8_t(p.releaseMs & 0xFF);
+        z.reserved[1] = uint8_t(p.releaseMs >> 8);
+        z.reserved[2] = p.velMode;
         z.totalFrames = uint32_t(frames);
         z.preloadSampleIndex = uint32_t(preload.size());
         const size_t pre = std::min(frames, PRELOAD_SAMPLES) * ch;

@@ -109,6 +109,13 @@ target_compile_definitions(test_plugin_host PRIVATE SQ_TEST_CLAP="${SQ_PLUGDIR}/
 target_compile_options(test_plugin_host PRIVATE -UNDEBUG)
 add_dependencies(test_plugin_host sq_test_sine_clap sq_test_sine_vst3)
 add_test(NAME plugin_host COMMAND test_plugin_host)
+
+# sons haute définition inclus (charge utile en fin d'exécutable)
+add_executable(test_hd_payload tests/hd_payload.cpp src/hdsounds.cpp)
+target_link_libraries(test_hd_payload PRIVATE sq_audio_engine)
+target_include_directories(test_hd_payload PRIVATE src)
+target_compile_options(test_hd_payload PRIVATE -UNDEBUG)
+add_test(NAME hd_payload COMMAND test_hd_payload)
 set_tests_properties(plugin_host PROPERTIES TIMEOUT 120)
 if(SQ_SANITIZE AND NOT MSVC)
   target_compile_options(test_plugin_host PRIVATE -fsanitize=thread,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g)

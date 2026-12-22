@@ -1,9 +1,13 @@
 # Solfège Quest (C++20 / Dear ImGui) — make linux | make win   (make -j8 recommandé)
 IMGUI   := third_party/imgui
-SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio banks importers omr midi_out midi_player automation_ui loops_ui score_text_ui midi_in midi_file_ui drummer_ui glass smart_ui export_ui project_ui inst_art plugin_host plugins_ui plugin_window_win32 plugin_window_glfw
+SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio banks importers omr midi_out midi_player automation_ui loops_ui score_text_ui midi_in midi_file_ui drummer_ui glass smart_ui export_ui project_ui inst_art plugin_host plugins_ui plugin_window_win32 plugin_window_glfw hdsounds
 IMSRC   := imgui imgui_draw imgui_tables imgui_widgets
 FLAGS   := -std=c++20 -O2 -Wall -Wno-unused-function -Wno-missing-field-initializers -Wno-format-truncation -Wno-unused-result \
            -DIMGUI_DEFINE_MATH_OPERATORS -I$(IMGUI) -Ithird_party/sq_core/src -Isrc/core
+HDRS    := src/*.hpp src/core/*.hpp third_party/sq_core/src/*.hpp
+# Sons haute définition : HDBANKS=<dossier des banques> (tools/hdsounds/build.py) les ajoute à la fin de l'exécutable
+HDBANKS ?=
+HDAPPEND = @if [ -n "$(HDBANKS)" ]; then python3 tools/hdsounds/append_payload.py $@ $(HDBANKS) $@; fi
 
 # ---- Linux (GLFW + OpenGL 3) : sert aux tests
 LCXX    := g++
@@ -12,7 +16,8 @@ linux: dist/solfegequest
 dist/solfegequest: $(LOBJ)
 	@mkdir -p dist
 	$(LCXX) $^ -lglfw -lGL -ldl -lpthread -lm -o $@
-build/l/%.o: src/%.cpp src/*.hpp
+	$(HDAPPEND)
+build/l/%.o: src/%.cpp $(HDRS)
 	@mkdir -p build/l
 	$(LCXX) $(FLAGS) -DSQ_ASSET_DIR='"$(CURDIR)/assets"' -c $< -o $@
 build/l/assets.o: src/assets.cpp assets/*
@@ -39,7 +44,8 @@ dist/SolfegeQuest.exe: $(WOBJ)
 	@mkdir -p dist
 	$(WCXX) -municode -mwindows -static -static-libgcc -static-libstdc++ -s $^ \
 	  -ld3d11 -ld3dcompiler -ldxgi -ldwmapi -lgdi32 -lole32 -lshell32 -lcomdlg32 -luuid -lwinmm -o $@
-build/w/%.o: src/%.cpp src/*.hpp
+	$(HDAPPEND)
+build/w/%.o: src/%.cpp $(HDRS)
 	@mkdir -p build/w
 	$(WCXX) $(WFLAGS) -c $< -o $@
 build/w/im_%.o: $(IMGUI)/%.cpp

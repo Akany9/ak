@@ -12,6 +12,7 @@
 #include "app.hpp"
 #include "audio.hpp"
 #include "banks.hpp"
+#include "hdsounds.hpp"
 #include "catalog.hpp"
 #include "icons.hpp"
 #include "importers.hpp"
@@ -83,6 +84,7 @@ void apply() {
         if (!S.bankInst.empty() && c != 9) id = S.bankInst;
         song->inst[size_t(c)] = id;
         if (banks::isBank(id)) song->bank[size_t(c)] = banks::get(banks::bankName(id));
+        else if (const auto& hb = hd::find(id)) song->bank[size_t(c)] = hb;   // son haute définition inclus
         song->ext[size_t(c)] = extOk && S.ext[size_t(c)];
     }
     song->practiceMask = trackMask(S.practice);

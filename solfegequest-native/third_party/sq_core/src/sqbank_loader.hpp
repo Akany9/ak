@@ -68,9 +68,14 @@ struct SampleZone {
     uint32_t compressedFrameCount = 0;
     uint64_t compressedByteOffset = 0;
     uint64_t compressedByteSize = 0;
+    // reserved[0..1] : relâchement en ms (u16 LE, 0 = 120 ms) ; reserved[2] : mode de vélocité
+    // (0 = gain vel², 1 = couches de nuances : la couche porte le timbre, gain doux à l'intérieur de la couche,
+    // 2 = enregistrement unique : courbe douce 0,15 + 0,85·v^1,6)
     uint8_t reserved[16] = {};
 
     bool covers(uint8_t note) const noexcept { return note >= lowNote && note <= highNote; }
+    uint32_t releaseMs() const noexcept { uint32_t v = uint32_t(reserved[0]) | (uint32_t(reserved[1]) << 8); return v ? v : 120u; }
+    uint8_t velMode() const noexcept { return reserved[2]; }
 };
 #pragma pack(pop)
 static_assert(sizeof(SampleZone) == 64, "SampleZone doit faire 64 octets");
@@ -99,6 +104,24 @@ class MappedSoundBank {
 public:
     explicit MappedSoundBank(const std::filesystem::path& filePath) {
         mapFile(filePath);
+        try {
+            validate();
+        } catch (...) {
+            unmapFile();
+            throw;
+        }
+    }
+
+    // Banque contenue dans un fichier plus grand (charge utile à la fin de l'exécutable) : [offset, offset + size).
+    // offset doit être aligné sur 16 octets.
+    MappedSoundBank(const std::filesystem::path& filePath, uint64_t offset, uint64_t size) {
+        mapFile(filePath);
+        if ((offset & 15u) != 0 || offset > fileSize_ || size > fileSize_ - offset) {
+            unmapFile();
+            throw std::runtime_error("Banque incluse hors du fichier.");
+        }
+        mappedData_ = mapBase_ + offset;
+        fileSize_ = size_t(size);
         try {
             validate();
         } catch (...) {
@@ -227,8 +250,10 @@ private:
         }
     }
 
-    const uint8_t* mappedData_ = nullptr;
-    size_t fileSize_ = 0;
+    const uint8_t* mappedData_ = nullptr;   // début de la banque
+    size_t fileSize_ = 0;                   // taille de la banque
+    const uint8_t* mapBase_ = nullptr;      // projection complète du fichier
+    size_t mapSize_ = 0;
     const BankHeader* header_ = nullptr;
     std::span<const SampleZone> zones_;
     std::span<const uint32_t> frameOffsets_;
@@ -252,6 +277,8 @@ private:
         mapHandle_ = CreateFileMappingW(fileHandle_, nullptr, PAGE_READONLY, 0, 0, nullptr);
         if (!mapHandle_) { CloseHandle(fileHandle_); fileHandle_ = INVALID_HANDLE_VALUE; throw std::runtime_error("Echec CreateFileMapping."); }
         mappedData_ = static_cast<const uint8_t*>(MapViewOfFile(mapHandle_, FILE_MAP_READ, 0, 0, 0));
+        mapBase_ = mappedData_;
+        mapSize_ = fileSize_;
         if (!mappedData_) {
             CloseHandle(mapHandle_); mapHandle_ = nullptr;
             CloseHandle(fileHandle_); fileHandle_ = INVALID_HANDLE_VALUE;
@@ -259,7 +286,8 @@ private:
         }
     }
     void unmapFile() noexcept {
-        if (mappedData_) { UnmapViewOfFile(mappedData_); mappedData_ = nullptr; }
+        if (mapBase_) { UnmapViewOfFile(mapBase_); mapBase_ = nullptr; }
+        mappedData_ = nullptr;
         if (mapHandle_) { CloseHandle(mapHandle_); mapHandle_ = nullptr; }
         if (fileHandle_ != INVALID_HANDLE_VALUE) { CloseHandle(fileHandle_); fileHandle_ = INVALID_HANDLE_VALUE; }
     }
@@ -276,9 +304,12 @@ private:
         if (ptr == MAP_FAILED) { ::close(fd_); fd_ = -1; throw std::runtime_error("Echec mmap."); }
         ::madvise(ptr, fileSize_, MADV_RANDOM);
         mappedData_ = static_cast<const uint8_t*>(ptr);
+        mapBase_ = mappedData_;
+        mapSize_ = fileSize_;
     }
     void unmapFile() noexcept {
-        if (mappedData_) { ::munmap(const_cast<uint8_t*>(mappedData_), fileSize_); mappedData_ = nullptr; }
+        if (mapBase_) { ::munmap(const_cast<uint8_t*>(mapBase_), mapSize_); mapBase_ = nullptr; }
+        mappedData_ = nullptr;
         if (fd_ >= 0) { ::close(fd_); fd_ = -1; }
     }
 #endif

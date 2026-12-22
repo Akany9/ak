@@ -17,6 +17,7 @@
 #include "icons.hpp"
 #include "skeuo.hpp"
 #include "inst_art.hpp"
+#include "hdsounds.hpp"
 #include "plugins.hpp"
 #include "svgicons.hpp"
 #include "theme.hpp"
@@ -2225,6 +2226,13 @@ void App::browserPanel() {
                     art::tile(ldl, i.id, ImVec2(rp.x + 2 * s, rp.y + 2 * s), rowH - 4 * s, col::accent, 7 * s);
                     float th = ImGui::GetTextLineHeight();
                     ldl->AddText(ImVec2(rp.x + rowH + 8 * s, rp.y + (rowH - th) / 2), cur ? IM_COL32_WHITE : ImGui::GetColorU32(ImGuiCol_Text), i.name.c_str());
+                    if (hd::find(i.id)) {   // pastille « HD » : enregistrements réels inclus
+                        float nw = ImGui::CalcTextSize(i.name.c_str()).x;
+                        ImVec2 ts = ImGui::CalcTextSize("HD");
+                        ImVec2 a(rp.x + rowH + 14 * s + nw, rp.y + (rowH - ts.y - 4 * s) / 2);
+                        ldl->AddRectFilled(a, ImVec2(a.x + ts.x + 10 * s, a.y + ts.y + 4 * s), cur ? IM_COL32(255, 255, 255, 60) : ImGui::GetColorU32(col::accent, 0.22f), 5 * s);
+                        ldl->AddText(ImVec2(a.x + 5 * s, a.y + 2 * s), cur ? IM_COL32_WHITE : ImGui::GetColorU32(col::accent), "HD");
+                    }
                 }
                 if (clicked) {
                     if (st) {

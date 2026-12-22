@@ -6,6 +6,7 @@
 
 #include "app.hpp"
 #include "icons.hpp"
+#include "hdsounds.hpp"
 #include "importers.hpp"
 #include "skeuo.hpp"
 #include "theme.hpp"
@@ -194,6 +195,11 @@ void helpWindow() {
     section("Piano flottant", {{"Jouer des notes", "A W S E D F T G Y H U J K"}, {"Octave − / +", "Z / X"}, {"Vélocité − / +", "C / V"}});
     ImGui::SeparatorText("Crédits des sons");
     ImGui::PushTextWrapPos(0);
+    if (hd::available()) {   // sons haute définition inclus : sources et licences (attribution CC BY)
+        ImGui::TextUnformatted(hd::credits().c_str());
+        ImGui::Spacing();
+        ImGui::TextDisabled("Sons de secours (sans les sons HD) :");
+    }
     ImGui::TextDisabled("Piano : Salamander Grand Piano (Alexander Holm, CC-BY 3.0). Instruments échantillonnés : projet tonejs-instruments "
                         "(Univ. of Iowa, Karoryfer Samples, VSCO 2 Community ; CC-BY 3.0 / CC0). Batterie : Virtuosity Drums (Versilian Studios, CC0). "
                         "Synthés, percussions du monde et boîtes à rythmes : synthèse temps réel.");

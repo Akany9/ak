@@ -42,6 +42,9 @@ struct Theme {
     Fonts f;
 
     void buildFonts();        // à appeler avant NewFrame si fontsDirty
+    // Police de la même famille que « base », rastérisée exactement à « px » pixels (texte net, sans agrandissement
+    // de bitmap). Une taille encore inconnue est ajoutée à l'atlas au cadre suivant : nullptr d'ici là.
+    ImFont* sized(ImFont* base, float px);
     void applyStyle();
     float px(float v) const { return v * scale; }
 };
@@ -73,5 +76,8 @@ float richText(const std::string& html, float wrap, ImU32 col, float scale = 1.f
 float richTextAt(ImDrawList* dl, ImVec2 pos, const std::string& html, float wrap, ImU32 col, float scale = 1.f, bool center = false, float* widthOut = nullptr);
 std::string stripTags(const std::string& html);
 float centeredText(ImDrawList* dl, ImFont* font, float size, float cx, float y, float wrap, ImU32 col, const char* text);
+// AddText net : si « size » diffère de la taille rastérisée de « font », la police est rastérisée à cette taille
+void sharpText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 col, const char* b, const char* e = nullptr,
+               float wrap = 0.f);
 
 }  // namespace sq

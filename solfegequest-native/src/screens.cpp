@@ -778,7 +778,7 @@ void App::eduScreen() {
             auto& pr = edu::prog();
             int done = pr.totalDone(), total = std::max(1, cat.totalLessons());
             capsLabel(cdl, ImVec2(a.x + 26 * s, a.y + 26 * s), done ? "CONTINUER" : "COMMENCER");
-            cdl->AddText(bigf, bigf->FontSize * 1.35f, ImVec2(a.x + 26 * s, a.y + 44 * s), col::ink, ln.c_str());
+            sharpText(cdl, bigf, bigf->FontSize * 1.35f, ImVec2(a.x + 26 * s, a.y + 44 * s), col::ink, ln.c_str());
             std::string sub = c0 ? "Chapitre " + std::to_string(nc + 1) + " · " + c0->name + (l0 ? " · " + std::to_string(l0->minutes) + " min" : "") : "";
             cdl->AddText(theme().f.ui, theme().f.ui->FontSize, ImVec2(a.x + 26 * s, a.y + 86 * s), col::ink2, sub.c_str());
             ImGui::SetCursorScreenPos(ImVec2(a.x + 26 * s, a.y + 116 * s));
@@ -798,13 +798,13 @@ void App::eduScreen() {
             ImVec2 ps = bigf->CalcTextSizeA(bigf->FontSize, FLT_MAX, 0, pc.c_str());
             cdl->AddText(bigf, bigf->FontSize, ImVec2(rc.x - ps.x / 2, rc.y - ps.y / 2 - 6 * s), col::ink, pc.c_str());
             ImVec2 dc = sf->CalcTextSizeA(sf->FontSize * 0.85f, FLT_MAX, 0, "du cours");
-            cdl->AddText(sf, sf->FontSize * 0.85f, ImVec2(rc.x - dc.x / 2, rc.y + 10 * s), col::ink3, "du cours");
+            sharpText(cdl, sf, sf->FontSize * 0.85f, ImVec2(rc.x - dc.x / 2, rc.y + 10 * s), col::ink3, "du cours");
             float tx = rc.x + rr + 22 * s;
             std::string tot = std::to_string(done) + " / " + std::to_string(cat.totalLessons());
-            cdl->AddText(bigf, bigf->FontSize * 0.85f, ImVec2(tx, a.y + 34 * s), col::ink, tot.c_str());
+            sharpText(cdl, bigf, bigf->FontSize * 0.85f, ImVec2(tx, a.y + 34 * s), col::ink, tot.c_str());
             cdl->AddText(sf, sf->FontSize, ImVec2(tx, a.y + 60 * s), col::ink2, "leçons terminées");
             std::string lv = "Niveau " + std::to_string(pr.level());
-            cdl->AddText(bigf, bigf->FontSize * 0.85f, ImVec2(tx, a.y + 86 * s), col::ink, lv.c_str());
+            sharpText(cdl, bigf, bigf->FontSize * 0.85f, ImVec2(tx, a.y + 86 * s), col::ink, lv.c_str());
             std::string xp = std::to_string(pr.xp) + " XP · prochain : " + std::to_string(pr.range().second);
             cdl->AddText(sf, sf->FontSize, ImVec2(tx, a.y + 112 * s), col::ink2, xp.c_str());
             ImGui::SetCursorScreenPos(ImVec2(a.x, b.y + 22 * s));
@@ -829,8 +829,8 @@ void App::eduScreen() {
             iconTile(cdl, ImVec2(a.x + 16 * s, a.y + 16 * s), 46 * s, Catalog::chapterIcon(c.icon), col::accent, IM_COL32_WHITE, 9 * s);
             std::string ch = "CHAPITRE " + std::to_string(i + 1);
             capsLabel(cdl, ImVec2(a.x + 16 * s, a.y + 76 * s), ch.c_str());
-            cdl->AddText(bigf, bigf->FontSize * 0.86f, ImVec2(a.x + 16 * s, a.y + 92 * s), col::ink, c.name.c_str());
-            cdl->AddText(theme().f.ui, theme().f.ui->FontSize * 0.93f, ImVec2(a.x + 16 * s, a.y + 122 * s), col::ink2, c.desc.c_str(), nullptr, cw - 32 * s);
+            sharpText(cdl, bigf, bigf->FontSize * 0.86f, ImVec2(a.x + 16 * s, a.y + 92 * s), col::ink, c.name.c_str());
+            sharpText(cdl, theme().f.ui, theme().f.ui->FontSize * 0.93f, ImVec2(a.x + 16 * s, a.y + 122 * s), col::ink2, c.desc.c_str(), nullptr, cw - 32 * s);
             cdl->AddRectFilled(ImVec2(a.x + 16 * s, b.y - 38 * s), ImVec2(b.x - 16 * s, b.y - 35 * s), col::rgb(255, 255, 255, 20), 2 * s);
             std::string l = std::to_string(edu::prog().chapterDone(i)) + " / " + std::to_string(c.lessons) + " leçons";
             if (c.lessons) cdl->AddRectFilled(ImVec2(a.x + 16 * s, b.y - 38 * s), ImVec2(a.x + 16 * s + (cw - 32 * s) * edu::prog().chapterDone(i) / c.lessons, b.y - 35 * s), col::accent, 2 * s);
@@ -854,7 +854,7 @@ void App::eduScreen() {
         std::string ch = "CHAPITRE " + std::to_string(eduChapter + 1);
         capsLabel(cdl, ImVec2(tp.x + 68 * s, tp.y + 6 * s), ch.c_str());
         ImFont* hf = theme().f.hero;
-        cdl->AddText(hf, hf->FontSize * 0.8f, ImVec2(tp.x + 68 * s, tp.y + 18 * s), col::ink, c.name.c_str());
+        sharpText(cdl, hf, hf->FontSize * 0.8f, ImVec2(tp.x + 68 * s, tp.y + 18 * s), col::ink, c.name.c_str());
         ImGui::Dummy(ImVec2(1, 70 * s));
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col::ink2));
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + W * 0.8f);

@@ -8,6 +8,9 @@
 #include <cctype>
 
 #include "../third_party/imgui/imgui_internal.h"
+#ifdef IMGUI_ENABLE_FREETYPE
+#include "../third_party/imgui/misc/freetype/imgui_freetype.h"
+#endif
 
 #include "assets.hpp"
 #include "icons.hpp"
@@ -26,11 +29,18 @@ static ImFont* addFont(Asset a, float size, bool withIcons, const ImWchar* range
     Blob b = asset(a);
     ImFontConfig cfg;
     cfg.FontDataOwnedByAtlas = false;  // données embarquées dans l'exécutable
-    // netteté : glyphes calés sur la grille de pixels, rastérisés à la taille exacte d'affichage
-    cfg.OversampleH = a == Asset::Bravura ? 2 : 1;
+    // netteté : FreeType avec hinting léger (calage vertical sur la grille, formes conservées), glyphes calés
+    // sur les pixels et rastérisés à la taille exacte d'affichage ; Bravura (symboles musicaux) sans hinting
+    cfg.OversampleH = 1;
     cfg.OversampleV = 1;
     cfg.PixelSnapH = a != Asset::Bravura;
     size = std::round(size);
+#ifdef IMGUI_ENABLE_FREETYPE
+    cfg.FontBuilderFlags = a == Asset::Bravura ? ImGuiFreeTypeBuilderFlags_NoHinting : ImGuiFreeTypeBuilderFlags_LightHinting;
+    cfg.RasterizerMultiply = a == Asset::Bravura ? 1.0f : size < 14 ? 1.18f : size < 20 ? 1.08f : 1.0f;   // petits corps plus contrastés
+#else
+    cfg.OversampleH = a == Asset::Bravura ? 2 : 1;
+#endif
     ImFont* f = io.Fonts->AddFontFromMemoryTTF(const_cast<uint8_t*>(b.data), int(b.size), size, &cfg, ranges);
     if (symbols) {
         // ♭ ♮ ♯ et flèches (DejaVu Sans), absents d'Inter et de Fraunces
@@ -41,6 +51,8 @@ static ImFont* addFont(Asset a, float size, bool withIcons, const ImWchar* range
         sc.MergeMode = true;
         sc.OversampleH = 1;
         sc.PixelSnapH = true;
+        sc.FontBuilderFlags = cfg.FontBuilderFlags;
+        sc.RasterizerMultiply = cfg.RasterizerMultiply;
         io.Fonts->AddFontFromMemoryTTF(const_cast<uint8_t*>(sb.data), int(sb.size), size, &sc, symRanges);
     }
     // icônes SVG : glyphes rastérisés pixel pour pixel à cette taille (voir svgicons.cpp)
@@ -48,19 +60,50 @@ static ImFont* addFont(Asset a, float size, bool withIcons, const ImWchar* range
     return f;
 }
 
+namespace {
+struct FontInfo { Asset a; float base; bool icons; };
+struct Extra { Asset a; float base; bool icons; ImFont* f; };
+std::vector<std::pair<ImFont*, FontInfo>> gInfo;   // police chargée → famille et taille de base (sans échelle)
+std::vector<Extra> gExtra;                         // tailles exactes demandées (texte agrandi ou réduit)
+}  // namespace
+
+ImFont* Theme::sized(ImFont* base, float px) {
+    if (!base || std::fabs(px - base->FontSize) < 0.5f) return base;
+    const FontInfo* fi = nullptr;
+    for (auto& [f, i] : gInfo) if (f == base) { fi = &i; break; }
+    if (!fi) return nullptr;
+    float b = std::round(px / scale * 2) / 2;   // demi-pixel près, indépendant de l'échelle
+    for (auto& e : gExtra) if (e.a == fi->a && e.base == b) return e.f;
+    if (gExtra.size() < 48) { gExtra.push_back({fi->a, b, fi->icons, nullptr}); fontsDirty = true; }
+    return nullptr;
+}
+
+void sharpText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 col, const char* b, const char* e, float wrap) {
+    ImFont* f = theme().sized(font, size);
+    if (f) dl->AddText(f, f->FontSize, pos, col, b, e, wrap);
+    else dl->AddText(font, size, pos, col, b, e, wrap);
+}
+
 void Theme::buildFonts() {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
+    gInfo.clear();
     static const ImWchar latin[] = {0x0020, 0x00FF, 0x0100, 0x017F, 0x2000, 0x206F, 0x2190, 0x21FF, 0x2190, 0x2199, 0x266D, 0x266F, 0x2212, 0x2212, 0x2248, 0x2248, 0x2264, 0x2265, 0x02B0, 0x02E4, 0x1D2C, 0x1D6A, 0x2070, 0x209C, 0x0391, 0x03C9, 0x25A0, 0x25FF, 0x2713, 0x2717, 0};
     static const ImWchar smufl[] = {0xE000, 0xF8FF, 0};
     float s = scale;
-    f.ui = addFont(Asset::Inter, 15 * s, true, latin);
-    f.bold = addFont(Asset::InterSemiBold, 15 * s, true, latin);
-    f.small = addFont(Asset::Inter, 12.5f * s, true, latin);
-    f.big = addFont(Asset::InterSemiBold, 22 * s, true, latin);
-    f.tiny = addFont(Asset::InterSemiBold, 10.5f * s, false, latin);
-    f.title = addFont(Asset::Fraunces, 26 * s, false, latin);
-    f.hero = addFont(Asset::Fraunces, 46 * s, false, latin);
+    auto add = [&](Asset a, float base, bool icons) {
+        ImFont* r = addFont(a, base * s, icons, latin);
+        gInfo.push_back({r, {a, base, icons}});
+        return r;
+    };
+    f.ui = add(Asset::Inter, 15, true);
+    f.bold = add(Asset::InterSemiBold, 15, true);
+    f.small = add(Asset::Inter, 13, true);
+    f.big = add(Asset::InterSemiBold, 22, true);
+    f.tiny = add(Asset::InterSemiBold, 11, false);
+    f.title = add(Asset::Fraunces, 26, false);
+    f.hero = add(Asset::Fraunces, 46, false);
+    for (auto& e : gExtra) e.f = add(e.a, e.base, e.icons);
     f.icons = f.ui;  // les grandes icônes sont tracées en vectoriel (svg::draw)
     // Bravura : ascendant + descendant = 4,024 cadratins ; cadratin visé = 4 interlignes de 9 px
     f.music = addFont(Asset::Bravura, 36 * s * 4.024f, false, smufl);
@@ -196,8 +239,8 @@ void drawLabel(ImDrawList* dl, ImVec2 c, ImU32 col, const char* label, const cha
     ImFont* f = ImGui::GetFont();
     float fs = ImGui::GetFontSize();
     auto put = [&](ImVec2 p, const char* a, const char* b) {
-        if (shadow) dl->AddText(f, fs, ImVec2(p.x, p.y + 1), shadow, a, b);
-        dl->AddText(f, fs, p, col, a, b);
+        if (shadow) sharpText(dl, f, fs, ImVec2(p.x, p.y + 1), shadow, a, b);
+        sharpText(dl, f, fs, p, col, a, b);
     };
     unsigned cp = 0;
     int n = ImTextCharFromUtf8(&cp, label, end);
@@ -277,7 +320,7 @@ float centeredText(ImDrawList* dl, ImFont* font, float size, float cx, float y, 
         const char* le = e;
         while (le > p && (le[-1] == ' ' || le[-1] == '\n')) --le;
         ImVec2 sz = font->CalcTextSizeA(size, FLT_MAX, 0, p, le);
-        dl->AddText(font, size, ImVec2(std::round(cx - sz.x / 2), std::round(y)), col, p, le);
+        sharpText(dl, font, size, ImVec2(std::round(cx - sz.x / 2), std::round(y)), col, p, le);
         y += lineH;
         p = e;
         while (p < end && (*p == ' ' || *p == '\n')) ++p;
@@ -398,7 +441,7 @@ float richTextAt(ImDrawList* dl, ImVec2 p0, const std::string& html, float wrap,
         float x = p0.x + (center && wrap > 0 ? std::round((wrap - lw[l]) / 2) : 0);
         for (const W* w : lines[l]) {
             float yy = y + (lineH - base) * 0.5f + (base - w->size) * (w->sup ? 0.f : 0.75f) - (w->sup ? base * 0.15f : 0);
-            if (dl) dl->AddText(w->f, w->size, ImVec2(std::round(x), std::round(yy)), w->c, w->t.c_str());
+            if (dl) sharpText(dl, w->f, w->size, ImVec2(std::round(x), std::round(yy)), w->c, w->t.c_str());
             x += w->w;
         }
         y += lineH;

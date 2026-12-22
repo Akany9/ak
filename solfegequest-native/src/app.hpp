@@ -14,6 +14,7 @@ enum class Mode { Home, Edu, Studio, Comp };
 // Réglages d'édition partagés entre panneaux (Composition et Studio)
 struct EditState {
     float zoom = 28;          // Pistes : pixels par noire (avant échelle)
+    float trackH = 66;        // Pistes : hauteur d'une piste (avant échelle)
     float prZoom = 60;        // Piano roll : pixels par noire
     double snap = 0.25;       // grille (en noires)
     double noteLen = 0.5;     // longueur des notes posées

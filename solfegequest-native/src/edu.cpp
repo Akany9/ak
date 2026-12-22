@@ -1130,7 +1130,7 @@ void circleTool() {
         std::string maj = d["circMaj"][size_t(i)].get<std::string>(), mn = d["circMin"][size_t(i)].get<std::string>();
         ImFont* bf = theme().f.bold;
         ImVec2 ts = bf->CalcTextSizeA(bf->FontSize * 1.1f, FLT_MAX, 0, maj.c_str());
-        dl->AddText(bf, bf->FontSize * 1.1f, ImVec2(c.x + std::cos(am2) * (R1 + R2) / 2 - ts.x / 2, c.y + std::sin(am2) * (R1 + R2) / 2 - ts.y / 2), IM_COL32_WHITE, maj.c_str());
+        sharpText(dl, bf, bf->FontSize * 1.1f, ImVec2(c.x + std::cos(am2) * (R1 + R2) / 2 - ts.x / 2, c.y + std::sin(am2) * (R1 + R2) / 2 - ts.y / 2), IM_COL32_WHITE, maj.c_str());
         ImFont* sf = theme().f.small;
         ImVec2 ts2 = sf->CalcTextSizeA(sf->FontSize, FLT_MAX, 0, mn.c_str());
         dl->AddText(sf, sf->FontSize, ImVec2(c.x + std::cos(am2) * (R2 + R3) / 2 - ts2.x / 2, c.y + std::sin(am2) * (R2 + R3) / 2 - ts2.y / 2), col::ink2, mn.c_str());

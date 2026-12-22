@@ -96,6 +96,35 @@ void smallText(ImDrawList* dl, ImVec2 p, ImU32 c, const char* t, float wrap = 0)
 }  // namespace
 
 // ======================================================================== couleur de piste
+// texte tronqué avec « … » pour tenir dans maxW pixels
+std::string ellipsize(ImFont* f, const std::string& t, float maxW) {
+    if (f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, t.c_str()).x <= maxW) return t;
+    std::string r = t;
+    while (!r.empty()) {
+        do r.pop_back(); while (!r.empty() && (static_cast<unsigned char>(r.back()) & 0xC0) == 0x80);   // UTF-8
+        while (!r.empty() && r.back() == ' ') r.pop_back();
+        std::string c = r + "…";
+        if (f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, c.c_str()).x <= maxW) return c;
+    }
+    return "…";
+}
+
+// bouton rond « + » centré en c (lignes de la bibliothèque, alignés sur la ligne)
+bool addButton(ImVec2 c) {
+    const float s = theme().scale, r = 10 * s;
+    ImGui::SetCursorScreenPos(ImVec2(c.x - r, c.y - r));
+    bool clicked = ImGui::InvisibleButton("##add", ImVec2(2 * r, 2 * r));
+    bool hov = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddCircleFilled(c, r, hov ? col::accent : col::rgb(255, 255, 255, 22));
+    dl->AddCircle(c, r, hov ? col::rgb(0, 0, 0, 60) : col::rgb(255, 255, 255, 40), 0, 1.f);
+    const float k = 4.5f * s, w = 1.6f * s;
+    ImU32 pc = hov ? IM_COL32_WHITE : col::ink2;
+    dl->AddLine(ImVec2(std::round(c.x - k), std::round(c.y)), ImVec2(std::round(c.x + k), std::round(c.y)), pc, w);
+    dl->AddLine(ImVec2(std::round(c.x), std::round(c.y - k)), ImVec2(std::round(c.x), std::round(c.y + k)), pc, w);
+    return clicked;
+}
+
 void App::trackColorPopup() {
     if (openColorPopup_) {
         ImGui::OpenPopup("##trackcolor");
@@ -177,9 +206,16 @@ void App::playlistPanel() {
     if (iconButton("zi", ICON_ZOOM_IN, "Zoomer")) ed.zoom = std::min(160.f, ed.zoom * 1.25f);
     ImGui::SameLine();
     if (iconButton("follow", ICON_TARGET, "Suivre la tête de lecture", ed.follow)) ed.follow = !ed.follow;
+    ImGui::SameLine();
+    if (iconButton("th-", ICON_CHEVRON_UP, "Pistes moins hautes")) ed.trackH = std::max(44.f, ed.trackH - 11);
+    ImGui::SameLine();
+    if (iconButton("th+", ICON_CHEVRON_DOWN, "Pistes plus hautes")) ed.trackH = std::min(132.f, ed.trackH + 11);
     panels.headerButtons(P_Playlist);
 
-    const float headW = 236 * s, rowH = 66 * s, rulerH = 24 * s, laneH = 64 * s;
+    const float headW = 252 * s, rowH = std::round(ed.trackH * s), rulerH = 30 * s, laneH = 64 * s;
+    bool anySolo = false;
+    for (auto& t : P.tracks) anySolo = anySolo || t.solo;
+    auto audible = [&](const Track& t) { return !t.mute && (!anySolo || t.solo); };
     // hauteur de chaque piste : la ligne des régions + le couloir d'automation s'il est ouvert
     std::vector<float> ty(P.tracks.size() + 1, 0.f);
     for (size_t i = 0; i < P.tracks.size(); ++i) {
@@ -209,10 +245,18 @@ void App::playlistPanel() {
             bool sel = doc.selTrack == t.id;
             ImU32 tc = trackColor(t);
             // en-tête de piste façon Logic Pro : verre dégradé, teinte de la piste si choisie, reflet en haut
-            gradientRect(dl, a, b, sel ? mixColor(col::rgb(52, 52, 56), tc, 0.30f) : col::rgb(44, 44, 47), sel ? mixColor(col::rgb(34, 34, 37), tc, 0.18f) : col::rgb(34, 34, 36));
+            const bool on = audible(t);
+            gradientRect(dl, a, b, sel ? mixColor(col::rgb(56, 56, 60), tc, 0.26f) : col::rgb(44, 44, 47), sel ? mixColor(col::rgb(36, 36, 39), tc, 0.16f) : col::rgb(33, 33, 35));
             dl->AddLine(ImVec2(a.x, a.y), ImVec2(b.x, a.y), IM_COL32(255, 255, 255, sel ? 40 : 18));
-            dl->AddLine(ImVec2(a.x, b.y - 1), ImVec2(b.x, b.y - 1), col::rgb(0, 0, 0, 120));
-            dl->AddRectFilled(a, ImVec2(a.x + 5 * s, b.y), tc);   // barre de couleur (cliquer : changer la couleur)
+            dl->AddLine(ImVec2(a.x, b.y - 1), ImVec2(b.x, b.y - 1), col::rgb(0, 0, 0, 140));
+            dl->AddRectFilled(a, ImVec2(a.x + 4 * s, b.y), on ? tc : mixColor(tc, col::rgb(60, 60, 64), 0.7f));   // barre de couleur
+            {   // numéro de piste (colonne façon Logic Pro)
+                char num[16];
+                std::snprintf(num, sizeof num, "%d", int(i) + 1);
+                ImFont* nf = theme().f.small;
+                ImVec2 ns = nf->CalcTextSizeA(nf->FontSize, FLT_MAX, 0, num);
+                dl->AddText(nf, nf->FontSize, ImVec2(std::round(a.x + 4 * s + (20 * s - ns.x) / 2), std::round(a.y + 8 * s)), sel ? col::ink : col::ink3, num);
+            }
             // barre de couleur cliquable (à gauche), puis zone cliquable (sélection, menu contextuel)
             ImGui::SetCursorScreenPos(a);
             if (ImGui::InvisibleButton("cbar", ImVec2(8 * s, rowH))) openTrackColor(t.id);
@@ -244,10 +288,11 @@ void App::playlistPanel() {
                 ImGui::EndPopup();
             }
             // icône (carré de la couleur de la piste) + nom
-            float x = a.x + 14 * s, y = a.y + 9 * s;
+            float x = a.x + 26 * s, y = a.y + 8 * s;
             {
                 float is = 30 * s;
                 art::tile(dl, t.inst, ImVec2(x, y), is, tc, 7 * s, t.kind == "audio");   // illustration de l'instrument
+                if (!on) dl->AddRectFilled(ImVec2(x, y), ImVec2(x + is, y + is), col::rgb(30, 30, 32, 150), 7 * s);
             }
             float nx = x + 38 * s;
             if (ed.renameTrack == t.id) {
@@ -262,9 +307,16 @@ void App::playlistPanel() {
                 }
             } else {
                 ImFont* bf = theme().f.bold;
-                ImGui::PushClipRect(ImVec2(nx, a.y), ImVec2(b.x - 92 * s, b.y), true);
-                dl->AddText(bf, bf->FontSize, ImVec2(nx, std::round(y + (30 * s - bf->FontSize) / 2)), col::ink, t.name.c_str());
-                ImGui::PopClipRect();
+                ImFont* sf = theme().f.small;
+                const float nameW = b.x - 96 * s - nx;
+                const bool sub = rowH >= 56 * s;   // ligne de l'instrument sous le nom
+                const float ny = sub ? y - 1 * s : std::round(y + (30 * s - bf->FontSize) / 2);
+                dl->AddText(bf, bf->FontSize, ImVec2(nx, std::round(ny)), on ? col::ink : col::ink3, ellipsize(bf, t.name, nameW).c_str());
+                if (sub) {
+                    const Instrument* in = catalog().inst(t.inst);
+                    std::string iname = t.kind == "audio" ? std::string("Audio") : in ? in->name : t.inst;
+                    dl->AddText(sf, sf->FontSize, ImVec2(nx, std::round(ny + bf->FontSize + 1 * s)), col::ink3, ellipsize(sf, iname, nameW).c_str());
+                }
                 int mch = 0;
                 if (trackMidiInfo(*this, t.id, &mch)) {   // piste jouée par l'instrument externe
                     char mb[24];
@@ -282,19 +334,21 @@ void App::playlistPanel() {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * s, 1 * s));
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4 * s);
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3 * s, 0));
-            ImGui::SetCursorScreenPos(ImVec2(b.x - 88 * s, y + 7 * s));
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 96 * s, y - 1 * s));
             auto tbtn = [&](const char* label, bool on, const char* tip, ImU32 onCol) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(on ? onCol : IM_COL32(0, 0, 0, 0)));
-                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(on ? (onCol == col::rec ? IM_COL32_WHITE : col::rgb(28, 28, 30)) : col::ink3));
-                bool r = ImGui::Button(label, ImVec2(18 * s, 15 * s));
-                ImGui::PopStyleColor(2);
-                ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), col::rgb(255, 255, 255, 36), 4 * s);
+                // façon Logic Pro : boutons pleins colorés quand ils sont actifs (M bleu, S jaune, R rouge)
+                ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(on ? onCol : col::rgb(255, 255, 255, 14)));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::ColorConvertU32ToFloat4(on ? mixColor(onCol, IM_COL32_WHITE, 0.15f) : col::rgb(255, 255, 255, 34)));
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(on ? (onCol == col::rec ? IM_COL32_WHITE : col::rgb(20, 20, 22)) : col::ink2));
+                bool r = ImGui::Button(label, ImVec2(19 * s, 16 * s));
+                ImGui::PopStyleColor(3);
+                ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), on ? col::rgb(0, 0, 0, 60) : col::rgb(255, 255, 255, 30), 4 * s);
                 tooltip(tip);
                 ImGui::SameLine();
                 return r;
             };
             std::string tid = t.id;
-            if (tbtn("M", t.mute, "Muet", col::rgb(100, 170, 255))) doc.edit("Muet", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->mute = !tr->mute; });
+            if (tbtn("M", t.mute, "Muet", col::rgb(64, 156, 255))) doc.edit("Muet", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->mute = !tr->mute; });
             if (tbtn("S", t.solo, "Solo", col::rgb(255, 204, 0))) doc.edit("Solo", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->solo = !tr->solo; });
             if (tbtn("R", t.arm, "Armer pour l'enregistrement", col::rec)) doc.edit("Armer", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->arm = !tr->arm; });
             if (tbtn(ICON_ACTIVITY, autoLanes_.count(tid) > 0, "Automation (U) : keyframes et courbes de Bézier du moteur sonore de la piste", col::accent)) {
@@ -304,7 +358,7 @@ void App::playlistPanel() {
             ImGui::PopFont();
             // volume (curseur fin)
             {
-                float vx = x, vy = y + 44 * s, vw = headW - 34 * s;
+                float vx = x, vy = b.y - 13 * s, vw = headW - (x - a.x) - 52 * s;
                 ImGui::SetCursorScreenPos(ImVec2(vx, vy - 5 * s));
                 ImGui::InvisibleButton("vol", ImVec2(vw, 11 * s));
                 if (ImGui::IsItemActive()) {
@@ -316,10 +370,45 @@ void App::playlistPanel() {
                     doc.edit("Volume", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->vol = 0.78f; });
                 tooltip("Volume (double-clic : valeur par défaut)");
                 float vv = P.track(tid) ? P.track(tid)->vol : t.vol;
-                dl->AddRectFilled(ImVec2(vx, vy - 2 * s), ImVec2(vx + vw, vy + 2 * s), col::rgb(255, 255, 255, 26), 2 * s);
-                dl->AddRectFilled(ImVec2(vx, vy - 2 * s), ImVec2(vx + vw * vv, vy + 2 * s), col::accent, 2 * s);
-                dl->AddCircleFilled(ImVec2(vx + vw * vv, vy + 1 * s), 8 * s, IM_COL32(0, 0, 0, 70));
-                dl->AddCircleFilled(ImVec2(vx + vw * vv, vy), 8 * s, IM_COL32_WHITE);
+                dl->AddRectFilled(ImVec2(vx, vy - 1.5f * s), ImVec2(vx + vw, vy + 1.5f * s), col::rgb(0, 0, 0, 110), 2 * s);
+                dl->AddRectFilled(ImVec2(vx, vy - 1.5f * s), ImVec2(vx + vw * vv, vy + 1.5f * s), on ? col::accent : col::neutral, 2 * s);
+                dl->AddCircleFilled(ImVec2(vx + vw * vv, vy + 1 * s), 6.5f * s, IM_COL32(0, 0, 0, 80));
+                gradientRect(dl, ImVec2(vx + vw * vv - 6 * s, vy - 6 * s), ImVec2(vx + vw * vv + 6 * s, vy + 6 * s), col::rgb(250, 250, 252), col::rgb(200, 200, 206), 6 * s);
+                // panoramique : petit bouton rotatif (glisser verticalement, double-clic : centre)
+                ImVec2 kc(b.x - 34 * s, vy);
+                float kr = 8 * s;
+                ImGui::SetCursorScreenPos(ImVec2(kc.x - kr - 2 * s, kc.y - kr - 2 * s));
+                ImGui::InvisibleButton("pan", ImVec2(2 * kr + 4 * s, 2 * kr + 4 * s));
+                float pv = P.track(tid) ? P.track(tid)->pan : t.pan;
+                if (ImGui::IsItemActive() && ImGui::GetIO().MouseDelta.y != 0) {
+                    float np = std::clamp(pv - ImGui::GetIO().MouseDelta.y / (80 * s), -1.f, 1.f);
+                    doc.editCoalesced("pan" + t.id, [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->pan = np; });
+                }
+                if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+                if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                    doc.edit("Panoramique", [&](Project& Q) { if (Track* tr = Q.track(tid)) tr->pan = 0; });
+                {
+                    char pt[48];
+                    if (std::fabs(pv) < 0.01f) std::snprintf(pt, sizeof pt, "Panoramique : centre");
+                    else std::snprintf(pt, sizeof pt, "Panoramique : %d %s", int(std::lround(std::fabs(pv) * 100)), pv < 0 ? "G" : "D");
+                    tooltip(pt);
+                }
+                gradientRect(dl, ImVec2(kc.x - kr, kc.y - kr), ImVec2(kc.x + kr, kc.y + kr), col::rgb(78, 78, 84), col::rgb(44, 44, 48), kr);
+                dl->AddCircle(kc, kr, col::rgb(0, 0, 0, 120), 0, 1.f);
+                const float pi = 3.14159265f, a0 = -pi / 2, an = a0 + pv * pi * 0.75f;
+                dl->PathArcTo(kc, kr + 2.5f * s, std::min(a0, an), std::max(a0, an), 12);
+                dl->PathStroke(on ? col::accent : col::neutral, 0, 2 * s);
+                dl->AddLine(kc, ImVec2(kc.x + std::cos(an) * (kr - 2 * s), kc.y + std::sin(an) * (kr - 2 * s)), IM_COL32_WHITE, 1.6f * s);
+                // vumètre de la piste (bord droit)
+                float lv = std::clamp(au.trackLevel(int(i)), 0.f, 1.f);
+                float mx = b.x - 9 * s, my0 = a.y + 6 * s, my1 = b.y - 6 * s;
+                dl->AddRectFilled(ImVec2(mx, my0), ImVec2(mx + 4 * s, my1), col::rgb(0, 0, 0, 120), 2 * s);
+                if (lv > 0.001f) {
+                    float db = std::clamp((20 * std::log10(lv) + 48) / 48, 0.f, 1.f);
+                    float top = my1 - (my1 - my0) * db;
+                    ImU32 mc = db > 0.92f ? col::rec : db > 0.75f ? col::rgb(255, 204, 0) : col::green;
+                    dl->AddRectFilledMultiColor(ImVec2(mx, top), ImVec2(mx + 4 * s, my1), mc, mc, col::green, col::green);
+                }
             }
             for (size_t k = 0; autoLanes_.count(t.id) && k < autoLanes_[t.id].size(); ++k)   // (un couloir peut se fermer ici)
                     autoLaneHeader(t.id, k, ImVec2(a.x, b.y + laneH * float(k)), ImVec2(b.x, b.y + laneH * float(k + 1)));
@@ -354,7 +443,8 @@ void App::playlistPanel() {
 
     // ---- pistes (régions)
     ImGui::SetNextWindowContentSize(ImVec2(float(totalBeats) * ppb, rulerH + ty.back() + rowH * 3));
-    ImGui::BeginChild("##lanes", ImVec2(0, avail.y), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::BeginChild("##lanes", ImVec2(0, avail.y), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_HorizontalScrollbar | (ImGui::GetIO().KeyCtrl ? ImGuiWindowFlags_NoScrollWithMouse : 0));
     scrollY = ImGui::GetScrollY();
     dl = ImGui::GetWindowDrawList();
     ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
@@ -363,14 +453,21 @@ void App::playlistPanel() {
     // fond des pistes + grille
     for (size_t i = 0; i < P.tracks.size(); ++i) {
         float y0 = o.y + rulerH + ty[i];
-        dl->AddRectFilled(ImVec2(wp.x, y0), ImVec2(wp.x + ws.x, y0 + rowH), doc.selTrack == P.tracks[i].id ? col::rgb(44, 44, 46) : col::rgb(38, 38, 40));
-        dl->AddLine(ImVec2(wp.x, y0 + rowH - 1), ImVec2(wp.x + ws.x, y0 + rowH - 1), col::rgb(0, 0, 0, 120));
+        dl->AddRectFilled(ImVec2(wp.x, y0), ImVec2(wp.x + ws.x, y0 + rowH), doc.selTrack == P.tracks[i].id ? col::rgb(45, 45, 48) : col::rgb(36, 36, 38));
+        dl->AddLine(ImVec2(wp.x, y0 + rowH - 1), ImVec2(wp.x + ws.x, y0 + rowH - 1), col::rgb(0, 0, 0, 130));
     }
-    for (double b = snapDown(viewX0 / ppb, 1); b * ppb < viewX1; b += 1) {
-        bool barLine = std::fmod(b, bb) < 1e-6;
+    // mesures alternées (FL Studio / Logic Pro) puis grille : mesures, temps, doubles croches selon le zoom
+    for (double b = snapDown(viewX0 / ppb, bb); b * ppb < viewX1; b += bb)
+        if (int(std::lround(b / bb)) % 2 == 1)
+            dl->AddRectFilled(ImVec2(o.x + float(b) * ppb, wp.y + rulerH), ImVec2(o.x + float(b + bb) * ppb, wp.y + ws.y), col::rgb(255, 255, 255, 7));
+    const double gstep = ppb >= 64 * s ? 0.25 : 1;
+    for (double b = snapDown(viewX0 / ppb, gstep); b * ppb < viewX1; b += gstep) {
+        bool barLine = std::fmod(b + 1e-9, bb) < 1e-6;
+        bool beat = std::fabs(b - std::round(b)) < 1e-6;
         if (!barLine && ppb < 10 * s) continue;
-        float x = o.x + float(b) * ppb;
-        dl->AddLine(ImVec2(x, wp.y + rulerH), ImVec2(x, wp.y + ws.y), barLine ? col::rgb(255, 255, 255, 26) : col::rgb(255, 255, 255, 9));
+        float x = std::round(o.x + float(b) * ppb);
+        dl->AddLine(ImVec2(x, wp.y + rulerH), ImVec2(x, wp.y + ws.y),
+                    barLine ? col::rgb(255, 255, 255, 30) : beat ? col::rgb(255, 255, 255, 11) : col::rgb(255, 255, 255, 5));
     }
     // régions
     struct Hit { int track = -1; std::string rid; bool edge = false; };
@@ -385,7 +482,8 @@ void App::playlistPanel() {
             bool sel = doc.selRegion == r.id;
             {   // région façon Logic Pro : corps teinté translucide (verre), bandeau de titre plein, reflet en haut
                 ImU32 fc = regionFill(t, sel);
-                float rr = 5 * s, hb = std::min(14 * s, (y1 - y0) * 0.4f);
+                if (!audible(t)) fc = mixColor(fc, col::rgb(90, 90, 96), 0.75f);   // piste muette : région grisée
+                float rr = 5 * s, hb = std::min(theme().f.small->FontSize + 4 * s, (y1 - y0) * 0.4f);
                 ImU32 body = (fc & 0x00FFFFFF) | (ImU32(sel ? 205 : 165) << 24);
                 dl->AddRectFilled(ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y1), body, rr);
                 gradientRect(dl, ImVec2(x0 + 1, y0), ImVec2(x1 - 1, y0 + hb), mixColor(fc, IM_COL32_WHITE, 0.22f), fc, std::min(rr, (x1 - x0) / 2 - 1));
@@ -434,7 +532,8 @@ void App::playlistPanel() {
                 ImFont* bf = theme().f.small;
                 std::string nm = r.name.empty() ? (isDrummer(r) ? std::string("Batteur") : t.name) : r.name;
                 if (isDrummer(r)) nm = std::string(ICON_DRUM " ") + nm;
-                dl->AddText(bf, bf->FontSize * 0.92f, ImVec2(x0 + 6 * s, y0 + 2 * s), IM_COL32_WHITE, nm.c_str());
+                dl->AddText(bf, bf->FontSize, ImVec2(std::round(x0 + 6 * s), std::round(y0 + 1 * s)), IM_COL32_WHITE,
+                            ellipsize(bf, nm, std::max(8 * s, x1 - x0 - 12 * s)).c_str());
             }
             ImGui::PopClipRect();
             if (mp.x >= x0 && mp.x <= x1 && mp.y >= y0 && mp.y <= y1) {
@@ -466,6 +565,12 @@ void App::playlistPanel() {
             if (rel >= ty[i] && rel < ty[i + 1]) { mTrack = int(i); mInLane = rel - ty[i] >= rowH; break; }
     }
     bool inRuler = mp.y < wp.y + rulerH;
+    if (ImGui::IsWindowHovered() && ImGui::GetIO().KeyCtrl && ImGui::GetIO().MouseWheel != 0) {   // Ctrl + molette : zoom
+        float nz = std::clamp(ed.zoom * std::pow(1.18f, ImGui::GetIO().MouseWheel), 6.f, 160.f);
+        double beatAtMouse = (mp.x - o.x) / ppb;
+        ed.zoom = nz;
+        ImGui::SetScrollX(std::max(0.f, float(beatAtMouse) * nz * s - (mp.x - wp.x)));
+    }
     static struct { int type = 0; std::string rid; double grab = 0, s0 = 0, len0 = 0; int t0 = 0; } drag;
     if (ImGui::IsItemActivated() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         drag.type = 0;
@@ -660,12 +765,29 @@ void App::playlistPanel() {
             float x = o.x + float(b) * ppb;
             dl->AddLine(ImVec2(x, wp.y + rulerH * 0.75f), ImVec2(x, wp.y + rulerH), col::rgb(255, 255, 255, 50));
         }
-    for (double b = snapDown(viewX0 / ppb, bb); b * ppb < viewX1; b += bb) {
-        float x = o.x + float(b) * ppb;
-        dl->AddLine(ImVec2(x, wp.y + rulerH * 0.45f), ImVec2(x, wp.y + rulerH), col::ink3);
-        char lab[16];
-        std::snprintf(lab, sizeof lab, "%d", int(std::lround(b / bb)) + 1);
-        smallText(dl, ImVec2(x + 4 * s, wp.y + 5 * s), col::ink2, lab);
+    {
+        ImFont* rf = theme().f.bold;
+        ImFont* tf = theme().f.small;
+        // une étiquette de mesure toutes les n mesures selon la place disponible
+        int every = 1;
+        while (float(bb) * ppb * float(every) < 34 * s) every *= 2;
+        for (double b = snapDown(viewX0 / ppb, bb); b * ppb < viewX1; b += bb) {
+            int bar = int(std::lround(b / bb));
+            float x = std::round(o.x + float(b) * ppb);
+            bool lab = bar % every == 0;
+            dl->AddLine(ImVec2(x, wp.y + (lab ? rulerH * 0.35f : rulerH * 0.6f)), ImVec2(x, wp.y + rulerH), lab ? col::ink2 : col::ink3);
+            if (lab) {
+                char t[32];
+                std::snprintf(t, sizeof t, "%d", bar + 1);
+                dl->AddText(rf, rf->FontSize, ImVec2(x + 4 * s, std::round(wp.y + (rulerH - rf->FontSize) / 2 - 2 * s)), col::ink, t);
+            }
+            if (ppb * float(bb) >= 150 * s)   // temps numérotés quand la mesure est large
+                for (int k = 1; k < int(std::lround(bb)); ++k) {
+                    char t[32];
+                    std::snprintf(t, sizeof t, "%d.%d", bar + 1, k + 1);
+                    dl->AddText(tf, tf->FontSize, ImVec2(std::round(x + float(k) * ppb + 3 * s), std::round(wp.y + (rulerH - tf->FontSize) / 2)), col::ink3, t);
+                }
+        }
     }
     float ph = o.x + float(au.position()) * ppb;
     dl->AddLine(ImVec2(ph, wp.y), ImVec2(ph, wp.y + ws.y), IM_COL32_WHITE, 1.5f * s);
@@ -992,8 +1114,10 @@ void App::pianoRollPanel() {
     const double inner = r->loop && r->ll > 0.01 ? r->ll : r->len;
     ImVec2 avail = ImGui::GetContentRegionAvail();
     const float laneH = ed.prLane.empty() ? 0.f : std::min(110 * s, avail.y * 0.3f);
-    const float gridH = avail.y - laneH;
+    const float prRulerH = 22 * s;
+    const float gridH = avail.y - laneH - prRulerH;
     static float gridScrollX = 0;
+    static int hoverKey = -1;   // ligne sous la souris (surlignée sur le clavier et la grille)
     static float scrollY = -1;
     static std::string lastRegion;
     if (lastRegion != r->id) {
@@ -1003,6 +1127,51 @@ void App::pianoRollPanel() {
         int center = r->notes.empty() ? 64 : sum / int(r->notes.size());
         scrollY = std::max(0.f, (hi - center) * rowH - avail.y / 2);
         ed.prSel.clear();
+    }
+
+    // règle de la région (mesures et temps), alignée sur le défilement horizontal de la grille
+    {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImVec2 ro = ImGui::GetCursorScreenPos();
+        float rw = ImGui::GetContentRegionAvail().x;
+        gradientRect(dl, ro, ImVec2(ro.x + rw, ro.y + prRulerH), col::rgb(48, 48, 52), col::rgb(30, 30, 33));
+        dl->AddLine(ImVec2(ro.x, ro.y + prRulerH - 1), ImVec2(ro.x + rw, ro.y + prRulerH - 1), col::sep);
+        const double bbR = P.barBeats();
+        const float gx = ro.x + keyW - gridScrollX;
+        ImGui::PushClipRect(ImVec2(ro.x + keyW, ro.y), ImVec2(ro.x + rw, ro.y + prRulerH), true);
+        ImFont* rf = theme().f.bold;
+        ImFont* tf = theme().f.small;
+        for (double b = 0; b <= r->len + 1e-9; b += 1) {
+            float x = std::round(gx + float(b) * ppb);
+            if (x < ro.x + keyW - 60 * s || x > ro.x + rw) continue;
+            bool bar = std::fmod(b + 1e-9, bbR) < 1e-6;
+            int barN = int(std::lround(std::floor((r->s + b) / bbR + 1e-9))) + 1;
+            dl->AddLine(ImVec2(x, ro.y + (bar ? prRulerH * 0.3f : prRulerH * 0.62f)), ImVec2(x, ro.y + prRulerH), bar ? col::ink2 : col::ink3);
+            char lab[32];
+            if (bar) {
+                std::snprintf(lab, sizeof lab, "%d", barN);
+                dl->AddText(rf, rf->FontSize, ImVec2(x + 4 * s, std::round(ro.y + (prRulerH - rf->FontSize) / 2 - 1 * s)), col::ink, lab);
+            } else if (ppb >= 46 * s) {
+                int beatN = int(std::lround(std::fmod(r->s + b, bbR))) + 1;
+                std::snprintf(lab, sizeof lab, "%d.%d", barN, beatN);
+                dl->AddText(tf, tf->FontSize, ImVec2(x + 3 * s, std::round(ro.y + (prRulerH - tf->FontSize) / 2)), col::ink3, lab);
+            }
+        }
+        double pos = audio().position() - r->s;
+        if (pos >= 0 && pos <= r->len) {
+            float px = gx + float(pos) * ppb;
+            dl->AddTriangleFilled(ImVec2(px - 5 * s, ro.y + prRulerH - 8 * s), ImVec2(px + 5 * s, ro.y + prRulerH - 8 * s), ImVec2(px, ro.y + prRulerH), IM_COL32_WHITE);
+        }
+        ImGui::PopClipRect();
+        // cliquer ou glisser dans la règle : déplacer la tête de lecture
+        ImGui::SetCursorScreenPos(ImVec2(ro.x + keyW, ro.y));
+        ImGui::InvisibleButton("##prruler", ImVec2(std::max(1.f, rw - keyW), prRulerH));
+        if (ImGui::IsItemActive()) {
+            double bt = (ImGui::GetIO().MousePos.x - gx) / ppb;
+            audio().seek(r->s + std::clamp(snapDown(bt, ed.snap), 0.0, r->len));
+        }
+        tooltip("Cliquer ou glisser pour déplacer la tête de lecture");
+        ImGui::SetCursorScreenPos(ImVec2(ro.x, ro.y + prRulerH));
     }
 
     // clavier
@@ -1038,6 +1207,10 @@ void App::pianoRollPanel() {
             dl->AddLine(ImVec2(b0.x + 2, b0.y + 1.5f), ImVec2(b1.x - 4 * s, b0.y + 1.5f), col::rgb(255, 255, 255, 70));  // reflet
         }
         dl->AddRectFilledMultiColor(o, ImVec2(o.x + 4 * s, o.y + (hi - lo + 1) * rowH), col::rgb(0, 0, 0, 90), col::rgb(0, 0, 0, 0), col::rgb(0, 0, 0, 0), col::rgb(0, 0, 0, 90));
+        if (hoverKey >= lo && hoverKey <= hi) {   // touche correspondant à la ligne survolée
+            float y = o.y + float(hi - hoverKey) * rowH;
+            dl->AddRectFilled(ImVec2(o.x, y + 0.5f), ImVec2(o.x + (isBlack(hoverKey) ? keyW * 0.6f : keyW - 1), y + rowH - 0.5f), ImGui::GetColorU32(col::accent, 0.55f), 2 * s);
+        }
         ImGui::SetCursorScreenPos(o);
         ImGui::InvisibleButton("##kb", ImVec2(keyW, (hi - lo + 1) * rowH));
         if (ImGui::IsItemActivated()) {
@@ -1062,6 +1235,12 @@ void App::pianoRollPanel() {
         if (y + rowH < wp.y || y > wp.y + ws.y) continue;
         dl->AddRectFilled(ImVec2(wp.x, y), ImVec2(wp.x + ws.x, y + rowH), isBlack(m) ? col::rgb(24, 24, 26) : col::rgb(30, 30, 33));
         if (m % 12 == 0) dl->AddLine(ImVec2(wp.x, y + rowH), ImVec2(wp.x + ws.x, y + rowH), col::rgb(255, 255, 255, 22));
+        if (m == hoverKey) dl->AddRectFilled(ImVec2(wp.x, y), ImVec2(wp.x + ws.x, y + rowH), col::rgb(255, 255, 255, 10));
+    }
+    // mesures alternées (FL Studio)
+    for (double b = 0; b < r->len - 1e-9; b += P.barBeats() * 2) {
+        float x0 = o.x + float(b + P.barBeats()) * ppb, x1 = o.x + float(std::min(r->len, b + 2 * P.barBeats())) * ppb;
+        if (x1 > wp.x && x0 < wp.x + ws.x) dl->AddRectFilled(ImVec2(x0, wp.y), ImVec2(x1, wp.y + ws.y), col::rgb(255, 255, 255, 6));
     }
     const double bb = P.barBeats();
     for (double b = 0; b <= r->len + 1e-9; b += ed.snap) {
@@ -1076,6 +1255,7 @@ void App::pianoRollPanel() {
 
     ImU32 noteCol = mixColor(trackColor(*t), IM_COL32_WHITE, 0.12f);
     ImVec2 mp = ImGui::GetIO().MousePos;
+    hoverKey = ImGui::IsWindowHovered() ? hi - int(std::floor((mp.y - o.y) / rowH)) : -1;
     int hitNote = -1;
     bool hitEdge = false;
     for (size_t i = 0; i < r->notes.size(); ++i) {
@@ -2075,7 +2255,7 @@ void App::mixerPanel(bool large) {
             ImVec2 tsz = bf->CalcTextSizeA(bf->FontSize * 0.9f, FLT_MAX, 0, name);
             float tx = tsz.x < stripW - 12 * s ? std::round(a.x + (stripW - tsz.x) / 2) : a.x + 6 * s;
             ImGui::PushClipRect(ImVec2(a.x + 4 * s, a.y), ImVec2(b.x - 4 * s, b.y), true);
-            dl->AddText(bf, bf->FontSize * 0.9f, ImVec2(tx, a.y + 46 * s), IM_COL32_WHITE, name);
+            sharpText(dl, bf, bf->FontSize * 0.9f, ImVec2(tx, a.y + 46 * s), IM_COL32_WHITE, name);
             ImGui::PopClipRect();
         }
         bool changed = false;
@@ -2243,10 +2423,8 @@ void App::browserPanel() {
                     audio().audition(i.id, i.drum ? 38 : 60, 96, 0.6, -1);
                 }
                 tooltip(st ? ("Utiliser pour la piste « " + st->name + " »").c_str() : "Écouter");
-                ImGui::SameLine(ImGui::GetContentRegionAvail().x - 22 * s + ImGui::GetCursorPosX() - ImGui::GetCursorPosX());
-                ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - 26 * s);
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (rowH - ImGui::GetFrameHeight()) / 2);
-                if (ImGui::SmallButton(ICON_PLUS)) addTrack(i.id);
+                ImGui::SameLine();
+                if (addButton(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - 24 * s, rp.y + rowH / 2))) addTrack(i.id);
                 tooltip("Nouvelle piste avec ce son");
                 ImGui::PopID();
             }
@@ -2272,8 +2450,7 @@ void App::browserPanel() {
             }
             tooltip("Écouter le début — « + » pour l'ajouter au projet");
             ImGui::SameLine();
-            ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - 26 * s);
-            if (ImGui::SmallButton(ICON_PLUS)) {
+            if (addButton(ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - 24 * s, ImGui::GetItemRectMin().y + ImGui::GetItemRectSize().y / 2))) {
                 double bb = P.barBeats(), at = snapDown(audio().position(), bb);
                 std::string tid = newId('t'), rid = newId('r');
                 const Instrument* in = cat.inst(l.inst);

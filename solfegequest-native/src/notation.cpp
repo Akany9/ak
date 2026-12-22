@@ -811,7 +811,7 @@ ImVec2 draw(ImDrawList* dl, ImVec2 origin, const Score& sc, const DrawOpt& o) {
                 dl->AddLine(ImVec2(mx + sp * 0.3f, vy + sp * 1.2f), ImVec2(mx + sp * 0.3f, vy), o.ink, 1.2f);
                 dl->AddLine(ImVec2(mx + sp * 0.3f, vy), ImVec2(mx + mw - sp * 0.5f, vy), o.ink, 1.2f);
                 ImFont* tf = theme().f.small;
-                dl->AddText(tf, sp * 1.3f, ImVec2(mx + sp * 0.7f, vy + sp * 0.1f), o.ink, ms.volta.c_str());
+                sharpText(dl, tf, sp * 1.3f, ImVec2(mx + sp * 0.7f, vy + sp * 0.1f), o.ink, ms.volta.c_str());
             }
             double mOnset = onsetBase;
             for (int s = 0; s < nst; ++s) {
@@ -894,7 +894,7 @@ ImVec2 draw(ImDrawList* dl, ImVec2 origin, const Score& sc, const DrawOpt& o) {
                     ImFont* tf = theme().f.small;
                     float fs = sp * 1.35f;
                     if (!e.txt.empty()) dl->AddText(tf, fs, ImVec2(sx, std::min(staffY[s] - sp * 2.4f, yTop - sp * 5)), o.ink, e.txt.c_str());
-                    if (!e.chordSym.empty()) dl->AddText(theme().f.bold, fs * 1.05f, ImVec2(sx, std::min(staffY[s] - sp * 2.6f, yTop - sp * 5)), o.ink, e.chordSym.c_str());
+                    if (!e.chordSym.empty()) sharpText(dl, theme().f.bold, fs * 1.05f, ImVec2(sx, std::min(staffY[s] - sp * 2.6f, yTop - sp * 5)), o.ink, e.chordSym.c_str());
                     if (!e.lyr.empty()) {
                         ImVec2 ls = tf->CalcTextSizeA(fs, FLT_MAX, 0, e.lyr.c_str());
                         dl->AddText(tf, fs, ImVec2(sx + hw / 2 - ls.x / 2, std::max(yb + sp * 2.4f, yBot + sp * 2.2f)), o.ink, e.lyr.c_str());

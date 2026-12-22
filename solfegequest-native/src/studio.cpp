@@ -413,7 +413,7 @@ void App::studioPedals() {
     dl->AddRect(p, ImVec2(p.x + aw, p.y + ah), IM_COL32(0, 0, 0, 160), 12 * s, 0, 2.f);
     // grille de tissu
     for (float yy = p.y + 84 * s; yy < p.y + ah - 8 * s; yy += 6 * s) dl->AddLine(ImVec2(p.x + 10 * s, yy), ImVec2(p.x + aw - 10 * s, yy), IM_COL32(0, 0, 0, 70));
-    dl->AddText(theme().f.title, theme().f.title->FontSize * 0.8f, ImVec2(p.x + 16 * s, p.y + 10 * s), IM_COL32(240, 220, 170, 255), ad->name);
+    sharpText(dl, theme().f.title, theme().f.title->FontSize * 0.8f, ImVec2(p.x + 16 * s, p.y + 10 * s), IM_COL32(240, 220, 170, 255), ad->name);
     dl->AddCircleFilled(ImVec2(p.x + aw - 20 * s, p.y + 22 * s), 6 * s, aon ? IM_COL32(255, 70, 60, 255) : IM_COL32(60, 20, 20, 255));
     {
         float iv = amp.value("intensity", 1.f);

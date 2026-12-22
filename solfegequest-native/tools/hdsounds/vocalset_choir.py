@@ -192,8 +192,10 @@ def build_note(pool, target, rng, length):
         y = x[a:int(nt['t1'] * RATE)]
         if y.size < int(0.3 * RATE):
             continue
-        dev = nt['midi'] - target
-        ratio = 2 ** ((target + 0.3 * dev - nt['midi']) / 12)   # garde 30 % de la justesse propre
+        # justesse propre du chanteur (écart au demi-ton le plus proche) : on n'en garde que 25 %, pour la vie
+        # de l'ensemble sans fausser l'accord ; l'écart à la note cible est entièrement corrigé
+        own = float(np.clip(nt['midi'] - round(nt['midi']), -0.3, 0.3))
+        ratio = 2 ** ((target + 0.25 * own - nt['midi']) / 12)
         y = repitch(y, ratio)
         y = extend(y, length - int(0.04 * RATE), rng)
         rms = np.sqrt(np.mean(y[int(0.3 * RATE):int(1.5 * RATE)] ** 2)) + 1e-9

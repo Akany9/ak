@@ -203,6 +203,9 @@ void helpWindow() {
     ImGui::TextDisabled("Piano : Salamander Grand Piano (Alexander Holm, CC-BY 3.0). Instruments échantillonnés : projet tonejs-instruments "
                         "(Univ. of Iowa, Karoryfer Samples, VSCO 2 Community ; CC-BY 3.0 / CC0). Batterie : Virtuosity Drums (Versilian Studios, CC0). "
                         "Synthés, percussions du monde et boîtes à rythmes : synthèse temps réel.");
+    ImGui::Spacing();
+    ImGui::TextDisabled("Rendu des polices : FreeType. Portions of this software are copyright © 2024 The FreeType Project "
+                        "(www.freetype.org). All rights reserved. Interface : Dear ImGui (MIT).");
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
     if (skeuo::glossButton("hclose", "Fermer", true, ImVec2(120 * s, 30 * s))) gHelp = false;

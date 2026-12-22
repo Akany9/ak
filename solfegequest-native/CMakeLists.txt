@@ -125,11 +125,22 @@ endif()
 # ---------------------------------------------------------------- application
 if(SQ_BUILD_UI)
   set(IMGUI third_party/imgui)
+  # FreeType (hinting des polices), compilé dans l'exécutable : TrueType + CFF, rendu lissé, auto-hinter
+  file(READ third_party/freetype/sq_freetype_sources.txt SQ_FT_LIST)
+  string(REGEX REPLACE "[ \n]+" ";" SQ_FT_LIST "${SQ_FT_LIST}")
+  list(FILTER SQ_FT_LIST EXCLUDE REGEX "^$")
+  list(TRANSFORM SQ_FT_LIST PREPEND third_party/freetype/)
+  add_library(sq_freetype STATIC ${SQ_FT_LIST})
+  set_target_properties(sq_freetype PROPERTIES LINKER_LANGUAGE C)
+  target_compile_options(sq_freetype PRIVATE -w)
+  target_compile_definitions(sq_freetype PRIVATE FT2_BUILD_LIBRARY
+    "FT_CONFIG_MODULES_H=\"sq_ftmodule.h\"" "FT_CONFIG_OPTIONS_H=\"sq_ftoption.h\"")
+  target_include_directories(sq_freetype PUBLIC third_party/freetype/include PRIVATE third_party/freetype)
   file(GLOB SQ_APP_CPP CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp)
   list(FILTER SQ_APP_CPP EXCLUDE REGEX "main_(glfw|win32)\\.cpp$")
   set(SQ_APP_SOURCES ${SQ_APP_CPP}
     ${IMGUI}/imgui.cpp ${IMGUI}/imgui_draw.cpp ${IMGUI}/imgui_tables.cpp ${IMGUI}/imgui_widgets.cpp
-    third_party/miniz/miniz.c)
+    ${IMGUI}/misc/freetype/imgui_freetype.cpp third_party/miniz/miniz.c)
   if(WIN32)
     add_executable(SolfegeQuest WIN32 ${SQ_APP_SOURCES} src/main_win32.cpp
       ${IMGUI}/backends/imgui_impl_win32.cpp ${IMGUI}/backends/imgui_impl_dx11.cpp res/app.rc)
@@ -147,6 +158,6 @@ if(SQ_BUILD_UI)
                                 OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/assets/edu.json;${CMAKE_SOURCE_DIR}/assets/data.json;${CMAKE_SOURCE_DIR}/assets/instart.bin")
   endif()
   target_include_directories(SolfegeQuest PRIVATE ${IMGUI} ${IMGUI}/backends third_party src)
-  target_compile_definitions(SolfegeQuest PRIVATE IMGUI_DEFINE_MATH_OPERATORS)
-  target_link_libraries(SolfegeQuest PRIVATE sq_audio_engine)
+  target_compile_definitions(SolfegeQuest PRIVATE IMGUI_DEFINE_MATH_OPERATORS IMGUI_ENABLE_FREETYPE)
+  target_link_libraries(SolfegeQuest PRIVATE sq_audio_engine sq_freetype)
 endif()

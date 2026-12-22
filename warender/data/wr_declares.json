@@ -1,5 +1,5 @@
 {
-  "_doc": "Valeurs DÉCLARÉES de wr_anim et wr_ai : aucune ne vient d'un fichier de jeu. Rechargeables à chaud (chargerDeclares, chargerPoids). Champ inconnu ou de mauvais type : fichier refusé, valeurs en cours conservées.",
+  "_doc": "Valeurs DÉCLARÉES de wr_anim et wr_ai. Seule la section combat contient quelques valeurs relevées dans des jeux, signalées une à une. Rechargeables à chaud (chargerDeclares, chargerPoids). Champ inconnu ou de mauvais type : fichier refusé, valeurs en cours conservées.",
   "anim": {
     "fondu_entree": 0.10, "_fondu_entree": "s : locomotion → action",
     "fondu_sortie": 0.15, "fondu_sortie_min": 0.12, "fondu_sortie_max": 0.18, "_fondu_sortie": "s : action → cellule d'Animetable, borné entre min et max",
@@ -30,17 +30,25 @@
     "flanqueurs_max": 0.34, "_flanqueurs_max": "part de l'escouade, au moins un agent"
   },
   "combat": {
-    "vue_max": 150, "vue_cone": 0.5, "vue_pres": 4, "_vue": "m ; cosinus du demi-angle du champ de vision (0.5 : 120° en tout) ; m perçus même de dos",
+    "_provenance": "DÉCLARÉ sauf mention. EXTRAIT : lu dans les scripts du jeu nommé. MESURÉ : statistique sur les données du jeu nommé.",
+    "vue_max": 150, "vue_pres": 4, "_vue": "m ; m perçus même de dos",
+    "vue_cone": 0.1736, "vue_nette": 0.766, "vue_periph": 0.4, "_vue_cone": "cosinus des demi-angles : 160° en tout, 80° nets (EXTRAIT, Crysis BasicAITable : FOVSecondary, FOVPrimary) ; vitesse de repérage en vision périphérique (DÉCLARÉ)",
     "reaction_min": 0.2, "reaction_max": 0.4, "_reaction": "s : agent en alerte, agent calme",
     "incert_vue": 0.5, "incert_vitesse": 2.5, "incert_max": 40, "oubli": 45, "doute": 4, "_incert": "m, m/s, m : rayon où l'ennemi perdu de vue peut se trouver ; s avant l'oubli ; s d'observation avant d'aller voir",
     "ouie_tir": 220, "ouie_pas": 12, "ouie_erreur": 0.15, "_ouie": "m, m, part de la distance",
     "cri": 30, "cri_delai": 0.25, "radio_min": 0.3, "radio_max": 0.8, "_transmissions": "m, s, s, s",
-    "balle_pres": 3, "stress_balle": 0.12, "stress_touche": 0.35, "stress_baisse": 0.12, "cloue": 0.6, "_stress": "m ; par balle ; par blessure ; par s ; stress qui cloue au sol",
+    "balle_pres": 3, "stress_balle": 0.12, "stress_touche": 0.35, "stress_baisse": 0.12, "_stress": "m ; par balle ; par blessure ; par s",
+    "cloue": 0.583, "decloue": 0.5, "_cloue": "stress qui cloue au sol, stress sous lequel il se relève : 35 et 30 sur 60 (EXTRAIT, GRAW 2 sdeclogics : normal vers supprimé, supprimé vers normal)",
     "rupture": 0.3, "moral_allie": 0.12, "moral_chef": 0.2, "moral_seul": 0.04, "moral_hausse": 0.01, "succession": 3, "_moral": "seuil de décrochage ; perte d'un allié vue ; du chef ; par s isolé ou en tenaille ; par s au calme ; s sans chef",
     "abri_rayon": 22, "bond": 18, "flanc": 40, "portee": 120, "_distances": "m",
     "rafale": 1.6, "pause": 1.4, "recharge_seuil": 0.15, "_tir": "s, s, part du chargeur",
     "marche": 1.4, "course": 4.5, "tactique": 2.6, "_vitesses": "m/s",
     "dispersion": 0.004, "disp_mouvement": 0.012, "disp_stress": 0.03, "ligne_allie": 0.9, "_dispersion": "rad : base, en pleine course, au stress maximal ; m de marge autour d'un allié",
-    "lod_proche": 60, "lod_moyen": 150, "_lod": "m de la caméra : décisions à 10 Hz, 5 Hz, puis 2 Hz"
+    "lod_proche": 60, "lod_moyen": 150, "_lod": "m de la caméra : décisions à 10 Hz, 5 Hz, puis 2 Hz",
+    "ronde_ecart": 3, "releve": 2, "releve_retard": 1.5, "_ronde": "m entre deux hommes ; s face à face ; durées d'un tour avant que la relève s'inquiète. L'arrêt par défaut, 2 s, est dans PointRonde (MESURÉ, MGS2 : 120 images, attente la plus fréquente en dehors de 0 et des postes fixes)",
+    "corps_vue": 50, "corps_pres": 2, "corps_examen": 1.5, "corps_regard": 0.7, "_corps": "m ; m ; s ; s (EXTRAIT, Crysis PMReusable check_dead : visible à moins de 50 m, approche à 2 m, 1 à 2 s, puis coups d'œil de 0,6 à 0,8 s)",
+    "qui_vive": 120, "fouille_duree": 40, "_fouille_duree": "s",
+    "fouille_rayon": 25, "fouille_regard_min": 1, "fouille_regard_max": 3, "_fouille": "m ; s ; s (EXTRAIT, Crysis PipeManagerCover2 cv_seek_target_random)",
+    "piece_ecart": 0.5, "piece_attente": 10, "piece_duree": 45, "_piece": "s entre deux entrées ; s au plus devant la porte ; s au plus dans la pièce. Aucun des jeux lus ne contient ce comportement"
   }
 }

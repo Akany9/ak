@@ -164,25 +164,62 @@ Le jeu écrit `pos`, `regard`, `vitesse`, `sante`, `munitions` et `accroupi`, et
 
 1. **Croyance.** Un soldat n'agit que sur ce qu'il a vu, entendu ou appris. Un ennemi perdu de vue garde sa dernière position, avec un rayon d'incertitude qui grandit. Test : déplacer l'ennemi caché ne change aucune décision, au bit près.
 2. **Transmission.** Cri à 30 m, radio en 0,3 à 0,8 s. Un guetteur tué avant la fin du message n'alerte personne. Le bataillon ne connaît que les comptes rendus des chefs.
-3. **Stress et moral.** Les balles proches clouent au sol, même à pleine santé. Pertes vues, chef tué, isolement et tenaille usent le moral, jusqu'au décrochage. Une escouade éprouvée cesse de suivre un ordre d'attaque : elle tient, puis se replie.
+3. **Stress et moral.** Les balles proches clouent au sol, même à pleine santé. Deux seuils, relevés dans GRAW 2 : cloué au-dessus de 35/60, relevé sous 30/60. Pertes vues, chef tué, isolement et tenaille usent le moral, jusqu'au décrochage. Une escouade éprouvée cesse de suivre un ordre d'attaque : elle tient, puis se replie.
 4. **Géométrie.** Un abri est retenu si des lancers de rayon montrent qu'il protège, et de préférence qu'il permet de tirer. Entre trois itinéraires, le moins exposé l'emporte sur le plus court. Un allié dans la ligne de feu retient le tir.
 5. **Exécution.** Pas de tir en courant ni avant que les épaules soient tournées vers la cible. La dispersion monte avec la vitesse et le stress. `versGraphe` donne vitesse et angle à la couche PES ; `viser`, `accroupi` et `geste` disent quel clip de la couche tactique demander.
 6. **Civils (`Foule`).** Marche, place occupée (banc, mur, téléphone, discussion), doute, fuite. Délai de réaction de 0,2 à 0,45 s. Règles écrites ici, rien n'est importé de Watch Dogs 2.
 
-Mesures du banc (`wr_combat_essai <wr_declares.json> duel|escouade|bataillon`), ville tirée au hasard et symétrique :
+### Rondes, corps découverts, pièces
+
+```cpp
+int r = combat.patrouille({a, b}, {{{0, 0, 0}, {}}, {{0, 0, 20}, {}, 2, 3}}, TypeRonde::Boucle);   // position, cap (nul : sens d'arrivée), attente, nombre de regards
+combat.relever(r, {c, d}, reposDesAnciens);
+int p = combat.piece(contour, {{porte, versLInterieur, largeur}});
+combat.nettoyer(esc, {p}, positionCommandant);     // puis lire combat.pieces[p].etat
+combat.blesse(i, degats, origine, true);           // mort silencieuse ; S[i].cache = true si le corps est dissimulé
+```
+
+- **Ronde.** Boucle, aller-retour ou aller simple, au pas, le second en file. À chaque arrêt : face au cap, puis 45° à gauche et à droite si `regards` le demande. Après une alerte, la ronde reprend.
+- **Relève.** Elle attend la garde au départ de la ronde. Les deux se font face 2 s, puis échangent. Si personne ne vient (une fois et demie la durée d'un tour), elle remonte la ronde à l'envers. `Ronde::absent` signale qu'elle n'a trouvé personne.
+- **Corps.** Une mort silencieuse et hors de vue n'est connue de personne. Celui qui voit le corps prévient (cri et radio) et va l'examiner. Le plus proche le couvre, les autres s'arrêtent tournés vers l'extérieur. Ils fouillent ensuite 40 s, sans jamais reprendre un endroit déjà vu, et restent sur le qui-vive 120 s. En plein combat, un mort n'arrête personne.
+- **Pièce.** Placement de part et d'autre de la porte, entrée à 0,5 s d'écart, en croix, coins proches puis longs murs. Un seul homme va voir les recoins cachés, les autres le couvrent. `Claire` : chaque point au sol a été vu et tenu. Un point lâché du regard, voisin d'un point inconnu, est à revoir. `Incomplete` : temps écoulé, il reste des points jamais vus.
+
+### Ce qui vient des jeux
+
+Les fichiers ont été lus, les règles réécrites : aucun script n'est copié.
+
+| Source lue | Repris | Écarté |
+|---|---|---|
+| Crysis, 511 scripts Lua et XML de `Scripts/AI` | examen du corps (approche à 2 m, coups d'œil, 1 à 2 s accroupi), un seul y va, fouille à 25 m avec 1 à 3 s d'observation, champ de vision 80° et 160° | l'agent reçoit la cachette la plus proche du **vrai** tueur (`HBaseIdle`) : contraire à la règle 1 |
+| GRAW 2, graphes XML et noms et constantes des `.dxe` compilés | trois types de ronde, seuils de stress à hystérésis | le reste du code compilé n'a pas été reconstitué |
+| MGS2, 593 parcours de garde de 65 zones (`.hzx`) | un point = position, cap, attente, point regardé ; arrêt de 2 s ; 38 % des points sont un simple changement de cap sur place, le plus souvent de 45° | la logique des gardes est dans l'exécutable : non lue |
+| Watch Dogs 2 | rien | scripts non lus |
+
+L'unité d'attente de MGS2 (1/60 s) est DÉDUITE. La relève et le nettoyage de pièce n'existent dans aucun des scripts lus : ils sont écrits ici.
+
+### Mesures
+
+Banc (`wr_combat_essai <wr_declares.json> duel|escouade|bataillon|piece`), ville tirée au hasard et symétrique :
 
 | | Duel | 8 contre 8 | 512 contre 512 |
 |---|---|---|---|
 | Parties | 2 000 | 300 | 2, arrêtées à 200 s |
-| Victoires camp A / camp B / aucune | 970 / 923 / 107 | 119 / 119 / 62 | aucune ; pertes 371 / 378 |
-| Durée moyenne | 21 s | 92 s | 200 s |
-| Tirs au but | 19 % | 10 % | 15 % |
-| Balles sur un allié | 0 | 14 sur 97 102 | 22 sur 18 890 |
-| Temps de l'IA par image, moyenne / 99 % / pire | moins de 0,01 ms | 0,003 / 0,015 / 4,8 ms | 0,28 / 0,88 / 2,5 ms |
+| Victoires camp A / camp B / aucune | 1 023 / 946 / 31 | 115 / 104 / 81 | aucune ; pertes 374 / 358 |
+| Durée moyenne | 15 s | 100 s | 200 s |
+| Tirs au but | 20 % | 10 % | 16 % |
+| Balles sur un allié | 0 | 19 sur 99 161 | 30 sur 17 695 |
+| Temps de l'IA par image, moyenne / 99 % / pire | moins de 0,01 ms | 0,002 / 0,013 / 2,1 ms | 0,31 / 0,92 / 3,6 ms |
 
-Temps relevés sur la machine de compilation, plusieurs bancs en parallèle, lancers de rayon du banc compris. En bataillon : 130 rayons et 5 itinéraires par image en moyenne.
+Temps relevés sur la machine de compilation, plusieurs bancs en parallèle, lancers de rayon du banc compris. Le banc fait tirer les hommes dans l'ordre de la liste : le premier gagne 51 % des duels, quel que soit son camp (14 000 duels en inversant l'ordre). En bataillon : 147 rayons et 5 itinéraires par image en moyenne.
 
-**Limites.** Le banc remplace Jolt et le jeu par des boîtes et des balles simples : l'équilibrage se fera en jeu. Le temps de la navigation n'est pas compté. Pas encore de fumigènes, de véhicules, de grenades, ni d'étages.
+Assaut d'un bâtiment de deux pièces, 6 contre 2 défenseurs actifs, 200 parties :
+
+| Ordre | Défenseurs éliminés | Pertes par assaut | Balles sur un allié |
+|---|---|---|---|
+| `Nettoyer` | 199 sur 200 | 0,74 | 0 |
+| `Bonds` (simple avance) | 157 sur 200 | 1,10 | 1 |
+
+**Limites.** Contour de pièce convexe : découper une pièce en L. Une porte par entrée, pas de grenade ni d'ouverture de porte. Le banc remplace Jolt et le jeu par des boîtes et des balles simples : l'équilibrage se fera en jeu. Le temps de la navigation n'est pas compté. Pas encore de fumigènes, de véhicules, de grenades, ni d'étages.
 
 ## Scores de `wr_ai`
 

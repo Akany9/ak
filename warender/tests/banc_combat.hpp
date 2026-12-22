@@ -14,7 +14,7 @@ struct Hasard { uint32_t a; float operator()() { a ^= a << 13; a ^= a >> 17; a ^
 
 class Ville : public Terrain {
  public:
-  static constexpr float G = 2; float demi; int n; std::vector<Boite> B; std::vector<std::vector<int>> cases; std::vector<char> plein; std::vector<Abri> A; std::vector<std::vector<int>> casesA; mutable double tempsNav = 0;
+  static constexpr float G = 2; float demi; int n; std::vector<Boite> B; std::vector<std::vector<int>> cases; std::vector<char> plein; std::vector<Abri> A; std::vector<std::vector<int>> casesA; mutable double tempsNav = 0; bool minces = false;   // minces : murs plus fins qu'une case, à vérifier à chaque pas
   explicit Ville(float d) : demi(d), n(int(2 * d / G)), cases(size_t(n) * size_t(n)), plein(size_t(n) * size_t(n), 0), casesA(size_t(n / 8 + 1) * size_t(n / 8 + 1)) {}
   int ix(float v) const { return std::clamp(int((v + demi) / G), 0, n - 1); }
   Point centre(int i, int j) const { return {(float(i) + 0.5f) * G - demi, 0, (float(j) + 0.5f) * G - demi}; }
@@ -36,7 +36,8 @@ class Ville : public Terrain {
           axe(a.x, dx, q.x0, q.x1); axe(a.z, dz, q.z0, q.z1); axe(a.y, dy, 0, q.h); if (u0 <= u1) return false; } }
     return true; }
   void abris(Point c, float r, std::vector<Abri>& o) const override { for (int i = ix(c.x - r) / 8; i <= ix(c.x + r) / 8; ++i) for (int j = ix(c.z - r) / 8; j <= ix(c.z + r) / 8; ++j) for (int k : casesA[size_t(i * (n / 8 + 1) + j)]) { const Point d = A[size_t(k)].pos - c; if (d.x * d.x + d.z * d.z < r * r) o.push_back(A[size_t(k)]); } }
-  bool libre(Point a, Point b) const { const float l = norme(b - a); const int m = int(l) + 1; for (int k = 0; k <= m; ++k) { const Point p = a + (b - a) * (float(k) / float(m)); if (plein[size_t(ix(p.x) * n + ix(p.z))]) return false; } return true; }
+  bool passe(Point a, Point b) const { const Point d = unite(b - a), l{d.z * 0.3f, 0, -d.x * 0.3f}; for (float q : {-1.f, 0.f, 1.f}) { const Point u = a + l * q, w = b + l * q; if (!vue({u.x, 0.5f, u.z}, {w.x, 0.5f, w.z})) return false; } return true; }
+  bool libre(Point a, Point b) const { if (minces && !passe(a, b)) return false; const float l = norme(b - a); const int m = int(l) + 1; for (int k = 0; k <= m; ++k) { const Point p = a + (b - a) * (float(k) / float(m)); if (plein[size_t(ix(p.x) * n + ix(p.z))]) return false; } return true; }
   int voisinLibre(Point p) const {                                      // case libre la plus proche du point, sans traverser de mur : du bon côté de l'abri
     const int c = ix(p.x) * n + ix(p.z); if (!plein[size_t(c)]) return c; int r = -1; float br = 1e9f; const Point o{p.x, 0.5f, p.z};
     for (int i = -4; i <= 4; ++i) for (int j = -4; j <= 4; ++j) { const int x = c / n + i, z = c % n + j; if (x < 0 || z < 0 || x >= n || z >= n || plein[size_t(x * n + z)]) continue; const Point q = centre(x, z); const float d = norme(q - Point{p.x, 0, p.z}) + (vue(o, {q.x, 0.5f, q.z}) ? 0.f : 100.f); if (d < br) { br = d; r = x * n + z; } }
@@ -47,7 +48,7 @@ class Ville : public Terrain {
     const int s = voisinLibre(a), d = voisinLibre(b); if (s < 0 || d < 0) return false;
     static thread_local std::vector<float> g; static thread_local std::vector<int> pr; g.assign(size_t(n) * size_t(n), 1e9f); pr.assign(size_t(n) * size_t(n), -1); std::priority_queue<std::pair<float, int>, std::vector<std::pair<float, int>>, std::greater<>> q; const Point D = centre(d / n, d % n);
     g[size_t(s)] = 0; q.push({0, s});
-    while (!q.empty()) { const int c = q.top().second; q.pop(); if (c == d) break; const int x = c / n, z = c % n; for (int i = -1; i <= 1; ++i) for (int j = -1; j <= 1; ++j) { const int u = x + i, v = z + j; if ((!i && !j) || u < 0 || v < 0 || u >= n || v >= n || plein[size_t(u * n + v)] || (i && j && (plein[size_t(x * n + v)] || plein[size_t(u * n + z)]))) continue;
+    while (!q.empty()) { const int c = q.top().second; q.pop(); if (c == d) break; const int x = c / n, z = c % n; for (int i = -1; i <= 1; ++i) for (int j = -1; j <= 1; ++j) { const int u = x + i, v = z + j; if ((!i && !j) || u < 0 || v < 0 || u >= n || v >= n || plein[size_t(u * n + v)] || (i && j && (plein[size_t(x * n + v)] || plein[size_t(u * n + z)])) || (minces && !passe(centre(x, z), centre(u, v)))) continue;
           const float w = g[size_t(c)] + (i && j ? 1.414f : 1.f) * G; if (w < g[size_t(u * n + v)]) { g[size_t(u * n + v)] = w; pr[size_t(u * n + v)] = c; q.push({w + norme(centre(u, v) - D), u * n + v}); } } }
     if (pr[size_t(d)] < 0 && d != s) return false; std::vector<Point> br; for (int c = d; c >= 0; c = pr[size_t(c)]) br.push_back(centre(c / n, c % n)); std::reverse(br.begin(), br.end());
     Point o = a; for (size_t k = 1; k < br.size(); ++k) if (!libre(o, br[k])) { r.push_back(br[k - 1]); o = br[k - 1]; } r.push_back(br.back()); if (!plein[size_t(ix(b.x) * n + ix(b.z))] || norme(b - br.back()) < 3) r.push_back(b); return true; }
@@ -56,6 +57,11 @@ class Ville : public Terrain {
     for (int k = 0; k < m; ++k) { const bool haut = h() < 0.35f; const float x = (h() * 2 - 1) * (demi - 14), z = h() * (demi - 30), l = haut ? 5 + 7 * h() : (h() < 0.5f ? 4 + 4 * h() : 0.5f), p = haut ? 5 + 7 * h() : (l > 1 ? 0.5f : 4 + 4 * h());
       const Boite b{x - l / 2, z - p / 2, x + l / 2, z + p / 2, haut ? 6.f : 1.1f}; bool bon = z - p / 2 > 1; for (const Boite& q : v.B) bon &= b.x1 + 3 < q.x0 || b.x0 - 3 > q.x1 || b.z1 + 3 < q.z0 || b.z0 - 3 > q.z1; if (bon) { v.boite(b); v.boite({-b.x1, -b.z1, -b.x0, -b.z0, b.h}); } }
     v.finir(); return v; }
+  // Bâtiment de deux pièces de 8 m en enfilade, murs de 20 cm, portes de 2 m, une caisse dans chacune. Première porte au sud, face à −z.
+  static Ville batiment(float caisse = 0) {
+    Ville v(40); const float m = 0.1f, h = 3; v.boite({-4 - m, 0, -4 + m, 16, h}); v.boite({4 - m, 0, 4 + m, 16, h}); v.boite({-4, 16 - m, 4, 16 + m, h}); for (float z : {0.f, 8.f}) { v.boite({-4, z - m, 0, z + m, h}); v.boite({2, z - m, 4, z + m, h}); }
+    v.boite({-2.6f + caisse, 4.6f, -1.4f + caisse, 5.4f, 1.1f}); v.boite({-2.6f, 12.6f, -1.4f, 13.4f, 1.1f}); v.minces = true; v.finir(); return v; }
+  static std::vector<int> pieces(Combat& c) { std::vector<int> r; for (float z : {0.f, 8.f}) r.push_back(c.piece({{-4, 0, z}, {4, 0, z}, {4, 0, z + 8}, {-4, 0, z + 8}}, {{{1, 0, z}, {0, 0, 1}, 2}})); return r; }
 };
 
 struct Partie {                                                       // ce que fait le jeu : bouger, tourner, tirer, toucher
@@ -66,7 +72,9 @@ struct Partie {                                                       // ce que 
     cadence.resize(C.S.size(), 0); recharge.resize(C.S.size(), 0); son.resize(C.S.size(), 0);
     const double nav = V.tempsNav; const auto t0 = std::chrono::steady_clock::now(); C.pas(dt); const double d = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() - (V.tempsNav - nav); tempsIA += d; pire = std::max(pire, d); durees.push_back(d);
     for (size_t i = 0; i < C.S.size(); ++i) { Soldat& s = C.S[i]; if (!s.vivant()) continue; const Intention& t = s.intention; s.accroupi = t.accroupi; son[i] -= dt; cadence[i] -= dt;
-      Point dir = t.destination - s.pos; dir.y = 0; const float l = norme(dir); const float vis = l > 0.05f ? t.vitesse : 0; s.vitesse += std::clamp(vis - s.vitesse, -8 * dt, 5 * dt); if (l > 0.05f) { const Point p = s.pos + dir * (std::min(l, s.vitesse * dt) / l); s.pos = p; }
+      Point dir = t.destination - s.pos; dir.y = 0; const float l = norme(dir); const float vis = l > 0.05f ? t.vitesse : 0; s.vitesse += std::clamp(vis - s.vitesse, -8 * dt, 5 * dt); if (l > 0.05f) { Point p = s.pos + dir * (std::min(l, s.vitesse * dt) / l);
+        if (V.minces) { const auto bute = [&](Point q) { const Point e = unite(q - s.pos) * 0.15f; Point u = s.pos, w = q + e; u.y = w.y = 0.5f; return norme(q - s.pos) > 1e-6f && !V.vue(u, w); }; if (bute(p)) { const Point x{p.x, 0, s.pos.z}, z{s.pos.x, 0, p.z}; p = !bute(x) ? x : !bute(z) ? z : s.pos; } }   // le corps s'arrête au mur ou glisse le long
+        s.pos = p; }
       { Point r = t.regard; const float c = dot(r, s.regard), a = 4.2f * dt; if (c < 1 - a * a / 2) { const float cr = s.regard.z * r.x - s.regard.x * r.z, k = cr >= 0 ? a : -a; r = {s.regard.x * std::cos(k) + s.regard.z * std::sin(k), 0, s.regard.z * std::cos(k) - s.regard.x * std::sin(k)}; } s.regard = unite(r); }
       if (s.vitesse > 3 && son[i] <= 0) { son[i] = 0.5f; C.pasEntendu(int(i)); }
       if (t.recharger) { recharge[i] += dt; if (recharge[i] > 2.5f) { s.munitions = 1; recharge[i] = 0; } } else recharge[i] = 0;

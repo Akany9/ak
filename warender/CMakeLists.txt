@@ -7,7 +7,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 set(WR_JSON_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../coeur/third_party CACHE PATH "Dossier contenant nlohmann/json.hpp")
 
-add_library(wr_anim_ai STATIC src/wr_anim.cpp src/wr_anim_json.cpp src/wr_ai.cpp src/wr_buste.cpp src/wr_franchir.cpp src/wr_pose.cpp src/wr_mgs2.cpp src/wr_wd2.cpp src/wr_combat.cpp)
+add_library(wr_anim_ai STATIC src/wr_anim.cpp src/wr_anim_json.cpp src/wr_ai.cpp src/wr_buste.cpp src/wr_franchir.cpp src/wr_pose.cpp src/wr_mgs2.cpp src/wr_wd2.cpp src/wr_combat.cpp src/wr_combat_taches.cpp)
 target_include_directories(wr_anim_ai PUBLIC include PRIVATE ${WR_JSON_DIR})
 target_compile_definitions(wr_anim_ai PRIVATE JSON_NOEXCEPTION)
 if(NOT MSVC)

@@ -85,6 +85,8 @@ class Caisse:
                 cles += list(r[k][:2])
         for k in r.get('coupes', ()):
             cles.append(k)
+        if r.get('vert') and 'cabine_d' not in r:                    # la tôle s'arrête au pied du verre
+            cles += [r['vert'][0][0] + .02, r['vert'][-1][0] - .02]
         cles = [k for k in cles if d0 - 1e-6 <= k <= Lp - s.rondar + 1e-6]
         D = []
         for k in sorted(cles):
@@ -238,8 +240,10 @@ class Caisse:
             B = s.G[i]
             if not ar and 'depart' in r:                              # auvent : cloison plane entre le moteur et la cabine
                 H = np.array([[(u * B[j, 0], B[j, 1], B[j, 2]) for j in range(len(s.T))] for u in U])
-                E.p('caisse', 'peinture', 2).nappe(H, ref=ref)
-                E.m('garniture', 1).nappe(H * (.98, 1, 1) - (0, 0, .03), ref=H.reshape(-1, 3).mean(0) + (0, 0, 5))
+                bas_ = B[-1, 1] - .20 if r.get('vert') and s.c['sieges'] and r.get('interieur', True) else -9       # plus bas s'ouvrent les caves à pieds : c'est le tablier de l'habitacle qui ferme
+                haute = lambda a, b: min(B[b, 1], B[b + 1, 1]) > bas_ - .02
+                E.p('caisse', 'peinture', 2).nappe(H, ref=ref, garder=haute)
+                E.m('garniture', 1).nappe(H * (.98, 1, 1) - (0, 0, .03), ref=H.reshape(-1, 3).mean(0) + (0, 0, 5), garder=haute)
                 E.p('caisse', 'peinture', 2).poser(np.concatenate([H[:, -1], s.H[0]]), [tuple(range(len(U))) + tuple(len(U) + k for k in range(len(s.U) - 1, -1, -1))], ref=ref)
                 continue
             H = np.array([[s.av(u * B[j, 0], B[j, 1], 0, ar) for j in range(len(s.T))] for u in U])
@@ -255,16 +259,51 @@ class Caisse:
             if r.get('interieur', True) and ar and not r.get('vert_seul'):
                 E.p('caisse', 'garniture', 0).doublure(H, 0.05, ref, 'garniture', garder=lambda a, b: not dansh(a, b))
 
+    def bombe(s):
+        """Cintre du pare-brise, borné par le nez des cabines avancées : le verre ne dépasse jamais la face avant."""
+        b = s.r.get('bombe_pb', .10)
+        if 'depart' in s.r or b <= 0:
+            return b
+        return float(max(.02, min(b, s.av(0, float(s.G[0, -1, 1]))[2] - float(s.z(s.r['vert'][0][0])) - .030)))
+
     def dessus(s, ref, benne):
         r, E, D = s.r, s.E, s.D
         U, H, xs, yh, bk = s.U, s.H, s.G[:, -1, 0], s.yl(r['haut'], D), int(np.searchsorted(s.U, -0.87))
+        # le pied du pare-brise et de la lunette est cintré : les tôles qui y aboutissent suivent sa courbe, au lieu de passer sous le verre
+        if r.get('vert'):
+            for av_, d_, be in ((True, r['vert'][0][0], s.bombe()), (False, r['vert'][-1][0], r.get('bombe_lun', .10))):
+                if not be or av_ and 'depart' in r or not av_ and (benne or r.get('caisson') or r.get('lunette') in ('aucune', 'pleine') or r.get('hayon')):
+                    continue
+                zp, X = float(s.z(d_)), float(s.flanc(d_, 9.0)) * r.get('base', .97)
+                sg = 1 if av_ else -1
+                bout = float(H[0 if av_ else -1, len(U) // 2, 2])
+                R_ = min(max(.45, 3 * be), abs(bout - zp) - .01)
+                if R_ < be * 1.1:                                      # cabine avancée, nez trop court pour cintrer : la tôle est retenue au pied du verre
+                    if av_:
+                        c_ = zp + be * np.clip(1 - np.abs(H[:, :, 0] / X) ** 2.4, 0, 1) - .004
+                        y0, m_ = s.yl(r['haut'], s.dz(H[:, :, 2])), (H[:, :, 2] < c_) & (H[:, :, 2] > zp - .12)
+                        nz = np.array([s.av(u * xs[0], float(s.G[0, -1, 1]))[2] for u in U]) - .012      # la face avant, elle, est déjà cintrée
+                        H = H.copy()
+                        H[:, :, 2] = np.where(m_, np.maximum(H[:, :, 2], np.minimum(c_, nz)), H[:, :, 2])
+                        H[:, :, 1] += s.yl(r['haut'], s.dz(H[:, :, 2])) - y0
+                    continue
+                g = (H[:, :, 2] - zp) * sg
+                w = np.where(g < .03, np.clip((g + .30) / .30, 0, 1), np.clip(1 - (g - .03) / (R_ - .03), 0, 1))
+                b = sg * be * np.clip(1 - np.abs(H[:, :, 0] / X) ** 2.4, 0, 1) * w
+                b[0] = b[-1] = 0
+                y0 = s.yl(r['haut'], s.dz(H[:, :, 2]))
+                H = H.copy()
+                H[:, :, 2] += b
+                H[:, :, 1] += s.yl(r['haut'], s.dz(H[:, :, 2])) - y0
         # bouts : la bande qui rejoint les faces avant et arrière
-        cab = r.get('cabine_d', (r['vert'][0][0] + 0.06, r['vert'][-1][0] - 0.05) if r.get('vert') else (9e9, 9e9))
+        cab = r.get('cabine_d', (r['vert'][0][0] + 0.02, r['vert'][-1][0] - 0.02) if r.get('vert') else (9e9, 9e9))
         zones = [('capot', r.get('capot'), 'capot'), ('coffre', r.get('coffre'), 'coffre')]
         def ou(i, k):
             dm = (D[i] + D[i + 1]) / 2
             if cab[0] < dm < cab[0] + 0.22 and r.get('vert') and not (bk <= k < len(U) - 1 - bk):
                 return 'caisse'                                       # l'épaule continue sous le pied du pare-brise : pas de jour
+            if dm > cab[1] and r.get('caisson'):                      # fourgonnette : aucune tôle de dessus, la caisse rapportée coiffe tout
+                return 'rien'
             if cab[0] < dm < cab[1] or (benne and benne[0] < dm < benne[1]):
                 return 'rien'
             for nom, z, pc in zones:
@@ -394,7 +433,7 @@ class Caisse:
             i, a = (N - 1, 1.0) if ar else (0, 0.0)
             if ar and r.get('lunette') == 'aucune':
                 continue
-            be = r.get('bombe_lun' if ar else 'bombe_pb', 0.10) * (-1 if ar else 1)
+            be = -r.get('bombe_lun', 0.10) if ar else s.bombe()
             def f(u, b, i=i, a=a, be=be):
                 p, q = cote(i, a, b, 1), cote(i, a, b, -1)
                 e = 1 - abs(2 * u - 1) ** 2.4
@@ -685,8 +724,10 @@ class Caisse:
                 E.tube([s.fpb(u + 0.17 + t, 0.085 + 0.16 * abs(t) * (1 if t > 0 else -0.25)) + (0, 0.4 * h, h) for t in (-0.15, -0.07, 0, 0.07, 0.15)], q, 5)
         z = s.r.get('auvent')
         if z:                                                         # grille d'aération devant le pare-brise
-            y = float(s.yl(s.r['haut'], z))
-            E.percer([rect2((i - 12.5) * .030 - .0105, (i - 12.5) * .030 + .0105, -.024 + .10 * ((i - 12.5) * .05) ** 2, .024 + .10 * ((i - 12.5) * .05) ** 2, .004) for i in range(26)], (0, y, float(s.z(z))), (1, 0, 0), (0, 0, -1), prof=.012, ep=(-.05, .08), recul=.05)
+            X, be = float(s.flanc(s.r['vert'][0][0], 9.0)) * s.r.get('base', .97), s.bombe()
+            c0, cr = float(s.z(z)) + be, lambda x: be * abs(x / X) ** 2.4       # les fentes suivent le pied du verre
+            y = float(s.yl(s.r['haut'], float(s.dz(c0))))
+            E.percer([rect2((i - 12.5) * .030 - .0105, (i - 12.5) * .030 + .0105, -.024 + cr((i - 12.5) * .030), .024 + cr((i - 12.5) * .030), .004) for i in range(26)], (0, y, c0), (1, 0, 0), (0, 0, -1), prof=.012, ep=(-.05, .08), recul=.05)
 
     def bas_caisse(s, d0, d1, y0, y1, retrait=-0.004, mat='chassis', jonc='chrome'):
         """Bas de caisse sombre sous les portières, souligné d'un jonc."""

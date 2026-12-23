@@ -661,6 +661,20 @@ def planche(E, c, P, dossier):
                 cam.data.type, cam.data.lens, cam.data.clip_start = 'PERSP', 15, .01
                 cam.location = (s[2] + .22, 0, s[1] + (.66 if s[1] < .7 else .50))
                 D = Vector((-1, 0, -.36))
+        elif v in 'qu':                                                # portières gauches vues de face, de l'intérieur : avant, arrière ; la coupe passe devant les sièges
+            n_ = 'porte_avg' if v == 'q' else 'porte_arg'
+            if n_ not in E.L:
+                continue
+            import garnissage
+            lo, hi = garnissage.etendue(E, n_)
+            q_ = bpy.data.lights.new('coupe', 'AREA')
+            q_.energy, q_.size = 16, .7
+            ob = bpy.data.objects.new('coupe', q_)
+            ob.location, ob.rotation_euler = ((lo[2] + hi[2]) / 2 + .25, 0, c['sieges'][0][1] + .75), (.95, 0, 0)
+            sc.collection.objects.link(ob)
+            cam.data.type, cam.data.ortho_scale, cam.data.clip_start = 'ORTHO', 1.36, 5
+            cam.location = ((lo[2] + hi[2]) / 2, min(c['sieges'][0][0] + .27, hi[0] - .24) - 5, (lo[1] + c['sieges'][0][1] + .52) / 2)
+            D = Vector((0, 1, 0))
         elif v in 'fgr':                                                # à hauteur d'homme, tout près : face avant, face arrière, flanc et roue arrière
             cam.data.type, cam.data.lens = 'PERSP', 34 if v != 'r' else 42
             cam.location = {'f': (b[0] + 2.1, 1.5, 1.45), 'g': (a[0] - 2.1, 1.5, 1.45), 'r': (-.3, b[1] + 2.3, 1.25)}[v]

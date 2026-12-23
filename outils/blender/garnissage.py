@@ -118,18 +118,23 @@ def siege(E, p, large=.48, dossier=.58, incl=.26, mat='skai', tete=False, pied=.
 
 
 # ---------------------------------------------------------------------------------------------- plancher
+def tablier(E):
+    """Abscisse du tablier : cloison entre l'habitacle et le moteur, à une jambe du siège."""
+    return getattr(E, 'tablier_', None) or E.planche_[0] + max(E.planche_[3], .14)
+
+
 def hauteur_tunnel(E, z):
     """Dessus du tunnel de transmission (au-dessus du plancher) à l'abscisse z."""
     if not getattr(E, 'tunnel_', None):
         return 0.0
     h, _, zt, za = E.tunnel_
-    return h * (1 + .45 * lisse((z - (zt - .42)) / .40))
+    return h * (1 + .45 * lisse((z - (zt - .42)) / .40)) + max(0, .235 - h * 1.45) * lisse((z - (zt - .34)) / .26)     # au tablier, il coiffe la cloche d'embrayage
 
 
 def plancher(E, c, hanche, fond, tunnel, large):
     """Tunnel moquetté de la boîte au pont, tapis de caoutchouc et talonnière ; tunnel : (hauteur, largeur) ou None."""
     z, y, _, prof = E.planche_
-    zt, so = z + max(prof, .14) - .004, E.sol_ - .006
+    zt, so = tablier(E) - .004, E.sol_ - .006
     m = 'moquette' if E.famille in ('moderne', 'classique') else 'plastique'
     E.tunnel_ = None
     if tunnel:
@@ -153,7 +158,7 @@ def plancher(E, c, hanche, fond, tunnel, large):
 def capot_moteur(E, z0, y1, l=.70):
     """Capot intérieur capitonné, du tablier à l'arrière du bloc : seulement si le moteur entre dans la cabine."""
     z, _, _, prof = E.planche_
-    zt, so = z + max(prof, .14), E.sol_ - .006
+    zt, so = tablier(E), E.sol_ - .006
     if z0 > zt - .06 or y1 < so + .05:
         return
     r, G = .06, []
@@ -175,7 +180,7 @@ def capot_moteur(E, z0, y1, l=.70):
 def pedalier(E, x, haut, camion=False):
     """Embrayage et frein pendus au tablier, bras coudés sur un axe commun ; accélérateur articulé au plancher."""
     z, y, _, prof = E.planche_
-    zt, so = z + max(prof, .14), E.sol_ - .006
+    zt, so = tablier(E), E.sol_ - .006
     a = V(x, min(haut, so + .46), zt - .05)
     E.p('interieur', 'acier', 0).cyl(a + (.125, 0, 0), a - (.055, 0, 0), .009, n=10)
     for k in (.13, -.058):                                            # platine de l'axe, vissée au tablier
@@ -327,7 +332,7 @@ def passages(E, C, c, xi, Ra, m, zc):
     n = 2.0 if E.famille in ('moderne', 'classique') else 5.0          # arrondi moquetté, ou coffre de tôle carré des tout-terrain
     T = np.linspace(0, math.pi, 21)
     A = [(zc + (Ra + .03) * math.copysign(abs(math.cos(t)) ** (2 / n), math.cos(t)), max(so, R + Ra * math.sin(t) ** (2 / n))) for t in T]
-    A = [(A[0][0], so)] + A + [(A[-1][0], so)]
+    A = [(A[0][0] + .07, so + .023), (A[0][0], so + .023)] + A + [(A[-1][0], so + .023), (A[-1][0] - .07, so + .023)]     # avec un pied rabattu sur le plancher
     r = .025
     for sg in (1, -1):
         G = []
@@ -341,6 +346,26 @@ def passages(E, C, c, xi, Ra, m, zc):
         E.poser(S + [(sg * xi, so, zc)], [(i, i + 1, len(S)) for i in range(len(S) - 1)], ref=(sg * 2, R, zc))
 
 
+def bas_de_caisse(E, C, c, Ra):
+    """Garniture de seuil : du bord du plancher à la tôle du flanc, d'un bout à l'autre ; interrompue aux passages de roues."""
+    B, N = arbre(E, lambda n, k: n in ('caisse', 'porte_avg', 'porte_avd', 'porte_arg', 'porte_ard') and k in ('peinture', 'peinture2', 'garniture', 'plastique', 'interieur'))
+    if B is None:
+        return
+    so, z0, z1 = E.sol_ - .004, tablier(E) - .02, C.zav - C.fin + .06
+    Z = sorted({*np.linspace(z0, z1, 41).tolist(), *(w + k * (Ra - .01) for w in C.zess for k in (1, -1) if z1 < w + k * Ra < z0)}, reverse=True)      # s'arrête juste au bord des caissons de roue
+    libre = lambda z: all(abs(z - w) > Ra - .015 for w in C.zess) or so > c['rayon'] + Ra
+    m = 'moquette' if E.famille in ('moderne', 'classique') and not C.r.get('caisson') else 'plastique'
+    G = []
+    for z in Z:
+        w = [largeur(E, B, N, so + h, float(z), C.w * .95) - .003 for h in (.075, .035)]
+        G.append([(w[0], so + .080, z), (w[0] - .010, so + .084, z), (min(w) - .028, so + .030, z), (min(w) - .11, so, z)])
+    G = np.array(G)
+    bon = lambda i, j: libre(Z[i]) and libre(Z[i + 1]) and abs(G[i, 0, 0] - G[i + 1, 0, 0]) < .30
+    if any(bon(i, 0) for i in range(len(Z) - 1)):
+        for sg in (1, -1):
+            E.p('interieur', m, 1).nappe(G * (sg, 1, 1), ref=(sg * 3, so - 1.5, 0), fin=False, garder=bon)
+
+
 def arriere(E, c):
     """Fond de l'habitacle : passages de roues habillés et, sur les berlines, cloison du coffre derrière la banquette et plage sous la lunette.
     Le coffre reste derrière sa cloison, on ne le voit plus des places."""
@@ -350,8 +375,9 @@ def arriere(E, c):
     R, zc = c['rayon'], C.zess[1]
     fond = C.zav - C.fin
     tt = E.famille not in ('moderne', 'classique')
-    m = 'peinture' if tt else 'moquette'
+    m = 'peinture' if tt or C.r.get('caisson') else 'moquette'
     xi = c['voie'] / 2 - .215
+    bas_de_caisse(E, C, c, R + .10)
     if C.zess[0] - R - .10 < E.planche_[0] - .05 and style == 'utilitaire':                     # cabine avancée : on est assis sur les roues avant
         passages(E, C, c, xi, R + .10, 'plastique', C.zess[0])
     if zc - R < fond + .1:
@@ -397,88 +423,340 @@ def arriere(E, c):
 
 
 # ---------------------------------------------------------------------------------------------- portières
-def contre_porte(E, nom, sg, mur, z0, z1, y0, y1, y_ac, chrome=True, avant=True):
-    """Panneau complet plaqué sur la tôle : bandeau moussé sous la vitre, champ cannelé, accoudoir venu du panneau avec jonc et creux de tirage, bas moquetté et vide-poches ; coquille d'ouverture et manivelle."""
-    Z = np.linspace(z0, z1, 17)
-    yb, yc = y0 + (y1 - y0) * .24, y1 - .085
-    Y = []                                                            # hauteur, épaisseur, matière : 0 bas, 1 champ, 2 bandeau
-    for a in (0, .01, .5, .97, 1):
-        Y.append((y0 + (yb - y0) * a, .016 if 0 < a < 1 else .004, 0))
-    n = max(4, round((yc - yb) / .032))
-    for k in range(n):
-        for a in (0, .15, .5, .85):
-            Y.append((yb + (yc - yb) * (k + a) / n, .010 + .007 * math.sin(math.pi * a) ** .5, 1))
-    Y.append((yc, .010, 1))
-    for a, e in ((0, .010), (.06, .024), (.35, .032), (.75, .032), (.94, .024), (1, .006)):
-        Y.append((yc + (y1 - yc) * a, e, 2))
-    T = {}
+def paroi(mur, sg, z0, z1, y0, y1):
+    """Face intérieure d'une portière : galbe lissé X(z, y), médiane, repère des normales, bords avant et arrière rang par rang, mi-hauteur."""
+    lire = {}
 
     def x_(z, y):
-        k = (round(z, 3), round(y, 2))
-        if k not in T:
-            T[k] = mur(z, y)
-        return T[k]
-    base = [x_(z, (y0 + y1) / 2) for z in Z]
-    if sum(b is not None for b in base) < 9:
+        k = (round(float(z), 3), round(float(y), 3))
+        if k not in lire:
+            lire[k] = mur(*k)
+        return lire[k]
+    ym = (y0 + y1) / 2
+    base = [b for b in (x_(z, ym) for z in np.linspace(z0 + .03, z1 - .03, 15)) if b is not None]
+    if len(base) < 9:
+        return None
+    moy = float(np.median(base))
+    ok = lambda b: b is not None and abs(b - moy) < .12
+    # galbe lissé de la portière : la tôle mesurée a des ressauts (doublures, renforts), pas le panneau
+    Q = np.array([(z, y, b) for z in np.linspace(z0 + .02, z1 - .02, 21) for y in np.linspace(y0 + .01, y1 - .002, 17) for b in (x_(z, y),) if ok(b)])
+    zm, dz, dy_ = (z0 + z1) / 2, (z1 - z0) / 2, (y1 - y0) / 2
+    base_ = lambda z, y: np.stack([np.ones_like(z), z, y, z * z, y * y, z * y, y ** 3], -1)
+    A_, w = base_((Q[:, 0] - zm) / dz, (Q[:, 1] - ym) / dy_), np.ones(len(Q))
+    for _ in range(6):                                                # moindres carrés robustes
+        coef = np.linalg.lstsq(A_ * w[:, None], Q[:, 2] * w, rcond=None)[0]
+        e = (A_ @ coef - Q[:, 2]) * sg                                  # > 0 : la tôle dépasse vers l'intérieur
+        w = 1 / (1 + (e / .006) ** 2)
+    recul = min(.012, max(0, float(np.percentile(e, 92))))
+    c_ = [float(q) for q in coef]
+
+    def X(z, y):
+        a, b = (float(z) - zm) / dz, (float(y) - ym) / dy_
+        return c_[0] + c_[1] * a + c_[2] * b + c_[3] * a * a + c_[4] * b * b + c_[5] * a * b + c_[6] * b ** 3 - sg * recul
+    ref = (moy + sg * .5, ym, (z0 + z1) / 2)
+    # découpe réelle de la portière, rang par rang : passage de roue, montant penché
+    H = np.linspace(y0, y1, 25)
+    bords = []
+    for y in H:
+        q = [z for z in np.linspace(z0 + .006, z1 - .006, 49) if ok(x_(z, y))]
+        bords.append((min(q), max(q)) if len(q) > 8 else (z0 + .006, z1 - .006))
+    bords = np.array(bords)
+    d0, d1 = (lambda y: float(np.interp(y, H, bords[:, 0]))), (lambda y: float(np.interp(y, H, bords[:, 1])))
+    return X, moy, ref, d0, d1, ym
+
+
+def rentrer(E, piece, sg, xm, z0, z1, y0, y1):
+    """Sommets des tôles peintes couchées, d'une boîte donnée, ramenés au moins à |x| = xm(z)."""
+    L = E.L[piece]
+    P = np.concatenate(L[0])
+    S = set()
+    for f, m in zip(L[1], L[2]):
+        if MATIERES[m] != 'peinture':
+            continue
+        q = P[list(f)]
+        c = q.mean(0)
+        if not (z0 < c[2] < z1 and y0 < c[1] < y1 and 0 < xm(c[2]) - sg * c[0] < .14):
+            continue
+        n = np.cross(q[1] - q[0], q[2] - q[0])
+        if abs(n[1]) > .6 * np.linalg.norm(n):
+            S.update(int(i) for i in f)
+    for i in S:
+        if sg * P[i, 0] < xm(P[i, 2]):
+            P[i, 0] = sg * xm(P[i, 2])
+    if S:
+        L[0][:] = [P]
+
+
+def porte_tole(E, nom, sg, mur, z0, z1, y0, y1, y_ac, camion=False, glace=True, avant=True):
+    """Portière d'utilitaire, de camion ou de tout-terrain : caisson de tôle peinte embouti, trappe vissée (ou panneau de vinyle sur les camions), barre de tirage, serrure apparente à palette, manivelle, sangle d'arrêt."""
+    p_ = paroi(mur, sg, z0, z1, y0, y1)
+    if not p_:
         return False
-    moy = float(np.median([b for b in base if b is not None]))
+    X, moy, ref, d0, d1, ym = p_
+    d = V(-sg, 0, 0)
+    w, h = z1 - z0, y1 - y0
+    rr = lambda q, a, b, r: min(q[0] - a[0], b[0] - q[0], q[1] - a[1], b[1] - q[1]) if (min(q[0] - a[0], b[0] - q[0]) > r or min(q[1] - a[1], b[1] - q[1]) > r) else r - math.hypot(r - min(q[0] - a[0], b[0] - q[0]), r - min(q[1] - a[1], b[1] - q[1]))
+    ma, mb = .055, .060
+    def relief(z, y):                                                 # cadre plein sur le tour, champ embouti en creux de 16 mm, deux nervures de raidissement
+        k = rr((z, y), (d0(y) + ma, y0 + mb), (d1(y) - ma, y1 - .125), .06)
+        return .022 - .016 * lisse(k / .016)
+    zs = lambda y: np.unique(np.concatenate([[0, .02 / w], np.linspace(ma / w - .006, (ma + .065) / w, 9), np.linspace(.18, .82, 7), 1 - np.linspace(ma / w - .006, (ma + .065) / w, 9), [1 - .02 / w, 1]]))
+    ys = np.unique(np.concatenate([[y0 + .004, y0 + .02], np.linspace(y0 + mb - .004, y0 + mb + .065, 9), np.linspace(y0 + mb + .10, y1 - .25, 5), np.linspace(y1 - .195, y1 - .120, 9), [y1 - .06, y1 - .015, y1 - .002]]))
+    G = []
+    for y in ys:
+        L_ = []
+        for u in zs(y):
+            z = d0(y) + (d1(y) - d0(y)) * u
+            e = relief(z, y) * min(1, .25 + min(u, 1 - u) * w / .012, .25 + (y - y0) / .012)
+            L_.append((X(z, y) - sg * e, y, z))
+        G.append(L_)
+    G = np.array(G)
+    E.p(nom, 'peinture', 2).nappe(G, ref=ref, fin=False)
+    PB = BVHTree.FromPolygons(G.reshape(-1, 3).tolist(), [(i * G.shape[1] + k, i * G.shape[1] + k + 1, (i + 1) * G.shape[1] + k + 1, (i + 1) * G.shape[1] + k) for i in range(G.shape[0] - 1) for k in range(G.shape[1] - 1)])
+
+    def S(z, y):
+        q = PB.ray_cast((moy - sg * .5, float(y), float(z)), (sg, 0, 0))[0]
+        return q[0] if q is not None else X(z, y) - sg * .015
+    vis = lambda z, y, x, r=.0065: E.tour(V(x, y, z), V(x, y, z) + d, [(0, r), (.0022, r * .95), (.0038, r * .5), (.0040, 0)], 10)
+    # joint de portière
+    J = [V(X(d1(y) - .008, y) - sg * .020, y, d1(y) - .008) for y in np.linspace(y1 - .01, y0 + .02, 11)] + [V(X(z, y0 + .010) - sg * .020, y0 + .010, z) for z in np.linspace(d1(y0) - .03, d0(y0) + .03, 7)] + [V(X(d0(y) + .008, y) - sg * .020, y, d0(y) + .008) for y in np.linspace(y0 + .02, y1 - .01, 11)]
+    E.m('ebonite', 0).tube(J, .0070, 6)
+    # trappe d'accès au mécanisme (tôle vissée) ou panneau de vinyle agrafé
+    a, b = d0(ym) + ma + .055, d1(ym) - ma - .055
+    ya, yb = y0 + mb + .045, y1 - .125 - .050
+    if camion:
+        yb = min(yb, ya + (yb - ya) * .74)
+    P = []
+    for ox, oy, t0 in ((b - .03, yb - .03, 0), (a + .03, yb - .03, 90), (a + .03, ya + .03, 180), (b - .03, ya + .03, 270)):
+        P += [(ox + .03 * math.cos(math.radians(t0 + 90 * k / 4)), oy + .03 * math.sin(math.radians(t0 + 90 * k / 4))) for k in range(5)]
+    cz, cy = (a + b) / 2, (ya + yb) / 2
+    A = []
+    for k, e in ((1.0, .0), (1.0, .0030), (.985, .0045), (.5, .0045), (.0005, .0045)):
+        A.append([(S(cz + (z - cz) * k, cy + (y - cy) * k) - sg * e, cy + (y - cy) * k, cz + (z - cz) * k) for z, y in P + P[:1]])
+    E.m('skai' if camion else 'peinture', 1).nappe(np.array(A), ref=ref, fin=False)
+    E.m('acier', 0)
+    for k in range(4):
+        for y in (ya + .014, yb - .014):
+            z = a + .030 + (b - a - .060) * k / 3
+            vis(z, y, S(z, y) - sg * .0045)
+    for z in (a + .014, b - .014):
+        vis(z, cy, S(z, cy) - sg * .0045)
+    # barre de tirage sur deux platines, posée sur la traverse haute
+    yt, zt = y1 - .075, d0(ym) + w * .34
+    for z in (zt - .105, zt + .105):
+        x = S(z, yt)
+        E.m('acier', 0).boite((x - sg * .0015, yt, z), (.004, .040, .032), .0012)
+        vis(z, yt + .012, x - sg * .0035, .0045)
+        vis(z, yt - .012, x - sg * .0035, .0045)
+    x = S(zt, yt) - sg * .003
+    E.m('chassis', 1).tube([(x, yt, zt - .105), (x - sg * .026, yt, zt - .102), (x - sg * .040, yt, zt - .086), (x - sg * .042, yt, zt - .05), (x - sg * .042, yt, zt + .05), (x - sg * .040, yt, zt + .086), (x - sg * .026, yt, zt + .102), (x, yt, zt + .105)], .0085, 10)
+    # serrure : boîtier d'acier vissé à l'arrière, tringle et palette d'ouverture
+    zl, yl = d0(yt) + .062, y1 - .165
+    x = S(zl, yl)
+    E.m('acier', 0).boite((x - sg * .009, yl, zl), (.020, .095, .070), .003)
+    for dy, dz in ((.036, .024), (-.036, .024), (.036, -.024), (-.036, -.024)):
+        vis(zl + dz, yl + dy, x - sg * .019, .0045)
+    zo, yo = zl + .125, yl + .020
+    xo = S(zo, yo)
+    E.tube([(x - sg * .012, yo, zl + .030), (max(xo - sg * .012, x - sg * .012) if sg < 0 else min(xo - sg * .012, x - sg * .012), yo, zo)], .0035, 6)
+    c = V(xo, yo, zo)
+    E.m('chassis', 0).tour(c, c + d, [(0, .020), (.010, .019), (.014, .012), (.022, .011), (.023, 0)], 16)
+    E.m('chrome' if E.famille != 'sovietique' else 'acier', 0).tube([c + d * .020, c + d * .026 + V(0, -.004, .030), c + d * .024 + V(0, -.012, .085)], [.0075, .0065, .0072], 9)
+    if glace:                                                         # lève-glace à manivelle
+        z, y = d0(ym) + w * .74, y1 - .215
+        c = V(S(z, y), y, z)
+        E.m('chassis', 0).tour(c, c + d, [(0, .025), (.004, .0245), (.007, .016), (.020, .0125), (.026, .0115), (.027, 0)], 18)
+        e = c + d * .032 + V(0, -.058, -.050)
+        E.m('chrome' if E.famille != 'sovietique' else 'acier', 0).tube([c + d * .019, c + d * .030 + V(0, -.012, -.010), e], [.0090, .0072, .0062], 8)
+        E.m('plastique', 0).tour(e - d * .004, e + d, [(0, .008), (.006, .012), (.018, .0135), (.028, .0115), (.034, 0)], 14)
+    if avant:                                                         # sangle d'arrêt, côté charnières
+        z, y = d1(ym) - .030, ym
+        x = S(z, y)
+        E.m('ebonite', 0).nappe([[(x - sg * q, y + dy, z + dz) for dy in (-.016, .016)] for q, dz in ((.001, -.045), (.004, -.02), (.016, .01), (.022, .05))], ref=(moy + sg * .3, y, z - .2), fin=False)
+        E.m('acier', 0).boite((x - sg * .003, y, z - .036), (.004, .042, .018), .001)
+    return True
+
+
+CHAMPS = {'peugeot': 'h', 'mercedes': 'v', 'vip_mercedes': 'v', 'toyota': 'v', 'taxi_corolla': 'v', 'datsun': 'v', 'nissan': 'v', 'renault': 'h', 'vw_combi': 'h'}      # dessin du champ : 504 et 404 d'après photos, les autres déduits
+
+
+def contre_porte(E, nom, sg, mur, z0, z1, y0, y1, y_ac, chrome=True, avant=True):
+    """Intérieur de portière, dans l'ordre d'une vraie : tôle peinte et joint sur tout le tour, panneau rapporté aux coins arrondis, bandeau moussé et jonc sous la glace,
+    champ cannelé, accoudoir venu du panneau, bas moquetté, vide-poches creux, haut-parleur, poignée en cuvette, manivelle, tirette. z0..y1 : bornes de la portière."""
+    p_ = paroi(mur, sg, z0, z1, y0, y1)
+    if not p_:
+        return False
+    X, moy, ref, d0, d1, ym = p_
+    BP = BVHTree.FromPolygons(np.concatenate(E.L[nom][0]).tolist(), [tuple(int(k) for k in f) for f in E.L[nom][1]])
+    # 1. tôle peinte de la portière et son joint : on les voit dépasser tout autour du panneau
+    U = np.linspace(0, 1, 13)
+    G = [[(X(d0(y) + (d1(y) - d0(y)) * u, y) - sg * .003, y, d0(y) + (d1(y) - d0(y)) * u) for u in U] for y in np.linspace(y0 + .004, y1 + .004, 13)]
+    E.p(nom, 'peinture', 1).nappe(np.array(G), ref=ref, fin=False)
+    yj = np.linspace(y0 + .016, y1 - .010, 15)
+    J = [V(X(d1(y) - .010, y) - sg * .008, y, d1(y) - .010) for y in yj[::-1]] + [V(X(z, y0 + .012) - sg * .008, y0 + .012, z) for z in np.linspace(d1(y0 + .012) - .03, d0(y0 + .012) + .03, 9)] + [V(X(d0(y) + .010, y) - sg * .008, y, d0(y) + .010) for y in yj]
+    E.m('ebonite', 0).tube(J, .0062, 6)
+    # 2. panneau : bord roulé, coins ronds, trois matières
+    ya, yh = y0 + .040, y1 - .006                                     # bas et haut du panneau
+    yb, yc = ya + (yh - ya) * .25, yh - .098
+    rc = min(.085, (yh - ya) * .22)
+
+    def marge(y):
+        m = .030
+        for d, r in ((y - ya, rc), (yh - y, .022)):
+            if d < r:
+                m += r - math.sqrt(max(0, r * r - (r - d) ** 2))
+        return m
+    p0, p1 = (lambda y: max(d0(y), min(d0(y - .03), d0(y + .03))) + marge(y)), (lambda y: min(d1(y), max(d1(y - .03), d1(y + .03))) - marge(y))
+    dessin = next((v for k, v in CHAMPS.items() if E.id.startswith(k) or k in E.id), 'l')
+    w0 = p1(ym) - p0(ym)
+    npl = max(8, round(w0 / .040))
+    u_ = lambda w: [0, .004 / w, .012 / w] + list(np.arange(1, npl - 1 + 1e-6, .25) / npl if dessin == 'v' else np.linspace(.04, .96, 21)) + [1 - .012 / w, 1 - .004 / w, 1]
+    US = u_(w0)
+
+    def roule(u):                                                     # chant du panneau, sur 12 mm
+        d = min(u, 1 - u) * w0
+        return math.sqrt(max(0, 1 - (1 - min(1, d / .012)) ** 2))
+    Y = []
+    for a in (0, .004, .012, .05, (yb - ya) * .55, yb - ya - .006):
+        Y.append((ya + a, .012 * math.sqrt(max(0, 1 - (1 - min(1, a / .012)) ** 2)), 0))
+    Y.append((yb, .008, 0))
+    Y += [(yb, .008, 1)]
+    n = max(5, round((yc - yb) / .030))
+    for k in range(n):
+        for a in ((.0, .12, .5, .88) if dessin == 'h' else (.12, .88) if not k or k == n - 1 else (.5,)):
+            y = yb + (yc - yb) * (k + a) / n
+            Y.append((y, .010 + (.0075 * math.sin(math.pi * a) ** .6 if dessin == 'h' else .005 * min(1, (y - yb) / .02, (yc - y) / .02)), 1))
+    Y += [(yc, .009, 1), (yc, .009, 2)]
+    for a, e in ((.05, .020), (.14, .029), (.32, .035), (.60, .036), (.82, .031), (.93, .022), (1, .004)):      # bandeau moussé : un vrai bourrelet
+        Y.append((yc + (yh - yc) * a, e, 2))
     G = {0: [], 1: [], 2: []}
-    prec = None
-    for i, z in enumerate(Z):
-        bord = 0 if i in (0, len(Z) - 1) else 1
-        C = {0: [], 1: [], 2: []}
-        for y, e, m in Y:
-            b = x_(z, y)
-            b = moy if b is None or abs(b - moy) > .12 else b
-            C[m].append((b - sg * (e * bord + .001), y, z))
-        for m in C:
-            G[m].append(C[m])
-    ref = (moy + sg * .5, (y0 + y1) / 2, (z0 + z1) / 2)
-    X = lambda z, y: (lambda b: moy if b is None or abs(b - moy) > .12 else b)(x_(z, y))
+    for y, e, m in Y:
+        a, b = p0(y), p1(y)
+        L_ = []
+        for u in US:
+            z, f = a + (b - a) * u, e
+            if m == 1 and dessin == 'v' and 1 / npl - 1e-6 <= u <= 1 - 1 / npl + 1e-6:
+                f = e + .0085 * abs(math.sin(math.pi * u * npl)) ** .5 * min(1, (y - yb) / .025, (yc - y) / .025)
+            if m == 1 and dessin == 'l':                              # champ lisse, cadre soudé
+                d = min((u - .06) * w0, (.94 - u) * w0, y - yb - .03, yc - .03 - y)
+                f = e + (.004 if d > .006 else 0) - (.003 if abs(d) < .004 else 0)
+            L_.append((X(z, y) - sg * (.004 + f * roule(u)), y, z))
+        G[m].append(L_)
+    P_, F_ = [], []
     for m, mat in ((0, 'moquette'), (1, 'skai'), (2, 'mousse')):
-        E.p(nom, mat, 1).nappe(np.array(G[m]), ref=ref, fin=False)
-    E.m('chrome' if chrome else 'plastique', 0).tube([V(X(z, yc) - sg * .013, yc, z) for z in Z[1:-1]], .0035, 6)
-    # accoudoir : naît du panneau, s'épaissit, puis remonte en poignée ; les deux bouts meurent dans le panneau
-    L = z1 - z0
-    za, zb = z0 + L * .20, z0 + L * .80
-    A, J = [], []
-    for t in np.linspace(0, 1, 17):
+        g = np.array(G[m])
+        E.m(mat, 1).nappe(g, ref=ref, fin=False)
+        k, (a, b) = sum(len(q) for q in P_), g.shape[:2]
+        P_.append(g.reshape(-1, 3))
+        F_ += [(k + i * b + j, k + i * b + j + 1, k + i * b + b + j + 1, k + i * b + b + j) for i in range(a - 1) for j in range(b - 1)]
+    PB = BVHTree.FromPolygons(np.concatenate(P_).tolist(), F_)
+
+    def S(z, y, r=0):                                                 # peau du panneau : tout ce qui suit s'y appuie ; r : au plus saillant dans ce rayon
+        q = [PB.ray_cast((moy - sg * .5, float(y + dy), float(z + dz)), (sg, 0, 0))[0] for dy, dz in (((0, 0),) if not r else ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r)))]
+        q = [v[0] for v in q if v is not None]
+        return (min(q) if sg > 0 else max(q)) if q else X(z, y) - sg * .015
+    Z = lambda y, a=.03, b=.97, n=15: [p0(y) + (p1(y) - p0(y)) * u for u in np.linspace(a, b, n)]
+    E.m('chrome' if chrome else 'plastique', 0).tube([V(S(z, yc + .002) - sg * .001, yc, z) for z in Z(yc)], .0032, 6)
+    E.m('ebonite', 0).tube([V(S(z, yb + .002) - sg * .001, yb, z) for z in Z(yb)], .0030, 5)
+    # 3. appui de glace : tablette de bout en bout jusqu'au verre, jonc et lécheur ; elle coiffe l'épaule de tôle, si loin qu'elle rentre
+    zz = np.linspace(d0(y1) + .006, d1(y1) - .006, 17)
+    av_, haut = [], []
+    for z in zz:
+        b, m, t = X(z, y1 - .004), 0, y1
+        for a in np.arange(.0, .13, .01):
+            g = BP.ray_cast((b - sg * float(a), y1 + .05, float(z)), (0, -1, 0))[0]
+            if g is not None and g[1] > y1 - .075:
+                m, t = max(m, a + .010), max(t, g[1])
+        av_.append(m)
+        haut.append(t)
+    lis = lambda q: np.convolve(np.pad([max(q[max(0, k - 1):k + 2]) for k in range(len(q))], 2, 'edge'), np.ones(5) / 5, 'valid')
+    G = []
+    for z, m, t in zip(zz, lis(av_), lis(haut)):
+        b, m = X(z, y1 - .004), max(.010, m)
+        G.append([(b - sg * (m - .004), y1 - .012, z), (b - sg * m, y1 - .004, z), (b - sg * (m - .001), t + .004, z), (b - sg * (m - .006), t + .008, z), (b + sg * .012, t + .008, z)])
+    G = np.array(G)
+    if avant:                                                         # l'épaule de caisse converge vers le pare-brise : ramenée sous la tablette, elle ne pointe plus dans l'habitacle
+        rentrer(E, nom, sg, lambda z: sg * X(z, y1 - .04), (z0 + z1) / 2, z1 + .02, y1 - .13, y1 + .03)
+        if 'v_pb' in E.L:                                             # entre portière et planche, le retour de pied de montant est gainé
+            g = np.concatenate(E.L['v_pb'][0])
+            g = g[(sg * g[:, 0] > sg * G[-1, 1, 0] - .12) & (g[:, 1] < g[:, 1].min() + .12)]
+            L = E.L['caisse']
+            P = np.concatenate(L[0])
+            for i, (f, m) in enumerate(zip(L[1], L[2])):
+                if MATIERES[m] == 'peinture' and len(g):
+                    q = P[list(f)]
+                    c = q.mean(0)
+                    n = np.cross(q[1] - q[0], q[2] - q[0])
+                    if z1 - .15 < c[2] < g[:, 2].max() - .02 and y1 - .13 < c[1] < y1 + .06 and -.14 < sg * (c[0] - G[-1, 1, 0]) < .045 and abs(n[1]) > .6 * np.linalg.norm(n):
+                        L[2][i] = MATIERES.index('mousse')
+    E.m('mousse', 1).nappe(G, ref=(moy + sg * .3, y1 - .3, ref[2]), fin=False)
+    E.m('chrome' if chrome else 'ebonite', 0).tube([V(*q[1]) - V(sg * .001, 0, 0) for q in G], .0030, 6)
+    E.m('ebonite', 0).tube([V(q[4][0], q[4][1] + .002, q[4][2]) for q in G], .0045, 5)
+    zt = d0(y1) + (d1(y1) - d0(y1)) * .10                             # tirette de condamnation
+    b = V(X(zt, y1 - .004) - sg * .001, float(np.interp(zt, zz, G[:, 4, 1])), zt)
+    E.m('plastique', 0).tour(b, b + (0, 1, 0), [(0, .007), (.003, .0065), (.004, .0038), (.022, .0040), (.030, .0055), (.034, .0045), (.035, 0)], 12)
+    # 4. accoudoir : massif, dessus plat, sort du panneau par un congé ; son nez se relève en poignée de tirage
+    a, b = p0(y_ac), p1(y_ac)
+    L = b - a
+    za, zb = a + L * .10, a + L * .74
+    A, J, plein = [], [], []
+    for t in np.concatenate([.09 * (1 - np.cos(np.linspace(0, math.pi / 2, 8))), np.linspace(.13, .82, 15), 1 - .14 * (1 - np.cos(np.linspace(math.pi / 2, 0, 8)))]):
         z = za + (zb - za) * t
-        e = .062 * min(1, lisse(t / .16)) * min(1, lisse((1 - t) / .14)) + .004
-        dy = .075 * lisse((t - .62) / .34)
-        h = .030 - .010 * lisse((t - .55) / .3)
-        c = X(z, y_ac + dy) + sg * .002
-        A.append([(c, y_ac + dy + h, z), (c - sg * e * .78, y_ac + dy + h * .95, z), (c - sg * e * .97, y_ac + dy + h * .55, z), (c - sg * e, y_ac + dy, z), (c - sg * e * .92, y_ac + dy - h * .6, z), (c - sg * e * .55, y_ac + dy - h, z), (c, y_ac + dy - h * 1.25, z)])
-        J.append(V(c - sg * (e + .0005), y_ac + dy - .004, z))
-    E.m('mousse', 1).nappe(np.array(A), ref=(moy + sg * .02, y_ac, (za + zb) / 2), fin=False)
+        m = math.sqrt(max(0, 1 - max(0, 1 - t / .09) ** 2)) * math.sqrt(max(0, 1 - max(0, 1 - (1 - t) / .14) ** 2))     # bouts en ogive
+        e = .016 + .052 * m * (1 - .25 * lisse((t - .60) / .35))
+        dy, h = .062 * lisse((t - .60) / .36), (.034 - .012 * lisse((t - .55) / .35)) * (.06 + .94 * m)
+        y = y_ac + dy
+        c = S(z, y, .024) + sg * .014
+        r_ = [(0, 1.18), (.12, 1.04), (.40, 1.0), (.80, .98), (.95, .82), (1.0, .48), (1.0, -.10), (.93, -.55), (.72, -.92), (.38, -1.25), (.12, -1.62), (0, -1.95)]
+        A.append([(c - sg * e * p, y + h * q, z) for p, q in r_])
+        J.append(V(c - sg * (e + .0008), y + h * .18, z))
+    E.m('mousse', 1).nappe(np.array(A), ref=(moy + sg * .06, y_ac, (za + zb) / 2), fin=False)
     if chrome:
-        E.m('chrome', 0).tube(J[1:-1], .0030, 6)
-    # vide-poches moulé au bas de la portière
-    yp = y0 + (yb - y0) * .55
+        E.m('chrome', 0).tube(J[1:-1], .0028, 6)
+    # 5. vide-poches : coque ouverte sur le dessus, fond sombre
     if avant:
-        B = []
-        for t in np.linspace(0, 1, 9):
-            z = z0 + L * (.30 + .55 * t)
-            e = .050 * min(1, lisse(min(t, 1 - t) / .12)) + .010
-            c = X(z, yp)
-            B.append([(c - sg * .016, yp + .070, z), (c - sg * e, yp + .070, z), (c - sg * (e + .003), yp + .064, z), (c - sg * e, yp - .02, z), (c - sg * e * .7, yp - .050, z), (c - sg * .012, yp - .055, z)])
-        E.m('plastique', 1).nappe(np.array(B), ref=(moy + sg * .02, yp, (z0 + z1) / 2), fin=False)
-        E.m('ebonite', 0).nappe([[(b[1][0] + sg * .004, b[0][1] + .0005, b[0][2]), (b[0][0], b[0][1] + .0005, b[0][2])] for b in B[1:-1]], ref=(moy, yp - 1, zm_(z0, z1)), fin=False)
-    # coquille d'ouverture : cuvette encastrée, palette chromée
-    z, y = z0 + L * .66, yc - .045
-    c, d = V(X(z, y) - sg * .015, y, z), V(-sg, 0, 0)
-    E.m('chrome', 0)
-    for dy, dz, a, b in ((.024, 0, .006, .096), (-.024, 0, .006, .096), (0, .045, .048, .006), (0, -.045, .048, .006)):
-        E.boite(c + d * .003 + (0, dy, dz), (.010, a, b), .002)
-    E.m('ebonite', 0).boite(c + d * .001, (.004, .044, .086), .001)
-    E.m('chrome', 0).boite(c + d * .006 + (0, 0, .008), (.006, .018, .066), .0025)
-    # manivelle de lève-vitre : platine contre le champ, bras, boule
-    z, y = z0 + L * .80, y_ac - .035
-    c = V(X(z, y) - sg * .013, y, z)
-    E.m('plastique', 0).tour(c, c + d, [(0, .026), (.005, .025), (.007, .016), (.020, .013), (.026, .012), (.027, 0)], 20)
-    e = c + d * .030 + V(0, -.045, -.055)
-    E.m('chrome', 0).tube([c + d * .020, c + d * .028 + V(0, -.012, -.015), e], [.0085, .0070, .0060], 8)
-    E.m('plastique', 0).tour(e - d * .004, e + d, [(0, .008), (.006, .012), (.020, .0135), (.030, .011), (.033, 0)], 14)
+        yp, hp = ya + .035, min(.115, (yb - ya) * .85)
+        a, b = p0(yp + hp / 2), p1(yp + hp / 2)
+        B, C_ = [], []
+        for t in np.linspace(0, 1, 17):
+            z = a + (b - a) * (.12 + .52 * t)
+            e = .046 * min(1, lisse(min(t, 1 - t) / .10))
+            c = S(z, yp + hp / 2, .02) + sg * .002
+            B.append([(c - sg * e * .02, yp + hp, z), (c - sg * (e - .006) if e > .006 else c, yp + hp, z), (c - sg * e, yp + hp - .003, z), (c - sg * (e + .003), yp + hp - .014, z), (c - sg * e, yp + hp * .55, z), (c - sg * e * .90, yp + hp * .22, z), (c - sg * e * .60, yp + .006, z), (c, yp, z)])
+        B = np.array(B)
+        E.m('plastique', 1).nappe(B[:, 1:], ref=(moy + sg * .02, yp + hp / 2, (a + b) / 2), fin=False)
+        E.nappe(np.stack([B[:, 1], B[:, 1] * (1, 0, 1) + (0, yp + .02, 0)], 1), ref=(moy - sg * .3, yp, (a + b) / 2), fin=False)      # paroi intérieure
+        E.m('ebonite', 0).nappe(np.stack([B[:, 1] * (1, 0, 1) + (0, yp + .022, 0), B[:, 0] * (1, 0, 1) + (0, yp + .022, 0)], 1), ref=(moy, yp - 1, (a + b) / 2), fin=False)
+        # 6. haut-parleur, à l'avant du bas de panneau
+        rh = min(.062, (yb - ya) * .42)
+        yq = ya + (yb - ya) * .52
+        zq = p1(yq) - rh - .055
+        o, d = V(S(zq, yq, rh) + sg * .001, yq, zq), V(-sg, 0, 0)
+        if zq - rh > a + (b - a) * .66:
+            E.m('plastique', 1).tour(o, o + d, [(0, rh + .006), (.005, rh + .005), (.008, rh), (.006, rh - .006), (.003, rh - .008)], 28)
+            E.m('ebonite', 0).tour(o, o + d, [(.002, rh - .006), (.002, 0)], 28)
+            E.m('plastique', 0)
+            for k in range(-4, 5):
+                y = k * rh * .19
+                w = math.sqrt(max(0, (rh - .008) ** 2 - y * y))
+                E.boite(o + d * .0045 + (0, y, 0), (.003, .0042, 2 * w), .0008)
+    # 7. poignée d'ouverture : cuvette creusée dans le bandeau, cadre chromé, palette
+    y = (yc + yh) / 2
+    z = p0(y) + (p1(y) - p0(y)) * (.80 if avant else .84)
+    c, d = V(S(z, y, .024), y, z), V(-sg, 0, 0)
+    E.m('chrome' if chrome else 'plastique', 0)
+    for dy, dz, a, b in ((.026, 0, .006, .108), (-.026, 0, .006, .108), (0, .051, .052, .006), (0, -.051, .052, .006)):
+        E.boite(c + (0, dy, dz), (.007, a, b), .002)
+    E.m('ebonite', 0).boite(c - d * .001, (.004, .048, .098), .001)
+    E.m('chrome', 0).boite(c + d * .0045 + (0, .002, .010), (.006, .020, .070), .0028)
+    # 8. manivelle : platine sur le champ, bras coudé, boule ; sous le nez de l'accoudoir
+    y = min(y_ac - .012, yc - .10)
+    z = p0(y) + (p1(y) - p0(y)) * .845
+    c = V(S(z, y, .020), y, z)
+    E.m('plastique', 0).tour(c, c + d, [(0, .027), (.004, .0265), (.007, .018), (.018, .0135), (.026, .012), (.027, 0)], 20)
+    e = c + d * .032 + V(0, -.052, -.052)
+    E.m('chrome', 0).tube([c + d * .018, c + d * .029 + V(0, -.012, -.012), (c + e) / 2 + d * .016, e], [.0092, .0078, .0066, .0060], 8)
+    E.m('plastique', 0).tour(e - d * .004, e + d, [(0, .008), (.006, .012), (.018, .0135), (.028, .0115), (.033, .006), (.034, 0)], 14)
     return True
 
 
@@ -495,8 +773,14 @@ def etendue(E, nom):
 # ---------------------------------------------------------------------------------------------- colonne
 def colonne(E, c, ax, M, fin, r):
     """Fourreau en deux coquilles, du moyeu au dessous de la planche ; commodos et antivol en sortent."""
-    A = c - ax * .028
-    L = min(.24, max(.12, float(np.linalg.norm(A - fin)) * .8))
+    P = np.concatenate(E.L['volant'][0])[sorted({i for f in E.L['volant'][1] for i in f})]
+    if np.linalg.norm(P.mean(0) - c) > np.linalg.norm(P.mean(0)):      # sommets rangés autour du pivot
+        P = P + c
+    d = P - c
+    moyeu = np.linalg.norm(d - np.outer(d @ ax, ax), axis=1) < .045
+    A = c + ax * (float((d[moyeu] @ ax).min()) - .005 if moyeu.any() else -.02)     # le fourreau commence à 5 mm du dos du moyeu
+    face = (E.planche_[0] + .03 - A[2]) / max(.2, -ax[2]) if hasattr(E, 'planche_') else 0
+    L = min(.34, max(.12, face, 0), max(.12, float(np.linalg.norm(A - fin)) * .95))    # et entre dans la planche ; plus incliné, il passe dessous
     d = (fin - A) / np.linalg.norm(fin - A)
     G = []
     for t, a, b in ((0, .024, .024), (.02, .034, .033), (.10, .040, .037), (.45, .046, .044), (1, .050, .056)):

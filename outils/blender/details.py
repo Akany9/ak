@@ -519,7 +519,7 @@ def habitacle(E, c, S):
             ya = float(C.epaule((a0 + a1) / 2))
             yh = float(C.yl(C.r['toit'], (b0 + b1) / 2))
             mt = lambda yy: float(C.z((a0 + a1) / 2 + ((b0 + b1) - (a0 + a1)) / 2 * min(1, max(0, (yy - ya) / (yh - ya)))))
-        garnissage.ceinture(E, S, s, zb, montant=mt)
+        garnissage.ceinture(E, S, s, *((zb, .48, mt) if zb < s[2] - .02 else (s[2] - .34,)))          # portière avancée (J7, Estafette) : le renvoi reste derrière l'épaule
     # chapelet au rétroviseur, consignes au tableau
     if hasattr(E, 'retro_') and c['categorie'] in ('Taxi', 'Gbaka', 'CivilianBus', 'Van', 'CargoTruck', 'Sedan'):
         r = V(*E.retro_) + (0, -.055, -.016)                          # pendu au rétroviseur par son cordon

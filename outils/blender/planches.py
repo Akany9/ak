@@ -332,7 +332,7 @@ def corolla(P):                                                       # brochure
         P.air(d + k * .053, -.122, .098, .034, 6, True, .022)
     P.bouton(d - .125, -.160, 'allume')
     P.curseurs(d + .010, -.160, .165, .034, 2)
-    P.filet(d + .15, P.bout + d - .14, -.066, .034, 'skai')
+    P.filet(d + .15, P.bout + d - .14, -.066, .034, 'skai', -.001)
     P.air(P.bout + d - .085, -.066, .080, .034, 6, True, .008)
     if P.x * P.g < P.bout - .10:
         P.air(-(P.bout - P.x * P.g - .055), -.072, .060, .062, 5)

@@ -289,6 +289,7 @@ def instruments(E, x, yc, z, incl, k=1.0, fond='jante', grand=.17, tr=True):
 
 def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, radio=True, simple=False, volant_=True, rv=0.20, incl=0.50, branches=2):
     """Planche de bord : z de sa face tournée vers les sièges, y de son dessus ; hanche : point d'assise du conducteur."""
+    import garnissage
     f = getattr(E, 'famille', '') or 'classique'
     x = hanche[0]
     radio = E.radio_ = bool(getattr(E, 'autoradio', radio))
@@ -305,12 +306,13 @@ def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, 
     if E.id in ('citroen_2cv_van', 'chaimite', 'vw_beetle'):                       # cabines étroites : volant plus petit, un peu vers le milieu
         rv -= .022
         x -= math.copysign(.048 if E.id != 'chaimite' else .050, x)
-    b_, zv = .56 * rv, min(z - .17, z - (.080 if E.id != 'citroen_2cv_van' else .110) - math.sin(incl) * (rv + .015))     # le haut de la jante reste à une main du combiné
+    # volant devant le buste : 42 cm en avant de la hanche et 30 à 40 cm au-dessus (relevé sur 27 véhicules de référence : 45 cm et 40 à 47 cm depuis l'assise), le haut de la jante à une main du combiné
+    b_, zv = .56 * rv, min(hanche[2] + .42, z - (.080 if E.id != 'citroen_2cv_van' else .110) - math.sin(incl) * (rv + .015))
     t_ = min(.92, (zv + math.sin(incl) * b_ - oz) / (z + dz - oz))
-    yv, bas_ = oy + (y + dy - oy) * t_ - math.cos(incl) * b_, hanche[1] + max(.13 + (rv - .02) * math.cos(incl) * .35, .050 + rv * math.cos(incl))     # et le bas, au-dessus des cuisses
+    yv, bas_ = oy + (y + dy - oy) * t_ - math.cos(incl) * b_, hanche[1] + max(.30, .135 + rv * math.cos(incl))     # et le bas, au-dessus des cuisses
     lv = min(.15, max(0, (bas_ - yv) / t_))
     E.vise = (yv - hanche[1], lv)
-    yv = max(yv + lv * t_, bas_ - .02)
+    yv = min(max(yv + lv * t_, bas_), max(bas_, hanche[1] + .40))
     pente = max(0, (oy - y - dy - lv) / (z + dz - oz))                # plongée du regard : la casquette s'ouvre d'autant
     gauche = 1 if x >= 0 else -1
     bout = large / 2
@@ -371,7 +373,7 @@ def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, 
         if radio:
             autoradio(E, (0, h0 - .036, z + .006), rx(.05))
         for k in range(4):
-            bouton(E, (-.06 + .04 * k, h0 - .088, z + .004), .0075)
+            bouton(E, (-.06 + .04 * k, h0 - .088, z + .012), .0075)
     elif f == 'classique':                                            # tôle peinte, bourrelet mince, petit combiné, tablette vide-poches
         zf = _balai(E, [(prof, -.02), (prof * .5, 0), (.03, .004), (-.006, -.004), (-.012, -.018), (-.004, -.032)], large, z, y, 'mousse', plan=.03)
         _balai(E, [(-.002, -.030), (.0, -.036), (.0, -.125), (.012, -.140), (.05, -.150)], large, z, y, 'peinture', plan=.03)
@@ -418,13 +420,15 @@ def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, 
         if radio:
             autoradio(E, (0, y - .165, z - .035))
     if volant_:
-        volant(E, (x, yv, zv), rv, incl, branches=branches, fin=(x, min(yv - .06, y - haut * 0.8), z + 0.12))
+        volant(E, (x, yv, zv), rv, incl, branches=branches, fin=V(x, yv, zv) + V(0, -math.sin(incl), math.cos(incl)) * min((garnissage.tablier(E) - zv) / math.cos(incl), (yv - getattr(E, 'sol_', hanche[1] - .4)) / math.sin(incl)))     # l'arbre suit l'axe jusqu'au tablier ou au plancher
+
     E.pedales_ = (x, y - haut + .02, f in ('camion', 'sovietique'))
 
 
 # --- raccord au pare-brise ---
 def tablette(E):
     """Du dos de la planche au bas du pare-brise : tablette moussée, tôlée sur les engins militaires."""
+    import garnissage
     if not hasattr(E, 'planche_') or 'v_pb' not in E.L:
         return
     z, y, large, prof = E.planche_
@@ -440,20 +444,29 @@ def tablette(E):
         a = V(u * large / 2, y - .030 - .010 * u ** 4, z + prof * .8)
         if zb < a[2] - .02:
             a = V(u * large / 2, y - .012, min(z + .06, zb - .03))
+        a[2] = min(a[2], zb - .03 - .04 * abs(u) ** 6)
         f = V(xp, yb - .022, zb - .012)
         G.append([a, a + (f - a) * (.45, .30 if yb > y + .05 else .5, .55), a + (f - a) * (.85, .8, .88), f])
     if hasattr(E, 'sol_'):                                            # tablier et repose-pieds : rien ne laisse voir le dehors sous la planche
-        zt, so, w = z + max(prof, .14), E.sol_ - .006, large / 2 * 1.02
+        zt, so, w = garnissage.tablier(E), E.sol_ - .006, large / 2 * 1.02
         E.p('interieur', 'moquette' if E.famille in ('moderne', 'classique') else 'plastique', 1).nappe([[(u * w, y - .05, zt), (u * w, so + .22, zt), (u * w, so + .06, zt - .05), (u * w, so, zt - .14), (u * w, so, E.hanche_[2] - .10)] for u in np.linspace(-1, 1, 7)], ref=(0, y - .2, zt + 9), fin=False)
+        zj = z + .02
+        if 'porte_avg' in E.L and E.L['porte_avg'][0]:                # la joue s'arrête où commence la portière : elle ne coupe pas son panneau
+            zj = min(zt - .02, max(zj, garnissage.etendue(E, 'porte_avg')[1][2] - .01))
         for sg in (1, -1):
-            E.nappe([[(sg * w, y - .05, zt), (sg * w, y - .05, z + .02)], [(sg * w, so, zt), (sg * w, so, z + .02)]], ref=(sg * 9, y, z), fin=False)
+            E.nappe([[(sg * w, y - .05, zt), (sg * w, y - .05, zj)], [(sg * w, so, zt), (sg * w, so, zj)]], ref=(sg * 9, y, z), fin=False)
+        E.m('chassis', 0).nappe([[(u * w, y - .05, zt + .006), (u * w, so + .20, zt + .006), (u * w, so - .006, zt + .006)] for u in np.linspace(-1, 1, 5)], ref=(0, y, z - 3), fin=False)      # l'autre face, côté moteur
+        for sg in (1, -1):
+            E.nappe([[(sg * (w + .006), y - .05, zt), (sg * (w + .006), y - .05, zj)], [(sg * (w + .006), so, zt), (sg * (w + .006), so, zj)]], ref=(0, y, z), fin=False)
     for sg, cg in ((1, 'g'), (-1, 'd')):                              # coins de planche : la tôle du pied de montant et le bout de l'appui de portière sont garnis
-        for nom in ('caisse', 'porte_av' + cg):
+        for nom in ('caisse',):                                       # le panneau de portière garnit lui-même son appui
             if nom not in E.L:
                 continue
             B_ = BVHTree.FromPolygons(np.concatenate(E.L[nom][0]).tolist(), [tuple(int(k) for k in t_) for t_ in E.L[nom][1]])
             G_ = []
-            for zz in np.linspace(z - .22, z + max(prof, .10) + .12, 16):
+            q_ = P[np.abs(P[:, 0] - sg * large * .47) < .12]                # jamais au-delà du verre
+            zv_ = q_[q_[:, 1].argmin()][2] - .035 if len(q_) else 9
+            for zz in np.linspace(z - .22, min(zv_, z + max(prof, .10) + .12), 16):
                 g = B_.ray_cast((sg * large * .30, y + .10, float(zz)), (sg, 0, 0))
                 xw = abs(g[0][0]) if g[0] is not None else large / 2 * 1.10
                 L_ = []
@@ -463,7 +476,7 @@ def tablette(E):
                 G_.append(L_)
             G_ = np.array(G_)
             bon = lambda i, j: G_[i:i + 2, j:j + 2, 1].min() > y - .12 and np.ptp(G_[i:i + 2, j:j + 2, 1]) < .06
-            if any(bon(i, j) for i in range(15) for j in range(8)):
+            if sum(bon(i, j) for i in range(15) for j in range(8)) > 3:
                 E.p('interieur' if nom == 'caisse' else nom, 'mousse' if E.famille != 'sovietique' else 'plastique', 1).nappe(G_, ref=(0, y - 3, z), fin=False, garder=bon)
     m = 'peinture' if E.famille in ('sovietique', 'camion') else 'mousse'
     E.p('interieur', m, 1).nappe(np.array(G), ref=(0, y - 3, z), fin=False)
@@ -502,7 +515,13 @@ def contre_portes(E, c, S):
             tole = f in ('sovietique', 'camion', 'tout_terrain')
             if not tole and c['id'] not in ('citroen_2cv_van',):
                 ys = [yy for yy in np.arange(h[1] - .30, h[1] + .50, .02) if mur(zm, yy) is not None]
-                if len(ys) > 12 and garnissage.contre_porte(E, nom, sg, mur, z0 + .045, z1 - .045, max(ys[0] + .03, E.sol_ + .05), ys[-1] - .02, h[1] + .06, f == 'moderne', not ar):
+                if len(ys) > 12 and garnissage.contre_porte(E, nom, sg, mur, z0, z1, max(ys[0], E.sol_ + .01), ys[-1] - .004, h[1] + .06, f == 'moderne', not ar):
+                    continue
+            else:
+                ys = [yy for yy in np.arange(E.sol_ + .01 if hasattr(E, 'sol_') else h[1] - .30, h[1] + .60, .02) if mur(zm, yy) is not None]
+                k_ = next((i for i in range(len(ys) - 1) if ys[i + 1] - ys[i] > .03), len(ys) - 1)
+                if k_ > 11 and garnissage.porte_tole(E, nom, sg, mur, z0, z1, ys[0], min(ys[k_], h[1] + .45) - .004, h[1] + .06, f == 'camion' or c['id'] in ('kamaz_5320', 'samil_20', 'samil_50', 'unimog_u1300'),
+                                                    not c['id'].startswith(('land_rover', 'police_landrover', 'ambulance_landrover', 'citroen_2cv', 'jeep')), not ar):
                     continue
             lz = min(.36, (z1 - z0) * .42)
             if not tole:                                              # accoudoir moussé, relevé en poignée vers l'avant

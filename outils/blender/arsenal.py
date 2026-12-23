@@ -1,7 +1,7 @@
 # Les armes, pièce par pièce, aux cotes publiées (longueur totale, longueur du canon : table COTES, mm). Le reste des formes est DÉCLARÉ d'après les plans et photos publics.
 import math
-from details import detailler
-from formes import Arme
+from details_armes import detailler
+from formes import Arme, conges, dome
 
 COTES = {  # longueur totale, canon ; crosse déployée sauf mention
     'makarov': (161, 93), 'tt33': (195, 116), 'browning_hp': (197, 118), 'star_bm': (182, 99), 'm1911a1': (216, 127), 'p38': (216, 125), 'beretta_m9': (217, 125), 'webley_mk6': (286, 152),
@@ -53,10 +53,11 @@ def chargeur_courbe(a, z, y, h, prof, large, angle0, courbe, mat='bruni', nervur
         p = [p[0] + d[0] * h / n, p[1] + d[1] * h / n]
         o += math.radians(courbe) / n
     a.plaque(av + ar[::-1], large, 0, 2.2)
-    for k in range(nervures):                                      # nervures embouties, des deux côtés
-        t = (k + 1) / (nervures + 1)
-        for x in (-1, 1):
-            a.tige([(x * large / 2, v[1] * (1 - t) + w[1] * t, v[0] * (1 - t) + w[0] * t) for v, w in zip(av[1:-1], ar[1:-1])], 1.3, 6)
+    e = lambda i, t: (av[i][0] * (1 - t) + ar[i][0] * t, av[i][1] * (1 - t) + ar[i][1] * t)
+    for k in range(nervures):                                      # nervures embouties, larges, en relief des deux côtés
+        t0, t1 = (k + 0.22) / nervures * 0.92 + 0.04, (k + 0.78) / nervures * 0.92 + 0.04
+        a.plaque([e(i, t0) for i in range(2, n)] + [e(i, t1) for i in range(n - 1, 1, -1)], large + 2.6, 0, 1.2)
+    a.plaque([(ar[i][0] - 2.2 * (i > 1), ar[i][1]) for i in range(n + 1)] + [e(i, 0.12) for i in range(n, -1, -1)], 9, 0, 1)      # arête dorsale
     b, c = av[-1], ar[-1]
     a.plaque([(c[0] - 2, c[1] + 1), (b[0] + 2, b[1] + 1), (b[0] + 1, b[1] - 5), (c[0] - 1, c[1] - 5)], large + 4, 0, 1.2)
     a.dans('corps')
@@ -70,11 +71,12 @@ def poignee(a, mat, z=0, y=22, h=92, prof=36, large=30, angle=14):
 
 
 def guidon(a, z, y, h=26, oreilles=True):
-    a.m('bruni').boite(z - 8, z + 8, y, y + h * 0.45, 10)
-    a.barre((0, y + h * 0.4, z), (0, y + h, z), 1.4, cotes=6)
+    """Guidon : embase en rampe, grain, oreilles galbées de part et d'autre."""
+    a.m('bruni').plaque([(z - 12, y - 1), (z + 10, y - 1), (z + 8, y + h * 0.3), (z + 5, y + h * 0.45), (z - 5, y + h * 0.45), (z - 9, y + h * 0.3)], 13, 0, 1.4)
+    a.barre((0, y + h * 0.4, z), (0, y + h, z), 1.4, 1.1, 10)
     if oreilles:
         for x in (-6, 6):
-            a.plaque([(z - 6, y + h * 0.3), (z + 6, y + h * 0.3), (z + 4, y + h + 2), (z - 4, y + h + 2)], 1.6, x, 0.5)
+            a.plaque(lisser([(z - 7, y + h * 0.25), (z - 7, y + h * 0.7), (z - 5, y + h + 2), (z + 3, y + h + 3), (z + 6, y + h * 0.7), (z + 7, y + h * 0.25)], 1), 1.8, x, 0.5)
     return a
 
 
@@ -84,21 +86,42 @@ def anneau(a, nom, x, y, z, r=8):
     t = [2 * math.pi * i / 10 for i in range(11)]
     a.tige([(x, y + r * 0.6 * math.sin(o), z + r * math.cos(o)) for o in t], 1.3, 6)
     a.points[nom] = (x, y, z)
+    a.rayon_anneau = {**getattr(a, 'rayon_anneau', {}), nom: r}
     return a
 
 
 def crosse_bois(a, z0, y0, butt, mat='noyer', h=62, chute=34, large=21, col=20, bride=True):
     """Crosse pleine avec sa plaque de couche ; z0 : raccord avec la boîte."""
     L = z0 - butt
-    a.m(mat).fuseau([(z0, y0, col, 15), (z0 - L * 0.16, y0 - 3, col - 1, 16), (z0 - L * 0.32, y0 - chute * 0.36, col + 3, 18), (z0 - L * 0.6, y0 - chute * 0.72, col + (h - col) * 0.38, large - 0.5), (butt + 7, y0 - chute, h * 0.98, large), (butt + 5, y0 - chute, h, large)], 20, 2.6)
+    a.m(mat).fuseau(adoucir([(z0, y0, col, 15), (z0 - L * 0.16, y0 - 3, col - 1, 16), (z0 - L * 0.32, y0 - chute * 0.36, col + 3, 18), (z0 - L * 0.6, y0 - chute * 0.72, col + (h - col) * 0.38, large - 0.5), (butt + 7, y0 - chute, h * 0.98, large), (butt + 5, y0 - chute, h, large)]), 20, 2.6)
     if bride:
         a.m('bruni').fuseau([(butt + 5, y0 - chute, h + 0.5, large + 0.4), (butt + 1.5, y0 - chute, h + 0.5, large + 0.4), (butt, y0 - chute, h - 2, large - 1.5)], 20, 2.6)
     return a
 
 
+def adoucir(S, pas=24.0):
+    """Sections intermédiaires par interpolation cubique monotone (Fritsch-Carlson) : la crosse se galbe sans déborder du relevé ; les tronçons courts restent vifs."""
+    n = len(S)
+    if n < 3:
+        return S
+    h = [S[i + 1][0] - S[i][0] for i in range(n - 1)]
+    K = []
+    for c in range(1, len(S[0])):
+        d = [(S[i + 1][c] - S[i][c]) / h[i] for i in range(n - 1)]
+        K.append([d[0]] + [0.0 if d[i - 1] * d[i] <= 0 else 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]) for i in range(1, n - 1)] + [d[-1]])
+    Q = []
+    for i in range(n - 1):
+        k = max(1, min(4, math.ceil(abs(h[i]) / pas))) if abs(h[i]) > 16 else 1
+        for j in range(k):
+            t = j / k
+            a, b, e, f = 2 * t ** 3 - 3 * t * t + 1, t ** 3 - 2 * t * t + t, 3 * t * t - 2 * t ** 3, t ** 3 - t * t
+            Q.append((S[i][0] + h[i] * t,) + tuple(a * S[i][c + 1] + b * h[i] * m[i] + e * S[i + 1][c + 1] + f * h[i] * m[i + 1] for c, m in enumerate(K)))
+    return Q + [S[-1]]
+
+
 def taille(a, S, mat='noyer', cotes=20, carre=2.5):
     """Pièce de bois ou de plastique relevée sur un profil : [(z, haut, bas, demi-largeur), …]."""
-    return a.m(mat).fuseau([(z, (h + b) / 2, (h - b) / 2, w) for z, h, b, w in S], cotes, carre)
+    return a.m(mat).fuseau([(z, (h + b) / 2, (h - b) / 2, w) for z, h, b, w in adoucir(S)], cotes, carre)
 
 
 def couche(a, z, haut, bas, w, ep=5):
@@ -108,66 +131,90 @@ def couche(a, z, haut, bas, w, ep=5):
 
 
 # ---- armes de poing : z de la bouche = (longueur − arrière) ; dos et devant de la poignée relevés (z, y) de haut en bas
-def pistolet(ident, h_canon=32, h_glissiere=22, large=24, dos=(), devant=(), garde=(20, 70, 26), plaquette='bakelite', arriere=42, chien=True, mat='bruni', canon_nu=0, rond=False):
+def pistolet(ident, h_canon=32, h_glissiere=22, large=24, dos=(), devant=(), garde=(20, 70, 26), plaquette='bakelite', arriere=42, mat='bruni', nu=0, bombe=(8, 2.4), cadre=14, stries=(8, 2.7), chien='ergot'):
+    """nu : longueur de canon dégagé ; bombe : hauteur et exposant du dessus de la glissière ; cadre : recul du bout de la carcasse ; stries : nombre et pas."""
     L, C = COTES[ident]
     a = Arme(ident, bouche=(0, h_canon, L - arriere), ejection=(9, h_canon + 6, 34), chargeur=(0, -20, 2), lunette=(0, h_canon + 12, 0))
     b, m = -arriere, L - arriere
-    ms = m - 12 if canon_nu < 40 else m - canon_nu - 2                  # bout de la carcasse
+    ms = m - cadre if nu < 40 else m - nu - 2                        # bout de la carcasse
     y0, y1 = h_canon - h_glissiere * 0.5, h_canon + h_glissiere * 0.5
+    w = large / 2
     a.course = min(48, C * 0.42)
     dos, devant = lisser(list(dos)), lisser(list(devant))
-    a.m(mat).plaque([(b + 6, y0), (b, y0 - 4)] + dos + devant[::-1] + [(garde[0] + 2, y0 - 12), (ms - 10, y0 - 11), (ms, y0 - 8), (ms + 4, y0)], large * 0.72, 0, 1.6)
+    a.m(mat).plaque([(b + 7, y0), (b + 1, y0 - 3)] + dos + devant[::-1] + [(garde[0] + 2, y0 - 12), (garde[1] - 2, y0 - 11), (ms - 9, y0 - 9.5), (ms - 1.5, y0 - 6), (ms, y0 - 2), (ms, y0)], large * 0.84, 0, 2.6)
     k = lambda P, y: next((p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1] or 1) for p, q in zip(P, P[1:]) if q[1] <= y <= p[1]), P[-1][0])
     ht = y0 - 9
-    dedans = lambda P, d, b: [(k(P, ht) + d, ht)] + [(z + d, y) for z, y in P if ht - 2 > y > b]
+    dedans = lambda P, d, b: [(k(P, ht) + d, ht)] + [(z + d, y) for z, y in P if ht - 2 > y > b + 3] + [(k(P, b) + d, b)]
     bas = min(y for _, y in dos)
-    for x in (-1, 1):                                               # plaquettes
-        g = dedans(dos, 1.5, bas - 1) + dedans([(min(z, 17), y) for z, y in devant], -2, bas - 9)[::-1]
+    for x in (-1, 1):                                               # plaquettes, bord en retrait des sangles de la carcasse
+        g = dedans(dos, 4.2, bas + 5) + dedans([(min(z, 17), y) for z, y in devant], -3.4, bas + 4)[::-1]
         a.plaquettes = g
-        a.m(plaquette).plaque(lisser(g + g[:1], 1)[:-1], 9, x * (large * 0.36 + 0.4), 4.2, 5)
-        c = (sum(p[0] for p in g) / len(g), (bas + y0) / 2)
-        a.m('bruni').barre((x * (large * 0.36 + 4), c[1], c[0]), (x * (large * 0.36 + 5.2), c[1], c[0]), 3)
+        a.m(plaquette).plaque(lisser(g + g[:1], 1)[:-1], 8, x * (large * 0.42 + 0.6), 3.4, 5)
     z0, z1, p = garde
-    a.m(mat).lame(lisser([(z0 - 3, y0 - 11 - p * 0.8), (z0 + 6, y0 - 11 - p * 1.03), (z1 - 18, y0 - 11 - p * 1.03), (z1 - 3, y0 - 11 - p * 0.84), (z1 + 1, y0 - 11 - p * 0.35), (z1 - 4, y0 - 10)]), 9, 2.4)
+    a.m(mat).lame(lisser([(z0 - 3, y0 - 11 - p * 0.8), (z0 + 6, y0 - 11 - p * 1.03), (z1 - 18, y0 - 11 - p * 1.03), (z1 - 3, y0 - 11 - p * 0.84), (z1 + 1, y0 - 11 - p * 0.35), (z1 - 4, y0 - 8)], 3), 9.5, 3)
     c = z0 + (z1 - z0) * 0.5
-    detente(a, c + 2, y0 - 9, p * 0.84, 8)
-    a.dans('culasse', mat)
-    if canon_nu:                                                    # P38, Beretta : canon dégagé
-        a.plaque([(b, y0), (m - canon_nu, y0), (m - canon_nu, y0 + 9), (34, y1 - 5), (b + 4, y1)], large, 0, 3)
-        a.plaque([(b, y0 + 2), (b + 40, y0 + 2), (b + 38, y1 + 0.5), (b + 5, y1 + 0.5)], large + 0.6, 0, 2.5)
-        a.dans('corps').canon(20, m, h_canon, 8.5, 7.5, 4.5)
-    elif rond:                                                      # TT‑33, M1911 : dessus arrondi
-        a.fuseau([(b, h_canon, h_glissiere / 2, large / 2 - 1), (b + 2, h_canon, h_glissiere / 2, large / 2), (m - 3, h_canon, h_glissiere / 2, large / 2), (m, h_canon, h_glissiere / 2 - 2, large / 2 - 2)], 20, 3.6)
-        a.dans('corps').canon(m - 8, m + 1.5, h_canon, 7.5, 7, 4.5)
-    else:
-        a.plaque([(b, y0), (m - 6, y0), (m, y0 + 5), (m, y1 - 3), (m - 4, y1), (b + 5, y1)], large, 0, 3.2)
-        a.dans('corps').canon(m - 8, m + 1.5, h_canon, 6.5, 6.3, 4.4)
-    if canon_nu < 40:                                               # fenêtre d'éjection creusée, chambre du canon au fond
-        a.dans('culasse').creux(22, 50, h_canon + 0.5, y1 + 4, large * 0.72, large * 0.3)
-        a.dans('corps', 'acier_nu').fuseau([(20, h_canon + 1, h_glissiere * 0.37, 6.4), (52, h_canon + 1, h_glissiere * 0.37, 6.4)], 20, 4)
-        a.m('noir').boite(20.5, 21.2, h_canon - 2, h_canon + 4, 9)
-    a.dans('corps', mat).tour([(ms - 6, 5.2), (ms + 4.6, 5.2), (ms + 5.4, 4.2)], y0 + 0.5)                                             # bout de la tige-guide
-    a.dans('culasse', mat).creux(b - 2, m + 9, y0 - 0.2, y0 + 0.9, 3, large / 2 + 0.7).creux(b - 2, m + 9, y0 - 0.2, y0 + 0.9, 3, -large / 2 - 0.7)   # joint carcasse-glissière
-    for i in range(7):                                              # stries d'armement
+    detente(a.m(mat), c + 2, y0 - 9, p * 0.84, 8)
+    # glissière : flancs droits, dessus bombé, nez resserré
+    S = dome(w, y0, y1 - bombe[0], y1, bombe[1])
+    bout = m - nu if nu else m
+    a.dans('culasse', mat).section(S, b, bout, 1.0, (0.93, 0.97), 0.10, 0, [(bout - 15, 1, 1)])
+    a.creux(b - 2, m + 9, y0 - 0.4, y0 + 0.5, 3, w + 0.7).creux(b - 2, m + 9, y0 - 0.4, y0 + 0.5, 3, -w - 0.7)                          # joint avec la carcasse
+    for i in range(stries[0]):                                      # stries d'armement
         for x in (-1, 1):
-            a.creux(b + 8 + i * 3.2, b + 9.7 + i * 3.2, y0 + 2.6, y1 - (5 if rond else 3), 2.4, x * (large / 2 + 0.3))
-    a.m(mat).plaque([(b + 10, y1 - 1), (b + 21, y1 - 1), (b + 19, y1 + 2.4), (b + 17, y1 + 3.8), (b + 12, y1 + 3.8)], 13).creux(b + 8, b + 24, y1 + 1.6, y1 + 6, 3)
-    if canon_nu > 40:
+            a.creux(b + 7 + i * stries[1], b + 7 + (i + 0.5) * stries[1], y0 + 2.6, y1 - bombe[0] * 0.6, 2.2, x * (w + 0.35))
+    if nu:                                                          # P38, Beretta : dessus ouvert, canon dégagé
+        a.creux(24, bout + 9 if nu > 40 else bout - 26, y0 + 8.5, y1 + 9, large * 0.66)
+        a.dans('corps', mat).canon(18, m, h_canon, 8.6 if nu > 40 else 7.6, 7.4 if nu > 40 else 7.0, 4.5, cotes=28)
+        if nu > 40:
+            a.tour([(bout + 1, 9), (bout + 2, 10.8), (bout + 9, 10.8), (bout + 12, 8.8)], h_canon).tour([(m - 14, 7.4), (m - 12.5, 9), (m - 2, 9), (m - 0.6, 7.6)], h_canon)
+            a.trou((0, h_canon, m - 20), (0, h_canon, m + 5), 4.5)
+    else:
+        a.dans('culasse').trou((0, h_canon, m - 14), (0, h_canon, m + 5), 7.0, 22).dans('corps', 'acier_nu').canon(m - 26, m + (1.6 if ident != 'makarov' else 0.4), h_canon, 6.6, 6.4, 4.5, cotes=24)
+        a.dans('culasse').creux(20, 50, h_canon + 1, y1 + 4, large * 0.72, large * 0.3)                                                 # fenêtre d'éjection, chambre au fond
+        a.dans('corps', 'acier_nu').section(dome(w - 3.2, h_canon - 5, h_canon + 3, y1 - 1.4, 2.6), 23, 51, 0.6)
+        a.m('noir').boite(20.5, 21.2, h_canon - 2, h_canon + 4, 9)
+    a.dans('culasse', mat)
+    if ident in ('m1911a1', 'star_bm'):                             # douille de canon et bouchon du ressort
+        a.tour([(m - 3, 8.8), (m + 0.6, 8.8), (m + 1.2, 8)], h_canon, 0, 24).trou((0, h_canon, m - 14), (0, h_canon, m + 5), 6.7, 22)
+        a.tour([(ms - 3, 6.4), (m - 1, 6.4), (m + 0.2, 5.4)], y0 + 3.4, 0, 20).trou((0, y0 + 3.4, m - 3), (0, y0 + 3.4, m + 5), 2.6)
+    elif not nu:
+        a.dans('corps').tour([(ms - 6, 4.6), (ms + 1.2, 4.6), (ms + 1.8, 3.8)], y0 - 3.4, 0, 16).dans('culasse')
+        a.tour([(m - 9, 4.4), (m + 0.5, 4.4), (m + 0.9, 3.4)], y0 + 4, 0, 16)
+    # organes de visée : hausse en queue d'aronde à cran, guidon en rampe
+    a.m(mat).plaque([(b + 7, y1 - 1.6), (b + 19, y1 - 1.6), (b + 17.5, y1 + 2.2), (b + 13, y1 + 4), (b + 8.5, y1 + 4)], 14, 0, 0.7).creux(b + 5, b + 22, y1 + 1.6, y1 + 7, 3)
+    zg = m - 16 if not nu or nu < 40 else m - 13
+    if nu > 40:
         a.dans('corps')
-    g0 = h_canon + 6 if canon_nu else y1 - 1
-    a.plaque([(m - 17, g0), (m - 5, g0), (m - 7, y1 + 2.6), (m - 10, y1 + 2.9)], 3, 0, 0.6)
+    if 0 < nu < 40:
+        zg = bout - 14
+    g0 = h_canon + 6 if nu > 40 else y1 - 1.5
+    a.plaque([(zg, g0), (zg + 12, g0), (zg + 10, y1 + 1.6), (zg + 7, y1 + 3.6), (zg + 4, y1 + 3.6)], 3, 0, 0.6)
     a.dans('corps')
-    if chien:
-        if ident in ('browning_hp', 'beretta_m9'):                  # chien annulaire
-            a.m(mat).barre((-3.4, y0 + 14, b - 3), (3.4, y0 + 14, b - 3), 5.4, cotes=20).plaque([(b + 5, y0 + 3), (b - 5, y0 + 12), (b - 1, y0 + 16), (b + 6, y0 + 9)], 6.8, 0, 0.8).creux(b - 5.2, b - 0.8, y0 + 11.8, y0 + 16.2, 20)
-        else:
-            a.m(mat).plaque([(b + 4, y0 + 2), (b - 1, y0 + 9), (b - 8, y0 + 13), (b - 8.6, y0 + 16), (b - 4, y0 + 18), (b + 2, y0 + 16), (b + 7, y0 + 6)], 7.4, 0, 1.3)
-            for q in range(4):
-                a.creux(b - 9 + q * 1.8, b - 8.3 + q * 1.8, y0 + 13.5 + q * 1.1, y0 + 25, 9)
+    # chien
+    if chien == 'anneau':
+        a.m(mat).barre((-3.4, y0 + 13, b - 4), (3.4, y0 + 13, b - 4), 6, cotes=22).trou((-9, y0 + 13, b - 4), (9, y0 + 13, b - 4), 2.7)
+        a.plaque([(b + 7, y0 - 2), (b - 4, y0 + 8), (b, y0 + 15), (b + 8, y0 + 8)], 6.6, 0, 0.8)
+    elif chien:
+        a.m(mat).plaque(lisser([(b + 8, y0 - 2), (b + 1, y0 + 7), (b - 7, y0 + 11.5), (b - 11, y0 + 14.5), (b - 11, y0 + 17.4), (b - 4, y0 + 17), (b + 3, y0 + 14), (b + 9, y0 + 5)], 1), 7.4, 0, 1.2)
     r0, r1, f0, f1 = k(dos, -14), k(dos, bas), k(devant, -14), k(devant, devant[-1][1])
     a.dans('chargeur', 'bruni').plaque([(r0 + 6, -12), (r1 + 6, bas), (f1 - 5, bas), (f0 - 5, -12)], large * 0.5, 0, 1)
-    a.plaque([(r1 + 2, bas + 0.5), (r1 + 2, bas - 4.5), (f1 + 2, bas - 4.5), (f1 + 2, bas + 0.5)], large * 0.75, 0, 1.4)
-    return a.dans('corps')
+    a.plaque([(r1 + 2, bas + 0.5), (r1 + 2, bas - 3.6), (f1 + 3.4, bas - 4.6), (f1 + 2.4, bas + 0.5)], large * 0.78, 0, 1.4)
+    a.dans('corps', mat)
+    if ident in ('m1911a1', 'star_bm'):                             # pédale de sûreté en queue de castor, dos de poignée strié
+        if ident == 'm1911a1':
+            a.plaque(lisser([(b + 6, y0 - 1), (b - 4, y0 - 0.5), (b - 9, y0 - 4), (b - 4, y0 - 8), (b + 9, y0 - 13), (b + 20, y0 - 24), (b + 26, y0 - 22), (b + 22, y0 - 4)], 1), 9, 0, 1.6)
+        else:
+            a.plaque([(b + 6, y0 - 1), (b - 5, y0 - 2), (b - 6, y0 - 5), (b + 12, y0 - 10)], 12, 0, 1.6)
+        for q in range(7):
+            v = bas + 8 + q * 3
+            a.boite(k(dos, v) - 0.7, k(dos, v) + 3, v, v + 1.4, 9, 0, 0.3)
+    z = k(dos, bas) + 2                                             # anneau de dragonne
+    x = {'makarov': -large * 0.42, 'p38': -large * 0.42, 'tt33': -large * 0.42, 'browning_hp': -large * 0.42}.get(ident, 0)
+    if x:
+        a.tige([(x, bas + 9, z + 1), (x - 3.4, bas + 9, z), (x - 4, bas + 5, z - 0.5), (x - 3.4, bas + 1, z), (x, bas + 1, z + 1)], 1.2, 8)
+    else:
+        a.tige([(-4.5, bas + 2, z + 1), (-4.5, bas - 2, z - 4), (4.5, bas - 2, z - 4), (4.5, bas + 2, z + 1)], 1.3, 8)
+    return a
 
 
 def webley_mk6():
@@ -175,17 +222,29 @@ def webley_mk6():
     m, h = L - 62, 42
     a = Arme('webley_mk6', bouche=(0, h, m), ejection=(0, h, 30), chargeur=(0, h - 10, 38))
     a.verrou = 3
-    a.m('bruni').plaque([(56, h + 11), (m - C + 6, h + 11), (m - C + 6, h - 28), (56, h - 28)], 17, 0, 2).plaque([(m - C + 2, h + 9), (m, h + 9), (m, h - 9), (m - 10, h - 12), (m - C + 2, h - 15)], 15, 0, 3).canon(m - 4, m + 0.6, h, 8, 8, 5.8)
-    a.plaque([(m - C + 2, h + 14), (-34, h + 14), (-40, h - 4), (-30, h - 30), (12, h - 34), (m - C + 4, h - 26), (m - C + 4, h - 18), (16, h - 22), (16, h + 10), (m - C + 2, h + 10)], 17, 0, 2)
-    a.dans('chargeur').tour([(18, 20), (19, 21.5), (54, 21.5), (57, 19)], h - 13, 0, 24)
-    a.m('noir')
+    zc, hb = m - C, h - 13
+    octo = [(9.2 * math.cos(math.pi / 8 + math.pi / 4 * i), h + 9.2 * math.sin(math.pi / 8 + math.pi / 4 * i)) for i in range(8)]
+    a.m('bruni').section(octo, zc - 2, m, 0.9, (0.9, 0.9)).trou((0, h, m - 25), (0, h, m + 4), 5.8, 20)                                    # canon octogonal
+    a.plaque([(zc - 4, h - 2), (m - 26, h - 5), (m - 34, h - 12), (zc + 6, h - 25), (zc - 4, h - 27)], 12.5, 0, 4)                        # logement de l'extracteur
+    a.plaque([(zc - 4, h + 6), (m - 2, h + 6), (m - 3, h + 11.4), (zc - 4, h + 12)], 6, 0, 0.8)                                            # bande de visée
+    a.plaque([(zc + 6, h + 13), (-30, h + 14), (-36, h + 9), (-30, h + 6), (10, h + 9), (zc + 6, h + 8)], 15, 0, 2)                        # pontet supérieur
+    a.plaque(lisser([(14, h + 10), (-24, h + 11), (-34, h + 4), (-39, h - 8), (-30, h - 30), (10, h - 40), (zc + 2, h - 38), (zc + 8, h - 28), (zc + 2, h - 35), (14, h - 35)], 1), 17, 0, 2.4)
+    a.barre((-9.6, h - 29, zc + 1), (9.6, h - 29, zc + 1), 5.4, cotes=20)                                                                  # charnière
+    a.dans('chargeur').tour([(17, 19.5), (18.2, 21.5), (zc - 7, 21.5), (zc - 4.5, 19)], hb, 0, 36)
     for k in range(6):
         o = math.pi / 3 * k
-        a.tour([(17, 5.6), (57.4, 5.6)], h - 13 + 13 * math.sin(o), 13 * math.cos(o), 10)
-    poignee(a.dans('corps'), 'bakelite', -20, h - 26, 92, 36, 30, 26)
-    pontet(a, 4, 44, h - 33, 24, 8)
-    a.m('bruni').plaque([(-36, h + 4), (-52, h + 18), (-48, h + 22), (-34, h + 12)], 8).boite(m - 12, m - 3, h + 9, h + 17, 2.5).boite(-34, -24, h + 14, h + 18, 12)
-    return anneau(a, 'anneau_ar', 0, h - 118, -42, 7)
+        a.trou((13 * math.cos(o), hb + 13 * math.sin(o), 30), (13 * math.cos(o), hb + 13 * math.sin(o), zc), 5.7, 16)
+        o += math.pi / 6
+        a.coupe(lambda s: s.tour([(33, 1), (37, 5), (zc, 5.4)], hb + 24.4 * math.sin(o), 24.4 * math.cos(o), 14))                         # cannelures
+        a.creux(20.4, 24, hb + 20.4 * math.sin(o) - 1.6, hb + 20.4 * math.sin(o) + 1.6, 4, 20.4 * math.cos(o))
+    P = lisser([(-34, h - 20), (-44, h - 34), (-42, h - 52), (-52, h - 84), (-64, h - 106), (-58, h - 116), (-28, h - 118), (-24, h - 104), (-18, h - 70), (-8, h - 44), (2, h - 34)], 1)
+    a.dans('corps', 'bruni').plaque(P, 15, 0, 2)
+    a.m('bakelite_quad').plaque([(z * 0.93 - 2.4, y * 0.96 + 0.3) for z, y in P[2:-2]], 29, 0, 8, 3)
+    pontet(a, 2, 46, h - 37, 25, 8)
+    a.m('bruni').plaque(lisser([(-28, h + 2), (-38, h + 8), (-50, h + 16), (-55, h + 20), (-54, h + 23), (-44, h + 21), (-34, h + 14), (-26, h + 12)], 1), 7.4, 0, 1.2)
+    a.plaque([(m - 22, h + 10), (m - 4, h + 10), (m - 6, h + 19), (m - 10, h + 20)], 2.6, 0, 0.5).boite(-33, -24, h + 12, h + 18, 13, 0, 0.8).creux(-36, -20, h + 15.4, h + 20, 3)
+    a.barre((-10, h + 4, -27), (10, h + 4, -27), 4, cotes=16)
+    return anneau(a, 'anneau_ar', 0, h - 122, -48, 7)
 
 
 # ---- famille Kalachnikov
@@ -201,7 +260,7 @@ def ak(ident, crosse='bois', garde='stratifie', chargeur='bruni', arc=(120, 6, 1
     for z in range(-14, 116, 17):
         a.boite(z, z + 5, y + 10, y + 28.4, 33.4, 0, 6)
     a.m('noir').boite(26, 78, y - 2, y + 9, 1, 15.6, 0.2)
-    a.m('bruni').plaque([(4, y - 6), (90, y - 18), (90, y - 23), (8, y - 16)], 2, 17, 0.5)                                                 # sélecteur
+    a.m('bruni').plaque([(-4, y - 7), (4, y - 2), (24, y - 3), (92, y - 13), (96, y - 18), (92, y - 23), (60, y - 21), (8, y - 19), (-3, y - 15)], 2.4, 17.2, 0.8)                                                 # sélecteur
     a.boite(150, 180, 36, y + 12, 26).plaque([(136, y + 10), (182, y + 10), (182, y + 30), (170, y + 34), (136, y + 26)], 20)              # bloc de hausse
     if not gal:
         a.plaque([(168, y + 32), (228, y + 29), (228, y + 32), (168, y + 38)], 13).boite(214, 224, y + 28, y + 38, 18)
@@ -222,7 +281,18 @@ def ak(ident, crosse='bois', garde='stratifie', chargeur='bruni', arc=(120, 6, 1
     else:
         a.plaque([(zf - 13, y - 13), (zf + 13, y - 13), (zf + 11, y + 12), (zf + 6, y + 36), (zf - 7, y + 36), (zf - 10, y + 12)], 17).tour([(zf - 7, 9), (zf - 6, 10), (zf + 6, 10), (zf + 7, 9)], y + 42)
         a.m('noir').tour([(zf - 7.3, 8), (zf + 7.3, 8)], y + 42).m('bruni')
-    a.barre((0, y + 34, zf), (0, y + 47, zf), 1.2, cotes=6)
+    a.barre((0, y + 34, zf), (0, y + 47, zf), 1.2, cotes=10).barre((0, y + 32, zf), (0, y + 37, zf), 2.6, cotes=14)
+    if not gal:
+        a.trou((-15, y + 25, zf), (15, y + 25, zf), 4.6).trou((0, y + 40, zf), (0, y + 60, zf), 3)                                    # porte-guidon évidé, passage de la clé
+        a.plaque([(zf - 12, y - 11), (zf + 10, y - 11), (zf + 8, y - 20), (zf - 6, y - 20)], 9, 0, 1.2)                               # tenon de baïonnette
+        a.creux(174, 230, y + 33.5, y + 40, 2.4).plaque([(210, y + 34), (222, y + 33), (222, y + 38.5), (210, y + 39.5)], 19, 0, 1.4)  # rainure et curseur de hausse
+        for z in (zh + 22, zh + 34, zh + 46):                       # évents du tube d'emprunt
+            for x in (-1, 1):
+                a.trou((0, y + 20, z), (x * 14, y + 24, z), 2.3)
+        a.barre((-10, y - 2, zz + 4), (10, y - 2, zz + 4), 2.6, cotes=12).tour([(zz + 14, 9.8), (zz + 18, 9.8), (zz + 24, 8)], y)
+        a.tour([(m - 26, 2), (m - 25, 3.2), (m - 15, 3.2), (m - 14, 2)], y - 14, 0, 12)                                                 # tête de baguette
+    a.boite(zh - 1, zh + 13, y - 17, y + 6, 30, 0, 3).plaque([(zh + 2, y + 4), (zh + 10, y + 4), (zh + 22, y - 2), (zh + 20, y - 6), (zh + 4, y - 4)], 3, 15.4, 0.8)   # embouchoir et son verrou
+    a.plaque([(-48, y - 6), (-40, y - 6), (-40, y + 24), (-46, y + 22)], 29, 0, 3).plaque([(-52, y + 10), (-42, y + 8), (-42, y + 18), (-50, y + 18)], 12, 0, 2)          # tenon arrière, poussoir du couvercle
     a.m('acier_nu').tour([(zh, 2), (m - 18, 2)], y - 14, 0, 6)                                                                          # baguette
     a.m('bruni')
     if cache == 'pente':
@@ -364,10 +434,11 @@ def m16a2():
     a.plaque([(-34, y + 16), (-30, y + 58), (30, y + 58), (44, y + 46), (116, y + 44), (124, y + 16), (108, y + 16), (100, y + 34), (6, y + 34), (-4, y + 16)], 14, 0, 2)
     a.m('noir').boite(42, 92, y - 8, y + 8, 1, 12.4, 0.3)
     a.m('polymere').fuseau([(148, y + 2, 26, 26), (160, y + 2, 31, 31), (440, y + 2, 24, 24), (446, y + 2, 18, 18)], 20, 2.2)
-    for z in range(168, 436, 14):
-        a.tour([(z, 32.2 - (z - 160) * 0.026), (z + 5, 32.2 - (z - 160) * 0.026)], y + 2, 0, 20)
+    for z in range(168, 436, 11):
+        r = 31 - (z - 160) * 0.026
+        a.tour([(z, r - 1), (z + 1.4, r + 2.2), (z + 5, r + 2.2), (z + 6.4, r - 1)], y + 2, 0, 28)
     a.m('phosphate').canon(440, m - 2, y, 9.5, 8.5, 2.8).tour([(m - 42, 10), (m - 40, 11), (m - 3, 11), (m, 10)], y)
-    a.plaque([(452, y - 10), (490, y - 10), (482, y + 14), (470, y + 56), (462, y + 56), (452, y + 14)], 10, 0, 2)
+    a.plaque([(452, y - 10), (490, y - 10), (482, y + 14), (470, y + 59), (462, y + 59), (452, y + 14)], 10, 0, 2)
     a.m('polymere').plaque([(-60, y + 14), (but + 6, y + 12), (but, y + 4), (but, y - 112), (but + 8, y - 118), (but + 34, y - 104), (-60, y - 26)], 34, 0, 9, 3)
     poignee(a, 'poly_quad', -6, 30, 94, 36, 28, 22)
     pontet(a, 18, 76, 29, 24)
@@ -378,7 +449,67 @@ def m16a2():
 
 
 # ---- fusils à crosse pleine : verrou, SKS, Garand…
-def fusil(ident, but=-330, y=52, mat='noyer', bout_bois=60, dessus=True, verrou=True, coude=True, magasin='plat', bagues=(0.55, 0.8), calibre=4, longue_boite=150, levier_z=8, semi=False, guidon_h=24, butt=(12, -106), pistolet_=True, garde=(-6, 58, 38), guidon_z=20):
+def equiper(a, i, y, m, zb, lb):
+    """Ce qui distingue chaque fusil : arrière du verrou, guides de lame-chargeur, embouchoir, baguette, tenon, baïonnette, tringle."""
+    mos, ma = i[:5] == 'mosin', i in ('kar98k', 'gewehr_98')
+    if mos:                                                         # noix de percuteur moletée, crête du verrou
+        a.crante((0, y + 2, -58), (0, y + 2, -46), 10.5, 26, 0.7).tour([(-47, 7), (-38, 7)], y + 2, 0, 20).plaque([(-14, y + 8), (30, y + 8), (30, y + 14), (-14, y + 14)], 8, 0, 1.6)
+    elif ma:                                                        # noix, drapeau de sûreté, long extracteur
+        a.tour([(-56, 5.4), (-54, 7), (-42, 8.4)], y + 2, 0, 20).plaque(lisser([(-46, y + 8), (-34, y + 8), (-33, y + 21), (-38, y + 25), (-45, y + 23)], 1), 4, 0, 0.8).barre((-1, y + 20, -39), (12, y + 21, -39), 3.6, 2.8, 12)
+        a.m('bruni').plaque([(20, y + 1), (99, y + 1), (99, y + 7), (20, y + 7)], 3, 9.6, 1)
+    elif i in ('lee_enfield_no4', 'smle_mk3'):
+        a.tour([(-60, 6.5), (-58, 8.4), (-44, 8.4)], y + 2, 0, 20).plaque([(-60, y + 4), (-47, y + 4), (-47, y + 13), (-58, y + 15)], 9, 0, 1.4)
+    elif i == 'hunting_bolt_308':
+        a.tour([(-52, 4), (-50, 8.6), (-42, 10)], y + 2, 0, 24).dans('corps', 'bruni').plaque([(134, y + 14), (156, y + 12), (154, y + 21), (150, y + 26), (146, y + 26), (138, y + 19)], 12, 0, 1.2).creux(140, 160, y + 23.4, y + 30, 2.4)
+    a.dans('corps', 'bruni')
+    if mos or ma or i in ('lee_enfield_no4', 'smle_mk3'):           # guides de lame-chargeur
+        for x in (-1, 1):
+            a.plaque([(8, y + 9), (22, y + 9), (22, y + 21), (18, y + 23), (11, y + 23)], 4, x * 11.4, 0.8)
+    if mos:
+        a.plaque([(4, y - 6), (46, y - 6), (40, y + 4), (8, y + 4)], 3, -16.6, 0.8)                                                        # arrêtoir de culasse
+        a.m('acier_nu').tour([(zb - 8, 2.8), (m - 34, 2.8), (m - 33, 4), (m - 22, 4), (m - 21, 2.6)], y - 15, 0, 14)                      # baguette
+        for x in (-1, 1):
+            a.m('laiton').plaque([(zb - 15, y - 1), (zb - 11, y - 1), (zb - 11, y + 12), (zb - 15, y + 12)], 1.4, x * 11.5, 0.3)
+        a.m('bruni')
+        if i == 'mosin_m44':                                        # baïonnette pliante, couchée sur le flanc droit
+            a.plaque([(m - 48, y - 12), (m - 20, y - 12), (m - 22, y + 9), (m - 44, y + 9)], 22, 0, 3).barre((8, y - 2, m - 34), (22, y - 2, m - 34), 7, cotes=20)
+            a.m('acier_nu').tige([(18, y - 2, m - 34), (18, y - 5, m - 80), (18, y - 9, m - 200), (18, y - 12, m - 395)], 3.6, 4).barre((18, y - 12, m - 395), (18, y - 12.6, m - 412), 3, 0.8, 8)
+            a.m('bruni').tour([(m - 54, 10.4), (m - 50, 11.4), (m - 42, 11.4)], y - 2, 0, 20)
+    elif ma:
+        a.m('acier_nu').tour([(zb - 8, 2.8), (m - 26, 2.8), (m - 25, 3.8), (m - 14, 3.8)], y - 15, 0, 14)
+        a.m('bruni').plaque([(zb + 8, y - 11), (zb + 44, y - 11), (zb + 44, y - 17), (zb + 40, y - 21), (zb + 8, y - 21)], 9, 0, 1.4)     # tenon de baïonnette
+        a.plaque([(zb - 24, y - 26), (zb - 4, y - 24), (zb - 4, y - 20), (zb - 24, y - 21)], 8, 0, 1)
+        if i == 'kar98k':                                           # évidement du bois sous le levier, collier en H
+            a.coupe(lambda s: s.barre((17, y - 26, 4), (40, y - 30, 4), 12, 15, 20))
+            a.plaque([(zb - 40, y - 1), (zb - 4, y - 1), (zb - 4, y + 5), (zb - 40, y + 5)], 32, 0, 1.4)
+        for x in (-1, 1):                                           # rainures de prise le long du fût
+            a.coupe(lambda s: s.tige([(x * 24.6, y - 17, lb - 24), (x * 24, y - 16, lb), (x * 22.4, y - 14, lb + 60), (x * 22.6, y - 13, lb + 100)], 3.8, 12))
+    elif i in ('lee_enfield_no4', 'smle_mk3'):
+        a.fuseau([(-60, 11.5, 18.4, 17.8), (-58, 12, 19, 18.4), (-44, 17, 20.4, 18.4), (-42, 17.6, 19.8, 17.8)], 24, 2.6)                      # douille de crosse
+        a.plaque([(4, y + 8), (24, y + 8), (22, y + 18), (16, y + 21), (8, y + 21)], 30, 0, 4).creux(0, 30, y + 15.5, y + 26, 12)             # pont à lame-chargeur
+        if i == 'smle_mk3':                                         # embouchoir plat, grandes ailes, tenon rond
+            a.fuseau([(zb - 34, y - 5, 18.5, 17), (zb - 32, y - 5, 20, 18.4), (zb + 1, y - 6, 20, 18.4), (zb + 3, y - 6, 18.5, 17)], 24, 3.2).tour([(zb - 6, 7.6), (m - 5, 7.6), (m - 3, 6.4)], y - 17, 0, 22)
+            for x in (-1, 1):
+                a.plaque(lisser([(zb - 30, y + 6), (zb - 26, y + 30), (zb - 16, y + 34), (zb - 6, y + 30), (zb, y + 6)], 1), 2.6, x * 14.5, 0.7)
+        else:                                                       # œilleton rabattable
+            a.plaque([(-14, y + 10), (0, y + 10), (0, y + 20), (-14, y + 22)], 22, 0, 2).plaque([(-14, y + 18), (-10, y + 18), (-10, y + 38), (-14, y + 38)], 17, 0, 0.8).trou((0, y + 30, -20), (0, y + 30, -4), 3.4)
+            a.crante((8, y + 32, -12), (14, y + 32, -12), 4, 14).plaque([(zb + 13, y - 9), (zb + 26, y - 8), (zb + 26, y + 8), (zb + 13, y + 9)], 17, 0, 5)
+    elif i == 'm1_garand':
+        a.m('phosphate').tour([(m - 118, 8), (m - 114, 11), (m - 30, 11), (m - 26, 9), (m - 14, 9), (m - 12, 5)], y - 17, 0, 24)            # cylindre des gaz
+        a.fuseau([(m - 112, y - 6, 20, 12.4), (m - 92, y - 6, 20, 12.4)], 20, 2.6).plaque([(m - 46, y - 10), (m - 20, y - 10), (m - 20, y + 10), (m - 46, y + 10)], 20, 0, 5)
+        a.plaque([(m - 60, y - 27), (m - 40, y - 27), (m - 40, y - 33), (m - 56, y - 33)], 9, 0, 1.2)
+        a.tige([(17, y + 6, 92), (20, y - 6, 128), (16, y - 14, 170), (12, y - 17, 210), (9, y - 18, m - 114)], 4.4, 12).plaque([(66, y + 2), (128, y - 8), (128, y + 2), (100, y + 12), (66, y + 12)], 5, 18, 1.4)   # tringle de manœuvre
+        a.plaque([(-6, y + 6), (24, y + 6), (22, y + 19), (12, y + 27), (0, y + 25)], 26, 0, 3).creux(-10, 14, y + 19, y + 34, 12).plaque([(2, y + 17), (7, y + 17), (7, y + 33), (2, y + 33)], 11, 0, 1).trou((0, y + 27.5, -4), (0, y + 27.5, 12), 1.8)
+        for x in (-1, 1):
+            a.crante((x * 13, y + 18, 6), (x * 21, y + 18, 6), 7.4, 20, 0.7)
+    elif i == 'm1_carbine':
+        a.tige([(16, y + 4, 90), (19, y - 4, 124), (13, y - 12, 170)], 4.2, 12).plaque([(76, y + 2), (128, y - 7), (128, y + 1), (104, y + 10), (76, y + 10)], 5, 17, 1.4)
+        a.plaque([(-8, y + 8), (12, y + 8), (10, y + 17), (-6, y + 17)], 18, 0, 1.6).plaque([(-3, y + 15), (2, y + 15), (2, y + 29), (-3, y + 29)], 11, 0, 1).trou((0, y + 24, -9), (0, y + 24, 8), 1.8).crante((8, y + 13, 1), (15, y + 13, 1), 5, 16)
+        a.barre((8, y - 14, zb + 4), (16, y - 14, zb + 4), 3.4, cotes=14)
+    a.m('bruni')
+
+
+def fusil(ident, but=-330, y=52, mat='noyer', bout_bois=60, dessus=True, verrou=True, coude=True, magasin='plat', bagues=(0.55, 0.8), calibre=4, longue_boite=150, levier_z=8, semi=False, guidon_h=24, butt=(12, -106), pistolet_=True, garde=(-6, 58, 38), guidon_z=20, mire='ailes', hausse_=True):
     """Monture d'un seul tenant : crosse, col demi‑pistolet, fût ; butt : haut et bas de la plaque de couche ; bout_bois : canon nu devant le bois."""
     L, C = COTES[ident]
     m = but + L
@@ -395,14 +526,29 @@ def fusil(ident, but=-330, y=52, mat='noyer', bout_bois=60, dessus=True, verrou=
         a.m(mat).fuseau([(longue_boite + 28, y + 7, 11, 13), (longue_boite + 34, y + 8, 12, 14.5), (zb - 16, y + 5, 9.5, 12), (zb - 12, y + 4, 7, 9)], 16, 2.3)
     a.m('bruni').tour([(-24, 12), (-20, 15.5), (longue_boite, 16), (longue_boite + 6, 14.5), (longue_boite + 26, 12)], y).canon(longue_boite, m, y, 11.5, 7.6, calibre)
     a.boite(14, 112, y - 17, y - 1, 33, 0, 5)
-    a.m('noir').boite(20, 104, y + 4, y + 16.2, 17, 0, 1)
+    a.creux(24, 102, y + 2, y + 24, 24).creux(30, 96, y - 2, y + 3, 15)                                                                  # couloir du verrou, bouche du magasin
     for f in bagues:
         z = longue_boite + (zb - longue_boite) * f
         e = 1 + 0.6 * (1 - f)
         a.m('bruni').fuseau([(z, y - 5, 19 + 2.6 * e, 19 + 2.6 * e), (z + 14, y - 5, 18.6 + 2.2 * e, 18.6 + 2.2 * e)], 20, 2.4)
     a.fuseau([(zb - 4, y - 6, 16, 15), (zb + 10, y - 5, 15, 13), (zb + 13, y - 3, 11, 10)], 18, 2.4)
-    guidon(a, m - guidon_z, y + 6, guidon_h)
-    a.m('bruni').plaque([(longue_boite + 26, y + 12), (longue_boite + 92, y + 11), (longue_boite + 92, y + 16), (longue_boite + 30, y + 24)], 15)
+    zg = m - guidon_z
+    if mire == 'tunnel':                                            # guidon sous tunnel
+        a.m('bruni').plaque([(zg - 14, y + 5), (zg + 12, y + 5), (zg + 9, y + 12), (zg - 10, y + 12)], 11, 0, 1.4).plaque([(zg - 5, y + 10), (zg + 5, y + 10), (zg + 1, y + guidon_h), (zg - 1, y + guidon_h)], 1.8, 0, 0.3)
+        a.tour([(zg - 10, 9.4), (zg - 9, 10), (zg + 9, 10), (zg + 10, 9.4)], y + 19, 0, 28).trou((0, y + 19, zg - 15), (0, y + 19, zg + 15), 8.4, 24)
+    elif mire == 'globe':                                           # guidon annulaire des Mosin
+        a.m('bruni').plaque([(zg - 13, y + 5), (zg + 11, y + 5), (zg + 7, y + 13), (zg - 7, y + 13)], 10, 0, 1.4)
+        a.tour([(zg - 6, 7), (zg - 5, 7.8), (zg + 5, 7.8), (zg + 6, 7)], y + 20, 0, 26).trou((0, y + 20, zg - 12), (0, y + 20, zg + 12), 6.3, 22).barre((0, y + 13, zg), (0, y + 20.6, zg), 0.9, cotes=10)
+    elif mire == 'lame':
+        a.m('bruni').plaque([(zg - 14, y + 5), (zg + 10, y + 5), (zg + 7, y + 11), (zg - 9, y + 11)], 10, 0, 1.4).plaque([(zg - 7, y + 10), (zg + 5, y + 10), (zg + 2, y + guidon_h + 5), (zg - 1, y + guidon_h + 5)], 2, 0, 0.3)
+    else:                                                           # ailes de protection galbées
+        a.m('bruni').plaque([(zg - 13, y + 5), (zg + 11, y + 5), (zg + 8, y + 12), (zg - 9, y + 12)], 20, 0, 1.6).plaque([(zg - 4, y + 10), (zg + 4, y + 10), (zg + 1, y + guidon_h), (zg - 1, y + guidon_h)], 1.8, 0, 0.3)
+        for x in (-1, 1):
+            a.plaque(lisser([(zg - 8, y + 8), (zg - 7, y + guidon_h - 3), (zg - 2, y + guidon_h + 4), (zg + 4, y + guidon_h + 3), (zg + 7, y + guidon_h - 5), (zg + 8, y + 8)], 1), 2, x * 9, 0.6)
+    if hausse_:                                                     # planchette sur rampes, curseur à poussoirs
+        h0 = longue_boite + 24
+        a.m('bruni').plaque(lisser([(h0, y + 9), (h0 + 2, y + 20), (h0 + 14, y + 24), (h0 + 40, y + 20), (h0 + 74, y + 17), (h0 + 78, y + 9)], 1), 14, 0, 1.4)
+        a.lame([(h0 + 2, y + 26.5), (h0 + 40, y + 23), (h0 + 76, y + 19.5)], 10.5, 2.4).plaque([(h0 + 44, y + 19), (h0 + 54, y + 18.4), (h0 + 54, y + 25), (h0 + 44, y + 26)], 17, 0, 1.4).plaque([(h0 - 1, y + 22), (h0 + 4, y + 22), (h0 + 4, y + 30.5), (h0 - 1, y + 30.5)], 13, 0, 0.6).creux(h0 - 4, h0 + 8, y + 28.6, y + 34, 2.2)
     pontet(a, garde[0], garde[1], 6, garde[2], 12)
     if magasin == 'plat':
         a.dans('chargeur', 'bruni').plaque([(52, 9), (142, 10), (140, 3), (54, 2)], 26, 0, 1.4)
@@ -412,23 +558,23 @@ def fusil(ident, but=-330, y=52, mat='noyer', bout_bois=60, dessus=True, verrou=
         a.dans('chargeur', 'bruni').plaque([(56, 14), (142, 14), (146, -24), (62, -42)], 23, 0, 2)
     a.dans('culasse', 'acier_nu')
     if verrou:
-        a.tour([(-42, 7), (-38, 10), (-18, 10), (-16, 9), (18, 9), (19, 8.2), (104, 8.2)], y + 1, 0, 16)
+        a.tour([(-42, 7), (-38, 10), (-18, 10), (-16, 9.6), (18, 9.6), (19, 9.2), (98, 9.2), (99, 8), (103, 8)], y + 2, 0, 24)
         p = (30, y - 22, levier_z + 2) if coude else (44, y - 2, levier_z)
-        a.barre((6, y, levier_z), (19, y - 6 if coude else y - 1, levier_z), 5, 4.5).barre((19, y - 6 if coude else y - 1, levier_z), p, 4.5, 4).tour([(p[2] - 9, 2), (p[2] - 6, 7.4), (p[2], 9), (p[2] + 6, 7.4), (p[2] + 9, 2)], p[1] - 2, p[0] + 2, 12)
+        a.barre((6, y, levier_z), (19, y - 6 if coude else y - 1, levier_z), 5, 4.5).barre((19, y - 6 if coude else y - 1, levier_z), p, 4.8, 4).tour([(p[2] - 9 * math.cos(q * math.pi / 8), max(0.4, 9 * math.sin(q * math.pi / 8))) for q in range(9)], p[1] - 2, p[0] + 2, 18)
         a.points['levier'] = (p[0] + 2, p[1] - 2, p[2])
-        a.m('bruni').plaque([(-46, y - 2), (-32, y - 2), (-32, y + 14), (-39, y + 14)], 5)
+        equiper(a, ident, y, m, zb, longue_boite)
     else:
         a.fuseau([(16, y + 9, 8, 9.5), (102, y + 9, 8, 9.5)], 16, 3).barre((8, y + 8, 92), (30, y + 10, 92), 4.5)
         a.points['levier'] = (28, y + 10, 92)
     a.dans('corps')
-    if semi:
-        a.m('bruni').tour([(longue_boite + 26, 8), (longue_boite + 210, 8)], y + 20)
+    if not verrou:
+        equiper(a, ident, y, m, zb, longue_boite)
     anneau(a, 'anneau_av', 0, y - 38, longue_boite + (zb - longue_boite) * (bagues[0] if bagues else 0.6) + 6, 11)
     return anneau(a, 'anneau_ar', 0, b + 0.3 * -b - 8, but + 95, 11)
 
 
 def sks_45():
-    a = fusil('sks_45', -330, 52, 'stratifie', 190, False, False, magasin='', bagues=(), longue_boite=150, butt=(28, -82), garde=(-2, 52, 34))
+    a = fusil('sks_45', -330, 52, 'stratifie', 190, False, False, hausse_=False, guidon_h=35, magasin='', bagues=(), longue_boite=150, butt=(28, -82), garde=(-2, 52, 34))
     m = a.points['bouche'][2]
     a.dans('chargeur', 'bruni').plaque([(74, 14), (154, 16), (148, -6), (118, -24), (84, -8)], 22, 0, 2)
     a.dans('corps').m('bruni').plaque([(-44, 46), (150, 46), (150, 78), (-34, 78), (-44, 70)], 31, 0, 6).m('noir').boite(20, 104, 56, 79, 17.6, 6, 1)
@@ -583,9 +729,11 @@ def mg(ident):
     a.m('phosphate').plaque([(-190, y - 28), (-60, y - 36), (60, y - 40), (240, y - 28), (246, y + 22), (-150, y + 20), (-190, y + 8)], 46, 0, 7, 3).plaque([(30, y + 20), (206, y + 20), (200, y + 36), (120, y + 44), (44, y + 38)], 62, 0, 6)
     a.plaque([(240, y - 28), (m - 70, y - 24), (m - 66, y + 20), (240, y + 24)], 44, 0, 8, 3)                                                # manchon ajouré
     a.m('noir')
-    for z in range(268, int(m) - 110, 62):
-        for h in (y - 14, y + 6):
-            a.boite(z, z + 42, h, h + 9, 45.4, 0, 3)
+    for z in range(262, int(m) - 128, 66):                          # trois rangées de lumières oblongues, canon visible dedans
+        for h, l in ((y - 15, 48), (y - 1, 48), (y + 13, 40)):
+            a.coupe(lambda s: [s.plaque(conges([(z, h - 4.6), (z + l, h - 4.6), (z + l, h + 4.6), (z, h + 4.6)], 4.4, 25), 16, x * 22, 0) for x in (-1, 1)])
+    a.creux(250, m - 84, y - 18, y + 16, 34)
+    a.apres.append(lambda a: a.m('acier_nu').tour([(232, 10.5), (m - 78, 9.6)], y, 0, 24))
     a.m('phosphate').canon(m - 80, m - 30, y, 12, 11, 5).tour([(m - 66, 21), (m - 40, 21), (m - 34, 14), (m - 12, 17), (m, 21)], y)
     a.plaque([(270, y + 22), (356, y + 22), (350, y + 42), (280, y + 48)], 18)                                                              # hausse
     guidon(a, m - 130, y + 20, 38)
@@ -872,10 +1020,10 @@ def ppsh41():
     a.course = 80
     taille(a, [(214, y - 6, y - 40, 17), (206, y - 4, y - 44, 21), (60, y - 4, y - 46, 21), (0, y - 4, y - 48, 20), (-36, 32, 0, 17), (-66, 20, -22, 17), (-96, 14, -44, 17.5), (-120, 12, -46, 18), (-180, 8, -64, 20), (but + 6, 2, -100, 21)])
     couche(a, but + 6, 2, -100, 21)
-    a.m('bruni').plaque([(-22, y - 14), (246, y - 14), (246, y + 16), (40, y + 18), (36, y + 30), (-10, y + 30), (-20, y + 18)], 36, 0, 8, 3).plaque([(244, y - 16), (m - 16, y - 14), (m, y - 4), (m - 34, y + 16), (244, y + 18)], 34, 0, 8, 3)
+    a.m('bruni').plaque([(-22, y - 14), (246, y - 14), (246, y + 16), (40, y + 18), (36, y + 30), (-10, y + 30), (-20, y + 18)], 36, 0, 8, 3).plaque([(244, y - 16), (m - 8, y - 14), (m, y - 12), (m - 30, y + 17), (244, y + 18)], 34, 0, 5, 3)
     a.m('noir')
-    for z in range(266, int(m) - 60, 42):
-        a.boite(z, z + 28, y - 4, y + 7, 35.2, 0, 4)
+    for z in range(262, int(m) - 60, 44):
+        a.coupe(lambda s: s.plaque(conges([(z, y - 5), (z + 33, y - 5), (z + 33, y + 6), (z, y + 6)], 5.2, 25), 60, 0, 0))
     a.boite(126, 174, y + 15, y + 18.4, 14, 0, 0.3).boite(m - 38, m - 16, y + 2, y + 17, 12, 0, 3)
     a.m('bruni').canon(m - 60, m - 12, y, 8, 7.5, 3.9)
     guidon(a, m - 73, y + 14, 26)
@@ -900,7 +1048,7 @@ def thompson():
     crosse_bois(a, -30, y - 30, but, 'noyer', 58, 36, 20, 20)
     poignee(a, 'noyer', -4, y - 38, 94, 38, 30, 16)
     pontet(a, 22, 82, y - 41)
-    guidon(a, m - 14, y + 7, 20, False)
+    guidon(a, m - 14, y + 7, 28, False)
     a.boite(-40, -26, y + 18, y + 34, 14)
     a.dans('culasse', 'acier_nu').boite(80, 128, y - 4, y + 12, 8, 15, 1).barre((16, y + 4, 160), (36, y + 4, 160), 5)
     a.dans('chargeur', 'bruni').plaque([(104, y - 30), (146, y - 30), (146, y - 172), (104, y - 172)], 20, 0, 1.6)
@@ -1284,25 +1432,579 @@ def douille(ident, long, base, epaule, col, z_epaule=0.72, plastique=False):
     return a.m('bruni').tour([(-h / 2 - 0.05, base * 0.45), (-h / 2 + 0.5, base * 0.45)], 0, 0, 10)
 
 
+def boitier_droit(a, av, ar, haut, bas, large, n=3):
+    """Emboutis d'un chargeur droit : n nervures en long et un bourrelet bas ; av, ar : z en haut puis en bas."""
+    e = lambda t, u: ((av[0] * (1 - t) + ar[0] * t) * (1 - u) + (av[1] * (1 - t) + ar[1] * t) * u, haut * (1 - u) + bas * u)
+    for k in range(n):
+        t0, t1 = (k + 0.25) / n, (k + 0.75) / n
+        a.plaque([e(t0, 0.12), e(t1, 0.12), e(t1, 0.86), e(t0, 0.86)], large + 2.2, 0, 1.0)
+    return a
+
+
+def selecteur(a, x, y, z, long, angle, r=5.5):
+    """Bouton et patte de sélecteur ; x donne le flanc."""
+    s, o = math.copysign(1, x), math.radians(angle)
+    a.barre((x - s * 3, y, z), (x + s * 3.4, y, z), r, r * 0.9, 20)
+    c, d = math.cos(o), math.sin(o)
+    return a.plaque([(z - d * 3.4, y + c * 3.4), (z + c * long - d * 2, y + d * long + c * 2), (z + c * long + d * 2, y + d * long - c * 2), (z + d * 3.4, y - c * 3.4)], 3, x + s * 2.4, 0.8)
+
+
+def affiner(a):
+    """Pièces propres à chaque arme, observées sur photos : leviers, évents, cache-flammes, carcasses embouties."""
+    f = AFFINER.get(a.id)
+    if f:
+        f(a.dans('corps', 'bruni'), a.points['bouche'][1], a.points['bouche'][2])
+    return a.dans('corps')
+
+
+def af_m16a2(a, y, m):
+    a.m('phosphate').tour([(136, 17), (140, 24), (150, 32), (158, 33.5), (161, 33.5), (162, 30)], y + 2, 0, 32)                              # anneau en delta
+    a.tour([(438, 20), (440, 24.5), (447, 24.5), (449, 21)], y + 2, 0, 28)
+    a.barre((10, y + 8, -30), (22, y + 11, -38), 7.4, cotes=24).crante((21, y + 10.8, -37.4), (26, y + 12, -40.6), 7.6, 18, 0.7)              # pousse-culasse
+    a.plaque([(24, y - 2), (40, y + 9), (40, y + 16), (24, y + 16)], 9, 14, 2)                                                               # déflecteur d'étuis
+    a.plaque([(40, y - 14), (96, y - 14), (96, y - 9.5), (40, y - 9.5)], 3, 13.6, 0.8).barre((14.5, y - 10, 38), (14.5, y - 10, 98), 1.8, cotes=10)   # volet
+    a.plaque([(76, 24), (142, 24), (144, 10), (74, 10)], 29, 0, 3).plaque([(78, y - 14), (92, y - 14), (92, y - 26), (78, y - 26)], 5, 13, 1.4)      # puits de chargeur, arrêtoir
+    a.crante((12, y - 21, 85), (17, y - 21, 85), 4.6, 14)
+    for z, v in ((-34, 36), (136, y - 20)):
+        a.barre((-14.6, v, z), (14.6, v, z), 4, cotes=18)                                                                                    # goupilles de démontage
+    selecteur(a, -14, 40, -8, 15, 0)
+    a.plaque([(-58, y + 13.5), (-46, y + 13.5), (-42, y + 19), (-58, y + 19)], 40, 0, 2)                                                     # levier d'armement
+    a.crante((8, y + 45, -14), (13, y + 45, -14), 7, 20).crante((0, y + 36.5, -16), (0, y + 41, -16), 9, 24)                                 # tambours de hausse A2
+    a.plaque([(-24, y + 50), (-8, y + 50), (-8, y + 59), (-12, y + 61.5), (-20, y + 61.5), (-24, y + 59)], 3, 7.6, 0.8).plaque([(-24, y + 50), (-8, y + 50), (-8, y + 59), (-12, y + 61.5), (-20, y + 61.5), (-24, y + 59)], 3, -7.6, 0.8)
+    a.creux(18, 88, y + 48, y + 64, 6)                                                                                                       # gouttière de la poignée
+    for z in (456, 484):
+        a.tour([(z - 5, 11.5), (z - 4, 13), (z + 4, 13), (z + 5, 11.5)], y, 0, 26)
+    a.coupe(lambda s: s.plaque([(461, y + 17), (479, y + 17), (473, y + 36), (466, y + 36)], 30, 0, 0))                                      # base de guidon ajourée
+    a.plaque([(470, y - 24), (494, y - 24), (494, y - 17), (490, y - 9), (470, y - 9)], 8, 0, 1.2)                                           # tenon de baïonnette
+    a.fentes(m - 34, m - 6, y, 11, 5, 3.4, 6, phase=0.31).tour([(m - 48, 9), (m - 47, 11.6), (m - 43, 11.6)], y, 0, 6)
+    a.m('noir').plaque([(-262, y + 6), (-255, y + 13.4), (-255, y - 118), (-262, y - 114)], 35.4, 0, 3)
+    a.creux(-267, -259, y - 70, y - 40, 14)
+
+
+def af_fal(a, y, m):
+    a.m('phosphate')
+    for x in (-1, 1):
+        a.plaque([(-30, y - 6), (40, y - 4), (40, y + 1), (-30, y - 1)], 2.4, x * 15.2, 0.8).barre((x * 13, 30, 104), (x * 17, 30, 104), 5.4, cotes=20)
+    a.plaque([(100, 34), (116, 34), (118, 12), (108, 4), (102, 14)], 10, 0, 2)                                                               # arrêtoir de chargeur
+    a.barre((-15, y + 12, 158), (-22, y + 12, 158), 5, cotes=16).crante((-22, y + 12, 158), (-34, y + 12, 158), 8, 20)
+    selecteur(a, -15.5, 24, 30, 17, 200)
+    a.tour([(496, 9), (498, 13), (516, 13), (518, 11)], y + 22, 0, 26).tour([(518, 9), (530, 9), (532, 7)], y + 22, 0, 6)                     # bloc et bouchon des gaz
+    a.crante((0, y, 512), (0, y, 519), 13.5, 26, 0.8).boite(500, 514, y - 6, y + 24, 14, 0, 3)
+    a.tour([(m - 100, 9), (m - 98, 10.4), (m - 94, 10.4), (m - 93, 9)], y, 0, 24).fentes(m - 78, m - 48, y, 11, 6, 3.4, 5).fentes(m - 42, m - 8, y, 11, 6, 3.4, 5, phase=0.52)
+    for z in range(-10, 140, 24):
+        a.plaque([(z, y + 20), (z + 12, y + 20.6), (z + 12, y + 27.4), (z, y + 26.8)], 9, 0, 1)
+    a.plaque([(-44, y + 34), (-28, y + 34), (-28, y + 45), (-31, y + 47), (-41, y + 47), (-44, y + 44)], 3, 7, 0.8).plaque([(-44, y + 34), (-28, y + 34), (-28, y + 45), (-31, y + 47), (-41, y + 47), (-44, y + 44)], 3, -7, 0.8)
+    a.dans('chargeur', 'phosphate')
+    boitier_droit(a, (124, 124), (192, 188), 30, -88, 25, 3)
+
+
+def af_g3(a, y, m):
+    a.m('phosphate')
+    for x in (-1, 1):
+        a.plaque([(-50, y + 10), (190, y + 10), (190, y + 15), (-50, y + 15)], 2.4, x * 17, 0.9)
+        a.plaque([(168, y - 16), (198, y - 16), (198, 34), (172, 34)], 2.4, x * 16.6, 0.9)
+    a.creux(236, 330, y + 21, y + 27, 8, -11).plaque([(262, y + 19), (282, y + 19), (282, y + 31), (262, y + 31)], 8, -11, 2)                 # rainure du levier d'armement
+    a.crante((-28, y + 26, 272), (-46, y + 27, 272), 7, 18, 0.7)
+    for z in (-46, 206):
+        a.barre((-19, y - 26 if z < 0 else y - 12, z), (19, y - 26 if z < 0 else y - 12, z), 4.4, cotes=18)
+    a.plaque([(196, 34), (210, 34), (208, 12), (200, 8)], 12, 0, 2)
+    selecteur(a, -15.5, 32, -4, 18, 185)
+    a.crante((0, y + 38, -56), (0, y + 38, -28), 14, 20, 1.0).barre((12, y + 38, -42), (17, y + 38, -42), 4, cotes=14)                         # tambour de hausse
+    a.tour([(m - 88, 9), (m - 86, 12), (m - 80, 12), (m - 79, 10)], y, 0, 24).fentes(m - 62, m - 34, y, 11, 6, 3.4, 5).fentes(m - 30, m - 7, y, 11, 6, 3.4, 5, phase=0.52)
+    a.tour([(546, 9.5), (548, 11), (562, 11), (564, 9)], y, 0, 24).tour([(524, 12), (544, 12), (547, 9)], y + 23, 0, 24)
+    a.dans('chargeur', 'phosphate')
+    boitier_droit(a, (126, 138), (192, 202), 28, -84, 25, 3)
+
+
+def af_svd(a, y, m):
+    a.m('bruni').fentes(m - 62, m - 16, y, 10.5, 5, 3.2, 5).tour([(m - 82, 8), (m - 80, 11.4), (m - 70, 11.4), (m - 69, 9)], y, 0, 22)
+    a.barre((14, 40, -2), (18, 40, -2), 6.6, cotes=20).plaque([(-8, 42), (0, 36), (60, y - 1), (112, y - 4), (114, y - 9), (60, y - 9), (8, 32)], 2.6, 17, 0.8)   # sélecteur long
+    a.plaque([(10, y - 18), (150, y - 16), (150, y - 11), (10, y - 13)], 4, -15.8, 1).plaque([(30, y - 24), (120, y - 24), (112, y - 8), (38, y - 8)], 3, -15.2, 1)   # rail de lunette
+    a.boite(232, 250, 30, y + 25, 47, 0, 5).boite(550, 560, 44, y + 20, 38, 0, 5)
+    a.crante((0, y + 12, 604), (0, y + 12, 618), 6.4, 16).tour([(m - 140, 8.6), (m - 138, 10.6), (m - 118, 10.6), (m - 116, 9)], y, 0, 22)
+    a.creux(248, 306, y + 28, y + 40, 2.4)
+    for z in (0, 40, 80, 120, 160):
+        a.plaque([(z, y + 18), (z + 10, y + 18), (z + 10, y + 25), (z, y + 25.6)], 14, 0, 1.2)
+
+
+def af_sks(a, y, m):
+    a.m('bruni').creux(20, 104, 62, 80, 9, 13)
+    a.plaque([(-6, 77), (14, 77), (14, 84), (-2, 84)], 20, 0, 1.6).creux(-10, 18, 81, 90, 12)                                              # guide de lame-chargeur
+    a.barre((14, 58, -26), (19, 58, -26), 4.4, cotes=18).plaque([(152, 84), (212, 86), (212, 91), (152, 94)], 13, 0, 1).plaque([(182, 84), (194, 84), (194, 94), (182, 95)], 18, 0, 1.4)
+    a.plaque([(200, 62), (214, 62), (214, 90), (200, 90)], 29, 0, 4).barre((9, 78, 206), (19, 78, 206), 4, cotes=14)
+    a.barre((-9, 30, m - 120), (9, 30, m - 120), 5.6, cotes=20).crante((0, 35, m - 138), (0, 35, m - 126), 8, 18)
+    a.m('acier_nu').barre((0, 29, m - 60), (0, 29, m - 330), 5.6, cotes=16)
+
+
+def af_vz58(a, y, m):
+    a.m('phosphate').plaque([(-30, y - 2), (112, y - 2), (112, y + 2), (-30, y + 2)], 33, 0, 1.4)
+    selecteur(a, 16, 36, 26, 18, 160)
+    a.plaque([(84, 28), (96, 28), (100, 6), (92, 2), (86, 12)], 9, 0, 1.6).barre((-17, 38, -28), (17, 38, -28), 4, cotes=18).barre((-17, 40, 158), (17, 40, 158), 4, cotes=18)
+    a.plaque([(160, y - 24), (176, y - 24), (176, y + 14), (160, y + 14)], 40, 0, 5).creux(120, 172, y + 31, y + 42, 2.4).plaque([(146, y + 26), (156, y + 26), (156, y + 38), (146, y + 38)], 18, 0, 1.4)
+    a.m('bruni').coupe(lambda s: s.plaque([(m - 27, y + 12), (m - 19, y + 12), (m - 20, y + 20), (m - 26, y + 20)], 30, 0, 0)).trou((0, y + 38, m - 40), (0, y + 38, m), 5)
+    a.barre((0, y + 24, m - 21), (0, y + 41, m - 21), 1.2, cotes=10).tour([(m - 8, 9), (m - 7, 11), (m - 1, 11), (m, 9.4)], y, 0, 24)
+
+
+def couvercle(a, z0, z1, y, large, n=3, mat='bruni'):
+    """Couvercle d'alimentation : nervures en long, loquet arrière, charnière avant."""
+    a.m(mat)
+    for k in range(n):
+        x = (k - (n - 1) / 2) * large / (n + 0.6)
+        a.plaque([(z0, y - 3), (z1, y - 3), (z1 - 4, y + 2.4), (z0 + 4, y + 2.4)], large / (n * 2.4), x, 1.2)
+    a.plaque([(z0 - 10, y - 12), (z0 + 6, y - 12), (z0 + 6, y - 2), (z0 - 10, y - 5)], large * 0.5, 0, 1.6)
+    return a.barre((-large / 2 - 2, y - 14, z1 + 6), (large / 2 + 2, y - 14, z1 + 6), 5, cotes=18)
+
+
+def patins(a, z, y, x, mat='bruni'):
+    """Pieds de bipied repliés : patin à bêche, ressort d'écartement, pivot."""
+    for s in (-1, 1):
+        a.m(mat).plaque([(z - 16, y - 4), (z + 4, y - 4), (z + 6, y + 6), (z - 6, y + 14), (z - 16, y + 12)], 15, s * x, 2)
+    return a
+
+
+def rivets(a, P, large, r=2.6):
+    for z, y in P:
+        a.barre((-large / 2 - 1, y, z), (large / 2 + 1, y, z), r, cotes=12)
+    return a
+
+
+def af_rpd(a, y, m):
+    couvercle(a, 132, 226, y + 40, 44)
+    a.tour([(m - 44, 9), (m - 42, 12), (m - 22, 12), (m - 20, 10)], y, 0, 24).crante((0, y - 22, 540), (0, y - 22, 552), 8, 18)
+    rivets(a, [(-40, 34), (0, 40), (110, 32), (230, 32)], 34)
+    a.plaque([(-48, y + 8), (110, y + 8), (110, y + 14), (-44, y + 14)], 28, 0, 3).plaque([(-20, y - 14), (236, y - 14), (236, y - 9), (-20, y - 9)], 36.5, 0, 1)   # rail du levier
+    a.plaque([(96, y + 12), (124, y + 14), (124, y + 40), (112, y + 42), (96, y + 24)], 20, 0, 3).plaque([(102, y + 38), (108, y + 38), (108, y + 56), (102, y + 56)], 16, 0, 0.8).creux(100, 110, y + 52, y + 60, 2.6)   # hausse
+    a.creux(100, 230, 21, 23.5, 14)
+    a.dans('chargeur', 'olive')
+    for r in (34, 52, 70):                                          # rainures embouties du tambour
+        for z, s in ((203.4, 1), (140.6, -1)):
+            a.tour([(z - s, r - 2.4), (z + s * 1.2, r - 1.2), (z + s * 1.2, r + 1.2), (z - s, r + 2.4)], -66, 0, 36)
+    a.m('bruni').plaque([(200, -40), (208, -40), (208, -10), (200, -6)], 14, 10, 1.4).tige([(-24, 24, 150), (-34, 6, 150), (-34, 6, 194), (-24, 24, 194)], 2.2, 8)
+
+
+def af_pkm(a, y, m):
+    a.fentes(m - 34, m - 6, y, 13.4, 5, 3.4, 6)
+    a.plaque([(150, y + 60), (166, y + 73), (214, y + 65), (246, y + 40), (246, y + 44), (216, y + 69), (164, y + 78), (148, y + 64)], 20, 0, 1.2).creux(150, 164, y + 70, y + 86, 3)
+    a.plaque([(176, y + 68), (194, y + 64), (196, y + 74), (178, y + 78)], 24, 0, 1.6)                                                      # curseur de hausse
+    for x in (-1, 1):
+        a.plaque([(-30, y + 20), (140, y + 20), (140, y + 26), (-30, y + 26)], 2.6, x * 24, 1).plaque([(-30, y + 30), (140, y + 30), (140, y + 35), (-30, y + 35)], 2.6, x * 23.6, 1)
+    a.creux(152, 206, y - 6, y + 14, 14, -26).plaque([(146, y - 14), (212, y - 14), (212, y - 8), (146, y - 8)], 10, -24, 1.4)             # porte de sortie de bande
+    rivets(a, [(-60, 40), (-20, 36), (60, 36), (150, 36), (236, 36), (236, y + 4), (20, y + 6)], 38, 3)
+    a.crante((0, y - 24, 536), (0, y - 24, 552), 11.5, 22).tour([(552, 9.5), (556, 12), (586, 12), (588, 9)], y - 24, 0, 22)
+    patins(a, m - 580, y - 46, 14)
+    a.tour([(244, 14), (246, 17), (262, 17), (264, 14)], y, 0, 28).barre((-22, y + 6, 250), (22, y + 6, 250), 6, cotes=20)
+    selecteur(a, -20, 48, 6, 18, 200)
+    a.dans('chargeur', 'olive')
+    for x in (-20, 48):
+        a.plaque([(94, -80), (204, -80), (204, 6), (94, 6)], 3, x, 1.2).m('bruni').plaque([(136, -4), (162, -4), (162, 24), (136, 24)], 3, x, 1).m('olive')
+
+
+def af_ss77(a, y, m):
+    a.fentes(m - 40, m - 6, y, 13, 5, 3.4, 5).m('phosphate')
+    couvercle(a, 6, 208, y + 34, 50, 3, 'phosphate')
+    a.plaque([(-6, y + 32), (20, y + 32), (18, y + 40), (0, y + 40)], 22, 0, 1.4).plaque([(0, y + 38), (5, y + 38), (5, y + 56), (0, y + 56)], 18, 0, 0.8).trou((0, y + 50, -6), (0, y + 50, 10), 2.4)
+    for x in (-1, 1):
+        a.plaque([(-40, y - 18), (240, y - 18), (240, y - 12), (-40, y - 12)], 2.4, x * 21, 1)
+    a.creux(96, 160, y - 4, y + 11, 14, -26)
+    a.crante((0, y - 26, 636), (0, y - 26, 650), 11, 20).tour([(248, 15), (250, 19), (268, 19), (270, 15)], y, 0, 28)
+    rivets(a, [(-34, 40), (30, 38), (110, 38), (230, 40)], 42, 3)
+    patins(a, 372, y - 50, 14, 'phosphate')
+    a.m('polymere')
+    for k in range(6):
+        a.plaque([(-90 - k * 24, y - 6), (-100 - k * 24, y - 6), (-104 - k * 24, y - 34 - k * 4), (-94 - k * 24, y - 34 - k * 4)], 38, 0, 1.2)
+    a.m('noir').plaque([(-300, y + 6), (-293, y + 9.4), (-293, y - 97.4), (-300, y - 94)], 37.4, 0, 3)
+    a.dans('chargeur', 'toile').plaque([(74, 0), (190, 0), (190, 24), (74, 24)], 74, -20, 5).m('bruni').barre((-20, 2, 188), (-20, 2, 192), 6, cotes=16)
+
+
+def af_mg(a, y, m):
+    a.m('phosphate')
+    couvercle(a, 40, 200, y + 42, 58, 3, 'phosphate')
+    a.tour([(m - 70, 23), (m - 68, 25), (m - 56, 25), (m - 54, 22)], y, 0, 32).crante((0, y, m - 56), (0, y, m - 44), 22.6, 24, 1.2)           # écrou du récupérateur de bouche
+    a.tour([(m - 34, 13), (m - 30, 15), (m - 14, 18), (m - 1, 23), (m, 21)], y, 0, 32).trou((0, y, m - 14), (0, y, m + 4), 13, 24)
+    for x in (-1, 1):
+        a.plaque([(-180, y - 12), (236, y - 12), (236, y - 6), (-180, y - 6)], 3, x * 22.6, 1.2)
+        a.plaque([(-150, y + 8), (24, y + 9), (24, y + 14), (-150, y + 13)], 2.4, x * 22.6, 1)
+    a.plaque([(214, y - 30), (238, y - 30), (238, y + 22), (214, y + 22)], 50, 0, 3)                                                       # collier avant de boîte
+    a.plaque([(252, y - 20), (m - 150, y - 18), (m - 150, y - 23), (252, y - 25)], 47, 0, 1.4)
+    a.plaque([(276, y + 40), (352, y + 40), (352, y + 45), (280, y + 51)], 12, 0, 1).plaque([(306, y + 38), (320, y + 38), (320, y + 53), (306, y + 54)], 24, 0, 1.6).creux(268, 290, y + 46, y + 60, 2.6)
+    a.barre((-24, y - 22, -176), (24, y - 22, -176), 5, cotes=18).crante((0, y - 40, -186), (0, y - 27, -186), 8, 16)
+    rivets(a, [(-120, y - 24), (-60, y - 28), (110, y - 28), (200, y - 24)], 46, 3)
+    a.barre((-18, 30, 2), (18, 30, 2), 4.6, cotes=16)
+    patins(a, m - 414, y - 48, 14)
+    a.m('noir').creux(118, 160, y - 40, y - 26, 16)
+    a.dans('culasse', 'acier_nu').barre((50, y - 13.6, 190), (60, y - 14.6, 190), 9, 7, 18).dans('chargeur', 'olive')
+    a.crante((-108, y - 24, 160), (-34, y - 24, 160), 63.4, 26, 1.6).m('bruni').tige([(-70, y + 36, 130), (-70, y + 50, 140), (-70, y + 50, 180), (-70, y + 36, 190)], 2.6, 8)
+
+
+def af_m60(a, y, m):
+    a.fentes(m - 70, m - 8, y, 12, 4, 3.2, 5, phase=0.6).m('phosphate')
+    couvercle(a, -168, 84, y + 48, 48, 2, 'phosphate')
+    a.tour([(m - 150, 10), (m - 148, 15), (m - 104, 15), (m - 102, 10)], y, 0, 26)              # embase de guidon ajourée
+    a.crante((0, y - 30, 640), (0, y - 30, 652), 14, 24).crante((0, y - 30, 404), (0, y - 30, 414), 14.6, 24)
+    for x in (-1, 1):
+        a.plaque([(-180, y - 14), (110, y - 14), (110, y - 8), (-180, y - 8)], 2.6, x * 20, 1)
+        a.plaque([(m - 366, y - 12), (m - 150, y - 9), (m - 150, y - 5), (m - 366, y - 8)], 3, x * 19.6, 1)
+    a.creux(66, 122, y - 2, y + 13, 14, -22).creux(60, 120, y - 24, y - 8, 14, 22)
+    a.plaque([(44, y + 60), (50, y + 60), (50, y + 88), (44, y + 88)], 26, 0, 1).trou((0, y + 81, 40), (0, y + 81, 54), 2.8)
+    rivets(a, [(-170, 40), (-100, 38), (0, 40), (70, 40)], 40, 3)
+    selecteur(a, -15, 20, -8, 16, 190, 5)
+    a.m('polymere')
+    for k in range(4):
+        a.plaque([(150 + k * 60, 94), (184 + k * 60, 94), (184 + k * 60, 104), (150 + k * 60, 104)], 40, 0, 2)
+    a.dans('chargeur', 'toile').plaque([(64, 4), (180, 4), (180, 24), (64, 24)], 64, -34, 5)
+
+
+def af_dp(a, y, m):
+    a.fentes(m - 40, m - 8, y, 15, 4, 3, 4).tour([(700, 10), (704, 12), (716, 12), (718, 9)], y - 26, 0, 22).tour([(386, 19), (388, 20.5), (398, 20.5), (400, 18)], y, 0, 28)
+    a.creux(44, 60, y + 40, y + 54, 3).plaque([(76, y + 12), (150, y + 12), (150, y + 18), (76, y + 22)], 20, 0, 2)
+    for x in (-1, 1):
+        a.plaque([(-20, y - 14), (370, y - 16), (370, y - 11), (-20, y - 9)], 2.4, x * 17, 1)
+    a.plaque([(-14, 30), (8, 26), (4, 2), (-10, 4)], 14, 0, 3)                                                                                # sûreté de poignée
+    rivets(a, [(-20, 40), (90, 36), (230, 34), (360, 34)], 34, 3)
+    patins(a, 372, y - 30, 14)
+    a.dans('chargeur', 'bruni')
+    for k in range(12):                                             # nervures rayonnantes du plateau
+        o = math.pi / 6 * k
+        c, d = math.cos(o), math.sin(o)
+        a.tige([(c * 66, y + 43, 285 + d * 66), (c * 118, y + 41.4, 285 + d * 118), (c * 126, y + 36, 285 + d * 126)], 2.6, 8)
+    a.barre((0, y + 47, 285), (0, y + 50.4, 285), 24, 20, 28)
+
+
+def af_bren(a, y, m):
+    a.m('phosphate')
+    a.tour([(330, 16), (332, 20), (352, 20), (354, 16)], y, 0, 28).barre((14, y + 4, 342), (34, y - 8, 342), 5, 6, 16)                        # écrou de canon
+    a.crante((0, y - 46, 466), (0, y - 46, 484), 12, 20)
+    for x in (-1, 1):
+        a.plaque([(-50, y - 26), (320, y - 28), (320, y - 22), (-50, y - 20)], 2.6, x * 17, 1).plaque([(-50, y - 56), (300, y - 60), (300, y - 55), (-50, y - 51)], 2.6, x * 17, 1)
+    a.crante((-17, y + 4, -20), (-28, y + 4, -20), 15, 26, 0.9).plaque([(-30, y + 16), (-24, y + 16), (-24, y + 46), (-30, y + 46)], 14, -12, 1).trou((-12, y + 38, -36), (-12, y + 38, -18), 2.4)     # tambour de hausse décalé à gauche
+    a.plaque([(56, y + 12), (142, y + 12), (142, y + 20), (56, y + 20)], 34, 0, 2).plaque([(40, y + 12), (56, y + 12), (56, y + 34), (48, y + 34)], 16, 0, 1.6)
+    rivets(a, [(-40, y - 44), (120, y - 44), (240, y - 46), (310, y - 50)], 34, 3)
+    patins(a, 242, y - 62, 14, 'phosphate')
+    a.dans('chargeur', 'bruni')
+    a.plaque(lisser([(82, y + 24), (92, y + 66), (124, y + 134), (160, y + 176)], 1) + lisser([(166, y + 170), (132, y + 128), (102, y + 64), (92, y + 24)], 1), 28.6, 0, 1)
+    a.plaque(lisser([(106, y + 24), (116, y + 62), (146, y + 118), (180, y + 160)], 1) + lisser([(188, y + 154), (154, y + 114), (126, y + 58), (116, y + 24)], 1), 28.6, 0, 1)
+
+
+def af_bar(a, y, m):
+    a.m('phosphate').fentes(m - 42, m - 8, y, 11, 4, 3, 4)
+    for x in (-1, 1):
+        a.plaque([(-40, 20), (210, 14), (210, 20), (-40, 26)], 2.6, x * 18, 1)
+    a.crante((0, y - 27, 684), (0, y - 27, 696), 9.4, 18).boite(222, 232, y - 40, y + 14, 32, 0, 4)
+    a.plaque([(-10, y + 30), (30, y + 30), (26, y + 36), (-10, y + 38)], 14, 0, 1).plaque([(-14, y + 30), (-9, y + 30), (-9, y + 48), (-14, y + 48)], 16, 0, 0.8).trou((0, y + 42, -20), (0, y + 42, -4), 2.2)
+    a.crante((9, y + 27, -6), (16, y + 27, -6), 5.4, 16).plaque([(86, 14), (100, 14), (96, -8), (88, -10)], 12, 0, 2)
+    a.barre((-16, y - 6, 140), (-28, y - 6, 140), 5, cotes=16).barre((-27, y - 6, 140), (-35, y - 6, 140), 8, 7, 18)
+    rivets(a, [(-30, 34), (30, 22), (84, 20), (190, 18)], 36, 3)
+    selecteur(a, -18, 24, -6, 18, 200)
+    patins(a, m - 352, y - 24, 14, 'phosphate')
+    a.dans('chargeur', 'phosphate')
+    boitier_droit(a, (100, 100), (156, 156), 16, -34, 24, 3)
+
+
+def af_uzi(a, y, m):
+    a.m('phosphate').crante((0, y, 198), (0, y, 214), 18.6, 22, 1.1).tour([(214, 15), (217, 15), (224, 11)], y, 0, 24)
+    a.trou((0, y + 45, 160), (0, y + 45, 190), 4).trou((0, y + 45, -150), (0, y + 45, -110), 3)
+    a.creux(88, 112, y + 24, y + 30, 9).creux(-90, 90, y + 26.5, y + 30, 5)
+    a.plaque([(-34, y - 44), (-29, y - 44), (-27, y - 74), (-33, y - 74)], 13, 0, 1.4)                                                    # sûreté de poignée
+    selecteur(a, -14, y - 32, -6, 16, 4, 4.6)
+    for x in (-1, 1):
+        a.barre((x * 12, y - 30, 40), (x * 16, y - 30, 40), 4, cotes=16)
+        a.m('polymere')
+        for k in range(6):
+            a.plaque([(-24, y - 52 - k * 11), (14, y - 50 - k * 11), (14, y - 54 - k * 11), (-24, y - 56 - k * 11)], 2.4, x * 17.2, 0.8)
+        for k in range(5):
+            a.plaque([(92 + k * 20, y - 14), (102 + k * 20, y - 14), (102 + k * 20, y + 8), (92 + k * 20, y + 8)], 2.6, x * 22.2, 1)
+        a.m('phosphate')
+    a.barre((-14, y - 24, -148), (14, y - 24, -148), 7, cotes=20).barre((-14, y - 50, -250), (14, y - 26, -250), 3.4, cotes=14)
+    a.plaque([(4, y - 128), (18, y - 126), (18, y - 118), (4, y - 118)], 14, 0, 1.4)
+    a.dans('culasse', 'phosphate').crante((0, y + 36, 100), (0, y + 47, 100), 11, 22).creux(86, 114, y + 43, y + 50, 4)
+    a.dans('chargeur', 'bruni')
+    boitier_droit(a, (-9, -14), (9, 7), y - 128, y - 168, 20, 1)
+
+
+def af_tube(a, y, m):
+    """Pièces communes aux PM à carter tubulaire."""
+    i = a.id
+    r, z0, z1 = {'fbp_m948': (20, -58, 262), 'sten_mk2': (18, -90, 240), 'mp40': (20, -68, 366)}[i]
+    if i == 'mp40':
+        a.m('bruni')
+        for x in (-1, 1):
+            a.plaque([(252, y - 24), (310, y - 24), (310, y - 18), (252, y - 18)], 3, x * 15, 1).plaque([(258, y - 66), (304, y - 66), (304, y - 60), (258, y - 60)], 3, x * 15, 1)
+            a.plaque([(-40, y - 26), (-256, y - 46), (-256, y - 49), (-40, y - 30)], 6, x * 13, 0.8)
+        for k in range(8):                                           # rainures longitudinales du carter
+            o = math.pi / 4 * k + 0.39
+            a.tige([(20 * math.cos(o), y + 20 * math.sin(o), 176 if math.sin(o) > 0.2 and math.cos(o) < 0 else -40), (20 * math.cos(o), y + 20 * math.sin(o), 232)], 1.5, 6)
+        a.tour([(-70, 9), (-68, 14), (-62, 18)], y, 0, 28).crante((0, y, 362), (0, y, 376), 18, 26, 0.9).tour([(m - 12, 8), (m - 11, 10.4), (m - 2, 10.4), (m, 8.6)], y, 0, 24)
+        a.crante((-17, y - 28, -48), (17, y - 28, -48), 13, 24, 0.8).plaque([(98, y + 30), (103, y + 30), (103, y + 43), (98, y + 43)], 14, 0, 0.8).creux(94, 108, y + 38, y + 48, 2.4)
+        a.plaque([(300, y - 72), (314, y - 70), (316, y - 52), (308, y - 46), (300, y - 48)], 14, 0, 2)                                    # arrêtoir de chargeur
+        a.m('bakelite')
+        for x in (-1, 1):
+            a.plaque([(-46, y - 22), (232, y - 20), (232, y - 26), (-46, y - 30)], 3, x * 16.4, 1.2)
+        a.dans('chargeur', 'bruni')
+        return boitier_droit(a, (266, 266), (294, 294), y - 74, y - 250, 21, 2)
+    a.m('phosphate')
+    if i == 'fbp_m948':
+        a.crante((0, y, 302), (0, y, 316), 21, 26, 1).fentes(-50, -14, y, 20, 3, 4, 2, phase=0.5)
+        a.plaque([(222, y - 88), (256, y - 88), (256, y - 82), (222, y - 82)], 32, 0, 1.4).plaque([(256, y - 80), (270, y - 74), (272, y - 56), (262, y - 48)], 12, 0, 2)
+        a.barre((-17, y - 14, 58), (17, y - 14, 58), 6, cotes=18)
+        for x in (-1, 1):
+            a.plaque([(-20, y - 24), (90, y - 24), (90, y - 19), (-20, y - 19)], 2.4, x * 13, 0.9)
+        a.dans('chargeur', 'bruni')
+        return boitier_droit(a, (223, 223), (253, 253), y - 92, y - 236, 21, 2)
+    # Sten : douille de chargeur orientable, écrou de canon perforé, ressort et bouton arrière
+    a.tour([(166, 17), (167, 20.6), (173, 20.6), (174, 17)], y, 0, 28).tour([(227, 17), (228, 20.6), (234, 20.6), (235, 17)], y, 0, 28)
+    a.barre((-50, y, 200), (-30, y, 200), 27, cotes=28).plaque([(176, y - 14), (224, y - 14), (224, y + 14), (176, y + 14)], 30, -44, 3)
+    a.tour([(244, 18), (246, 19.6), (254, 19.6), (256, 18)], y, 0, 28)
+    a.tour([(-100, 7), (-98, 12), (-92, 16)], y, 0, 24).plaque([(194, y + 18), (206, y + 18), (210, y + 32), (198, y + 34)], 12, -30, 2)
+    a.plaque([(-322, y - 40), (-316, y - 40), (-316, y - 12), (-322, y - 12)], 42, 0, 1.4)
+    for x in (-1, 1):
+        a.barre((x * 9, y - 31, 24), (x * 14, y - 31, 24), 5, cotes=18)
+    a.dans('chargeur', 'bruni')
+    for h in (-5, 5):
+        a.plaque([(181.4, y + h - 1.6), (218.6, y + h - 1.6), (218.6, y + h + 1.6), (181.4, y + h + 1.6)], 130, -140, 0.8)
+    a.boite(180, 220, y - 13, y + 13, 5, -217, 1)
+
+
+def af_mat49(a, y, m):
+    a.m('phosphate')
+    for x in (-1, 1):
+        a.plaque([(-44, y + 14), (80, y + 14), (80, y + 19), (-44, y + 19)], 2.4, x * 19, 1).plaque([(-44, y - 22), (210, y - 22), (210, y - 17), (-44, y - 17)], 2.4, x * 19, 1)
+        a.barre((x * 15, y - 33, 196), (x * 20, y - 33, 196), 9, 8, 22)
+    a.tour([(222, 15), (224, 17), (234, 17), (236, 14)], y, 0, 24).tour([(384, 12), (386, 15.4), (394, 15.4), (396, 11)], y, 0, 24)
+    a.plaque([(-27, y - 44), (-20, y - 44), (-34, y - 90), (-46, y - 100)], 12, 0, 1.6).plaque([(214, y - 118), (226, y - 114), (226, y - 96), (218, y - 94)], 12, 0, 1.6)
+    a.creux(12, 20, y + 38, y + 46, 2.4)
+    a.dans('chargeur', 'bruni')
+    boitier_droit(a, (182, 182), (210, 210), y - 124, y - 222, 20, 2)
+
+
+def af_skorpion(a, y, m):
+    a.m('bruni')
+    for x in (-1, 1):
+        a.plaque([(-26, y - 2), (140, y - 2), (140, y + 1.6), (-26, y + 1.6)], 2.2, x * 13, 0.8).plaque([(20, y - 24), (112, y - 18), (112, y - 14), (20, y - 19)], 2, x * 13, 0.8)
+        a.creux(120, 164, y + 3, y + 9, 5, x * 14)
+        a.barre((x * 12, y - 10, -26), (x * 18, y - 10, -26), 7, cotes=20)
+    a.trou((0, y + 25, 140), (0, y + 25, 160), 2.6).creux(0, 8, y + 25, y + 34, 2.4).creux(66, 116, y + 12, y + 24, 15)
+    selecteur(a, -13, y - 24, 4, 14, 190, 4.4)
+    a.plaque([(84, y - 28), (92, y - 24), (92, y - 38), (86, y - 40)], 10, 0, 1.4).tour([(186, 7), (187, 9.4), (194, 9.4), (195, 7)], y, 0, 22)
+    a.dans('culasse', 'acier_nu')
+    for x in (-1, 1):
+        a.crante((x * 17, y + 6, 156), (x * 24, y + 6, 156), 7, 18)
+    a.dans('corps')
+
+
+def af_ppsh(a, y, m):
+    a.m('bruni').coupe(lambda s: s.barre((0, y, m - 10), (0, y, m + 8), 6, cotes=20))
+    a.tour([(m - 58, 13), (m - 54, 13)], y, 0, 20).creux(256, m - 66, y - 10, y + 13, 28)
+    a.apres.append(lambda a: a.tour([(250, 8.6), (m - 38, 8.2)], y, 0, 24))                                                                    # canon visible dans les fentes du manchon
+    a.plaque([(-26, y + 14), (-8, y + 14), (-8, y + 34), (-20, y + 34), (-26, y + 26)], 22, 0, 4).plaque([(236, y - 18), (250, y - 18), (250, y + 21), (236, y + 21)], 38, 0, 4)
+    a.barre((-20, y - 10, 240), (20, y - 10, 240), 5, cotes=18).plaque([(84, y + 34), (88, y + 34), (88, y + 47), (84, y + 47)], 15, 0, 0.8).creux(80, 92, y + 42, y + 50, 2.4)
+    for x in (-1, 1):
+        a.plaque([(-10, y + 1), (110, y + 1), (110, y + 6), (-10, y + 6)], 2.4, x * 18, 1)
+    a.plaque([(100, y - 44), (110, y - 44), (108, y - 60), (102, y - 60)], 10, 0, 1.4).plaque([(40, y - 46), (48, y - 46), (47, y - 58), (42, y - 58)], 6, 0, 1.2)
+    a.dans('culasse', 'acier_nu').barre((36, y + 5.8, 130), (46, y + 6.4, 130), 7, 5.6, 18).dans('chargeur', 'bruni')
+    for r in (40, 60, 74):                                          # rainures embouties du tambour
+        for x in (-24, 24):
+            t = [2 * math.pi * k / 40 for k in range(41)]
+            a.tige([(x, y - 90 + r * math.sin(o), 216 + r * math.cos(o)) for o in t], 1.6, 6)
+    a.barre((27, y - 90, 216), (31, y - 90, 216), 9, 8, 20).plaque([(210, y - 118), (222, y - 118), (222, y - 62), (210, y - 62)], 3, 28, 1)
+
+
+def af_thompson(a, y, m):
+    a.m('bruni')
+    for x in (-1, 1):
+        a.plaque([(-44, y - 18), (216, y - 18), (216, y - 14), (-44, y - 14)], 2, x * 18, 0.8)
+        a.barre((x * 11, y - 31, 14), (x * 15, y - 31, 14), 5, cotes=18)
+    selecteur(a, -13, y - 30, 2, 15, 185, 5)
+    selecteur(a, -13, y - 30, 40, 15, 185, 4.4)
+    a.creux(134, 200, y + 0.6, y + 7.4, 5, 18.6)
+    a.plaque([(-42, y + 30), (-24, y + 30), (-24, y + 36), (-28, y + 39), (-38, y + 39), (-42, y + 36)], 2.4, 7.4, 0.7).plaque([(-42, y + 30), (-24, y + 30), (-24, y + 36), (-28, y + 39), (-38, y + 39), (-42, y + 36)], 2.4, -7.4, 0.7).trou((0, y + 29, -46), (0, y + 29, -20), 2.2)
+    a.tour([(m - 22, 9.4), (m - 20, 11.6), (m - 4, 11.6), (m, 10)], y, 0, 24).crante((0, y, 224), (0, y, 238), 17, 22, 0.9)
+    a.plaque([(146, y - 42), (156, y - 40), (156, y - 26), (146, y - 24)], 16, 0, 1.6)
+    a.m('noyer')
+    for x in (-1, 1):
+        a.coupe(lambda s: s.tige([(x * 22.4, y - 16, 240), (x * 21, y - 15.4, 300), (x * 20.4, y - 15, 362)], 2.4, 10))
+    a.dans('culasse', 'acier_nu').crante((26, y + 4, 160), (38, y + 4, 160), 7, 18).dans('chargeur', 'bruni')
+    boitier_droit(a, (107, 107), (143, 143), y - 48, y - 164, 20, 2)
+    a.boite(102, 148, y - 175, y - 169, 23, 0, 1)
+
+
+def af_870(a, y, m):
+    a.m('bruni').plaque([(154, y - 40), (162, y - 40), (162, y + 14), (154, y + 14)], 28, 0, 5).crante((0, y - 27, m - 122), (0, y - 27, m - 104), 13.6, 22, 0.9)
+    a.plaque([(m - 134, y - 40), (m - 118, y - 40), (m - 118, y - 2), (m - 134, y - 2)], 12, 0, 3)                                            # collier de magasin
+    a.plaque([(-8, y - 38), (78, y - 38), (78, y - 32), (-8, y - 32)], 24, 0, 1.4).barre((-15, y - 28, 6), (15, y - 28, 6), 4, cotes=16).barre((-18, y - 26, 100), (18, y - 26, 100), 3.4, cotes=16)
+    a.creux(66, 140, y - 40, y - 30, 20).plaque([(70, y - 34), (134, y - 34), (134, y - 31), (70, y - 31)], 19, 0, 1).tour([(m - 6, 11), (m - 5, 12), (m - 1, 12), (m, 11)], y, 0, 26)
+    a.plaque([(0, y + 14), (146, y + 13), (146, y + 15.4), (0, y + 17)], 7, 0, 0.6)
+    a.dans('culasse', 'noyer')
+    for k in range(13):                                             # rainures de prise de la pompe
+        z = 266 + k * 11
+        a.fuseau([(z, y - 28, 22, 21), (z + 1.6, y - 28, 23.6, 22.6), (z + 5, y - 28, 23.6, 22.6), (z + 6.6, y - 28, 22, 21)], 28, 2.6)
+    a.m('acier_nu')
+    for x in (-1, 1):
+        a.plaque([(150, y - 25), (256, y - 25), (256, y - 20), (150, y - 20)], 2, x * 14, 0.5)
+    a.dans('corps')
+
+
+def af_juxta(a, y, m):
+    a.dans('culasse', 'bruni')
+    for x in (-10.6, 10.6):
+        a.tour([(m - 6, 10.8), (m - 5, 11.8), (m - 1, 11.8), (m, 10.8)], y, x, 26)
+    a.m('laiton').tour([(m - 14, 0.6), (m - 13, 2.2), (m - 10, 2.2), (m - 9, 0.6)], y + 12, 0, 14).m('noyer')
+    c = a.points['chargeur'][2]
+    a.m('bruni').plaque([(c + 196, y - 26), (c + 214, y - 22), (c + 222, y - 10), (c + 200, y - 8)], 22, 0, 3)                                 # embout du devant
+    a.dans('corps', 'acier_nu').barre((-22, y - 25, c - 8), (22, y - 25, c - 8), 6, cotes=22)                                             # axe de bascule
+    for x in (-1, 1):
+        a.plaque(lisser([(-44, y - 6), (-10, y + 4), (20, y + 2), (36, y - 10), (20, y - 24), (-30, y - 22)], 1), 3, x * 20, 1)              # platines
+        a.barre((x * 19, y + 2, 2), (x * 24, y + 2, 2), 5, cotes=18)
+    a.m('bruni').crante((-13.4, y + 25, -11), (13.4, y + 25, -11), 2.4, 16, 0.5)
+    a.lame(lisser([(6, y + 12), (-14, y + 15), (-34, y + 11)], 1), 9, 3.4)
+
+
+def af_m79(a, y, m):
+    c = a.points['chargeur'][2]
+    a.dans('culasse', 'olive').tour([(c + 2, 27), (c + 4, 29), (c + 16, 29), (c + 18, 27)], y, 0, 32).tour([(m - 14, 24), (m - 12, 26.4), (m - 2, 26.4), (m, 24.5)], y, 0, 32)
+    a.m('bruni').plaque([(m - 24, y + 22), (m - 2, y + 22), (m - 6, y + 29), (m - 20, y + 29)], 12, 0, 1.4)
+    for x in (-1, 1):                                               # montants du cadre de hausse, curseur
+        a.plaque([(c + 122, y + 30), (c + 128, y + 30), (c + 125, y + 92), (c + 119, y + 92)], 3, x * 12, 0.7)
+        a.plaque([(m - 19, y + 26), (m - 5, y + 26), (m - 8, y + 42), (m - 16, y + 42)], 2, x * 6, 0.6)
+        a.crante((x * 13, y + 56, c + 124), (x * 19, y + 56, c + 124), 5, 16)
+    a.boite(c + 119, c + 130, y + 53, y + 60, 25, 0, 1).boite(c + 112, c + 122, y + 24, y + 36, 30, 0, 2)
+    a.dans('corps', 'bruni').barre((-22, y - 32, c - 8), (22, y - 32, c - 8), 6.4, cotes=22).plaque([(-40, y + 2), (-6, y + 18), (-8, y + 25), (-24, y + 20), (-44, y + 8)], 9, 0, 2)   # axe, levier d'ouverture
+    for x in (-1, 1):
+        a.plaque([(-40, y - 26), (c - 14, y - 32), (c - 14, y + 10), (-40, y - 10)], 3, x * 18.6, 1.6)
+
+
+def af_rpg7(a, y, m):
+    a.m('olive').tour([(m - 14, 23), (m - 12, 25.6), (m - 2, 25.6), (m, 24)], y, 0, 30).m('bruni')
+    for z in (-172, -30, 58):
+        a.tour([(z, 21), (z + 1, 26), (z + 13, 26), (z + 14, 21)], y, 0, 28).boite(z + 1, z + 13, y + 20, y + 32, 12, 0, 1.6).barre((-9, y + 27, z + 7), (9, y + 27, z + 7), 2.6, cotes=12)      # colliers vissés
+    a.tour([(-420, 35), (-418, 38), (-408, 38), (-406, 35)], y, 0, 28)
+    a.plaque([(-14, y - 24), (-26, y - 40), (-34, y - 52), (-28, y - 54), (-14, y - 42)], 9, 0, 1.6)                                          # chien extérieur
+    a.barre((-12, y - 31, 44), (12, y - 31, 44), 3.4, cotes=14).barre((-13, y - 32, 6), (13, y - 32, 6), 4, cotes=16)
+    a.plaque([(-116, y + 84), (-98, y + 84), (-98, y + 90), (-116, y + 90)], 24, 0, 1.6).creux(-116, -96, y + 60, y + 82, 9).plaque([(-112, y + 64), (-101, y + 64), (-101, y + 71), (-112, y + 71)], 21, 0, 1)   # hausse à cadre et curseur
+    a.barre((-26, y + 4, -40), (-34, y + 4, -40), 6, cotes=18)
+    a.trou((0, y, m - 40), (0, y, m + 6), 20.4, 26)
+    a.dans('chargeur', 'olive').tour([(m + 88, 42.8), (m + 90, 43.8), (m + 98, 43.8), (m + 100, 42.8)], y, 0, 32).tour([(m - 30, 19.6), (m + 4, 19.6)], y, 0, 26)
+    a.tour([(m + 166, 42.5), (m + 168, 43.6), (m + 172, 43.6), (m + 174, 42)], y, 0, 32).m('acier_nu').tour([(m + 300, 9), (m + 318, 8.6), (m + 328, 5)], y, 0, 20)
+
+
+def af_rpg2(a, y, m):
+    a.m('bruni').tour([(m - 14, 22), (m - 12, 24.4), (m - 2, 24.4), (m, 23)], y, 0, 28)
+    for z in (-30, 56):
+        a.tour([(z, 20.6), (z + 1, 24.6), (z + 9, 24.6), (z + 10, 20.6)], y, 0, 28)
+    a.plaque([(-12, y - 22), (-24, y - 36), (-34, y - 50), (-28, y - 53), (-10, y - 38)], 8, 0, 1.4).barre((-10, y - 28, 40), (10, y - 28, 40), 3.4, cotes=14)
+    a.creux(58, 76, y + 30, y + 36, 7).creux(58, 76, y + 41, y + 47, 7).plaque([(56, y + 18), (80, y + 18), (76, y + 25), (60, y + 25)], 18, 0, 1.6)
+    a.dans('chargeur', 'olive').tour([(m + 86, 40.2), (m + 88, 41.4), (m + 96, 41.4), (m + 98, 40.2)], y, 0, 32)
+
+
+def af_faust(a, y, m):
+    a.m('olive').tour([(300, 22), (302, 25), (314, 25), (316, 22)], y, 0, 28).m('bruni')
+    a.tour([(112, 20.6), (113, 23.6), (119, 23.6), (120, 20.6)], y, 0, 28).tour([(200, 20.6), (201, 23.6), (207, 23.6), (208, 20.6)], y, 0, 28)
+    a.creux(190, 212, y + 58, y + 66, 5).creux(190, 212, y + 74, y + 82, 5).creux(190, 212, y + 90, y + 97, 5)                              # crans 30, 60, 80 m
+    a.plaque([(118, y + 30), (150, y + 30), (146, y + 38), (124, y + 38)], 10, 0, 1.6).barre((-9, y + 27, 196), (9, y + 27, 196), 3, cotes=14).barre((7, y + 27, 140), (13, y + 27, 140), 4.6, cotes=16)
+    a.dans('chargeur', 'olive').tour([(368, 74), (369, 76), (376, 76), (378, 74.5)], y, 0, 40).tour([(498, 40), (500, 42.4), (506, 41), (508, 38)], y, 0, 36).tour([(426, 74.5), (428, 75.6), (432, 75), (434, 72)], y, 0, 40)
+
+
+def af_tube_lr(a, y, m):
+    """Bazookas : grillage de bouche, contacts, viseur, colliers, dossier d'épaule."""
+    r = 32 if a.id == 'bazooka_m9' else 47
+    ar = a.points['tuyere'][2]
+    a.m('olive')
+    for z in (ar + 60, ar + 180, ar + 318, m - 160):
+        a.tour([(z, r - 2), (z + 1, r + 2.6), (z + 9, r + 2.6), (z + 10, r - 2)], y, 0, 32)
+    a.m('bruni').boite(ar + 14, ar + 60, y + r - 3, y + r + 14, 22, 0, 2.4).barre((-12, y + r + 6, ar + 40), (12, y + r + 6, ar + 40), 4, cotes=16)      # loquet de queue de roquette
+    a.tige([(8, y - r - 2, 0), (10, y - r - 4, -120), (8, y - r, -300), (10, y + r * 0.2 - r, ar + 60)], 2.4, 8)                                       # fil d'allumage
+    t = [2 * math.pi * k / 40 for k in range(41)]
+    a.tige([((r + 5) * math.cos(o), y + (r + 5) * math.sin(o), ar + 3) for o in t], 3, 8)
+    x = -r - 14
+    a.crante((x, y + 20, 58), (x, y + 20, 70), 12, 24).crante((x, y + 20, -26), (x, y + 20, -12), 13, 24).tour([(-34, 9), (-26, 12)], y + 20, x, 22).crante((x - 8, y + 6, 14), (x - 18, y + 6, 14), 7, 18)
+    a.barre((-12, y - r - 8, 66), (12, y - r - 8, 66), 3, cotes=14)
+
+
+def af_m72(a, y, m):
+    a.m('olive')
+    for z in (-60, 40, 160, 280):
+        a.tour([(z, 38), (z + 1, 42.4), (z + 5, 42.4), (z + 6, 38)], y, 0, 32)
+    a.coupe(lambda s: [s.plaque([(-128, y + h), (-108, y + h), (-108, y + h + 10), (-128, y + h + 10)], 11, 0, 0) for h in (64, 78, 91)])      # œilletons de la hausse
+    a.creux(m - 64, m - 44, y + 70, y + 92, 14)
+    a.m('noir').plaque([(-92, y + 56), (-46, y + 53), (-42, y + 57), (-88, y + 62.4)], 14, 0, 1.4)
+    a.m('olive').barre((-17, y + 38, -470 + 126), (17, y + 38, -470 + 126), 4, cotes=16).m('acier_nu').barre((-14, y + 44, -118), (14, y + 44, -118), 3.4, cotes=14)
+    a.m('noir').tour([(m - 10, 41), (m - 9, 43.4), (m - 1, 43.4), (m, 41)], y, 0, 32)
+
+
+def af_carl(a, y, m):
+    a.m('olive')
+    for z in (-300, -110, 150, 380):
+        a.tour([(z, 44), (z + 1, 51), (z + 13, 51), (z + 14, 44)], y, 0, 34)
+    a.m('bruni').tour([(-392, 54), (-390, 57), (-376, 57), (-374, 54)], y, 0, 34).boite(-396, -340, y + 46, y + 64, 26, 0, 3).barre((-15, y + 58, -350), (15, y + 58, -350), 5, cotes=18)     # verrou du venturi
+    a.tige([(24, y - 48, -60), (26, y - 48, -200), (24, y - 46, -360)], 6, 12)                                                              # tube du mécanisme de mise de feu
+    a.plaque([(-20, y + 44), (-4, y + 44), (-4, y + 74), (-16, y + 74)], 14, -26, 1.4).creux(-22, -2, y + 58, y + 70, 5, -26).plaque([(330, y + 44), (344, y + 44), (340, y + 78), (334, y + 78)], 8, -26, 1.2)
+    a.crante((-66, y + 60, 40), (-66, y + 70, 40), 11, 22).crante((-66, y + 46, -34), (-66, y + 46, -22), 18, 28).tour([(100, 17), (102, 18.6), (112, 18.6), (113, 16.5)], y + 46, -66, 26)
+    a.barre((-13, y - 53, 78), (13, y - 53, 78), 3.6, cotes=14)
+    a.m('noir')
+    for k in range(6):
+        a.plaque([(-212 + k * 13, y - 82), (-206 + k * 13, y - 82), (-206 + k * 13, y - 86), (-212 + k * 13, y - 86)], 48, 0, 1)
+    a.tour([(m - 6, 51), (m - 5, 54), (m + 0, 54)], y, 0, 34)
+
+
+def af_sa7(a, y, m):
+    a.m('olive')
+    for z in (-560, -300, -60, 200, 440):
+        a.tour([(z, 34), (z + 1, 38.4), (z + 11, 38.4), (z + 12, 34)], y, 0, 32)
+    a.m('bruni').crante((0, 24, 328), (0, 24, 340), 21, 24).barre((-22, 30, 90), (22, 30, 90), 4.6, cotes=18)
+    a.boite(76, 90, y + 32, y + 40, 24, -14, 1.6).boite(296, 310, y + 32, y + 40, 22, -14, 1.6).creux(70, 96, y + 52, y + 74, 12, -20).trou((-20, y + 64, 290), (-20, y + 64, 316), 6, 20)
+    a.m('noir').tour([(m - 14, 41), (m - 12, 43), (m - 2, 43), (m, 38)], y, 0, 32)
+    a.m('toile').lame([(-540, y - 38), (-420, y - 74), (-240, y - 86), (-60, y - 60), (-20, y - 38)], 26, 2.4)
+
+
+AFFINER = {'rpd': af_rpd, 'pkm': af_pkm, 'ss77': af_ss77, 'mg42': af_mg, 'mg42_59': af_mg, 'm60': af_m60, 'dp28': af_dp, 'bren_mk2': af_bren, 'bar_m1918': af_bar, 'uzi': af_uzi, 'fbp_m948': af_tube, 'sten_mk2': af_tube, 'mp40': af_tube, 'mat_49': af_mat49,
+           'skorpion_vz61': af_skorpion, 'ppsh41': af_ppsh, 'thompson': af_thompson, 'remington_870': af_870, 'double_barrel_12ga': af_juxta, 'sawed_off_12ga': af_juxta, 'm79': af_m79, 'rpg7': af_rpg7, 'rpg_2': af_rpg2, 'panzerfaust': af_faust,
+           'bazooka_m9': af_tube_lr, 'm20_bazooka': af_tube_lr, 'm72_law': af_m72, 'carl_gustaf_m2': af_carl, 'sa7_grail': af_sa7, 'm16a2': af_m16a2, 'r1_fal': af_fal, 'hk_g3a3': af_g3, 'svd_dragunov': af_svd, 'sks_45': af_sks, 'vz_58': af_vz58}
+
+
+def finir(a):
+    """Relie chaque anneau de bretelle à la surface la plus proche par une patte et son embase."""
+    from mathutils.bvhtree import BVHTree
+    from formes import B
+    for nom in ('anneau_av', 'anneau_ar'):
+        p = a.points.get(nom, (0, 0, 0))
+        if p == (0, 0, 0) or a.id in ('panzerfaust', 'webley_mk6') or a.id[:4] in ('opt_', 'gren', 'doui'):
+            continue
+        a.dans('culasse' if a.verrou == 3 and nom == 'anneau_av' else 'corps', 'bruni')
+        T = BVHTree.FromBMesh(a.bm[a.partie])
+        x, y, z = p
+        C, e = [], a.rayon_anneau.get(nom, 8) * 0.6                    # demi-hauteur de l'anneau
+        for dy, d in ((e + 1.6, (0, 1, 0)), (-e - 1.6, (0, -1, 0)), (0, (-math.copysign(1, x), 0, 0)) if x else (e + 1.6, (0, 1, 0))):
+            o = (x + d[0] * 2, y + dy, z)
+            h = T.ray_cast(B(*o), B(*d), 80)
+            if h[0] is not None:
+                C.append((h[3], (x, y + math.copysign(e, dy) * (dy != 0), z), tuple(o[k] + d[k] * (h[3] + 1.5) for k in range(3)), d))
+        if not C:
+            continue
+        _, u, v, d = min(C)
+        a.barre(u, v, 2.6, 3, 12)
+        q = tuple(v[k] - d[k] * 1.2 for k in range(3))
+        a.barre(tuple(v[k] - d[k] * 3.4 for k in range(3)), tuple(v[k] + d[k] * 1.5 for k in range(3)), 5.6, 7, 16)
+    return a.dans('corps')
+
+
 def tout(seules=None):
     """Tous les modèles, détails posés."""
     P, F = pistolet, fusil
     L = [
-        P('makarov', 26, 24, 23, [(-35, 4), (-24, -4), (-20, -14), (-32, -50), (-38, -72), (-37, -80)], [(30, -2), (26, -20), (15, -28), (10, -50), (7, -80)], (18, 75, 31), arriere=39),
-        P('tt33', 29, 25, 22, [(-46, 10), (-34, -2), (-28, -16), (-34, -48), (-40, -76)], [(34, -2), (30, -22), (13, -26), (9, -50), (6, -76)], (20, 66, 28), 'polymere', 48, rond=True),
-        P('browning_hp', 31, 24, 25, [(-46, 12), (-30, 0), (-28, -12), (-40, -46), (-50, -70), (-48, -78)], [(24, -2), (21, -20), (8, -25), (1, -46), (-7, -78)], (18, 66, 27), 'noyer_quad', 46, rond=True),
-        P('star_bm', 30, 23, 23, [(-50, 12), (-54, 8), (-34, -4), (-32, -16), (-48, -46), (-58, -68), (-56, -76)], [(20, -2), (17, -14), (4, -22), (-10, -48), (-24, -78)], (14, 60, 28), 'noyer_quad', 44, rond=True),
-        P('m1911a1', 33, 25, 23, [(-52, 12), (-54, 7), (-32, -6), (-28, -18), (-42, -58), (-53, -80), (-50, -86)], [(32, -2), (27, -20), (11, -30), (2, -54), (-7, -88)], (20, 64, 30), 'bakelite_quad', 52, mat='phosphate', rond=True),
-        P('p38', 30, 25, 25, [(-46, 8), (-36, -4), (-32, -18), (-40, -52), (-50, -76), (-48, -86)], [(20, -4), (15, -24), (5, -30), (3, -56), (0, -88)], (18, 66, 33), 'bakelite', 52, canon_nu=62),
-        P('beretta_m9', 34, 26, 27, [(-48, 12), (-36, 0), (-34, -14), (-44, -54), (-52, -88)], [(24, -4), (20, -22), (10, -28), (2, -58), (-8, -92)], (20, 74, 28), 'poly_quad', 54, canon_nu=24), webley_mk6(),
+        P('makarov', 26, 24, 23, [(-35, 4), (-24, -4), (-20, -14), (-32, -50), (-38, -72), (-37, -80)], [(30, -2), (26, -20), (15, -28), (10, -50), (7, -80)], (18, 75, 31), arriere=39, bombe=(8, 2.6), cadre=30, stries=(10, 2.0)),
+        P('tt33', 29, 25, 22, [(-46, 10), (-34, -2), (-28, -16), (-34, -48), (-40, -76)], [(34, -2), (30, -22), (13, -26), (9, -50), (6, -76)], (20, 66, 28), 'polymere', 48, bombe=(9, 2.2), cadre=34, stries=(9, 2.2)),
+        P('browning_hp', 31, 24, 25, [(-46, 12), (-30, 0), (-28, -12), (-40, -46), (-50, -70), (-48, -78)], [(24, -2), (21, -20), (8, -25), (1, -46), (-7, -78)], (18, 66, 27), 'noyer_quad', 46, bombe=(10, 2.2), cadre=24, stries=(10, 2.2), chien='anneau'),
+        P('star_bm', 30, 23, 23, [(-50, 12), (-54, 8), (-34, -4), (-32, -16), (-48, -46), (-58, -68), (-56, -76)], [(20, -2), (17, -14), (4, -22), (-10, -48), (-24, -78)], (14, 60, 28), 'noyer_quad', 44, bombe=(9, 2.2), cadre=30, stries=(9, 2.2)),
+        P('m1911a1', 33, 25, 23, [(-52, 12), (-54, 7), (-32, -6), (-28, -18), (-42, -58), (-53, -80), (-50, -86)], [(32, -2), (27, -20), (11, -30), (2, -54), (-7, -88)], (20, 64, 30), 'bakelite_quad', 52, 'phosphate', bombe=(10, 2.1), cadre=38, stries=(11, 2.1)),
+        P('p38', 30, 25, 25, [(-46, 8), (-36, -4), (-32, -18), (-40, -52), (-50, -76), (-48, -86)], [(20, -4), (15, -24), (5, -30), (3, -56), (0, -88)], (18, 66, 33), 'bakelite', 52, nu=62, bombe=(9, 2.4), stries=(6, 3)),
+        P('beretta_m9', 34, 26, 27, [(-48, 12), (-36, 0), (-34, -14), (-44, -54), (-52, -88)], [(24, -4), (20, -22), (10, -28), (2, -58), (-8, -92)], (20, 74, 28), 'poly_quad', 54, nu=11, bombe=(9, 2.3), cadre=22, stries=(8, 2.8), chien='anneau'), webley_mk6(),
         ak('akm'), ak('akms', 'pliante'), ak('type_56', cache='', butt=(35, -62)), ak('ak74', chargeur='bakelite', arc=(126, 14, 164, 24, 62), cache='frein', calibre=2.8, butt=(64, -28)), ak('r4_galil', 'tubes', 'polymere', 'polymere', (136, 8, 172, 20, 54), 'cage', 2.8, True), vz_58(),
         r1_fal(), hk_g3a3(), m16a2(), sks_45(), svd_dragunov(),
-        F('m1_garand', -330, 54, bout_bois=100, verrou=False, magasin='plat', bagues=(0.72,), butt=(28, -95), garde=(-6, 58, 34)), F('m1_carbine', -310, 46, bout_bois=170, verrou=False, magasin='', bagues=(0.9,), calibre=3.9, longue_boite=130, butt=(25, -80), garde=(-2, 58, 26)), bar_m1918(),
+        F('m1_garand', -330, 54, bout_bois=100, verrou=False, magasin='plat', bagues=(0.72,), butt=(28, -95), garde=(-6, 58, 34), hausse_=False, guidon_z=34), F('m1_carbine', -310, 46, bout_bois=170, verrou=False, magasin='', bagues=(0.9,), calibre=3.9, longue_boite=130, butt=(25, -80), garde=(-2, 58, 26), hausse_=False), bar_m1918(),
         rpd(), pkm(), ss77(), mg('mg42'), mg('mg42_59'), m60(), dp28(), bren_mk2(),
         uzi(), fbp_m948(), mat_49(), tubulaire('sten_mk2', -330, 54, 18, -90, 240, 90, 200, 26, 190, 34, 'sten', mat='phosphate', puits_gauche=True), mp40(), skorpion_vz61(), ppsh41(), thompson(),
         remington_870(), juxtapose('double_barrel_12ga', -345), juxtapose('sawed_off_12ga', -190, True), m79(),
-        F('hunting_bolt_308', -340, 50, bout_bois=330, dessus=False, bagues=(), butt=(24, -98)), F('lee_enfield_no4', -335, 52, bout_bois=82, magasin='dix', bagues=(0.45, 0.78), levier_z=-34, butt=(10, -122), guidon_z=55, guidon_h=28), F('smle_mk3', -335, 52, bout_bois=8, magasin='dix', bagues=(0.5,), levier_z=-34, butt=(12, -106)),
-        F('kar98k', -335, 52, bout_bois=70, mat='noyer', bagues=(0.5, 0.86)), F('gewehr_98', -335, 52, bout_bois=95, coude=False, bagues=(0.45, 0.8)), F('mosin_m44', -330, 52, bout_bois=110, coude=False, magasin='saillant', bagues=(0.4, 0.85), levier_z=36, butt=(5, -100), pistolet_=False), F('mosin_m1891', -335, 52, bout_bois=90, coude=False, magasin='saillant', bagues=(0.35, 0.65, 0.9), levier_z=36, butt=(10, -97), pistolet_=False), F('mosin_9130', -335, 52, bout_bois=90, coude=False, magasin='saillant', bagues=(0.4, 0.85), levier_z=36, butt=(10, -97), pistolet_=False),
+        F('hunting_bolt_308', -340, 50, bout_bois=330, dessus=False, bagues=(), butt=(24, -98), mire='lame', hausse_=False), F('lee_enfield_no4', -335, 52, bout_bois=82, magasin='dix', bagues=(0.45, 0.78), levier_z=-34, butt=(10, -122), guidon_z=55, guidon_h=32, hausse_=False), F('smle_mk3', -335, 52, bout_bois=8, mire='lame', magasin='dix', bagues=(0.5,), levier_z=-34, butt=(12, -106)),
+        F('kar98k', -335, 52, bout_bois=70, mat='noyer', bagues=(0.5, 0.86), mire='tunnel'), F('gewehr_98', -335, 52, bout_bois=95, coude=False, bagues=(0.45, 0.8), mire='lame'), F('mosin_m44', -330, 52, bout_bois=110, coude=False, magasin='saillant', bagues=(0.4, 0.85), levier_z=36, butt=(5, -100), pistolet_=False, mire='globe'), F('mosin_m1891', -335, 52, bout_bois=90, coude=False, magasin='saillant', bagues=(0.35, 0.65, 0.9), levier_z=36, butt=(10, -97), pistolet_=False, mire='lame'), F('mosin_9130', -335, 52, bout_bois=90, coude=False, magasin='saillant', bagues=(0.4, 0.85), levier_z=36, butt=(10, -97), pistolet_=False, mire='globe'),
         rpg7(), rpg_2(), panzerfaust(), bazooka('bazooka_m9', 32, -800), bazooka('m20_bazooka', 47, -780), m72_law(), carl_gustaf_m2(), sa7_grail(),
         pso_1(), pgo_7(), suit(), lunette('opt_hensoldt', 230, 13, 17, 18, 'phosphate', oeilleton=True), lunette('opt_chasse4x', 290, 12.7, 20, 18), lunette('opt_zf39', 270, 13.2, 20, 17, tourelles=(13, 15)),
         grenade_f1(), grenade_mk2(), grenade_m67(), grenade_m24(),
@@ -1313,4 +2015,4 @@ def tout(seules=None):
     m1.points['chargeur'] = (0, 0, 90)
     ch = next(a for a in L if a.id == 'hunting_bolt_308')
     ch.points['lunette'] = (0, 80, 40)
-    return [detailler(a.percer()) for a in L if not seules or a.id in seules]
+    return [detailler(finir(affiner(a)).percer()) for a in L if not seules or a.id in seules]

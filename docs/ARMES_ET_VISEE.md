@@ -8,12 +8,27 @@ Prototype privé. Les profils viennent de manuels et de documents publics : ils 
 
 ## Modèles (`outils/blender/`)
 
-73 modèles : 58 armes et lanceurs, 6 lunettes, 4 grenades, 5 étuis. Chacun est écrit par une recette (`arsenal.py`), habillé de détails et d'inscriptions (`details.py`), puis cuit en trois niveaux de détail dans `assets/armes/armes.wrar`.
+73 modèles : 58 armes et lanceurs, 6 lunettes, 4 grenades, 5 étuis. Chacun est écrit par une recette (`arsenal.py`), habillé de détails et d'inscriptions (`details_armes.py`), puis cuit en trois niveaux de détail dans `assets/armes/armes.wrar`.
 
 ```sh
 sh outils/blender/photos.sh photos                    # matières CC0
 ARMES_PHOTOS=photos python outils/blender/armes.py -- --sortie assets/armes/armes.wrar --blend armes.blend     # avec le module bpy
+# ou, sans les photographies (certaines ne sont plus en ligne), en reprenant les matières déjà faites :
+python outils/blender/armes.py -- --processus 4 --matieres ancien.wrar --matieres-blend ancien.blend --sortie assets/armes/armes.wrar --blend armes.blend
 ```
+
+**Budget de triangles, DÉCLARÉ** (aucun document du projet n'en fixe) : `BUDGET` dans `armes.py`, vérifié à la fabrication pour le niveau 0.
+
+| | niveau 0 (moins de 12 m) | niveau 1 (12 à 40 m) | niveau 2 |
+|---|---|---|---|
+| armes longues, mitrailleuses, lanceurs | 20 000 | 3 000 | 1 000 |
+| armes de poing, lunettes, grenades, étuis | 12 000 | 2 000 | 600 |
+
+MESURÉ sur le fichier livré : 682 046 triangles au niveau 0 pour les 73 modèles, 118 913 au niveau 1, 33 250 au niveau 2 ; 20 948 sommets au plus par pièce (limite du format : 65 535).
+
+**Sketchfab** a servi de référence visuelle (vignettes publiques) et d'ordre de grandeur, jamais de source de maillage : par exemple [AKM de kennethtzh](https://sketchfab.com/3d-models/none-8b6ce77441f8446786e0680d61d327db) (16 231 faces) et [Kar98k de dsamuta](https://sketchfab.com/3d-models/none-e88c90c8e203401fa28e8f4ef03e657f) (10 699 faces). Les pièces ajoutées d'après ces vues (`affiner`, `equiper` dans `arsenal.py`) sont DÉCLARÉES.
+
+Dans le `.blend`, chaque arme a sa collection ; ses niveaux 1 et 2 sont dans des sous-collections masquées.
 
 `diesel.py` et `graw.py` lisent les maillages de Ghost Recon pour comparaison ; ils ne servent pas aux modèles livrés, et rien de ces maillages n'est versionné.
 
@@ -25,7 +40,7 @@ ARMES_PHOTOS=photos python outils/blender/armes.py -- --sortie assets/armes/arme
 | TM 43-0001-29, FM 23-30 (1969) | M67 (2,5 po de diamètre, 3,53 po), Mk 2 (2,25 po, 4,5 po), allumeurs |
 | manuels M1911A1, M1, M1 Carbine, BAR, M60, M79, M72, notice Remington 870 | armes américaines |
 
-**Écart mesuré** entre silhouette et document (surface hors profil, %) : Type 56 5,2 · AKM 5,4 · vz. 58 4,2 · SKS 6,0 · Mosin M44 6,9 · AK-74 7,3 · AKMS 7,6 · Mosin 91/30 8,7 · SVD 9,2 · DP-28 9,3 · RPD 12,6 · Makarov 14,0 · PKM 16,1. Le TT-33 (36 %) n'est pas une mesure exploitable.
+**Écart mesuré** (avant la reprise des détails, non remesuré depuis) entre silhouette et document (surface hors profil, %) : Type 56 5,2 · AKM 5,4 · vz. 58 4,2 · SKS 6,0 · Mosin M44 6,9 · AK-74 7,3 · AKMS 7,6 · Mosin 91/30 8,7 · SVD 9,2 · DP-28 9,3 · RPD 12,6 · Makarov 14,0 · PKM 16,1. Le TT-33 (36 %) n'est pas une mesure exploitable.
 
 **DÉCLARÉ, sans dessin officiel retrouvé** : F-1, PGO-7, SUIT, Hensoldt, ZF39, lunette de chasse, SS77, Webley, M20 et M9 (bazooka), Carl Gustaf, RPG-2, M16A2, fusils à canons juxtaposés, fusil de chasse, Thompson, SA-7. Pour la Sten, un croquis seulement.
 

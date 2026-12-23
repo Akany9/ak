@@ -1,5 +1,5 @@
 # Fabrique les armes dans Blender et les range pour le moteur (assets/armes/armes.wrar), avec matières PBR, occlusion, usure des arêtes et trois niveaux de détail.
-#   blender -b -P outils/blender/armes.py -- [--sortie assets/armes/armes.wrar] [--blend armes.blend] [--planche dossier] [--graw <racine data de Ghost Recon> --sortie-graw assets/armes/armes_graw.wrar] [--seules id,id] [--processus 4]
+#   blender -b -P outils/blender/armes.py -- [--sortie assets/armes/armes.wrar] [--blend armes.blend] [--planche dossier] [--graw <racine data de Ghost Recon> --sortie-graw assets/armes/armes_graw.wrar] [--seules id,id] [--processus 4] [--matieres ancien.wrar] [--matieres-blend ancien.blend]
 # Matières photographiées (CC0) : outils/blender/photos.sh <dossier>, puis variable ARMES_PHOTOS=<dossier> ; sans elles, matières calculées. En tête de fichier, par couche : métal + 2 × genre (formes.GENRE).
 # Outil hors ligne : le jeu ne lit que le fichier produit.
 import os
@@ -17,13 +17,50 @@ import arsenal  # noqa: E402
 import formes  # noqa: E402
 import matieres  # noqa: E402
 
-NIVEAUX = (1.0, 0.2, 0.045)
+NIVEAUX = (1.0, 0.2, 0.05)
+# Budget de triangles par modèle et par niveau, DÉCLARÉ (aucun document du projet n'en donne) : armes longues et lanceurs, puis armes de poing, optiques, grenades et douilles.
+BUDGET = ((20000, 3000, 1000), (12000, 2000, 600))
+POING = ('makarov', 'tt33', 'browning_hp', 'star_bm', 'm1911a1', 'p38', 'beretta_m9', 'webley_mk6')
 POINTS = ('bouche', 'ejection', 'chargeur', 'levier', 'lunette', 'anneau_av', 'anneau_ar', 'tuyere')
 
 
 def option(nom, defaut=None):
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     return a[a.index(nom) + 1] if nom in a else defaut
+
+
+def budget(ident):
+    return BUDGET[ident in POING or ident[:4] in ('opt_', 'gren', 'doui')]
+
+
+def triangles(me):
+    return sum(len(p.vertices) - 2 for p in me.polygons)
+
+
+def plafonner(a, obs, fins):
+    """Ramène le niveau 0 sous le budget en contractant d'abord les petites arêtes du corps ; les détails et inscriptions restent intacts."""
+    trop = sum(triangles(o.data) for o in obs + fins if o) - budget(a.id)[0]
+    if trop > 0:
+        o = obs[0]
+        t = triangles(o.data)
+        o.data = formes.alleger(o, (t - trop - 60) / t, 1.0)
+    total = sum(triangles(o.data) for o in obs + fins if o)
+    assert total <= budget(a.id)[0], (a.id, total)
+
+
+def parts(a, obs):
+    """Fraction gardée à chaque niveau : NIVEAUX, plafonnée par le budget."""
+    t = sum(triangles(o.data) for o in obs if o)
+    return [1.0] + [min(f, b / t) for f, b in zip(NIVEAUX[1:], budget(a.id)[1:])]
+
+
+def matieres_du_wrar(chemin):
+    """Reprend telles quelles les textures compressées d'un armes.wrar déjà fait (les photographies d'origine ne sont plus toutes en ligne)."""
+    with open(chemin, 'rb') as f:
+        magie, version, taille, n, a, b, _ = struct.unpack('<4s6I', f.read(28))
+        assert magie == b'WRAR' and version == 1 and n == len(formes.MATIERES) and taille == matieres.N
+        genres = f.read(4 * n)
+        return genres, (f.read(a), f.read(b), f.read(b // 2))
 
 
 def octaedre(n):
@@ -61,10 +98,10 @@ def bloc_arme(ident, points, course, verrou, parties):
     return b
 
 
-def ecrire(chemin, taille, couches, tex, armes):
+def ecrire(chemin, taille, couches, tex, armes, genres=None):
     os.makedirs(os.path.dirname(chemin) or '.', exist_ok=True)
     with open(chemin, 'wb') as f:
-        f.write(struct.pack('<4s6I', b'WRAR', 1, taille, len(couches), len(tex[0]), len(tex[1]), len(armes)) + struct.pack('<%df' % len(couches), *[c[3] + 2 * (c[4] if len(c) > 4 else 5) for c in couches]))
+        f.write(struct.pack('<4s6I', b'WRAR', 1, taille, len(formes.MATIERES), len(tex[0]), len(tex[1]), len(armes)) + (genres or struct.pack('<%df' % len(couches), *[c[3] + 2 * (c[4] if len(c) > 4 else 5) for c in couches])))
         for t in tex:
             f.write(t)
         for a in armes:
@@ -148,6 +185,50 @@ def uv_boite(me):
             uv.data[i].uv = (c.y / tuile, c.z / tuile) if ax == 0 else (c.x / tuile, c.z / tuile) if ax == 1 else (c.y / tuile, c.x / tuile)
 
 
+def ranger(a, obs, fins, x):
+    """Dans le .blend : une collection par arme, avec ses niveaux 1 et 2 dans des sous-collections masquées."""
+    sc = bpy.context.scene
+    c = bpy.data.collections.new(a.id)
+    sc.collection.children.link(c)
+    P = parts(a, obs)
+    for o in obs + fins:
+        if o:
+            for k in list(o.users_collection):
+                k.objects.unlink(o)
+            c.objects.link(o)
+    c['triangles'] = sum(triangles(o.data) for o in obs + fins if o)
+    for n in (1, 2):
+        s = bpy.data.collections.new('%s_LOD%d' % (a.id, n))
+        c.children.link(s)
+        for p, o in zip(formes.PARTIES, obs):
+            if o:
+                q = bpy.data.objects.new('%s_%s_LOD%d' % (a.id, p, n), formes.alleger(o, max(P[n], min(1.0, 24 / max(1, len(o.data.polygons))))))
+                uv_boite(q.data)
+                q.data.name = q.name
+                q.location = (x, 0, 0)
+                s.objects.link(q)
+        s.hide_render = s.hide_viewport = True
+    for n, p in a.points.items():
+        if n in POINTS and tuple(p) != (0, 0, 0):
+            c['point_' + n] = [float(v) for v in formes.B(*p)]
+
+
+def eclairer(sc):
+    """Deux soleils et un ciel clair, pour juger les modèles sans rien régler."""
+    w = bpy.data.worlds.new('Ciel')
+    sc.world = w
+    if w.node_tree is None:
+        w.use_nodes = True
+    g = next(x for x in w.node_tree.nodes if x.type == 'BACKGROUND')
+    g.inputs[0].default_value, g.inputs[1].default_value = (0.75, 0.8, 0.9, 1), 0.9
+    for nom, r, e in (('Soleil', (0.8, 0.2, 0.9), 4), ('Contre-jour', (1.2, 0.3, -2), 1.5)):
+        l = bpy.data.lights.new(nom, 'SUN')
+        l.energy = e
+        o = bpy.data.objects.new(nom, l)
+        o.rotation_euler, o.location = r, (0, -800, 1200)
+        sc.collection.objects.link(o)
+
+
 def paralleles(armes, n):
     """Répartit occlusion, simplification et emballage sur n processus Blender ; rend les blocs dans l'ordre."""
     d = tempfile.mkdtemp()
@@ -169,8 +250,14 @@ def paralleles(armes, n):
 def principal():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     seules, blocs, n = option('--seules'), option('--blocs'), int(option('--processus', '1'))
-    couches = [None] * len(formes.MATIERES) if blocs else matieres.toutes()
-    mats = [bpy.data.materials.new(x) for x in formes.MATIERES] if blocs else materiaux(couches, None)
+    reprise, modele = option('--matieres'), option('--matieres-blend')
+    couches = [None] * len(formes.MATIERES) if blocs or reprise else matieres.toutes()
+    if modele and not blocs:                                         # matières d'un .blend précédent, images comprises
+        with bpy.data.libraries.load(os.path.abspath(modele)) as (la, ici):
+            ici.materials = list(formes.MATIERES)
+        mats = list(ici.materials)
+    else:
+        mats = [bpy.data.materials.new(x) for x in formes.MATIERES] if blocs or reprise else materiaux(couches, None)
     armes = arsenal.tout(seules and seules.split(','))
     if n > 1:
         faits = paralleles(armes, n)
@@ -178,7 +265,10 @@ def principal():
     for a in armes:
         obs = [a.objet(p, mats) for p in formes.PARTIES]
         fins = [a.objet(p, mats, True) for p in formes.PARTIES]
+        plafonner(a, obs, fins)
         if n > 1:
+            if option('--blend'):
+                ranger(a, obs, fins, x)
             for o in obs + fins:
                 if o:
                     uv_boite(o.data)
@@ -188,13 +278,13 @@ def principal():
             x += 250.0
             continue
         occ = formes.occulteur([o.data for o in obs if o])
-        parties = []
+        parties, P_ = [], parts(a, obs)
         for o, fin in zip(obs, fins):
             if o is None:
                 parties.append(None)
                 continue
             N = []
-            for f in NIVEAUX:
+            for f in P_:
                 me = o.data if f == 1.0 else formes.alleger(o, max(f, min(1.0, 24 / max(1, len(o.data.polygons)))))
                 S, I = formes.extraire(me, occ)
                 if f == 1.0 and fin:                                # les détails ne servent que de près
@@ -224,9 +314,13 @@ def principal():
     else:
         print(len(armes), 'modèles,', total, 'triangles au niveau 0')
     if option('--sortie'):
-        ecrire(option('--sortie'), matieres.N, couches, matieres.comprimer(couches), sortie)
+        genres, tex = matieres_du_wrar(reprise) if reprise else (None, matieres.comprimer(couches))
+        ecrire(option('--sortie'), matieres.N, couches, tex, sortie, genres)
     if option('--blend'):
-        bpy.context.scene.unit_settings.scale_length = 0.001
+        sc = bpy.context.scene
+        sc.unit_settings.system, sc.unit_settings.length_unit, sc.unit_settings.scale_length = 'METRIC', 'MILLIMETERS', 0.001
+        eclairer(sc)
+        bpy.ops.outliner.orphans_purge(do_recursive=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(option('--blend')), compress=True)
     if option('--graw'):
         import graw

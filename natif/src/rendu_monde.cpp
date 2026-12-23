@@ -82,7 +82,7 @@ void RenduMonde::shutdown() {
   for (auto h : {uMonde_, uSoleil_, uCouleurSoleil_, uCiel_, uSol_, uBrouillard_, uOeil_, uParams_, uMode_, uContour_, uThermique_, sChaleur_, sInc_, sCouches_[0], sCouches_[1], sCouches_[2], sCouches_[3], sGBuffer_, sBruit_}) bgfx::destroy(h);
   for (auto t : tCouches_) bgfx::destroy(t);
   bgfx::destroy(tBruit_); bgfx::destroy(vbBoite_); bgfx::destroy(vbBoule_); bgfx::destroy(vbAnneau_);
-  for (auto p : {pTerrain_, pInstance_, pCouleur_, pThermique_, pCopie_, pVisee_}) bgfx::destroy(p); bgfx::destroy(uVisee_); bgfx::destroy(uLueur_, uPhares_); bgfx::destroy(uPhares_);
+  for (auto p : {pTerrain_, pInstance_, pCouleur_, pThermique_, pCopie_, pVisee_}) bgfx::destroy(p); bgfx::destroy(uVisee_); bgfx::destroy(uLueur_); bgfx::destroy(uPhares_);
   if (bgfx::isValid(tChaleur_)) { bgfx::destroy(tChaleur_); bgfx::destroy(tInc_); }
   if (bgfx::isValid(fb_)) bgfx::destroy(fb_);
 }

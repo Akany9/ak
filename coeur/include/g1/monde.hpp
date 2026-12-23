@@ -10,6 +10,7 @@
 #include "script.hpp"
 #include "physique.hpp"
 #include <memory>
+#include "vehicules.hpp"
 #include <wr/inventory_rig.hpp>
 
 namespace g1 {
@@ -18,14 +19,14 @@ class Divisions;    // divisions.hpp : itinéraires, marche, ravitaillement par 
 class Strategie;    // strategie.hpp : secteurs, radar, frappes, coalitions
 
 struct Donnees {   // phase de chargement (donnees.cpp, seul fichier qui analyse du JSON)
-  std::vector<Materiau> materiaux; std::vector<Arme> armes; std::vector<FactionCfg> factions; ScenarioCfg scenario; Reglages reglages;
+  std::vector<Materiau> materiaux; std::vector<Arme> armes; std::vector<VehiculeCfg> vehicules; std::vector<FactionCfg> factions; ScenarioCfg scenario; Reglages reglages;
   std::vector<std::string> avertissements;
   int arme(const std::string& id) const;
   int faction(const std::string& id) const;
 };
-bool chargerDonnees(Donnees& d, const char* materiaux, const char* armes, const char* scenario, const char* reglages, std::string& erreur);
+bool chargerDonnees(Donnees& d, const char* materiaux, const char* armes, const char* scenario, const char* reglages, std::string& erreur, const char* vehicules = nullptr);   // vehicules : facultatif ; sans lui, la partie n'en a pas
 
-struct Touche { double t = 0; double x = 0, y = 0, z = 0; int unite = -1, structure = -1, convoi = -1; int partie = 0; bool terrain = false; int boite = -1, civil = -1; };   // partie : 1 tête, 2 torse, 3 bras, 4 jambes   // résultat d'un lancer de rayon
+struct Touche { double t = 0; double x = 0, y = 0, z = 0; int unite = -1, structure = -1, convoi = -1; int partie = 0; bool terrain = false; int boite = -1, civil = -1, vehicule = -1; };   // partie : 1 tête, 2 torse, 3 bras, 4 jambes   // résultat d'un lancer de rayon
 
 class Monde {
  public:
@@ -36,7 +37,7 @@ class Monde {
   void avancer(double dtReel);   // accumulateur : appelle tick() à 20 Hz, borne la spirale de la mort à 8 ticks
   void tick();
   // --- entrées du joueur (TPS)
-  struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false, grenade = false, franchir = false, cac = false, couche = false; } entree; bool cacTenu = false;
+  struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false, grenade = false, franchir = false, cac = false, couche = false, frein = false, klaxon = false; } entree; bool cacTenu = false;
   bool decreter(int faction, int decret, bool actif);         // refusé au Voyageur (§ 7 module 4.7)
   bool terraformer(int outil, double x, double z, float rayon, float force, bool dev);
   bool ordonner(int escouade, int type, bool discret, bool avecPoint, double x, double z);   // ordre du joueur ; refus : événement « refus »
@@ -68,6 +69,8 @@ class Monde {
   std::string journal;   // événements JSON en attente
   std::unique_ptr<IPhysicsWorld> physique; void synchroniserPhysique(bool terrain); Boite boiteDe(const Structure& s) const;
   std::unique_ptr<IaEscouade> ia;               // nul : tickIA ("ia": "simple")
+  std::unique_ptr<Parc> parc; mutable int sansVehicule = -1;   // sansVehicule : que lancer() ignore (le tireur est dedans)
+  struct { int cible = -1; float t = 0; } autodirecteur;   // SA-7 du joueur : aéronef accroché, depuis t s
   std::unique_ptr<Strategie> strat; std::unique_ptr<Divisions> divisions; int prochainConvoi = 1;
   std::unique_ptr<Script> script; std::vector<std::pair<std::string, std::string>> aDiffuser; bool diffusion = false;
   std::string narratif = "arrivee"; int meteo = 0; float meteoIntensite = 0; int nbDetaillees = 0, nbMacro = 0;

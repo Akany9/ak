@@ -8,6 +8,7 @@
 #include <cmath>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
+#include "g1/vehicules.hpp"
 #include "g1/divisions.hpp"
 #include "g1/strategie.hpp"
 #include <wr/anim_scheduler.hpp>
@@ -63,7 +64,7 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
   { float d; int bt; if (physique && physique->raycast(float(ox), float(oy), float(oz), float(dx), float(dy), float(dz), float(best), d, bt)) {
       best = d; touche = true; res = Touche{}; if (bt >= 0) { res.structure = structureDe(bt); res.boite = bt; } else res.terrain = true; } }
   for (size_t i = 0; i < unites.size(); ++i) {   // capsule verticale ≈ cylindre (rayon 0,35 m)
-    const Unite& u = unites[i]; if (int(i) == ignorer || !vivant(u)) continue;
+    const Unite& u = unites[i]; if (int(i) == ignorer || !vivant(u) || (u.vehicule >= 0 && parc->cfg(parc->V[size_t(u.vehicule)]).genre != Genre::DeuxRoues && parc->cfg(parc->V[size_t(u.vehicule)]).genre != Genre::Affut)) continue;
     if (u.couche && u.pose > 0.5f) {   // à plat ventre : trois rondelles basses, de la tête aux pieds
       for (int q = 0; q < 3; ++q) { const double ux = u.x - dsin(u.lacet) * (0.6 * q - 0.3) - ox, uz = u.z - dcos(u.lacet) * (0.6 * q - 0.3) - oz, a = dx * dx + dz * dz; if (a < 1e-12) break; const double b = -2 * (ux * dx + uz * dz), c = ux * ux + uz * uz - 0.3 * 0.3, disc = b * b - 4 * a * c; if (disc < 0) continue;
         const double t = (-b - std::sqrt(disc)) / (2 * a), y = oy + dy * t - u.y; if (t < 0 || t >= best || y < 0 || y > 0.45) continue; best = t; touche = true; res = Touche{}; res.unite = int(i); res.partie = q == 0 ? (y > 0.2 ? 1 : 3) : q == 1 ? 2 : 4; }
@@ -83,6 +84,7 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
     const Convoi& v = convois[i]; if (v.etat == 2) continue; Structure s; s.c.x = v.x; s.c.z = v.z; s.c.l = 2.5f; s.c.p = 7.f; s.c.h = 2.f; s.c.lacet = v.lacet; s.y = solRoute(v.x, v.z) + 1;
     double t, sortie; if (rayonOBB(s, ox, oy, oz, dx, dy, dz, t, sortie) && t < best) { best = t; touche = true; res = Touche{}; res.convoi = int(i); }
   }
+  if (parc) for (const Vehicule& v : parc->V) { double t; if (v.id != sansVehicule && parc->rayon(v, {ox, oy, oz}, {dx, dy, dz}, best, t) && t < best) { best = t; touche = true; res = Touche{}; res.vehicule = v.id; } }
   if (!touche) return false;
   res.t = best; res.x = ox + dx * best; res.y = oy + dy * best; res.z = oz + dz * best; return true;
 }
@@ -122,8 +124,9 @@ void Monde::rouvrirPont(int si) {   // assez solide pour rouler dessus : graphe 
 
 void Monde::explosion(double x, double y, double z, const Arme& a, int faction, int tireur) {
   emettre("{\"type\":\"explosion\",\"x\":" + std::to_string(x - origineX) + ",\"y\":" + std::to_string(y) + ",\"z\":" + std::to_string(z - origineZ) + ",\"r\":" + std::to_string(a.rayonExplosion) + "}");
+  if (parc) parc->souffle({x, y, z}, a, faction, tireur);
   for (auto& u : unites) {
-    if (!vivant(u)) continue; double d = std::sqrt((u.x - x) * (u.x - x) + (u.y + 1 - y) * (u.y + 1 - y) + (u.z - z) * (u.z - z));
+    if (!vivant(u) || (u.vehicule >= 0 && parc->blinde(parc->V[size_t(u.vehicule)]))) continue; double d = std::sqrt((u.x - x) * (u.x - x) + (u.y + 1 - y) * (u.y + 1 - y) + (u.z - z) * (u.z - z));
     if (d > a.rayonExplosion * 2) continue;
     const float avant = u.pv; u.suppression = std::min(1.f, u.suppression + 0.8f); if (ia) ia->souffle(u);
     if (d < a.rayonExplosion && a.delai > 0 && physique) {   // éclats : un mur arrête tout
@@ -144,7 +147,7 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
   }
   for (auto& v : convois) {
     if (v.etat == 2) continue; double d = dhypot(v.x - x, v.z - z);
-    if (d < a.rayonExplosion * 1.5) { v.pv -= a.impulsion * 0.05f * float(1 - d / (a.rayonExplosion * 1.5)); if (v.pv <= 0 && v.etat != 2) { v.etat = 2; if (divisions) divisions->convoiPerdu(v); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(v.faction) + ",\"par\":" + std::to_string(faction) + "}"); ralentir("convoi détruit"); } }
+    if (d < a.rayonExplosion * 1.5) { v.pv -= a.impulsion * 0.05f * float(1 - d / (a.rayonExplosion * 1.5)); if (v.pv <= 0 && v.etat != 2) { v.etat = 2; if (parc) parc->epaveConvoi(v); if (divisions) divisions->convoiPerdu(v); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(v.faction) + ",\"par\":" + std::to_string(faction) + "}"); ralentir("convoi détruit"); } }
   }
 }
 
@@ -160,7 +163,7 @@ void Monde::tirer(Unite& u, float lacet, float tangage) {
   const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
   if (u.recharge > 0 || u.cadence > 0 || mainsPrises(u)) return;
   if (u.enraye) return;
-  if (a.antiaerien) { if (u.humain && ticks % 40 == 0) emettre("{\"type\":\"inventaire\",\"nature\":\"refus\",\"raison\":\"aucune cible aérienne : l'autodirecteur n'accroche rien\"}"); return; }
+  int accroche = -1; if (a.antiaerien) { accroche = u.humain ? (autodirecteur.t >= 0.8f ? autodirecteur.cible : -1) : parc ? parc->accrocher({u.x, u.y + hauteurCanon(u), u.z}, {dsin(lacet) * dcos(tangage), dsin(tangage), dcos(lacet) * dcos(tangage)}, a.portee, 0.95) : -1; if (accroche < 0) { if (u.humain && ticks % 40 == 0) emettre("{\"type\":\"inventaire\",\"nature\":\"refus\",\"raison\":\"aucune cible aérienne : l'autodirecteur n'accroche rien\"}"); return; } }
   if (u.munitions <= 0) { if (u.reserve > 0) u.recharge = rechargeDe(u); return; }
   u.cadence = 60.f / a.cadenceRpm; u.munitions--; u.usure = std::min(1.f, u.usure + a.usureParTir);
   if (rng.unif() < a.enrayementBase + u.usure * u.usure * 0.05f) {   // dégradation mécanique : enrayement
@@ -173,7 +176,7 @@ void Monde::tirer(Unite& u, float lacet, float tangage) {
   const auto partir = [&](const Projectile& p) { for (auto& q : projectiles) if (!q.actif) { q = p; return; } if (projectiles.size() < 1024) projectiles.push_back(p); };
   Projectile p{}; p.x = u.x + dsin(u.lacet) * 0.3; p.y = u.y + hauteurCanon(u); p.z = u.z + dcos(u.lacet) * 0.3;
   double c = dcos(tangage); p.vx = a.v0 * dsin(lacet) * c; p.vy = a.v0 * dsin(tangage); p.vz = a.v0 * dcos(lacet) * c;
-  p.penetration = a.penetrationMm; p.degats = a.degats * (1 + 0.05f * u.amel.damage_lvl); p.vie = 4; p.tireur = u.id; p.faction = u.faction; p.arme = u.arme; p.actif = true; if (ia) ia->tir(u);
+  p.penetration = a.penetrationMm; p.degats = a.degats * (1 + 0.05f * u.amel.damage_lvl); p.vie = 4; p.tireur = u.id; p.faction = u.faction; p.arme = u.arme; p.actif = true; p.cible = accroche; if (accroche >= 0) p.vie = 14; if (ia) ia->tir(u); if (parc) parc->coupDeFeu(u.x, u.z, 120);
   partir(p);
   for (int k = 1; k < a.plombs; ++k) { const double l2 = lacet + rng.gauss() * a.dispersionMoa * MOA, t2 = tangage + rng.gauss() * a.dispersionMoa * MOA; const double c2 = dcos(t2); p.vx = a.v0 * dsin(l2) * c2; p.vy = a.v0 * dsin(t2); p.vz = a.v0 * dcos(l2) * c2; partir(p); }   // chevrotine
 }
@@ -224,11 +227,14 @@ void Monde::tickProjectiles(double dt) {
     for (auto& p : projectiles) {
       if (!p.actif) continue; const Arme& a = D.armes[size_t(p.arme) % D.armes.size()];
       if (a.delai > 0) { tickGrenade(p, h); continue; }
+      if (p.cible >= 0 && size_t(p.cible) < parc->V.size()) {   // missile : il tourne vers le point futur, 0,2 rad/s au plus (environ 9 g), et vole à vitesse constante
+        const Vehicule& c = parc->V[size_t(p.cible)]; const double v0 = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz); V3 e = c.p - V3{p.x, p.y, p.z}; const double l = std::sqrt(pt(e, e)); if (l < 3.5 || (l < 12 && pt(e, {p.vx, p.vy, p.vz}) < 0)) { explosion(p.x, p.y, p.z, a, p.faction, p.tireur); if (l < 6) { Touche T; T.x = c.p.x; T.y = c.p.y; T.z = c.p.z; T.vehicule = p.cible; parc->impact(p.cible, p, T); } p.actif = false; continue; }
+        e += c.v * (l / v0); const double le = std::sqrt(pt(e, e)), cosa = std::clamp((e.x * p.vx + e.y * p.vy + e.z * p.vz) / (le * v0), -1.0, 1.0); if (cosa > 0.3) { const V3 d{p.vx / v0, p.vy / v0, p.vz / v0}; V3 n = e * (1 / le) - d; const double ln = std::sqrt(pt(n, n)), q = std::min(ln, 0.2 * h); if (ln > 1e-9) n = d + n * (q / ln); const double lf = std::sqrt(pt(n, n)); p.vx = n.x / lf * v0; p.vy = n.y / lf * v0; p.vz = n.z / lf * v0; } else p.cible = -1; p.vy += g * h; p.vx += p.vx * a.traineeK * v0 * h; p.vy += p.vy * a.traineeK * v0 * h; p.vz += p.vz * a.traineeK * v0 * h; }
       double v = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz), k = a.traineeK * v;
       p.vx -= p.vx * k * h; p.vz -= p.vz * k * h; p.vy -= (g + p.vy * k) * h;
       double dx = p.vx * h, dy = p.vy * h, dz = p.vz * h, L = std::sqrt(dx * dx + dy * dy + dz * dz);
       p.vie -= float(h); if (p.vie <= 0 || std::fabs(p.x) > taille || std::fabs(p.z) > taille) { p.actif = false; continue; }
-      Touche T; int ignorer = p.tireur;
+      Touche T; int ignorer = p.tireur; sansVehicule = p.vehicule >= 0 ? p.vehicule : p.tireur >= 0 && size_t(p.tireur) < unites.size() ? unites[size_t(p.tireur)].vehicule : -1; struct Rendre { int& s; ~Rendre() { s = -1; } } rendre{sansVehicule};
       if (!lancer(p.x, p.y, p.z, dx, dy, dz, L, ignorer, T)) {
         if (ia) for (auto& u : unites) {   // au plus près de l'homme pendant ce sous-pas : une seule alerte par balle
           if (!vivant(u) || u.faction == p.faction || std::fabs(u.x - p.x) > L + 3 || std::fabs(u.z - p.z) > L + 3) continue; double rx = u.x - p.x, ry = u.y + 1 - p.y, rz = u.z - p.z, t1 = (rx * dx + ry * dy + rz * dz) / (L * L); if (t1 <= 0 || t1 > 1) continue;
@@ -237,8 +243,9 @@ void Monde::tickProjectiles(double dt) {
           if (vivant(u) && u.faction != p.faction && std::fabs(u.x - p.x) < 2 && std::fabs(u.z - p.z) < 2 && std::fabs(u.y + 1 - p.y) < 2) u.suppression = std::min(1.f, u.suppression + 0.15f);
         p.x += dx; p.y += dy; p.z += dz; continue;
       }
-      double ratio = std::min(1.0, v / a.v0);
-      if (a.feu > 0) { poserNappe(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }
+      double ratio = std::min(1.0, v / a.v0); sansVehicule = -1;
+      if (a.feu > 0) { if (T.vehicule >= 0) { Vehicule& c = parc->V[size_t(T.vehicule)]; c.caisse -= 0.1f; if (!parc->blinde(c)) parc->enflammer(c); } poserNappe(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }
+      if (T.vehicule >= 0) { parc->impact(T.vehicule, p, T); if (a.explosif) explosion(T.x - dx / L * 0.2, T.y - dy / L * 0.2, T.z - dz / L * 0.2, a, p.faction, p.tireur); p.actif = false; continue; }
       if (a.explosif) { explosion(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }
       if (T.unite >= 0) {
         Unite& u = unites[T.unite]; float mult[5] = {1, 3.f, 1.f, 0.55f, 0.6f}; float dmg = p.degats * float(ratio * ratio) * mult[T.partie];
@@ -254,7 +261,7 @@ void Monde::tickProjectiles(double dt) {
         p.actif = false; continue;
       }
       if (T.civil >= 0) { blesserCivil(T.civil, p.degats * float(ratio), p.tireur, p.faction); if (p.tireur == joueur && statut != Statut::Commandant) suspicion = 1; p.actif = false; continue; }
-      if (T.convoi >= 0) { Convoi& c = convois[T.convoi]; c.pv -= p.degats * 0.2f; if (c.pv <= 0 && c.etat != 2) { c.etat = 2; if (divisions) divisions->convoiPerdu(c); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(c.faction) + ",\"par\":" + std::to_string(p.faction) + "}"); ralentir("convoi détruit"); } p.actif = false; continue; }
+      if (T.convoi >= 0) { Convoi& c = convois[T.convoi]; c.pv -= p.degats * 0.2f; if (c.pv <= 0 && c.etat != 2) { c.etat = 2; if (parc) parc->epaveConvoi(c); if (divisions) divisions->convoiPerdu(c); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(c.faction) + ",\"par\":" + std::to_string(p.faction) + "}"); ralentir("convoi détruit"); } p.actif = false; continue; }
       if (T.structure >= 0) {   // pénétration : épaisseur × résistance du matériau contre le pouvoir perforant restant
         Structure& s = structures[T.structure]; const Materiau& m = D.materiaux[size_t(s.c.materiau) % D.materiaux.size()];
         float perf = p.penetration * float(ratio); degatsStructure(T.structure, p.degats * 0.02f, p.faction, T.x, T.z);
@@ -303,6 +310,7 @@ void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
       nx = s.c.x + lx * c + lz * sn; nz = s.c.z - lx * sn + lz * c;
     }
   }
+  if (m.parc) m.parc->repousser(nx, nz, u.y, RAYON_CORPS);
   double lim = m.taille * 0.5 - 2; u.x = std::clamp(nx, -lim, lim); u.z = std::clamp(nz, -lim, lim); u.y = surPont ? sol : m.hauteur(u.x, u.z);
 }
 
@@ -364,6 +372,7 @@ void Monde::tickJoueur(Unite& u, double dt) {
   if (e.accroupi && !u.couche) vit *= 0.6f; vit *= (1 - 0.6f * u.jambe) * allure();   // boiterie, poids, faim, geste en cours
   double s = dsin(e.lacetCam), c = dcos(e.lacetCam);
   double mx = s * e.avant - c * e.cote, mz = c * e.avant + s * e.cote, L = dhypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
+  if (e.visee && parc && D.armes[size_t(u.arme) % D.armes.size()].antiaerien) { const int k = parc->accrocher({e.camX, e.camY, e.camZ}, {dsin(e.lacetCam) * dcos(e.tangageCam), dsin(e.tangageCam), dcos(e.lacetCam) * dcos(e.tangageCam)}, D.armes[size_t(u.arme) % D.armes.size()].portee, 0.99); if (k >= 0 && k == autodirecteur.cible) { const bool avant = autodirecteur.t >= 0.8f; autodirecteur.t += float(dt); if (!avant && autodirecteur.t >= 0.8f) emettre("{\"type\":\"vehicule\",\"nature\":\"accroche\",\"nom\":\"" + parc->nom(parc->V[size_t(k)]) + "\"}"); } else autodirecteur = {k, 0}; } else autodirecteur = {};
   if (e.franchir) franchir(u, L > 0.1 ? mx : s, L > 0.1 ? mz : c);
   deplacer(*this, u, float(mx * vit), float(mz * vit), dt); u.couvert = e.accroupi || u.couche;
   if (e.visee || e.tir) u.lacet = e.lacetCam;
@@ -554,10 +563,12 @@ void Monde::tickCombat(double dt) {
     else if (u.cac.geste && !u.cac.victime) { const auto& T = wr::melee::timing(wr::melee::Move(u.cac.geste)); if (u.cac.t >= T.seconds(T.cancel)) u.cac = {}; }
     if (u.cac.geste) { avancerCac(u, dt); if (u.humain) { u.cible = -1; } else u.etat = EtatUnite::Engagement; continue; }
     u.radio = std::max(0.f, u.radio - float(dt)); if (u.saut.t > 0) { avancerSaut(u, dt); if (mainsPrises(u) && !u.humain) continue; }
+    if (u.vehicule >= 0) { if (u.humain) tickSac(dt); parc->aBord(u, dt); continue; }
+    if (u.renverse > 0) { u.renverse -= float(dt); u.recharge = 0; deplacer(*this, u, 0, 0, dt * 0.5); continue; }   // au sol après un choc
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent
-  tickProjectiles(dt); tickNappes(dt);
+  tickProjectiles(dt); tickNappes(dt); if (parc) parc->tick(dt);
 }
 
 }  // namespace g1

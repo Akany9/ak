@@ -21,7 +21,7 @@ Monde::Monde(const Donnees& d) : D(d), rng(d.scenario.graine) {
   for (auto& r : s.relations) { relations[r.a * N + r.b] = relations[r.b * N + r.a] = r.valeur; guerre[r.a * N + r.b] = guerre[r.b * N + r.a] = r.guerre; }
   genererTerritoire(); genererVille(); amenager(); calculerSplat(*this); construireGraphe(); services();
   { std::string av; physique = creerPhysique(D.reglages.physique, av); if (!av.empty()) emettre("{\"type\":\"avertissement\",\"texte\":\"" + av + "\"}"); }
-  synchroniserPhysique(true);
+  parc = std::make_unique<Parc>(*this); synchroniserPhysique(true);
   for (int k = 0; k < n * n; ++k) {   // population adulte par strate, selon la densité du territoire possédé
     const Cellule& c = cellules[k]; if (c.proprio < 0) continue; Faction& f = factions[c.proprio]; float pop = c.densite * float(cell * cell) * 0.05f;
     const float classe[3] = {0.62f, 0.3f, 0.08f}; float ori[4] = {0.3f, 0.25f, 0.3f, 0.15f};
@@ -44,7 +44,7 @@ Monde::Monde(const Donnees& d) : D(d), rng(d.scenario.graine) {
   equiper(); strat = std::make_unique<Strategie>(*this); divisions = std::make_unique<Divisions>(*this);
   if (D.reglages.ia == "wr") { std::string av; ia = std::make_unique<IaEscouade>(*this, D.reglages.combat, av); if (!av.empty()) emettre("{\"type\":\"avertissement\",\"texte\":\"" + av + "\"}"); }
   origineX = std::round(s.joueurX / TUILE) * TUILE; origineZ = std::round(s.joueurZ / TUILE) * TUILE;
-  tickStreaming(); tickBrouillard();
+  tickStreaming(); tickBrouillard(); parc->peupler();
   emettre("{\"type\":\"debut\",\"scenario\":\"" + s.id + "\",\"acte\":1}");
 }
 

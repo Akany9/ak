@@ -14,7 +14,7 @@ extern "C" {
 #define G1_API __attribute__((visibility("default")))
 #endif
 
-#define G1_STRIDE_UNITE 44      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
+#define G1_STRIDE_UNITE 48      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
                                    stress(0..1) alerte(0 calme, 1 doute ou recherche, 2 combat) adosse(1 : debout, dos à un mur) mur(cap qui tourne le dos au mur)
                                    saut(0 : aucun, sinon avancement jusqu'à 1) saut_cap saut_avant(m du départ à l'obstacle) saut_course(1 : lancé) radio(1 : combiné en main) ; 29 arme de poing en main ; 30 geste : 1 se panse, 2 mange, 3 change d'arme, 4 fouille un mort ; corps à corps : 31 geste (wr::melee::Move, + 8 pour la victime ; un mort garde le sien)
                                    32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée ; 38 usure de l'arme en main (0 à 1) ; 39 arme portée au dos ou à l'étui (−1 : aucune) ; 40 couché (0 à 1, transition comprise) ; 41 véhicule (−1 : à pied) 42 place dans ce véhicule 43 geste d'atelier en cours (1) */
@@ -42,7 +42,7 @@ G1_API const char* g1_narratif(void);          /* état courant de la machine à
 G1_API void g1_step(float dtReel);             /* accumulateur → ticks fixes de 1/20 s */
 G1_API void g1_tick(void);                     /* un tick exactement (tests, serveur sans rendu) */
 /* entrée TPS : axes (−1..1) relatifs à la caméra, angles de la caméra (rad), position de la caméra (repère local),
-   boutons : bit0 sprint, bit1 accroupi, bit2 tir, bit3 visée, bit4 recharger, bit5 lancer une grenade, bit6 franchir, bit7 corps à corps, bit8 à plat ventre */
+   boutons : bit0 sprint, bit1 accroupi, bit2 tir, bit3 visée, bit4 recharger, bit5 lancer une grenade, bit6 franchir, bit7 corps à corps, bit8 à plat ventre, bit9 frein à main (hélicoptère : monter), bit10 klaxon */
 G1_API void g1_input(float avant, float cote, float lacetCam, float tangageCam, float camX, float camY, float camZ, unsigned boutons);
 G1_API void g1_mode(int mode);                 /* 0 tactique (1:1), 1 exploration (×10), 2 stratégique (1 s = 1 h) */
 G1_API int g1_decret(int faction, int decret, int actif);
@@ -86,6 +86,21 @@ G1_API const unsigned char* g1_splatmap(void);   /* n² × 4 octets : poids herb
 G1_API const float* g1_cellules(void);         /* n² × 4 : biome, zone, propriétaire, ressource */
 G1_API const float* g1_heatmap(int type);      /* n² valeurs 0..1 : 0 PIB, 1 chômage, 2 pollution, 3 densité, 4 ressources, 5 contrôle, 6 incertitude,
                                                   7 moral des secteurs, 8 ravitaillement des secteurs */
+
+/* véhicules : donner le catalogue (vehicules_1987.json) avant g1_load ; sans lui, la partie n'en a pas */
+G1_API void g1_catalogue_vehicules(const char* json); G1_API int g1_vehicules_modeles(void); G1_API const char* g1_vehicule_modele_id(int i); G1_API const char* g1_vehicule_modele_nom(int i);
+#define G1_VEHICULE_FICHE 100    /* genre (0 roues, 1 chenilles, 2 deux-roues, 3 bateau, 4 avion, 5 hélicoptère, 6 remorque, 7 affût) L l h zAvant voie rayon vmax(km/h) trMax réservoir essieux hcg course masse diesel moteurArrière tôle sièges kW garde ; 20 à 27 z des essieux ; 28 + 3k siège k (x y z) */
+G1_API const float* g1_vehicule_fiche(int i);
+#define G1_STRIDE_VEHICULE 52    /* modèle x y z qw qx qy qz vitesse(m/s) tr/min rapport puissance marche essence température moteur caisse feu(s) épave saleté r g b 23:pièces détachées 24:ouvertes 25:vitres cassées 26:siège dont la portière bouge 27:t
+                                    28:azimut site recul 31:arme munitions 33:braquage 34:bits (1 klaxon 2 phares 4 frein à main 8 freine) fuite faction conducteur 38:vx vy vz 41:déformé attelé pilote loin bruit(m) id équipage km */
+G1_API int g1_vehicules_count(void); G1_API const float* g1_vehicules(void);
+G1_API const float* g1_vehicule_roues(int v);        /* 16 × 4 : enfoncement(m) angle glisse bits (1 crevée 2 perdue 4 au sol) */
+G1_API const float* g1_vehicule_deformation(int v);  /* 30 × 3 : déplacement des nœuds, x (gauche, milieu, droite) puis y (bas, haut) puis z (avant vers arrière) */
+G1_API const float* g1_vehicule_rangement(int v);    /* sièges, kg max, kg ; 3 + 3k siège k : arme (-1) chargeur occupé ; 15 + 3k coffre k : arme chargeur kg */
+G1_API int g1_vehicule_proche(void); G1_API int g1_vehicule_interagir(void); G1_API int g1_vehicule_siege(int sens); G1_API int g1_vehicule_arme(void); G1_API int g1_vehicule_phares(void); G1_API int g1_vehicule_atteler(void);
+G1_API int g1_vehicule_ranger(int emplacement, int nature, int place, int deposer);   /* nature : 0 siège (de l'intérieur), 1 coffre (derrière le véhicule) */
+G1_API int g1_vehicule_creer(const char* id, float x, float z, float lacet); G1_API void g1_vehicule_essai(int v, int quoi, float force);   /* essais et captures : 0 explose, 1 brûle, 2 choc avant, 3 choc latéral */
+G1_API int g1_autodirecteur(void);                   /* missile du joueur : 0 rien, 1 accroche, 2 verrouillé */
 
 /* entités */
 G1_API int g1_structures_count(void);  G1_API const float* g1_structures(void); G1_API int g1_civils_count(void);  G1_API const float* g1_civils(void);  G1_API int g1_murs_count(void);  G1_API const float* g1_murs(void);

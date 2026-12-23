@@ -42,6 +42,14 @@ template <class E> E enumParNom(const J& o, const char* k, std::initializer_list
 const std::initializer_list<const char*> ZONES = {"aucune", "residentiel_faible", "residentiel_moyen", "residentiel_dense", "bidonville",
                                                   "commercial", "industriel", "ressource", "militaire", "agricole"};
 const std::initializer_list<const char*> ROLES = {"residentiel", "hopital", "usine", "pont", "qg", "avant_poste", "mine", "radio", "banque", "ruine", "stade", "depot", "caserne", "aerodrome", "base_navale", "radar"};
+Arme lireArme(Lecteur& L, const J& a) {
+    Arme x; L.ctx = "armes"; L.str(a, "id", x.id); L.str(a, "nom", x.nom); L.ctx += "." + x.id;
+    L.num(a, "v0", x.v0); L.num(a, "masse_g", x.masseG); L.num(a, "trainee_k", x.traineeK); L.num(a, "cadence_rpm", x.cadenceRpm);
+    L.num(a, "dispersion_moa", x.dispersionMoa); L.num(a, "degats", x.degats); L.num(a, "penetration_mm", x.penetrationMm); L.num(a, "portee", x.portee);
+    L.num(a, "chargeur", x.chargeur); L.num(a, "rechargement", x.rechargement); L.num(a, "usure_par_tir", x.usureParTir); L.num(a, "enrayement_base", x.enrayementBase);
+    L.boolean(a, "explosif", x.explosif); L.boolean(a, "poing", x.poing); L.opt(a, "rayon_explosion", x.rayonExplosion); L.opt(a, "impulsion", x.impulsion); L.opt(a, "delai", x.delai); L.opt(a, "souffle", x.souffle); L.opt(a, "poids_kg", x.poidsKg); L.boolean(a, "unique", x.unique); L.boolean(a, "antiaerien", x.antiaerien); L.opt(a, "plombs", x.plombs); L.str(a, "calibre", x.calibre); L.opt(a, "bruit", x.bruit); L.opt(a, "feu", x.feu); L.opt(a, "fumee", x.fumee); L.opt(a, "nappe", x.nappe);
+    return x;
+}
 }  // namespace
 
 int Donnees::arme(const std::string& id) const { for (size_t i = 0; i < armes.size(); ++i) if (armes[i].id == id) return int(i); return 0; }
@@ -50,7 +58,7 @@ int Donnees::faction(const std::string& id) const {
   return -1;
 }
 
-bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char* tScen, const char* tReg, std::string& erreur) {
+bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char* tScen, const char* tReg, std::string& erreur, const char* tVeh) {
   d = Donnees{}; erreur.clear();
   J jm = analyser(tMat, "materiaux.json", erreur), ja = analyser(tArmes, "armes.json", erreur),
     js = analyser(tScen, "scenario", erreur), jr = analyser(tReg, "reglages.json", erreur);
@@ -64,14 +72,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
   if (d.materiaux.empty()) d.materiaux.push_back(Materiau{"defaut"});
   auto mat = [&](const J& o) { auto it = o.find("materiau"); if (it != o.end() && it->is_string()) for (size_t i = 0; i < d.materiaux.size(); ++i) if (d.materiaux[i].nom == it->get<std::string>()) return int(i); return 0; };
 
-  for (auto& a : ja["armes"]) {
-    Arme x; L.ctx = "armes"; L.str(a, "id", x.id); L.str(a, "nom", x.nom); L.ctx += "." + x.id;
-    L.num(a, "v0", x.v0); L.num(a, "masse_g", x.masseG); L.num(a, "trainee_k", x.traineeK); L.num(a, "cadence_rpm", x.cadenceRpm);
-    L.num(a, "dispersion_moa", x.dispersionMoa); L.num(a, "degats", x.degats); L.num(a, "penetration_mm", x.penetrationMm); L.num(a, "portee", x.portee);
-    L.num(a, "chargeur", x.chargeur); L.num(a, "rechargement", x.rechargement); L.num(a, "usure_par_tir", x.usureParTir); L.num(a, "enrayement_base", x.enrayementBase);
-    L.boolean(a, "explosif", x.explosif); L.boolean(a, "poing", x.poing); L.opt(a, "rayon_explosion", x.rayonExplosion); L.opt(a, "impulsion", x.impulsion); L.opt(a, "delai", x.delai); L.opt(a, "souffle", x.souffle); L.opt(a, "poids_kg", x.poidsKg); L.boolean(a, "unique", x.unique); L.boolean(a, "antiaerien", x.antiaerien); L.opt(a, "plombs", x.plombs); L.str(a, "calibre", x.calibre); L.opt(a, "bruit", x.bruit); L.opt(a, "feu", x.feu); L.opt(a, "fumee", x.fumee); L.opt(a, "nappe", x.nappe);
-    d.armes.push_back(x);
-  }
+  for (auto& a : ja["armes"]) d.armes.push_back(lireArme(L, a));
   if (d.armes.empty()) { erreur = "armes.json : aucune arme"; return false; }
 
   ScenarioCfg& s = d.scenario; L.ctx = "scenario";
@@ -134,6 +135,20 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
     L.str(*j, "arme", s.armeJoueur); L.str(*j, "poing", s.poingJoueur);
   }
   if (auto a = js.find("actes"); a != js.end() && a->is_object()) L.opt(*a, "capital_acte_II", s.capitalActeII);
+
+  if (tVeh && *tVeh) {   // engins, et leurs armes de bord, rangées après celles des soldats
+    J jv = analyser(tVeh, "vehicules.json", erreur); if (!erreur.empty()) return false; for (auto& a : jv["armes"]) d.armes.push_back(lireArme(L, a));
+    for (auto& o : jv["vehicules"]) {
+      VehiculeCfg c; L.ctx = "vehicules"; L.str(o, "id", c.id); L.str(o, "nom", c.nom); L.ctx += "." + c.id; L.str(o, "categorie", c.categorie); L.str(o, "branche", c.branche); L.str(o, "carburant", c.carburant); L.str(o, "source", c.source); c.genre = enumParNom(o, "genre", {"roues", "chenilles", "deux_roues", "bateau", "avion", "helico", "remorque", "affut"}, Genre::Roues);
+      double dim[3] = {c.L, c.l, c.h}; L.vec(o, "dim", dim); c.L = dim[0]; c.l = dim[1]; c.h = dim[2]; L.num(o, "masse", c.masse); L.num(o, "avant", c.avant); L.num(o, "voie", c.voie); L.num(o, "rayon", c.rayon); L.num(o, "kw", c.kw); L.num(o, "tr_max", c.trMax); L.num(o, "vmax", c.vmax); c.vmax /= 3.6; L.num(o, "reservoir", c.reservoir); L.num(o, "coffre_kg", c.coffre); L.opt(o, "radar", c.radar); L.opt(o, "rarete", c.rarete); L.num(o, "passagers", c.places); int eq = 0; L.opt(o, "equipage", eq); c.places += eq;
+      std::string mo; L.str(o, "motrices", mo); if (!mo.empty()) c.motrices = mo[0]; double bl[3] = {0, 0, 0}; L.vec(o, "blindage", bl); for (int k = 0; k < 3; ++k) c.blindage[size_t(k)] = float(bl[k]);
+      for (auto& e : o["essieux"]) if (e.is_number()) c.essieux.push_back(e.get<double>()); for (auto& e : o["sieges"]) if (e.is_array() && e.size() == 3) c.sieges.push_back({e[0].get<double>(), e[1].get<double>(), e[2].get<double>()});
+      for (auto& e : o["armes"]) if (e.is_string()) { const int a = d.arme(e.get<std::string>()); if (d.armes[size_t(a)].id == e.get<std::string>()) c.armes.push_back(a); else d.avertissements.push_back(L.ctx + " : arme inconnue " + e.get<std::string>()); }
+      deduire(c); d.vehicules.push_back(c);
+    }
+    L.opt(js, "trafic", s.trafic); L.opt(js, "stationnes", s.stationnes);
+    for (auto& e : js["vehicules"]) { VehiculeScenario x; double p[2]; if (!L.vec(e, "pos", p)) continue; L.str(e, "id", x.id); x.x = p[0]; x.z = p[1]; L.opt(e, "lacet", x.lacet); x.faction = fac(e); L.str(e, "pilote", x.pilote); L.str(e, "attele", x.attele); if (L.vec(e, "vers", p)) { x.versX = p[0]; x.versZ = p[1]; x.vers = true; } if (e.contains("couleur")) x.couleur = couleur(e); s.vehicules.push_back(x); }
+  }
 
   Reglages& g = d.reglages; L.ctx = "reglages";
   L.num(jr, "marche", g.marche); L.num(jr, "course", g.course); L.num(jr, "sprint", g.sprint); L.num(jr, "accel", g.accel); L.num(jr, "gravite", g.gravite);

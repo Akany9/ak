@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <wr/weapon_upgrades.hpp>
+#include "vehicules.hpp"
 
 namespace g1 {
 
@@ -67,6 +68,7 @@ struct ScenarioCfg {
   std::vector<EscouadeCfg> escouades; std::vector<EvenementCfg> chronologie;
   struct Relation { int a, b; float valeur; bool guerre; }; std::vector<Relation> relations; struct Traite { int a, b; uint8_t type; }; std::vector<Traite> traites;   // type : wr::strat::TreatyFlags
   int factionJoueur = 0; Statut statut = Statut::Voyageur; double joueurX = 0, joueurZ = 0; std::string armeJoueur, poingJoueur;
+  std::vector<VehiculeScenario> vehicules; int trafic = 0, stationnes = 0;   // lus seulement si la partie a un catalogue de véhicules
   double capitalActeII = 5e5; double heureDepart = 6;
 };
 struct DoctrineCfg { std::string id; float production = 1, radar = 1, resistance = 1, dispersion = 1; };   // facteurs ; resistance divise les chocs de moral, dispersion multiplie l'écart des frappes
@@ -105,6 +107,7 @@ struct Unite {
   // corps à corps (corps_a_corps.cpp) : geste wr::melee::Move, 0 : aucun ; t : s ; x, z, cap : la scène, commune aux deux hommes ; ax, az, lacet : d'où il part ; porte : le dernier coup est parti
   struct Cac { uint8_t geste = 0; bool victime = false, porte = false; int autre = -1; float t = 0, cap = 0, lacet = 0; double x = 0, z = 0, ax = 0, az = 0; } cac; float cacRepos = 0;
   bool depouille = false, fouille = false;  // mort dont l'arme a été ramassée ; dont les poches ont été vidées
+  int vehicule = -1, siege = 0; float monte = 0, renverse = 0;   // à bord : véhicule et siège ; monte : s avant d'être installé ; renverse : s au sol après un choc
   bool couche = false; float pose = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)
   wr::inv::WeaponUpgradeLevels amel; int engin = -1;   // améliorations de l'arme en main ; engin : ce qu'il lance à la place de sa grenade (−1 : rien)
   // équipement d'un soldat de l'IA : l'arme qu'il n'a pas en main, ses pansements, le geste en cours (1 se panse, 2 change d'arme, 3 fouille un mort)
@@ -112,7 +115,7 @@ struct Unite {
   float radio = 0;                          // s : le chef d'escouade parle dans son combiné (affichage)
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };
-struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; };   // signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt
+struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; int vehicule = -1, cible = -1; };   // vehicule : tiré d'un engin ; cible : aéronef que poursuit un missile ; signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt
 struct Nappe { double x = 0, y = 0, z = 0; float rayon = 3, t = 0, duree = 10, degats = 0; bool feu = false; int faction = -1, tireur = -1; };   // flaque en feu ou nuage de fumée, posé au sol
 struct Convoi { int id = 0, faction = 0, origine = -1, destination = -1; std::vector<int> chemin; int etape = 0; double x = 0, z = 0; float lacet = 0, pv = 300; int bien = Munitions; float quantite = 0; uint8_t etat = 0; };
 struct Groupe { float pop = 0, satisfaction = 0.5f, radicalisation = 0.1f; };   // strate sociale (classe × orientation)

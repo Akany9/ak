@@ -179,7 +179,8 @@ def poser(E, S, c):
     drape = c['id'] == 'vespa_px' or np.ptp(z) < .11 and m[2] is not None and abs(np.median(z) - zh) > .004   # sur la tôle nue : l'emblème la suit ; sur une calandre : plat
     o = V(xo, y, max(zh, cal[2] if cal and m[2] is None else -9) + .001)
     E.pivot('logo', o)
-    f = nappe_lisse(lambda a, b: (lambda g: None if g is None else g[0][2])(S.bout(1, xo + a, y + b)), r * l, r, zh) if drape else None
+    f_ = nappe_lisse(lambda a, b: (lambda g: None if g is None else g[0][2])(S.bout(1, xo + a, y + b)), r * l, r, zh) if drape else None
+    f = (lambda a, b: f_(a, b) + .007) if drape and c['id'] == 'vespa_px' else f_
     ou = lambda a, b, h: V(xo + a, y + b, f(a, b) + h) if drape else o + (a, b, h)
     if t:
         blason(E, t, r, ou)

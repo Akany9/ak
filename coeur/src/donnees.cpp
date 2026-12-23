@@ -58,7 +58,7 @@ int Donnees::faction(const std::string& id) const {
   return -1;
 }
 
-bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char* tScen, const char* tReg, std::string& erreur, const char* tVeh) {
+bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char* tScen, const char* tReg, std::string& erreur, const char* tVeh, const char* tMar, const char* tRad) {
   d = Donnees{}; erreur.clear();
   J jm = analyser(tMat, "materiaux.json", erreur), ja = analyser(tArmes, "armes.json", erreur),
     js = analyser(tScen, "scenario", erreur), jr = analyser(tReg, "reglages.json", erreur);
@@ -135,6 +135,16 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
     L.str(*j, "arme", s.armeJoueur); L.str(*j, "poing", s.poingJoueur);
   }
   if (auto a = js.find("actes"); a != js.end() && a->is_object()) L.opt(*a, "capital_acte_II", s.capitalActeII);
+
+  if (tMar && *tMar) {   // marchandises de 1987
+    static const char* RANG[] = {"fuel_drum_200l", "coffee_cocoa_sack", "timber_logs", "copper_ingot_crate", "rice_maize_sack", "medical_crate", "cement_pallet", "corrugated_iron", "ammo_crate_762", "weapon_parts_crate", "explosives_box", "rough_diamonds_case"}; J jm2 = analyser(tMar, "commodities_1987.json", erreur); if (!erreur.empty()) return false;
+    for (auto& o : jm2["commodities"]) { Marchandise q; L.ctx = "commodities"; L.str(o, "id", q.id); L.ctx += "." + q.id; for (int k = 0; k < 12; ++k) if (q.id == RANG[k]) q.def.id = wr::econ::CommodityId(k + 1); if (q.def.id == wr::econ::CommodityId::None) { d.avertissements.push_back(L.ctx + " : marchandise inconnue"); continue; }
+      L.str(o, "name", q.nom); L.str(o, "gameplay_use", q.usage); L.str(o, "visual_mesh", q.visuel); L.opt(o, "unit_weight_kg", q.def.unit_weight_kg); L.opt(o, "base_value_1987", q.def.base_value_1987); L.boolean(o, "flammable", q.def.flammable); L.boolean(o, "contraband", q.def.contraband);
+      if (auto g = o.find("demand_multipliers"); g != o.end() && g->is_object()) { L.opt(*g, "port", q.def.demand[0]); L.opt(*g, "mining", q.def.demand[1]); L.opt(*g, "rural", q.def.demand[2]); L.opt(*g, "frontline", q.def.demand[3]); } if (!(q.def.unit_weight_kg > 0) || !(q.def.base_value_1987 > 0)) { d.avertissements.push_back(L.ctx + " : poids ou prix nul"); continue; } d.marchandises.push_back(q); }
+    std::sort(d.marchandises.begin(), d.marchandises.end(), [](const Marchandise& a, const Marchandise& b) { return a.def.id < b.def.id; });
+  }
+  for (int k = 0; k < NB_CANAUX; ++k) { d.canaux[size_t(k)].id = "canal_" + std::to_string(k + 1); d.canaux[size_t(k)].nom = "Canal " + std::to_string(k + 1); d.canaux[size_t(k)].mhz = 88.5 + 4.375 * k; }
+  if (tRad && *tRad) { J jr2 = analyser(tRad, "radios.json", erreur); if (!erreur.empty()) return false; int k = 0; for (auto& o : jr2["canaux"]) { if (k >= NB_CANAUX) break; CanalRadio& q = d.canaux[size_t(k++)]; L.ctx = "radios"; L.str(o, "id", q.id); L.str(o, "nom", q.nom); L.opt(o, "mhz", q.mhz); if (auto p = o.find("pistes"); p != o.end() && p->is_array()) for (auto& t : *p) if (t.is_string()) q.pistes.push_back(t.get<std::string>()); } }
 
   if (tVeh && *tVeh) {   // engins, et leurs armes de bord, rangées après celles des soldats
     J jv = analyser(tVeh, "vehicules.json", erreur); if (!erreur.empty()) return false; for (auto& a : jv["armes"]) d.armes.push_back(lireArme(L, a));

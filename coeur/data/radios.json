@@ -1,0 +1,8 @@
+{"_source": "Cinq canaux à configurer : nom, fréquence et pistes sont provisoires.",
+ "canaux": [
+  {"id": "canal_1", "nom": "Canal 1", "mhz": 88.5, "pistes": []},
+  {"id": "canal_2", "nom": "Canal 2", "mhz": 92.0, "pistes": []},
+  {"id": "canal_3", "nom": "Canal 3", "mhz": 96.5, "pistes": []},
+  {"id": "canal_4", "nom": "Canal 4", "mhz": 101.0, "pistes": []},
+  {"id": "canal_5", "nom": "Canal 5", "mhz": 106.0, "pistes": []}
+ ]}

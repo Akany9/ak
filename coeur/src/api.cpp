@@ -15,7 +15,7 @@
 using namespace g1;
 namespace {
 Donnees g_d; std::unique_ptr<Monde> g_m; std::string g_err, g_warn, g_ev, g_tmp;
-std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_ponts, b_strat(7), b_div, b_iti, b_veh, b_vdef, b_vroues, b_vfiche; std::string g_catalogue;
+std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_ponts, b_strat(7), b_div, b_iti, b_veh, b_vdef, b_vroues, b_vfiche; std::string g_catalogue, g_marchandises, g_radios;
 bool pret() { return g_m != nullptr; }
 std::string echapper(const std::string& s) { std::string r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r; }
 }
@@ -25,9 +25,11 @@ void* g1_alloc(int n) { return std::malloc(size_t(std::max(1, n))); }
 void g1_free(void* p) { std::free(p); }
 
 void g1_catalogue_vehicules(const char* json) { g_catalogue = json ? json : ""; }
+void g1_catalogue_marchandises(const char* json) { g_marchandises = json ? json : ""; }
+void g1_catalogue_radios(const char* json) { g_radios = json ? json : ""; }
 int g1_load(const char* mat, const char* armes, const char* scen, const char* reg) {
   g_m.reset();
-  if (!chargerDonnees(g_d, mat, armes, scen, reg, g_err, g_catalogue.empty() ? nullptr : g_catalogue.c_str())) return 0;
+  if (!chargerDonnees(g_d, mat, armes, scen, reg, g_err, g_catalogue.empty() ? nullptr : g_catalogue.c_str(), g_marchandises.empty() ? nullptr : g_marchandises.c_str(), g_radios.empty() ? nullptr : g_radios.c_str())) return 0;
   g_m = std::make_unique<Monde>(g_d);
   g_warn = "["; for (size_t i = 0; i < g_d.avertissements.size(); ++i) g_warn += (i ? ",\"" : "\"") + echapper(g_d.avertissements[i]) + "\""; g_warn += "]";
   return 1;
@@ -281,12 +283,24 @@ int g1_vehicules_count(void) { return pret() ? int(g_m->parc->V.size()) : 0; }
 const float* g1_vehicules(void) {
   if (!pret()) return nullptr; const auto& P = *g_m->parc; b_veh.assign(P.V.size() * G1_STRIDE_VEHICULE, 0.f);
   for (size_t i = 0; i < P.V.size(); ++i) { const Vehicule& v = P.V[i]; const V3 p = P.origine(v); float* o = &b_veh[i * G1_STRIDE_VEHICULE]; const bool t = !v.tubes.empty(); const auto& T = t ? v.tubes[size_t(v.tube)] : Vehicule::Tube{};
-    const float q[] = {float(v.cfg), float(p.x - g_m->origineX), float(p.y), float(p.z - g_m->origineZ), float(v.q[0]), float(v.q[1]), float(v.q[2]), float(v.q[3]), float(P.vitesse(v)), v.tr, float(v.rapport), v.puissance, float(v.marche), v.essence, v.temperature, v.moteur, v.caisse, v.feu, float(v.epave), v.salete, float(v.couleur >> 16 & 255) / 255, float(v.couleur >> 8 & 255) / 255, float(v.couleur & 255) / 255, float(v.detachees), float(v.ouvertes), float(v.vitres), float(v.porteSiege), v.porteT, v.azimut, v.site, v.recul, t ? float(T.arme) : -1, float(T.munitions), v.braquage, float(v.klaxon) + 2 * float(v.phares) + 4 * float(v.freinMain) + 8 * float(v.gaz < -0.05f), v.fuite, float(v.faction), float(v.occupants[0]), float(v.v.x), float(v.v.y), float(v.v.z), float(v.deforme), float(v.attele), float(v.pilote), float(v.loin), v.bruitMoteur, float(v.id), float(v.equipage), float(v.km)}; std::copy(q, q + sizeof q / sizeof *q, o); }
+    const float q[] = {float(v.cfg), float(p.x - g_m->origineX), float(p.y), float(p.z - g_m->origineZ), float(v.q[0]), float(v.q[1]), float(v.q[2]), float(v.q[3]), float(P.vitesse(v)), v.tr, float(v.rapport), v.puissance, float(v.marche), v.essence, v.temperature, v.moteur, v.caisse, v.feu, float(v.epave), v.salete, float(v.couleur >> 16 & 255) / 255, float(v.couleur >> 8 & 255) / 255, float(v.couleur & 255) / 255, float(v.detachees), float(v.ouvertes), float(v.vitres), float(v.porteSiege), v.porteT, v.azimut, v.site, v.recul, t ? float(T.arme) : -1, float(T.munitions), v.braquage, float(v.klaxon) + 2 * float(v.phares) + 4 * float(v.freinMain) + 8 * float(v.gaz < -0.05f), v.fuite, float(v.faction), float(v.occupants[0]), float(v.v.x), float(v.v.y), float(v.v.z), float(v.deforme), float(v.attele), float(v.pilote), float(v.loin), v.bruitMoteur, float(v.id), float(v.equipage), float(v.km), v.angleVolant, v.radioMarche ? float(v.radioCanal + 1) : 0.f, v.radioVolume}; std::copy(q, q + sizeof q / sizeof *q, o); }
   return b_veh.data();
 }
 const float* g1_vehicule_roues(int i) { if (!pret() || i < 0 || size_t(i) >= g_m->parc->V.size()) return nullptr; const Vehicule& v = g_m->parc->V[size_t(i)]; b_vroues.assign(16 * 4, 0.f); for (size_t k = 0; k < v.roues.size() && k < 16; ++k) { const auto& r = v.roues[k]; float* o = &b_vroues[k * 4]; o[0] = r.comp; o[1] = r.angle - 6.2831853f * std::floor(r.angle / 6.2831853f); o[2] = r.glisse; o[3] = float(r.crevee) + 2 * float(r.perdue) + 4 * float(r.sol); } return b_vroues.data(); }
 const float* g1_vehicule_deformation(int i) { if (!pret() || i < 0 || size_t(i) >= g_m->parc->V.size()) return nullptr; const Vehicule& v = g_m->parc->V[size_t(i)]; b_vdef.resize(NOEUDS_DEF * 3); for (int k = 0; k < NOEUDS_DEF; ++k) { b_vdef[size_t(k * 3)] = float(v.def[size_t(k)].x); b_vdef[size_t(k * 3 + 1)] = float(v.def[size_t(k)].y); b_vdef[size_t(k * 3 + 2)] = float(v.def[size_t(k)].z); } return b_vdef.data(); }
 const float* g1_vehicule_rangement(int i) { static float o[34]; if (!pret() || i < 0 || size_t(i) >= g_m->parc->V.size()) return nullptr; const auto& r = g_m->parc->V[size_t(i)].rangement; o[0] = r.seat_slots_total; o[1] = r.max_cargo_kg; o[2] = r.current_cargo_kg; for (size_t k = 0; k < 4; ++k) { o[3 + k * 3] = float(r.seat_weapons[k].weapon_id); o[4 + k * 3] = r.seat_weapons[k].ammo; o[5 + k * 3] = r.seat_weapons[k].occupied_by_pax; o[15 + k * 3] = float(r.trunk_weapons[k].weapon_id); o[16 + k * 3] = r.trunk_weapons[k].ammo; o[17 + k * 3] = r.trunk_weapons[k].weight_kg; } return o; }
+int g1_vehicule_radio(int action) { return pret() && g_m->parc->radio(action); }
+const char* g1_radio_nom(int k) { return k >= 0 && k < NB_CANAUX ? g_d.canaux[size_t(k)].nom.c_str() : ""; }
+float g1_radio_mhz(int k) { return k >= 0 && k < NB_CANAUX ? float(g_d.canaux[size_t(k)].mhz) : 0; }
+int g1_radio_pistes(int k) { return k >= 0 && k < NB_CANAUX ? int(g_d.canaux[size_t(k)].pistes.size()) : 0; }
+const char* g1_radio_piste(int k, int i) { return i >= 0 && i < g1_radio_pistes(k) ? g_d.canaux[size_t(k)].pistes[size_t(i)].c_str() : ""; }
+int g1_marchandises(void) { return int(g_d.marchandises.size()); }
+const char* g1_marchandise_nom(int id) { for (auto& m : g_d.marchandises) if (int(m.def.id) == id) return m.nom.c_str(); return ""; }
+const float* g1_vehicule_cargaison(int i) { static float o[20]; if (!pret() || i < 0 || size_t(i) >= g_m->parc->V.size()) return nullptr; const Vehicule& v = g_m->parc->V[size_t(i)]; o[0] = v.fret.total_weight_kg; o[1] = float(g_m->parc->cfg(v).coffre); double val = 0; for (size_t k = 0; k < 8; ++k) { o[4 + k * 2] = float(v.fret.lots[k].id); o[5 + k * 2] = v.fret.lots[k].quantity; val += g_m->parc->prix(v.fret.lots[k].id, v.p.x, v.p.z) * v.fret.lots[k].quantity; } o[2] = float(val); o[3] = v.bidon; return o; }
+float g1_marchandise_prix(int id) { if (!pret() || id < 1 || id > 12) return 0; const Unite& u = g_m->unites[size_t(g_m->joueur)]; return float(g_m->parc->prix(wr::econ::CommodityId(id), u.x, u.z)); }
+int g1_cargaison(int quoi, int id, int n) { return pret() && quoi >= 0 && quoi <= int(Negoce::Jeter) && g_m->parc->negocier(Negoce(quoi), id, n); }
+int g1_cargaison_soudoyer(void) { return pret() && g_m->parc->soudoyer(); }
+float g1_bourse(void) { return pret() ? float(g_m->parc->bourse) : 0; }
 int g1_vehicule_proche(void) { return pret() && g_m->unites[size_t(g_m->joueur)].vehicule < 0 ? g_m->parc->proche(g_m->unites[size_t(g_m->joueur)], 1.6) : -1; }
 int g1_vehicule_interagir(void) { return pret() && g_m->parc->interagir(); }
 int g1_vehicule_siege(int sens) { return pret() && g_m->parc->changerSiege(sens); }

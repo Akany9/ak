@@ -19,12 +19,12 @@ class Divisions;    // divisions.hpp : itinéraires, marche, ravitaillement par 
 class Strategie;    // strategie.hpp : secteurs, radar, frappes, coalitions
 
 struct Donnees {   // phase de chargement (donnees.cpp, seul fichier qui analyse du JSON)
-  std::vector<Materiau> materiaux; std::vector<Arme> armes; std::vector<VehiculeCfg> vehicules; std::vector<FactionCfg> factions; ScenarioCfg scenario; Reglages reglages;
+  std::vector<Materiau> materiaux; std::vector<Arme> armes; std::vector<VehiculeCfg> vehicules; std::vector<Marchandise> marchandises; std::array<CanalRadio, NB_CANAUX> canaux; std::vector<FactionCfg> factions; ScenarioCfg scenario; Reglages reglages;
   std::vector<std::string> avertissements;
   int arme(const std::string& id) const;
   int faction(const std::string& id) const;
 };
-bool chargerDonnees(Donnees& d, const char* materiaux, const char* armes, const char* scenario, const char* reglages, std::string& erreur, const char* vehicules = nullptr);   // vehicules : facultatif ; sans lui, la partie n'en a pas
+bool chargerDonnees(Donnees& d, const char* materiaux, const char* armes, const char* scenario, const char* reglages, std::string& erreur, const char* vehicules = nullptr, const char* marchandises = nullptr, const char* radios = nullptr);   // vehicules : facultatif ; sans lui, la partie n'en a pas
 
 struct Touche { double t = 0; double x = 0, y = 0, z = 0; int unite = -1, structure = -1, convoi = -1; int partie = 0; bool terrain = false; int boite = -1, civil = -1, vehicule = -1; };   // partie : 1 tête, 2 torse, 3 bras, 4 jambes   // résultat d'un lancer de rayon
 

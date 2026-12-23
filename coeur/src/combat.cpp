@@ -147,7 +147,7 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
   }
   for (auto& v : convois) {
     if (v.etat == 2) continue; double d = dhypot(v.x - x, v.z - z);
-    if (d < a.rayonExplosion * 1.5) { v.pv -= a.impulsion * 0.05f * float(1 - d / (a.rayonExplosion * 1.5)); if (v.pv <= 0 && v.etat != 2) { v.etat = 2; if (parc) parc->epaveConvoi(v); if (divisions) divisions->convoiPerdu(v); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(v.faction) + ",\"par\":" + std::to_string(faction) + "}"); ralentir("convoi détruit"); } }
+    if (d < a.rayonExplosion * 1.5) { v.pv -= a.impulsion * 0.05f * float(1 - d / (a.rayonExplosion * 1.5)); if (v.pv <= 0 && v.etat != 2) { v.etat = 2; if (parc) { parc->convoiPerdu(v); parc->epaveConvoi(v); } if (divisions) divisions->convoiPerdu(v); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(v.faction) + ",\"par\":" + std::to_string(faction) + "}"); ralentir("convoi détruit"); } }
   }
 }
 
@@ -261,7 +261,7 @@ void Monde::tickProjectiles(double dt) {
         p.actif = false; continue;
       }
       if (T.civil >= 0) { blesserCivil(T.civil, p.degats * float(ratio), p.tireur, p.faction); if (p.tireur == joueur && statut != Statut::Commandant) suspicion = 1; p.actif = false; continue; }
-      if (T.convoi >= 0) { Convoi& c = convois[T.convoi]; c.pv -= p.degats * 0.2f; if (c.pv <= 0 && c.etat != 2) { c.etat = 2; if (parc) parc->epaveConvoi(c); if (divisions) divisions->convoiPerdu(c); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(c.faction) + ",\"par\":" + std::to_string(p.faction) + "}"); ralentir("convoi détruit"); } p.actif = false; continue; }
+      if (T.convoi >= 0) { Convoi& c = convois[T.convoi]; c.pv -= p.degats * 0.2f; if (c.pv <= 0 && c.etat != 2) { c.etat = 2; if (parc) { parc->convoiPerdu(c); if (D.armes[size_t(p.arme) % D.armes.size()].explosif) parc->epaveConvoi(c); else parc->saisirConvoi(c); } if (divisions) divisions->convoiPerdu(c); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(c.faction) + ",\"par\":" + std::to_string(p.faction) + "}"); ralentir("convoi détruit"); } p.actif = false; continue; }
       if (T.structure >= 0) {   // pénétration : épaisseur × résistance du matériau contre le pouvoir perforant restant
         Structure& s = structures[T.structure]; const Materiau& m = D.materiaux[size_t(s.c.materiau) % D.materiaux.size()];
         float perf = p.penetration * float(ratio); degatsStructure(T.structure, p.degats * 0.02f, p.faction, T.x, T.z);

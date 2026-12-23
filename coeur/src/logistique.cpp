@@ -47,6 +47,7 @@ void Monde::tickLogistique(double dtJeu) {
       emettre("{\"type\":\"convoi_arrive\",\"faction\":" + std::to_string(c.faction) + ",\"destination\":" + std::to_string(c.destination) + ",\"quantite\":" + std::to_string(int(c.quantite)) + "}");
     }
   }
+  if (parc) parc->marche(dtJeu / 3600);
   convois.erase(std::remove_if(convois.begin(), convois.end(), [](const Convoi& c) { return c.etat == 1; }), convois.end());
 }
 

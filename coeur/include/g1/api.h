@@ -92,11 +92,16 @@ G1_API void g1_catalogue_vehicules(const char* json); G1_API int g1_vehicules_mo
 #define G1_VEHICULE_FICHE 100    /* genre (0 roues, 1 chenilles, 2 deux-roues, 3 bateau, 4 avion, 5 hélicoptère, 6 remorque, 7 affût) L l h zAvant voie rayon vmax(km/h) trMax réservoir essieux hcg course masse diesel moteurArrière tôle sièges kW garde ; 20 à 27 z des essieux ; 28 + 3k siège k (x y z) */
 G1_API const float* g1_vehicule_fiche(int i);
 #define G1_STRIDE_VEHICULE 52    /* modèle x y z qw qx qy qz vitesse(m/s) tr/min rapport puissance marche essence température moteur caisse feu(s) épave saleté r g b 23:pièces détachées 24:ouvertes 25:vitres cassées 26:siège dont la portière bouge 27:t
-                                    28:azimut site recul 31:arme munitions 33:braquage 34:bits (1 klaxon 2 phares 4 frein à main 8 freine) fuite faction conducteur 38:vx vy vz 41:déformé attelé pilote loin bruit(m) id équipage km */
+                                    28:azimut site recul 31:arme munitions 33:braquage 34:bits (1 klaxon 2 phares 4 frein à main 8 freine) fuite faction conducteur 38:vx vy vz 41:déformé attelé pilote loin bruit(m) id équipage km 49:volant (rad, positif à droite : horaire pour le conducteur) 50:radio (0 éteinte, 1 à 5 canal) 51:volume */
 G1_API int g1_vehicules_count(void); G1_API const float* g1_vehicules(void);
 G1_API const float* g1_vehicule_roues(int v);        /* 16 × 4 : enfoncement(m) angle glisse bits (1 crevée 2 perdue 4 au sol) */
 G1_API const float* g1_vehicule_deformation(int v);  /* 30 × 3 : déplacement des nœuds, x (gauche, milieu, droite) puis y (bas, haut) puis z (avant vers arrière) */
 G1_API const float* g1_vehicule_rangement(int v);    /* sièges, kg max, kg ; 3 + 3k siège k : arme (-1) chargeur occupé ; 15 + 3k coffre k : arme chargeur kg */
+/* autoradio : 0 allumer/éteindre, 1 et -1 canal suivant/précédent, 11 à 15 touche directe, 2 et -2 volume ; radios.json à donner avant g1_load */
+G1_API void g1_catalogue_radios(const char* json); G1_API int g1_vehicule_radio(int action); G1_API const char* g1_radio_nom(int canal); G1_API float g1_radio_mhz(int canal); G1_API int g1_radio_pistes(int canal); G1_API const char* g1_radio_piste(int canal, int i);
+/* cargaisons : commodities_1987.json à donner avant g1_load ; quoi : 0 vendre 1 acheter 2 utiliser 3 livrer 4 transborder 5 jeter ; marchandise 1 à 12 */
+G1_API void g1_catalogue_marchandises(const char* json); G1_API int g1_marchandises(void); G1_API const char* g1_marchandise_nom(int id); G1_API float g1_marchandise_prix(int id); G1_API int g1_cargaison(int quoi, int marchandise, int quantite); G1_API int g1_cargaison_soudoyer(void); G1_API float g1_bourse(void);
+G1_API const float* g1_vehicule_cargaison(int v);    /* kg, kg max, valeur ici, litres du fût entamé ; 4 + 2k lot k : marchandise quantité */
 G1_API int g1_vehicule_proche(void); G1_API int g1_vehicule_interagir(void); G1_API int g1_vehicule_siege(int sens); G1_API int g1_vehicule_arme(void); G1_API int g1_vehicule_phares(void); G1_API int g1_vehicule_atteler(void);
 G1_API int g1_vehicule_ranger(int emplacement, int nature, int place, int deposer);   /* nature : 0 siège (de l'intérieur), 1 coffre (derrière le véhicule) */
 G1_API int g1_vehicule_creer(const char* id, float x, float z, float lacet); G1_API void g1_vehicule_essai(int v, int quoi, float force);   /* essais et captures : 0 explose, 1 brûle, 2 choc avant, 3 choc latéral */

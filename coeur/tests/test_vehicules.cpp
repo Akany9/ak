@@ -12,7 +12,7 @@
 #include "g1/monde.hpp"
 #include "g1/strategie.hpp"
 
-using namespace g1; using namespace wr::inv;
+using namespace g1; using namespace wr::inv; using namespace wr::econ;
 static int echecs = 0, total = 0;
 #define VERIFIER(c, ...) do { ++total; if (!(c)) { ++echecs; std::printf("ÉCHEC  "); } else std::printf("ok     "); std::printf(__VA_ARGS__); std::printf("\n"); } while (0)
 static std::string lire(const std::string& p) { std::ifstream f(p, std::ios::binary); std::stringstream s; s << f.rdbuf(); return s.str(); }
@@ -30,12 +30,36 @@ static size_t homme(Monde& m, int f, double x, double z, const char* arme) { con
 
 int main(int argc, char** argv) {
   D_ = argc > 1 ? argv[1] : "data"; std::string e; const std::string cat = lire(D_ + "/vehicules_1987.json");
-  const bool ok = chargerDonnees(d, lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/frontiere_1987.json").c_str(), lire(D_ + "/reglages.json").c_str(), e, cat.c_str());
+  const bool ok = chargerDonnees(d, lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/frontiere_1987.json").c_str(), lire(D_ + "/reglages.json").c_str(), e, cat.c_str(), lire(D_ + "/commodities_1987.json").c_str(), lire(D_ + "/radios.json").c_str());
   std::set<std::string> ids; for (auto& c : d.vehicules) ids.insert(c.id); VERIFIER(ok && d.avertissements.empty() && ids.size() == 106 && d.vehicules.size() == 106, "catalogue : %zu engins, %zu avertissements %s", ids.size(), d.avertissements.size(), d.avertissements.empty() ? "" : d.avertissements[0].c_str());
 
   {  // tous les engins posés sur le plat s'immobilisent, sans s'enfoncer ni bondir
     Banc b; int n = 0, mal = 0; std::string qui; for (size_t i = 0; i < d.vehicules.size(); ++i) { const auto& c = d.vehicules[i]; if (c.genre == Genre::Bateau) continue; const int k = b.P.creer(int(i), -800 + 45 * double(n % 36), -600 + 60 * double(n / 36), 0, -1); (void)k; ++n; } b.pas(100);
     for (auto& v : b.P.V) { const double h = b.P.origine(v).y - b.m.hauteur(v.p.x, v.p.z), vit = std::sqrt(pt(v.v, v.v)); if (std::fabs(h) > 0.35 || vit > 0.05 || (axesDe(v).h.y < 0.9)) { ++mal; qui += " " + d.vehicules[size_t(v.cfg)].id + "(" + std::to_string(h) + ")"; } } VERIFIER(!mal, "%d engins au repos sur le plat, %d de travers%s", n, mal, qui.c_str());
+  }
+  {  // manifeste : refus sans effet, prorata
+    CargoManifest m; const CommodityDef& f = d.marchandises[0].def; const bool a = m.try_add_lot(f, 5, 1000, 2.2f), b = m.try_add_lot(f, 1, 1000, 1); const float kg = m.total_weight_kg, val = m.total_value; const int parti = m.remove(f, 99);
+    VERIFIER(d.marchandises.size() == 12 && a && !b && kg == 875 && std::fabs(val - 1320) < 1 && parti == 5 && m.empty() && m.total_weight_kg == 0, "manifeste : 5 fûts, 875 kg, 1 320 $ au front ; le sixième est refusé");
+  }
+  {  // un 1113 chargé accélère moins et s'affaisse
+    double v[2], comp[2]; for (int q = 0; q < 2; ++q) { Banc b; const int k = b.mis("mercedes_1113"); if (q) b.P.charger(b.v(k), CommodityId::CementPallet, 4); b.pas(20); comp[q] = b.v(k).roues[2].comp; b.pose(b.P.siege(b.v(k), 0).x + 2, b.P.siege(b.v(k), 0).z); b.P.interagir(); b.pas(60); b.m.entree.avant = 1; b.pas(200); v[q] = b.P.vitesse(b.v(k)); }
+    VERIFIER(v[0] > 5 && v[1] < v[0] * 0.9 && v[1] > v[0] * 0.3 && comp[1] > comp[0] * 1.1, "1113, 4 t de ciment : %.0f km/h en 10 s au lieu de %.0f, ressorts enfoncés de %.0f %% de plus", v[1] * 3.6, v[0] * 3.6, (comp[1] / comp[0] - 1) * 100);
+  }
+  {  // volant : démultiplié, borné par la main du conducteur, il revient seul
+    Banc b; const int k = b.mis("taxi_peugeot_504"); b.pas(10); b.pose(b.P.siege(b.v(k), 0).x + 1.2, b.P.siege(b.v(k), 0).z); b.P.interagir(); b.pas(60); b.m.entree.avant = 0.6f; b.pas(60); double maxi = 0, avant = b.v(k).angleVolant; b.m.entree.cote = 1; for (int i = 0; i < 20; ++i) { b.pas(1); maxi = std::max(maxi, std::fabs(b.v(k).angleVolant - avant) / TICK); avant = b.v(k).angleVolant; } const double tourne = avant, roue = b.v(k).braquage; b.m.entree.cote = 0; b.pas(30);
+    VERIFIER(tourne > 0.5 && std::fabs(tourne - roue * 18) < 0.2 && maxi < 21 && std::fabs(b.v(k).angleVolant) < 0.1, "504 : volant à %.0f° pour %.1f° aux roues, au plus %.1f tr/s, revenu à %.1f°", tourne * 57.3, roue * 57.3, maxi / 6.283, b.v(k).angleVolant * 57.3);
+    const bool a = b.P.radio(0); const int c0 = b.v(k).radioCanal; for (int i = 0; i < 5; ++i) b.P.radio(1); const bool tour = b.v(k).radioCanal == c0; b.P.radio(14); const bool direct = b.v(k).radioCanal == 3; b.P.radio(0); const bool muet = !b.v(k).radioMarche && !b.P.radio(1);
+    VERIFIER(a && tour && direct && muet && !b.P.radio(17), "autoradio : allumée, cinq canaux qui bouclent, touche directe, éteinte");
+  }
+  {  // vendre, utiliser, brûler
+    Banc b; StructureCfg sc; const int k = b.mis("mercedes_1113"); Vehicule& v = b.v(k); b.P.charger(v, CommodityId::RiceMaizeSack, 10); b.P.charger(v, CommodityId::MedicalCrate, 1); b.P.charger(v, CommodityId::AmmoCrate762, 4); const bool vis2 = b.P.contrebandeVisible(v); b.P.charger(v, CommodityId::WeaponPartsCrate, 2); const bool vis = b.P.contrebandeVisible(v); b.P.decharger(v, CommodityId::WeaponPartsCrate, 1); b.P.charger(v, CommodityId::RiceMaizeSack, 2); const bool cache = !b.P.contrebandeVisible(v);
+    Structure s; s.c.role = Role::Residentiel; s.c.x = 8; s.c.z = -6; s.c.faction = -1; s.c.l = s.c.p = 4; b.m.structures.push_back(s); b.pas(10); b.pose(0, -7.2 + b.P.origine(v).z); const double argent = b.P.bourse, p = b.P.prix(CommodityId::RiceMaizeSack, 0, 0); const bool ok1 = b.P.negocier(Negoce::Vendre, 5, 12); b.pas(400); const double gain = b.P.bourse - argent; b.pose(0, -4.6 + b.P.origine(v).z); if (!ok1) { b.P.negocier(Negoce::Vendre, 5, 12); b.pas(400); } const double gain2 = b.P.bourse - argent; const bool ok2 = b.P.negocier(Negoce::Utiliser, 6, 1); b.pas(100); (void)gain;
+    VERIFIER(!vis2 && vis && cache && std::fabs(gain2 - p * 0.85 * 12) < 0.5 && std::fabs(p - 24) < 0.1 && ok2 && count(b.m.sac.l, ItemKind::MedKit) >= 1 && v.fret.count(CommodityId::MedicalCrate) == 0, "village : 12 sacs vendus %.0f $ (%.0f $ pièce), caisse médicale ouverte", gain2, p);
+    b.P.charger(v, CommodityId::FuelDrum200L, 6); b.dit(); b.P.exploser(v); const std::string t = b.dit(); size_t n = 0; for (size_t i = t.find("\"explosion\""); i != std::string::npos; i = t.find("\"explosion\"", i + 1)) ++n; VERIFIER(v.epave && v.fret.empty() && n >= 3, "six fûts à bord : %zu souffles", n);
+  }
+  {  // convoi : pris à la balle, le camion reste avec sa cargaison ; les prix montent à destination
+    Banc b; Structure s; s.c.role = Role::AvantPoste; s.c.x = 300; s.c.z = 0; s.c.faction = 1; b.m.structures.push_back(s); Convoi c; c.faction = 1; c.x = 60; c.z = 20; c.destination = 0; c.quantite = 400; const double p0 = b.P.prix(CommodityId::RiceMaizeSack, 300, 0); b.P.saisirConvoi(c); b.P.convoiPerdu(c); b.pas(5); const bool la = b.P.V.size() == 1 && !b.P.V[0].epave; const double p1 = b.P.prix(CommodityId::RiceMaizeSack, 300, 0);
+    VERIFIER(la && b.P.V[0].fret.count(CommodityId::AmmoCrate762) >= 4 && b.P.V[0].fret.count(CommodityId::WeaponPartsCrate) == 4 && p1 > p0 * 1.3, "convoi saisi : %d caisses de cartouches, %.0f kg ; riz de %.0f à %.0f $ là-bas", b.P.V[0].fret.count(CommodityId::AmmoCrate762), b.P.V[0].fret.total_weight_kg, p0, p1);
   }
   {  // la 504 : accélération, vitesse de pointe, freinage, consommation ; carburant épuisé : elle s'arrête
     Banc b; b.pose(0.9, -900); const int k = b.mis("police_peugeot_504", 0, -900); b.pas(10); const bool monte = b.P.interagir(); b.pas(30); Vehicule& v = b.v(k); const double L0 = v.essence; b.m.entree.avant = 1; double t100 = 0, vm = 0; int t = 0; for (; t < 1000 && v.p.z < 850; ++t) { b.m.entree.cote = float(std::max(-1.0, std::min(1.0, v.p.x * 0.05 + axesDe(v).a.x * 2))); b.pas(1); const double s = b.P.vitesse(v) * 3.6; vm = std::max(vm, s); if (!t100 && s >= 100) t100 = t * TICK; } const double conso = L0 - double(v.essence);
@@ -92,7 +116,7 @@ int main(int argc, char** argv) {
     Donnees dm = Banc::net(); dm.scenario.niveauEau = 60; Monde m(dm); std::vector<uint16_t> px(16, 32768); m.chargerHeightmap16(px.data(), 4, 0, 100); auto& P = *m.parc; const int z = P.creer(std::string("zodiac_rhib"), 0, 0, 0, -1); m.unites[0].x = 5; m.unites[0].y = 60; for (int t = 0; t < 100; ++t) { ++m.ticks; m.tickCombat(TICK); } const double flotte = P.origine(P.V[size_t(z)]).y - 60; P.monter(m.unites[0], z, 0); m.entree.avant = 1; double vb = 0; for (int t = 0; t < 500; ++t) { ++m.ticks; m.tickCombat(TICK); vb = std::max(vb, P.vitesse(P.V[size_t(z)]) * 3.6); } VERIFIER(att && ec < 0.6 && fait > 20 && std::fabs(flotte) < 0.6 && vb > 25 && vb < 75, "remorque : suit son crochet à %.0f cm près sur %.0f m ; Zodiac : flotte (%.2f m), %.0f km/h", ec * 100, fait, flotte, vb);
   }
   {  // la partie entière : trafic, patrouilles, aéronefs ; deux exécutions identiques
-    unsigned h[2]; double bouge = 0; int civ = 0, vole = 0; float cout = 0; for (int q = 0; q < 2; ++q) { g1_catalogue_vehicules(cat.c_str()); g1_load(lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/frontiere_1987.json").c_str(), lire(D_ + "/reglages.json").c_str()); std::vector<float> a(g1_vehicules(), g1_vehicules() + g1_vehicules_count() * G1_STRIDE_VEHICULE); for (int t = 0; t < 1200; ++t) { g1_tick(); g1_events(); } h[q] = g1_hash(); if (q) { const float* b = g1_vehicules(); for (int i = 0; i < int(a.size()) / G1_STRIDE_VEHICULE; ++i) { const float *x = &a[size_t(i * G1_STRIDE_VEHICULE)], *y = &b[i * G1_STRIDE_VEHICULE]; const double dd = dhypot(double(x[1] - y[1]), double(x[3] - y[3])); if (y[43] == 1 && dd > 40) ++civ; if (y[43] == 4 && y[2] > 80) ++vole; bouge = std::max(bouge, dd); } } }
+    unsigned h[2]; double bouge = 0; int civ = 0, vole = 0; float cout = 0; for (int q = 0; q < 2; ++q) { g1_catalogue_vehicules(cat.c_str()); g1_catalogue_marchandises(lire(D_ + "/commodities_1987.json").c_str()); g1_catalogue_radios(lire(D_ + "/radios.json").c_str()); g1_load(lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/frontiere_1987.json").c_str(), lire(D_ + "/reglages.json").c_str()); std::vector<float> a(g1_vehicules(), g1_vehicules() + g1_vehicules_count() * G1_STRIDE_VEHICULE); for (int t = 0; t < 1200; ++t) { g1_tick(); g1_events(); } h[q] = g1_hash(); if (q) { const float* b = g1_vehicules(); for (int i = 0; i < int(a.size()) / G1_STRIDE_VEHICULE; ++i) { const float *x = &a[size_t(i * G1_STRIDE_VEHICULE)], *y = &b[i * G1_STRIDE_VEHICULE]; const double dd = dhypot(double(x[1] - y[1]), double(x[3] - y[3])); if (y[43] == 1 && dd > 40) ++civ; if (y[43] == 4 && y[2] > 80) ++vole; bouge = std::max(bouge, dd); } } }
     (void)cout; VERIFIER(h[0] == h[1] && civ >= 8 && vole >= 1, "frontière 1987, 60 s : empreinte %08x deux fois, %d voitures civiles en route, %d aéronefs en vol, %d engins", h[0], civ, vole, g1_vehicules_count()); g1_catalogue_vehicules("");
   }
   std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0;

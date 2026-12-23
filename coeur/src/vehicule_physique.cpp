@@ -15,6 +15,8 @@ static V3 unit(const V3& a) { const double l = std::sqrt(pt(a, a)); return l > 1
 
 void deduire(VehiculeCfg& c) {
   const std::string& k = c.categorie; if (c.genre == Genre::DeuxRoues) c.masse += 75;   // avec son pilote
+  c.demult = c.genre == Genre::DeuxRoues ? 1 : c.genre == Genre::Chenilles ? 1.2 : c.genre == Genre::Bateau ? 9 : c.L > 7.5 ? 24 : c.masse > 3500 ? 21 : c.motrices == '4' ? 20 : 18;   // directions de l'époque, sans assistance ou peu : 3,3 à 5 tours de butée à butée (DÉCLARÉ)
+  c.autoradio = c.genre == Genre::Roues && c.kw > 0 && c.blindage[1] <= 0 && (k == "Taxi" || k == "Police" || k == "Ambulance" || (c.id != "land_rover_s3" && c.id != "uaz_469" && k != "TroopTruck" && k != "MLRS" && k != "MilitaryUtility" && k != "Buggy" && k != "Construction"));
   const bool roues = c.genre == Genre::Roues, lourd = c.masse > 3500; c.diesel = c.carburant == "diesel"; c.tole = c.blindage[1] <= 0; c.moteurArriere = c.id == "vw_combi_t2" || c.id == "vw_beetle" || c.id == "buggy_vw_sand" || k == "Tank" || k == "ArmoredCar" || c.id == "btr60pb" || c.id == "ratel_20" || c.id == "ratel_90" || (k == "CivilianBus" && c.id != "bus_mb_of1113");
   double z = 0; for (double e : c.essieux) z += e; if (!c.essieux.empty()) z /= double(c.essieux.size()); c.zAvant = c.essieux.empty() ? c.L * 0.5 : z + c.avant; c.zArriere = c.zAvant - c.L; for (double& e : c.essieux) e = z - e;   // désormais : z de chaque essieu
   c.hcg = c.h * (c.genre == Genre::Chenilles ? 0.40 : c.genre == Genre::DeuxRoues ? 0.52 : k == "CivilianBus" ? 0.33 : lourd ? 0.40 : 0.37); if (c.genre == Genre::Avion || c.genre == Genre::Helico) c.hcg = std::min(2.2, c.h * 0.42); if (c.genre == Genre::Bateau) c.hcg = c.h * (c.L > 30 ? 0.22 : 0.35);
@@ -91,11 +93,17 @@ void Parc::vol(Vehicule& v, double h, V3& F, V3& T) {   // pilotage simple : on 
 void Parc::pas(Vehicule& v, double h) {
   const VehiculeCfg& c = cfg(v); const Axes A = axesDe(v); V3 F{0, -c.masse * G, 0}, T; const bool deux = c.genre == Genre::DeuxRoues, chen = c.genre == Genre::Chenilles; const double av = pt(v.v, A.a), rapide = std::fabs(av);
   // direction : 33° à l'arrêt, 4° de moins par 10 km/h, jamais sous 6° ; les roues ne tournent pas instantanément
-  const double maxi = deux ? std::min(0.62, datan2((c.essieux[0] - c.essieux.back()) * 6.5, std::max(1.0, av * av))) : borne((c.L > 5.8 ? 0.68 : 0.58) - rapide * 0.02, 0.09, 0.68), but = v.volant * (chen || c.genre == Genre::Bateau ? 1 : maxi); v.braquage = float(v.braquage + borne(but - v.braquage, -2.0 * h * (rapide > 12 ? 0.7 : 1), 2.0 * h));
+  const double maxi = deux ? std::min(0.62, datan2((c.essieux[0] - c.essieux.back()) * 6.5, std::max(1.0, av * av))) : borne((c.L > 5.8 ? 0.68 : 0.58) - rapide * 0.02, 0.09, 0.68), but = v.volant * (chen || c.genre == Genre::Bateau ? 1 : maxi); 
+  if (deux || chen || c.genre == Genre::Bateau) v.braquage = float(v.braquage + borne(but - v.braquage, -2.0 * h, 2.0 * h));
+  else {   // deux mains tournent un volant à trois tours par seconde au plus ; lâché, la chasse le ramène d'autant plus vite que l'on roule
+    const double main = 19 / c.demult, rappel = main * borne(0.25 + rapide * 0.09, 0.25, 1), tx = std::fabs(but) < std::fabs(v.braquage) || but * v.braquage < 0 ? std::max(rappel, std::fabs(v.volant) > 0.05 ? main : 0.0) : main; v.braquage = float(v.braquage + borne(but - v.braquage, -tx * h, tx * h)); }
+  { double creve = 0, saute = 0; for (size_t i = 0; i < 2 && i < v.roues.size(); ++i) { creve += v.roues[i].crevee ? 1 : 0; saute += v.roues[i].glisse; } const double phase = v.roues.empty() ? 0 : v.roues[0].angle, force = borne(rapide / 15, 0, 1) * (0.09 * creve + 0.035 * saute); v.tremble = float(force * dsin(phase) + force * 0.4 * dsin(phase * 2.7)); v.angleVolant = float(v.braquage * c.demult + (deux ? 0 : v.tremble)); }
+
   if (c.genre == Genre::Bateau) flotter(v, h, F, T);
   else {
     if (c.genre == Genre::Avion || c.genre == Genre::Helico) vol(v, h, F, T);
     double force = 0, frein = 0; if (c.kw > 0 && c.genre != Genre::Avion && c.genre != Genre::Helico) moteur(v, h, av, force, frein); else frein = v.freinMain || !v.marche ? c.masse * G * 0.5 : 0;
+    if (const double fret = v.fret.total_weight_kg; fret > 0) { const double q = c.masse / (c.masse + fret); force *= q; frein *= q; F.y -= c.masse * G * std::min(0.45, 0.4 * fret / c.masse); }   // chargé : il accélère et freine moins, et s'affaisse sur ses lames
     const int n = int(v.roues.size()), ne = int(c.essieux.size()), parE = deux ? 1 : 2; double motrices = 0; for (int e = 0; e < ne; ++e) motrices += c.motrices == '4' || c.motrices == 'T' ? 1 : c.motrices == 'V' ? e == 0 : ne > 2 ? e > 0 : e == ne - 1; motrices = std::max(1.0, motrices * parE);
     const double M = c.masse / std::max(1, n), s0 = c.course * 0.45, k = M * G / s0, amort = 2 * 0.42 * std::sqrt(k * M); double tourne = 0; if (chen) { const double veut = -v.braquage * (rapide < 1.5 ? 0.75 : 0.55), I = inertie(c).y, enPrise = v.marche && std::fabs(v.volant) > 0.02 ? 1 : 0; tourne = enPrise * ((veut - v.w.y) * I * 5 + signe(veut) * 0.35 * c.masse * G * (c.essieux[0] - c.essieux[size_t(ne - 1)]) * 0.30) / std::max(0.5, c.voie) / (n * 0.5); }
     std::array<double, 24> comp{}; const Mat ma = sol(v.p.x, v.p.z); int auSol = 0;

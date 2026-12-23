@@ -113,8 +113,8 @@ class Soldat {
   void pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* mv, float echelle, float* matrices, const Reglages& r = {});
   Point position() const { return ou_; }
   float lacet() const { return lacet_; }
-  // Pièces de l'arme en main, matrices 3 × 4 du monde. chargeur : 0 en place, 1 absent, 2 dans la main gauche (chargeurM) ; culasse : part de sa course.
-  struct Pieces { int chargeur = 0; float culasse = 0; bool dos = false; float chargeurM[12] = {}, dosM[12] = {}, torse[12] = {}; }; const Pieces& pieces() const { return pieces_; } Pieces& pieces() { return pieces_; }
+  // Pièces de l'arme en main, matrices 3 × 4 du monde. chargeur : 0 en place, 1 absent, 2 dans la main gauche (chargeurM) ; culasse : part de sa course ; neuf : le chargeur montré est celui qui arrive.
+  struct Pieces { int chargeur = 0; float culasse = 0; bool dos = false, neuf = false; float chargeurM[12] = {}, dosM[12] = {}, torse[12] = {}; }; const Pieces& pieces() const { return pieces_; } Pieces& pieces() { return pieces_; }
   HandPair mains() const { return mains_; } Poignet poignetDe(int main) const { return poignet_[main]; }
   const Monde& monde() const { return monde_; }                               // repère du personnage, au sol
  private:

@@ -52,7 +52,8 @@ class Arme:
         self.mat = 'bruni'
         self.points = {'bouche': (0, 60, 500), 'ejection': (-10, 60, 60), 'chargeur': (0, 0, 120), 'levier': (0, 0, 0), 'lunette': (0, 0, 0), 'anneau_av': (0, 0, 0), 'anneau_ar': (0, 0, 0)}
         self.details = {}                                            # rempli par details.py : visibles au premier niveau seulement
-        self.apres = []
+        self.apres, self.seuls = [], set()                           # seuls : parties percées volume par volume
+        self.cartouche, self.attache, self.places, self.fixe, self.ouvert = '', '', [], False, False   # rempli par chargeurs.py
         self.course = 0.0                                            # recul de la culasse, mm
         self.verrou = 0                                              # 1 : fusil à verrou, 2 : pompe, 3 : arme qu'on casse
         self.points.update(points)
@@ -130,7 +131,8 @@ class Arme:
             md.operation, md.solver, md.object = 'DIFFERENCE', 'EXACT', obs[1]
             source = self.bm[p].copy()
             avant = [[f(v.co[k] for v in self.bm[p].verts) for k in range(3)] for f in (min, max)]
-            for soi in (True, False):
+            ok = False
+            for soi in () if p in self.seuls else (True, False):
                 md.use_self = soi
                 me = bpy.data.meshes.new_from_object(obs[0].evaluated_get(bpy.context.evaluated_depsgraph_get()))
                 V = [v.co for v in me.vertices]

@@ -1,5 +1,6 @@
 # Les armes, pièce par pièce, aux cotes publiées (longueur totale, longueur du canon : table COTES, mm). Le reste des formes est DÉCLARÉ d'après les plans et photos publics.
 import math
+import chargeurs
 from details_armes import detailler
 from formes import Arme, conges, dome
 
@@ -43,6 +44,7 @@ def pontet(a, z0, z1, y0, prof=26, large=9):
 def chargeur_courbe(a, z, y, h, prof, large, angle0, courbe, mat='bruni', nervures=3):
     """Chargeur en arc : profil balayé le long d'une ligne moyenne qui tourne."""
     a.dans('chargeur', mat)
+    a.trajet = (chargeurs.arc(z, y, h, angle0, courbe), prof, large)
     av, ar, n = [], [], 9
     p, o = [z, y], math.radians(angle0)
     for i in range(n + 1):
@@ -197,7 +199,11 @@ def pistolet(ident, h_canon=32, h_glissiere=22, large=24, dos=(), devant=(), gar
     elif chien:
         a.m(mat).plaque(lisser([(b + 8, y0 - 2), (b + 1, y0 + 7), (b - 7, y0 + 11.5), (b - 11, y0 + 14.5), (b - 11, y0 + 17.4), (b - 4, y0 + 17), (b + 3, y0 + 14), (b + 9, y0 + 5)], 1), 7.4, 0, 1.2)
     r0, r1, f0, f1 = k(dos, -14), k(dos, bas), k(devant, -14), k(devant, devant[-1][1])
-    a.dans('chargeur', 'bruni').plaque([(r0 + 6, -12), (r1 + 6, bas), (f1 - 5, bas), (f0 - 5, -12)], large * 0.5, 0, 1)
+    u, v = (r0 + f0 + 1) / 2, (r1 + f1 + 1) / 2                     # milieu du chargeur, en haut puis en bas
+    q = max(chargeurs.LONG[chargeurs.ARMES[ident][0]] + 3.6, 0)
+    e = q / 2 / math.cos(math.atan2(u - v, -12 - bas))
+    a.trajet = (chargeurs.droit(u, -12, v, bas), q, large * 0.62)
+    a.dans('chargeur', 'bruni').plaque([(u - e, -12), (v - e, bas), (v + e, bas), (u + e, -12)], large * 0.62, 0, 1)
     a.plaque([(r1 + 2, bas + 0.5), (r1 + 2, bas - 3.6), (f1 + 3.4, bas - 4.6), (f1 + 2.4, bas + 0.5)], large * 0.78, 0, 1.4)
     a.dans('corps', mat)
     if ident in ('m1911a1', 'star_bm'):                             # pédale de sûreté en queue de castor, dos de poignée strié
@@ -352,7 +358,7 @@ def vz_58():
     a.m('bakelite').plaque([(-22, 30), (28, 30), (22, 6), (8, -18), (8, -56), (-34, -56), (-22, -20)], 28, 0, 8, 3)
     pontet(a, 32, 82, 28, 29)
     a.dans('culasse', 'acier_nu').plaque([(38, y + 15), (100, y + 15), (100, y + 25), (38, y + 25)], 29, 0, 4).barre((10, y + 16, 86), (32, y + 18, 86), 4)
-    chargeur_courbe(a, 120, 32, 196, 56, 25, 10, 50, 'phosphate', 1)
+    chargeur_courbe(a, 120, 32, 196, 60, 25, 10, 50, 'phosphate', 1)
     anneau(a, 'anneau_av', -14, y - 8, 340)
     return anneau(a, 'anneau_ar', -12, -34, but + 96)
 
@@ -385,7 +391,8 @@ def r1_fal():
     pontet(a, 40, 98, 12, 32)
     a.m('noir').boite(92, 196, y - 1, y + 4, 1, -14.8, 0.2)
     a.dans('culasse', 'acier_nu').boite(52, 112, y - 9, y + 7, 10, 9.6, 1).barre((-15, y + 12, 158), (-30, y + 12, 158), 6)
-    a.dans('chargeur', 'phosphate').plaque([(118, 36), (196, 36), (190, -84), (120, -96)], 25, 0, 2).plaque([(118, -94), (192, -82), (192, -88), (118, -101)], 28, 0, 1)
+    a.trajet = (chargeurs.droit(157, 36, 156.6, -81), 73.5, 25)
+    a.dans('chargeur', 'phosphate').plaque([(118, 36), (196, 36), (194.5, -84), (119, -96)], 25, 0, 2).plaque([(117, -94), (196.5, -82), (196.5, -88), (117, -101)], 28, 0, 1)
     a.dans('corps')
     anneau(a, 'anneau_av', -12, y - 22, 498)
     return anneau(a, 'anneau_ar', 0, y - 112, but + 58)
@@ -418,6 +425,7 @@ def hk_g3a3():
     pontet(a, 20, 82, -4, 32)
     a.dans('culasse', 'acier_nu').boite(86, 156, y - 6, y + 8, 10, 11.4, 1)
     a.dans('corps').m('bruni').barre((-10, y + 25, 272), (-44, y + 27, 272), 6)
+    a.trajet = (chargeurs.droit(158, 34, 169, -79), 73.5, 25)
     a.dans('chargeur', 'phosphate').plaque([(120, 34), (196, 34), (206, -82), (134, -94)], 25, 0, 2).plaque([(132, -92), (208, -80), (209, -86), (132, -99)], 28, 0, 1)
     a.dans('corps')
     anneau(a, 'anneau_av', -16, y - 2, 520)
@@ -818,7 +826,12 @@ def bren_mk2():
     a.m('noyer').plaque([(-16, 26), (28, 24), (22, -20), (10, -86), (-28, -92), (-42, -80), (-24, -20)], 30, 0, 9, 3)
     pontet(a, 22, 78, 24, 38)
     a.dans('culasse', 'acier_nu').barre((16, y - 10, 190), (40, y - 10, 190), 6)
-    a.dans('chargeur', 'bruni').plaque([(70, y + 8), (128, y + 8), (140, y + 60), (166, y + 110), (208, y + 160), (166, y + 188), (116, y + 140), (84, y + 70)], 26, 0, 2.4).plaque([(162, y + 186), (208, y + 156), (213, y + 163), (166, y + 194)], 30)
+    T = [(p[0], 2 * (y + 8) - p[1], -p[2]) for p in chargeurs.arc(100, y + 8, 186, 4, 34)]
+    a.trajet = (T, 82, 27)
+    g = lambda s, q: (lambda p: (p[0] + q * math.cos(p[2]), p[1] + q * math.sin(p[2])))(chargeurs.sur(T, s))
+    a.dans('chargeur', 'bruni').plaque([g(186 * k / 9, 41) for k in range(10)] + [g(186 * k / 9, -41) for k in range(9, -1, -1)], 27, 0, 2.4).plaque([g(183, 43), g(190, 43), g(190, -43), g(183, -43)], 31, 0, 1.4)
+    for q in (-26, 0, 26):                                          # nervures
+        a.plaque([g(20 + 154 * k / 9, q + 7) for k in range(10)] + [g(20 + 154 * k / 9, q - 7) for k in range(9, -1, -1)], 29.4, 0, 1)
     a.dans('corps')
     anneau(a, 'anneau_av', -18, y - 40, 456)
     return anneau(a, 'anneau_ar', 0, y - 128, but + 90)
@@ -839,7 +852,8 @@ def bar_m1918():
     couche(a, but + 6, 48, -88, 21)
     pontet(a, 0, 70, 14, 26)
     a.dans('culasse', 'acier_nu').boite(60, 116, y - 6, y + 10, 10, 13, 1)
-    a.dans('chargeur', 'phosphate').plaque([(98, 18), (158, 18), (158, -34), (98, -38)], 24, 0, 2)
+    a.trajet = (chargeurs.droit(134, 18, 134, -36), 88, 24)
+    a.dans('chargeur', 'phosphate').plaque([(90, 18), (178, 18), (178, -34), (90, -38)], 24, 0, 2)
     a.dans('corps')
     anneau(a, 'anneau_av', -20, y - 44, 380)
     return anneau(a, 'anneau_ar', 0, -58, but + 130)
@@ -867,7 +881,8 @@ def uzi():
     pontet(a, 20, 78, y - 38, 34)
     a.m('phosphate').tige([(12, y - 24, -146), (12, y - 26, -250), (12, y - 34, but + 6)], 5).tige([(-12, y - 24, -146), (-12, y - 50, -250), (-12, y - 70, but + 6)], 5).plaque([(but, y - 90), (but + 8, y - 90), (but + 8, y + 2), (but, y + 2)], 32, 0, 2)
     a.dans('culasse', 'phosphate').boite(26, 78, y - 3, y + 15, 9, 13.8, 1).barre((0, y + 24, 100), (0, y + 46, 100), 10)
-    a.dans('chargeur', 'bruni').plaque([(-12, y - 40), (12, y - 40), (10, y - 174), (-18, y - 174)], 20, 0, 1.4).plaque([(-20, y - 172), (12, y - 172), (12, y - 178), (-20, y - 178)], 25)
+    a.trajet = (chargeurs.droit(-2, y - 40, -5, y - 174), 34, 20)
+    a.dans('chargeur', 'bruni').plaque([(-19, y - 40), (15, y - 40), (12, y - 174), (-22, y - 174)], 20, 0, 1.4).plaque([(-24, y - 172), (14, y - 172), (14, y - 178), (-24, y - 178)], 25)
     a.dans('corps')
     a.points['chargeur'] = (0, y - 120, 0)
     anneau(a, 'anneau_av', -20, y + 12, 180)
@@ -892,10 +907,13 @@ def tubulaire(ident, but, y=56, r=18, z0=-60, z1=230, manchon=0, puits=140, larg
     a.m(mat)
     if puits_gauche:
         a.barre((-r - 34, y, puits), (r - 4, y, puits), 24, cotes=20)
+        a.trajet = (chargeurs.droit(puits, 0, puits, -200), 34, 22)
         a.dans('chargeur', 'bruni').boite(puits - 17, puits + 17, y - 11, y + 11, 200, -r - 118, 1.5).dans('corps')
+        a.cote = (-r - 18, y)                                        # bouche du chargeur couché : x, y
         a.points['chargeur'] = (-r - 40, y, puits)
     else:
         a.plaque([(puits - prof / 2 - 5, y - 8), (puits + prof / 2 + 5, y - 8), (puits + prof / 2 + 4, y - puits_bas), (puits - prof / 2 - 4, y - puits_bas)], large_puits, 0, 3)
+        a.trajet = (chargeurs.droit(puits, y - 40, puits, y - 40 - hc), prof, large_puits - 7)
         a.dans('chargeur', 'bruni').plaque([(puits - prof / 2, y - 40), (puits + prof / 2, y - 40), (puits + prof / 2, y - 40 - hc), (puits - prof / 2, y - 40 - hc)], large_puits - 7, 0, 1.6).plaque([(puits - prof / 2 - 3, y - 38 - hc), (puits + prof / 2 + 3, y - 38 - hc), (puits + prof / 2 + 3, y - 44 - hc), (puits - prof / 2 - 3, y - 44 - hc)], large_puits - 2, 0, 1).dans('corps')
     guidon(a, (z1 + manchon - 10) if manchon else m - 22, y + (r - 2 if manchon else 6), 24)
     a.m(mat).plaque([(-4, y + r - 2), (14, y + r - 2), (10, y + r + 14), (0, y + r + 14)], 14)
@@ -943,6 +961,7 @@ def mat_49():
     for x in (-1, 1):
         for h in range(4):
             a.boite(180, 214, y - 108 + h * 18, y - 102 + h * 18, 1.6, x * 16.4, 0.5)
+    a.trajet = (chargeurs.droit(196, y - 60, 196, y - 230), 36, 20)
     a.dans('chargeur', 'bruni').plaque([(178, y - 60), (214, y - 60), (214, y - 230), (178, y - 230)], 20, 0, 1.6).plaque([(175, y - 228), (217, y - 228), (217, y - 234), (175, y - 234)], 25, 0, 1).dans('corps')
     a.m('bakelite').plaque([(-22, y - 36), (22, y - 36), (10, -30), (-10, -84), (-30, -94), (-60, -84), (-52, -50), (-32, -10)], 29, 0, 8, 3)
     pontet(a, 20, 84, y - 38, 34)
@@ -976,6 +995,7 @@ def mp40():
     a.m('bakelite').plaque([(-62, y - 12), (240, y - 10), (240, y - 34), (180, y - 40), (70, y - 44), (-56, y - 46), (-72, y - 30)], 34, 0, 7, 3)
     a.m('bruni').boite(300, 470, y - 18, y - 12, 9, 0, 2).plaque([(462, y - 26), (478, y - 26), (478, y - 6), (462, y - 6)], 10)
     a.plaque([(254, y - 6), (308, y - 6), (308, y - 72), (252, y - 72)], 30, 0, 3)                                                        # puits du chargeur
+    a.trajet = (chargeurs.droit(280, y - 40, 280, y - 256), 34, 21)
     a.dans('chargeur', 'bruni').plaque([(263, y - 40), (297, y - 40), (297, y - 256), (263, y - 256)], 21, 0, 1.6).plaque([(260, y - 254), (300, y - 254), (300, y - 260), (260, y - 260)], 26, 0, 1).dans('corps')
     guidon(a, m - 26, y + 6, 28)
     a.m('bruni').boite(96, 132, y + 18, y + 32, 16)
@@ -1030,7 +1050,8 @@ def ppsh41():
     a.boite(82, 98, y + 17, y + 36, 14)
     pontet(a, 12, 92, y - 46, 42)
     a.dans('culasse', 'acier_nu').barre((16, y + 4, 130), (40, y + 6, 130), 5)
-    a.dans('chargeur', 'bruni').barre((-24, y - 90, 216), (24, y - 90, 216), 78, cotes=32).barre((-27, y - 90, 216), (27, y - 90, 216), 26, cotes=18).boite(198, 234, y - 36, y - 6, 26)
+    a.trajet = (chargeurs.droit(216, y - 6, 216, y - 44), 39.5, 26)
+    a.dans('chargeur', 'bruni').barre((-24, y - 90, 216), (24, y - 90, 216), 78, cotes=32).barre((-27, y - 90, 216), (27, y - 90, 216), 26, cotes=18).boite(196.3, 235.7, y - 36, y - 6, 26)
     a.points['chargeur'] = (0, y - 60, 216)
     a.dans('corps').m('bruni').boite(190, 242, y - 40, y - 10, 33, 0, 2)
     anneau(a, 'anneau_av', -18, y - 14, 276)
@@ -1051,6 +1072,7 @@ def thompson():
     guidon(a, m - 14, y + 7, 28, False)
     a.boite(-40, -26, y + 18, y + 34, 14)
     a.dans('culasse', 'acier_nu').boite(80, 128, y - 4, y + 12, 8, 15, 1).barre((16, y + 4, 160), (36, y + 4, 160), 5)
+    a.trajet = (chargeurs.droit(125, y - 30, 125, y - 172), 42, 20)
     a.dans('chargeur', 'bruni').plaque([(104, y - 30), (146, y - 30), (146, y - 172), (104, y - 172)], 20, 0, 1.6)
     a.dans('corps')
     anneau(a, 'anneau_av', -18, y - 34, 300)
@@ -1495,7 +1517,7 @@ def af_fal(a, y, m):
         a.plaque([(z, y + 20), (z + 12, y + 20.6), (z + 12, y + 27.4), (z, y + 26.8)], 9, 0, 1)
     a.plaque([(-44, y + 34), (-28, y + 34), (-28, y + 45), (-31, y + 47), (-41, y + 47), (-44, y + 44)], 3, 7, 0.8).plaque([(-44, y + 34), (-28, y + 34), (-28, y + 45), (-31, y + 47), (-41, y + 47), (-44, y + 44)], 3, -7, 0.8)
     a.dans('chargeur', 'phosphate')
-    boitier_droit(a, (124, 124), (192, 188), 30, -88, 25, 3)
+    boitier_droit(a, (124, 124), (192, 191), 30, -88, 25, 3)
 
 
 def af_g3(a, y, m):
@@ -1680,9 +1702,6 @@ def af_bren(a, y, m):
     a.plaque([(56, y + 12), (142, y + 12), (142, y + 20), (56, y + 20)], 34, 0, 2).plaque([(40, y + 12), (56, y + 12), (56, y + 34), (48, y + 34)], 16, 0, 1.6)
     rivets(a, [(-40, y - 44), (120, y - 44), (240, y - 46), (310, y - 50)], 34, 3)
     patins(a, 242, y - 62, 14, 'phosphate')
-    a.dans('chargeur', 'bruni')
-    a.plaque(lisser([(82, y + 24), (92, y + 66), (124, y + 134), (160, y + 176)], 1) + lisser([(166, y + 170), (132, y + 128), (102, y + 64), (92, y + 24)], 1), 28.6, 0, 1)
-    a.plaque(lisser([(106, y + 24), (116, y + 62), (146, y + 118), (180, y + 160)], 1) + lisser([(188, y + 154), (154, y + 114), (126, y + 58), (116, y + 24)], 1), 28.6, 0, 1)
 
 
 def af_bar(a, y, m):
@@ -1697,7 +1716,7 @@ def af_bar(a, y, m):
     selecteur(a, -18, 24, -6, 18, 200)
     patins(a, m - 352, y - 24, 14, 'phosphate')
     a.dans('chargeur', 'phosphate')
-    boitier_droit(a, (100, 100), (156, 156), 16, -34, 24, 3)
+    boitier_droit(a, (93, 93), (175, 175), 6, -34, 24, 3)
 
 
 def af_uzi(a, y, m):
@@ -1718,7 +1737,7 @@ def af_uzi(a, y, m):
     a.plaque([(4, y - 128), (18, y - 126), (18, y - 118), (4, y - 118)], 14, 0, 1.4)
     a.dans('culasse', 'phosphate').crante((0, y + 36, 100), (0, y + 47, 100), 11, 22).creux(86, 114, y + 43, y + 50, 4)
     a.dans('chargeur', 'bruni')
-    boitier_droit(a, (-9, -14), (9, 7), y - 128, y - 168, 20, 1)
+    boitier_droit(a, (-18, -20), (12, 10), y - 128, y - 168, 20, 2)
 
 
 def af_tube(a, y, m):
@@ -1997,7 +2016,7 @@ def tout(seules=None):
         P('m1911a1', 33, 25, 23, [(-52, 12), (-54, 7), (-32, -6), (-28, -18), (-42, -58), (-53, -80), (-50, -86)], [(32, -2), (27, -20), (11, -30), (2, -54), (-7, -88)], (20, 64, 30), 'bakelite_quad', 52, 'phosphate', bombe=(10, 2.1), cadre=38, stries=(11, 2.1)),
         P('p38', 30, 25, 25, [(-46, 8), (-36, -4), (-32, -18), (-40, -52), (-50, -76), (-48, -86)], [(20, -4), (15, -24), (5, -30), (3, -56), (0, -88)], (18, 66, 33), 'bakelite', 52, nu=62, bombe=(9, 2.4), stries=(6, 3)),
         P('beretta_m9', 34, 26, 27, [(-48, 12), (-36, 0), (-34, -14), (-44, -54), (-52, -88)], [(24, -4), (20, -22), (10, -28), (2, -58), (-8, -92)], (20, 74, 28), 'poly_quad', 54, nu=11, bombe=(9, 2.3), cadre=22, stries=(8, 2.8), chien='anneau'), webley_mk6(),
-        ak('akm'), ak('akms', 'pliante'), ak('type_56', cache='', butt=(35, -62)), ak('ak74', chargeur='bakelite', arc=(126, 14, 164, 24, 62), cache='frein', calibre=2.8, butt=(64, -28)), ak('r4_galil', 'tubes', 'polymere', 'polymere', (136, 8, 172, 20, 54), 'cage', 2.8, True), vz_58(),
+        ak('akm'), ak('akms', 'pliante'), ak('type_56', cache='', butt=(35, -62)), ak('ak74', chargeur='bakelite', arc=(126, 14, 164, 24, 62), cache='frein', calibre=2.8, butt=(64, -28)), ak('r4_galil', 'tubes', 'polymere', 'polymere', (136, 8, 172, 20, 61), 'cage', 2.8, True), vz_58(),
         r1_fal(), hk_g3a3(), m16a2(), sks_45(), svd_dragunov(),
         F('m1_garand', -330, 54, bout_bois=100, verrou=False, magasin='plat', bagues=(0.72,), butt=(28, -95), garde=(-6, 58, 34), hausse_=False, guidon_z=34), F('m1_carbine', -310, 46, bout_bois=170, verrou=False, magasin='', bagues=(0.9,), calibre=3.9, longue_boite=130, butt=(25, -80), garde=(-2, 58, 26), hausse_=False), bar_m1918(),
         rpd(), pkm(), ss77(), mg('mg42'), mg('mg42_59'), m60(), dp28(), bren_mk2(),
@@ -2011,8 +2030,9 @@ def tout(seules=None):
         douille('douille_762x39', 38.7, 5.65, 5.1, 4.3), douille('douille_762x51', 51.2, 6.0, 5.8, 4.35), douille('douille_545x39', 39.8, 5.0, 4.6, 3.15), douille('douille_9x19', 19.2, 4.96, 4.9, 4.8, 0.8), douille('douille_12', 65, 10.2, 10, 10, plastique=True),
     ]
     m1 = next(a for a in L if a.id == 'm1_carbine')                                 # chargeur droit de quinze coups
-    m1.dans('chargeur', 'bruni').plaque([(72, 6), (110, 6), (108, -62), (70, -62)], 15, 0, 1.4).dans('corps')
+    m1.trajet = (chargeurs.droit(91, 6, 89, -62), 46.5, 17)
+    m1.dans('chargeur', 'bruni').plaque([(67.8, 6), (114.2, 6), (112.2, -62), (65.8, -62)], 17, 0, 1.4).dans('corps')
     m1.points['chargeur'] = (0, 0, 90)
     ch = next(a for a in L if a.id == 'hunting_bolt_308')
     ch.points['lunette'] = (0, 80, 40)
-    return [detailler(finir(affiner(a)).percer()) for a in L if not seules or a.id in seules]
+    return [detailler(chargeurs.creuser(finir(affiner(a))).percer()) for a in L + chargeurs.modeles() if not seules or a.id in seules]

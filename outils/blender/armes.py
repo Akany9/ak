@@ -30,7 +30,7 @@ def option(nom, defaut=None):
 
 
 def budget(ident):
-    return BUDGET[ident in POING or ident[:4] in ('opt_', 'gren', 'doui')]
+    return BUDGET[ident in POING or ident[:4] in ('opt_', 'gren', 'doui', 'cart', 'lame')]
 
 
 def triangles(me):
@@ -58,7 +58,7 @@ def matieres_du_wrar(chemin):
     """Reprend telles quelles les textures compressées d'un armes.wrar déjà fait (les photographies d'origine ne sont plus toutes en ligne)."""
     with open(chemin, 'rb') as f:
         magie, version, taille, n, a, b, _ = struct.unpack('<4s6I', f.read(28))
-        assert magie == b'WRAR' and version == 1 and n == len(formes.MATIERES) and taille == matieres.N
+        assert magie == b'WRAR' and version in (1, 2) and n == len(formes.MATIERES) and taille == matieres.N
         genres = f.read(4 * n)
         return genres, (f.read(a), f.read(b), f.read(b // 2))
 
@@ -85,13 +85,16 @@ def emballer(S, I, taille):
     return struct.pack('<2I', n, len(I)) + r.tobytes() + I.astype('<u2').tobytes() + (b'\0\0' if len(I) % 2 else b'')
 
 
-def bloc_arme(ident, points, course, verrou, parties):
-    """parties : pour corps, chargeur, culasse : liste de NIVEAUX (sommets, triangles) ou None."""
+def bloc_arme(ident, points, course, verrou, parties, cartouche='', lame='', places=(), fixe=False, ouvert=False):
+    """parties : pour corps, chargeur, culasse : liste de NIVEAUX (sommets, triangles) ou None. places (version 2) : x, y, z, tangage de la lame s'il y en a une, puis des cartouches, du fond vers la bouche."""
     taille = max(float(np.abs(S[:, :3]).max()) for p in parties if p for S, _ in p) + 1e-4
     b = struct.pack('<24s2f2I', ident.encode(), taille, course / 1000, verrou, sum(1 << i for i, p in enumerate(parties) if p))
     for n in POINTS:
         x, y, z = points.get(n, (0, 0, 0))
         b += struct.pack('<3f', -x / 1000, y / 1000, z / 1000)
+    b += struct.pack('<24s24s2I', cartouche.encode(), lame.encode(), len(places), fixe + 2 * ouvert)
+    for x, y, z, o in places:
+        b += struct.pack('<4f', -x / 1000, y / 1000, z / 1000, o)
     for p in parties:
         for S, I in p or ():
             b += emballer(S, I, taille)
@@ -101,7 +104,7 @@ def bloc_arme(ident, points, course, verrou, parties):
 def ecrire(chemin, taille, couches, tex, armes, genres=None):
     os.makedirs(os.path.dirname(chemin) or '.', exist_ok=True)
     with open(chemin, 'wb') as f:
-        f.write(struct.pack('<4s6I', b'WRAR', 1, taille, len(formes.MATIERES), len(tex[0]), len(tex[1]), len(armes)) + (genres or struct.pack('<%df' % len(couches), *[c[3] + 2 * (c[4] if len(c) > 4 else 5) for c in couches])))
+        f.write(struct.pack('<4s6I', b'WRAR', 2, taille, len(formes.MATIERES), len(tex[0]), len(tex[1]), len(armes)) + (genres or struct.pack('<%df' % len(couches), *[c[3] + 2 * (c[4] if len(c) > 4 else 5) for c in couches])))
         for t in tex:
             f.write(t)
         for a in armes:
@@ -213,6 +216,36 @@ def ranger(a, obs, fins, x):
             c['point_' + n] = [float(v) for v in formes.B(*p)]
 
 
+def garnir(armes):
+    """Dans le .blend : chaque chargeur est un objet à part, ses cartouches lui sont attachées. Sa propriété « balles » (0 : vide) montre celles qui restent, du fond vers la bouche."""
+    for a in armes:
+        if not a.places or 'cart_' + a.cartouche[5:] + '_corps' not in bpy.data.objects:
+            continue
+        c = bpy.data.collections[a.id]
+        p = bpy.data.objects.get(a.id + '_chargeur')
+        if a.fixe:                                                  # cartouches apportées à la main : présentées sous l'arme
+            p = bpy.data.objects.new(a.id + '_recharge', None)
+            p.empty_display_size, p.location = 20, (bpy.data.objects[a.id + '_corps'].location.x, 0, -110)
+            c.objects.link(p)
+        P = list(a.places)
+        if a.attache:
+            x, y, z, o = P.pop(0)
+            q = bpy.data.objects.new(a.id + '_lame', bpy.data.objects[a.attache + '_corps'].data)
+            q.parent, q.location = p, formes.B(x, y, z)
+            c.objects.link(q)
+        p['balles'] = len(P)
+        p.id_properties_ui('balles').update(min=0, max=len(P), description='Cartouches restantes')
+        for i, (x, y, z, o) in enumerate(P):
+            q = bpy.data.objects.new('%s_balle_%02d' % (a.id, i + 1), bpy.data.objects[a.cartouche + '_corps'].data)
+            q.parent, q.location, q.rotation_euler = p, formes.B(x, y, z), (o, 0, 0)
+            c.objects.link(q)
+            for n in ('hide_viewport', 'hide_render'):
+                d = q.driver_add(n).driver
+                v = d.variables.new()
+                v.name, v.targets[0].id, v.targets[0].data_path = 'n', p, '["balles"]'
+                d.type, d.expression = 'SCRIPTED', 'n <= %d' % i
+
+
 def eclairer(sc):
     """Deux soleils et un ciel clair, pour juger les modèles sans rien régler."""
     w = bpy.data.worlds.new('Ciel')
@@ -295,7 +328,7 @@ def principal():
                 N.append((S, I))
             parties.append(N)
         total += sum(len(n[0][1]) // 3 for n in parties if n)
-        sortie.append(bloc_arme(a.id, a.points, a.course, a.verrou, parties))
+        sortie.append(bloc_arme(a.id, a.points, a.course, a.verrou, parties, a.cartouche, a.attache, a.places, a.fixe, a.ouvert))
         P = np.concatenate([n[0][0] for n in parties if n])
         dim = P[:, 2].max() - P[:, 2].min()
         cote = arsenal.COTES.get(a.id, (0, 0))[0] / 1000
@@ -319,6 +352,7 @@ def principal():
     if option('--blend'):
         sc = bpy.context.scene
         sc.unit_settings.system, sc.unit_settings.length_unit, sc.unit_settings.scale_length = 'METRIC', 'MILLIMETERS', 0.001
+        garnir(armes)
         eclairer(sc)
         bpy.ops.outliner.orphans_purge(do_recursive=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(option('--blend')), compress=True)

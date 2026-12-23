@@ -83,6 +83,6 @@ if(MINGW)
 endif()
 
 # ---------------------------------------------------------------- personnages : exports de Warender Studio → modèles du jeu (voir outils/creer_soldats.sh)
-add_executable(g1_cuire_soldats outils/cuire_soldats.cpp)
+add_executable(g1_cuire_soldats outils/cuire_soldats.cpp ${WR}/src/wr_graw.cpp)
 target_include_directories(g1_cuire_soldats PRIVATE ../coeur/third_party)
 target_link_libraries(g1_cuire_soldats PRIVATE wr_personnages bimg_encode bimg_decode bimg bx)

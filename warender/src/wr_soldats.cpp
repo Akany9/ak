@@ -26,6 +26,11 @@ void Mouvements::ranger() {
   static const char* const SENS[4] = {"pes_avant_", "pes_arriere_", "pes_cote_g_", "pes_cote_d_"}; mur = trouver("mgs2_mur_attente"); saut[0] = trouver("wd2_franchir_arret"); saut[1] = trouver("wd2_franchir_trot");
   for (int k = 1; k < melee::NB_MOVES; ++k) for (int v = 0; v < 2; ++v) { const int c = trouver("wd2_cac_" + std::to_string(k) + (v ? "_v" : "_a")); cac[k][v] = c >= 0 && clips[size_t(c)].images == melee::TIMINGS[k].last - melee::TIMINGS[k].first + 1 ? c : -1; }
   for (int s = 0; s < 4; ++s) { nPes[s] = 0; for (int k = 1; k <= 4; ++k) if (const int c = trouver(SENS[s] + std::to_string(k)); c >= 0 && clips[size_t(c)].vitesse > 0.3f && clips[size_t(c)].images > 2 && (!nPes[s] || clips[size_t(c)].vitesse > clips[size_t(pes[s][nPes[s] - 1])].vitesse)) pes[s][nPes[s]++] = c; }
+  for (int f = 0; f < handling::NB_FAMILIES; ++f) for (int a = 0; a < handling::NB_ACTS; ++a) { const handling::Clip& h = handling::clip_of(handling::Family(f), handling::Act(a)); const int c = trouver(std::string(h.name)); man[f][a] = c >= 0 && clips[size_t(c)].images == h.t.frames && !clips[size_t(c)].main.empty() ? c : -1; }
+}
+Maniement Mouvements::maniement(int clip, float image) const {
+  const Mouvement& c = clips[size_t(clip)]; image = std::isfinite(image) ? std::clamp(image, 0.f, float(c.images - 1)) : 0.f; const int a = int(image), b = std::min(a + 1, c.images - 1); const int16_t *x = c.main.data() + size_t(a) * MOTS_MAIN, *y = c.main.data() + size_t(b) * MOTS_MAIN; float v[MOTS_MAIN]; for (size_t i = 0; i < MOTS_MAIN; ++i) v[i] = vers(float(x[i]), float(y[i]), image - float(a)) * 1e-3f;
+  const auto q = [](const int16_t* z) { return normer({float(z[12]), float(z[13]), float(z[14]), float(z[15])}); }; return {{v[0], v[1], v[2]}, unite({v[3], v[4], v[5]}), unite({v[6], v[7], v[8]}), {v[9], v[10], v[11]}, slerp(q(x), q(y), image - float(a)), std::clamp(v[16], 0.f, 1.f)};
 }
 void mesurerCycles(const Armature& a, Mouvement& m, Point sens) {   // première harmonique la plus forte de l'écart entre les chevilles, dans le sens de la marche
   Mouvements t; t.a = a; t.clips.push_back(m); const int n = m.images - 1; if (n < 2) return; std::vector<float> s;
@@ -47,14 +52,14 @@ struct Lit { const std::vector<uint8_t>& o; size_t p = 0; bool ok = true;
 bool armatureValide(const Armature& a) { for (size_t i = 0; i < NB_OS; ++i) if (i ? a.parent[i] < 0 || a.parent[i] >= int(i) : a.parent[0] != -1) return false; return true; }
 }  // namespace
 std::vector<uint8_t> ecrireMouvements(const Mouvements& m) {
-  Ecrit e; e.val(uint32_t(0x564d5257)); e.val(uint32_t(1)); e.val(m.a); e.val(m.tenue); e.val(uint32_t(m.clips.size()));
-  for (const Mouvement& c : m.clips) { e.nom(c.nom); e.val(c.images); e.val(c.fps); e.val(c.vitesse); e.val(c.cycles); e.val(c.phase); e.tab(c.d); } return e.o;
+  Ecrit e; e.val(uint32_t(0x564d5257)); e.val(uint32_t(2)); e.val(m.a); e.val(m.tenue); e.val(uint32_t(m.clips.size()));
+  for (const Mouvement& c : m.clips) { e.nom(c.nom); e.val(c.images); e.val(c.fps); e.val(c.vitesse); e.val(c.cycles); e.val(c.phase); e.tab(c.d); e.tab(c.main); } return e.o;
 }
 bool lireMouvements(Mouvements& m, const std::vector<uint8_t>& o, std::string& err) {
   Lit l{o}; uint32_t magie = 0, ver = 0, n = 0; l.val(magie); l.val(ver); Mouvements r; l.val(r.a); l.val(r.tenue); l.val(n);
-  if (!l.ok || magie != 0x564d5257 || ver != 1 || !armatureValide(r.a)) { err = "mouvements : « WRMV » version 1 attendu"; return false; }
-  for (uint32_t i = 0; i < n && l.ok; ++i) { Mouvement c; l.nom(c.nom); l.val(c.images); l.val(c.fps); l.val(c.vitesse); l.val(c.cycles); l.val(c.phase); l.tab(c.d);
-    if (!l.ok || c.images < 1 || c.cycles < 1 || !(c.fps > 0) || c.d.size() != size_t(c.images) * MOTS_MOUVEMENT) { err = "mouvements : clip « " + c.nom + " » illisible"; return false; } r.clips.push_back(std::move(c)); }
+  if (!l.ok || magie != 0x564d5257 || ver < 1 || ver > 2 || !armatureValide(r.a)) { err = "mouvements : « WRMV » version 1 ou 2 attendu"; return false; }
+  for (uint32_t i = 0; i < n && l.ok; ++i) { Mouvement c; l.nom(c.nom); l.val(c.images); l.val(c.fps); l.val(c.vitesse); l.val(c.cycles); l.val(c.phase); l.tab(c.d); if (ver > 1) l.tab(c.main);
+    if (!l.ok || (!c.main.empty() && c.main.size() != size_t(c.images) * MOTS_MAIN) || c.images < 1 || c.cycles < 1 || !(c.fps > 0) || c.d.size() != size_t(c.images) * MOTS_MOUVEMENT) { err = "mouvements : clip « " + c.nom + " » illisible"; return false; } r.clips.push_back(std::move(c)); }
   if (!l.ok) { err = "mouvements : fichier tronqué"; return false; }
   for (const char* k : {"wd2_repos_combat", "wd2_repos_calme", "wd2_marche_fusil", "wd2_trot_tactique", "wd2_course_combat", "wd2_visee_tangage", "wd2_visee_accroupi_tangage", "wd2_recharge_fusil", "wd2_grenade_debout", "wd2_touche_torse",
                         "wd2_mort_avant_1", "wd2_mort_abri", "wd2_civil_repos", "wd2_civil_marche", "wd2_civil_fuite", "wd2_civil_accroupi"}) if (r.trouver(k) < 0) { err = std::string("mouvements : clip absent : ") + k; return false; }
@@ -176,7 +181,7 @@ void Soldat::vivant(float dt, const EntreeSoldat& e, const Mouvements& M, const 
   if (e.arme) { M.lire(clip("wd2_repos_combat"), repos + float(graine_ % 300), true, x); calque(x, vise_, autour({1, 0, 0}, -std::clamp(e.tangage, -0.9f, 0.9f))); }
   if (adosse_ > 0 && M.mur >= 0) {   // dos au mur : jambes, tronc et tête de MGS2 ; les bras gardent le port de l'arme
     M.lire(M.mur, repos + float(graine_ % 300), true, x); for (int i = EPAULE_G; i < NB_OS; ++i) x.q[size_t(i)] = p.q[size_t(i)]; p = melanger(p, x, adosse_); }
-  if (gesteClip_ >= 0) { M.lire(gesteClip_, gesteT_, false, x); calque(x, geste_, Quat{}); }
+  if (gesteClip_ >= 0) { M.lire(gesteClip_, gesteT_, false, x); if (gesteFondu_ < 1) { gesteFondu_ = std::min(1.f, gesteFondu_ + dt / 0.12f); x = melanger(gesteDe_, x, ease(BlendCurve::Smooth, gesteFondu_)); } gestePose_ = x; calque(x, geste_, Quat{}); }
   if (choc_ < 1) { M.lire(clip("wd2_touche_torse"), choc_ * 24, false, x); calque(x, 0.6f * std::sin(PI * choc_), Quat{}); }
   // jambes dans le sens de la marche, buste vers le cap
   if (std::fabs(jambes_) > 1e-3f) { const Quat t = lacetQ(jambes_ * 0.7f), buste = p.q[BASSIN_] * p.q[VENTRE], hanches = t * p.q[BASSIN_]; p.q[HANCHE] = inverse(hanches) * lacetQ(jambes_ * 0.3f) * hanches * p.q[HANCHE];
@@ -254,12 +259,19 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
   // rechargement et grenade : gestes du haut du corps, main gauche libérée
   const VaultTiming& V = e.sautCourse ? VAULT_RUN : VAULT_STAND; const ActiveClipState corps{1, e.mort ? AnimPriority::Terminal : saut_ > 0 ? AnimPriority::Contextual : AnimPriority::Locomotion, saut_, V.cancel_from}; AnimRequest geste; geste.priority = AnimPriority::UpperLayer; const bool permis = can_preempt(corps, geste);
   const bool recharge = e.recharge > 0 && permis, lance = e.lancer > 0 && permis, radio = e.radio && permis && !recharge && !lance && e.arme; if (recharge) rechargeMax_ = std::max(rechargeMax_, e.recharge); else rechargeMax_ = 0;
-  if (M && (recharge || lance || radio)) { const int c = M->trouver(lance ? "wd2_grenade_debout" : recharge ? "wd2_recharge_fusil" : "wd2_radio"); if (c != gesteClip_) { gesteClip_ = c; gesteT_ = 0; }
-    gesteT_ = lance || radio ? gesteT_ + dt * 30 : float(M->clips[size_t(c)].images - 1) * (1 - e.recharge / rechargeMax_); }
+  // maniement : ranger l'arme pendant que le cœur en change, puis sortir la nouvelle ; un tir, un rechargement ou une grenade coupe court
+  const auto man = [&](handling::Act a) { return M ? M->man[size_t(e.famille)][size_t(a)] : -1; }; const bool range = e.arme && e.change > 0 && permis && !recharge && !lance && man(handling::Act::Stow) >= 0; changeMax_ = range ? std::max(changeMax_, e.change) : 0;
+  if (e.armeId != armeId_) { if (vu0 && armeId_ >= 0 && e.armeId >= 0 && e.arme && man(handling::Act::Draw) >= 0) sortir_ = handling::DRAW_S; armeId_ = e.armeId; }
+  if (!permis || recharge || lance || range || !e.arme) sortir_ = 0; else sortir_ = std::max(0.f, sortir_ - dt); const bool sort = sortir_ > 0, gestes = recharge || lance || radio || range || sort; bool chargeur = false;
+  if (M && gestes) { int c = lance ? M->trouver("wd2_grenade_debout") : recharge ? man(e.vide ? handling::Act::ReloadEmpty : handling::Act::ReloadPartial) : range ? man(handling::Act::Stow) : sort ? man(handling::Act::Draw) : M->trouver("wd2_radio"); if (recharge && gesteClip_ >= 0 && gesteT_ > 0 && rechargeMax_ > e.recharge && (gesteClip_ == man(handling::Act::ReloadEmpty) || gesteClip_ == man(handling::Act::ReloadPartial))) c = gesteClip_; if (recharge && c < 0) c = M->trouver("wd2_recharge_fusil");
+    if (c != gesteClip_) { if (sort && geste_ > 0.05f) gesteFondu_ = 0; if (gesteClip_ >= 0 && geste_ > 0.05f) { gesteDe_ = gestePose_; gesteFondu_ = 0; brasDe_ = brasFin_; brasFondu_ = 0; } gesteClip_ = c; gesteT_ = 0; }
+    const float fin = float(M->clips[size_t(c)].images - 1); gesteT_ = recharge ? fin * (1 - e.recharge / rechargeMax_) : range ? fin * (1 - e.change / changeMax_) : sort ? fin * (1 - sortir_ / handling::DRAW_S) : gesteT_ + dt * 30;
+    if (recharge) { const handling::Timing& t = handling::clip_of(e.famille, c == man(handling::Act::ReloadEmpty) ? handling::Act::ReloadEmpty : handling::Act::ReloadPartial).t; chargeur = gesteT_ >= float(t.take) && gesteT_ < float(t.insert); } }
   else if (gesteClip_ >= 0) gesteT_ += dt * 30;
-  const float dg = r.circonstances ? compute_circumstantial_duration({}, v, e.stress, e.alerte == Alertness::Combat) : r.fondu; fGeste_.to(recharge || lance || radio ? 1.f : 0.f, dg, r.circonstances ? BlendCurve::Smooth : BlendCurve::Linear); fGeste_.tick(dt); geste_ = fGeste_.value; if (geste_ <= 0 && !recharge && !lance && !radio) gesteClip_ = -1;
-  if (!vu0) { fMain_.value = fMain_.target = main_; } HandContext hc; hc.armed = e.arme && !e.mort; hc.reloading = recharge; hc.throwing = lance; hc.radio = radio; hc.vaulting = saut_ > 0 && saut_ < V.cancel_from; hc.running = v > 3; hc.sidearm = e.poing; hc.tending = e.soin && permis && !recharge && !lance; hc.grappling = scene && !(e.mort && e.cacVictime); if (scene) hc.armed = false; mains_ = resolve_hands(hc);
-  fMain_.to(mains_.left == HandPose::RifleForegrip && !lance ? 1.f : 0.f, mains_.left == HandPose::OpenBrace ? HAND_BLEND_S : dg, BlendCurve::Smooth); fMain_.tick(dt); main_ = fMain_.value;
+  const float dg = r.circonstances ? compute_circumstantial_duration({}, v, e.stress, e.alerte == Alertness::Combat) : r.fondu; fGeste_.to(gestes ? 1.f : 0.f, dg, r.circonstances ? BlendCurve::Smooth : BlendCurve::Linear); fGeste_.tick(dt); geste_ = fGeste_.value; if (geste_ <= 0 && !gestes) gesteClip_ = -1;
+  const bool suivie = M && gesteClip_ >= 0 && !M->clips[size_t(gesteClip_)].main.empty(); const Maniement mg = suivie ? M->maniement(gesteClip_, gesteT_) : Maniement{};   // la main gauche suit l'arme, image par image
+  if (!vu0) { fMain_.value = fMain_.target = main_; } HandContext hc; hc.armed = e.arme && !e.mort; hc.reloading = recharge; hc.magazine = chargeur; hc.throwing = lance; hc.radio = radio; hc.vaulting = saut_ > 0 && saut_ < V.cancel_from; hc.running = v > 3; hc.sidearm = e.poing; hc.tending = e.soin && permis && !recharge && !lance; hc.grappling = scene && !(e.mort && e.cacVictime); if (scene) hc.armed = false; mains_ = resolve_hands(hc);
+  fMain_.to((mains_.left == HandPose::RifleForegrip || (recharge && suivie)) && !lance ? 1.f : 0.f, mains_.left == HandPose::OpenBrace ? HAND_BLEND_S : dg, BlendCurve::Smooth); fMain_.tick(dt); main_ = fMain_.value;
 
   { const FingerAngles but[2] = {finger_angles(mains_.left), finger_angles(mains_.right)}; const float kd = vu0 ? 1 - std::exp(-dt * 3 / HAND_BLEND_S) : 1.f; for (size_t g = 0; g < 2; ++g) for (size_t j = 0; j < but[g].size(); ++j) doigts_[g][j] = vers(doigts_[g][j], but[g][j], kd);
     const float ks = vu0 ? 1 - std::exp(-dt * 7) : 1.f; dos_ = vers(dos_, scene ? 1.f : 0.f, vu0 ? 1 - std::exp(-dt * 14) : 1.f); poing_ = vers(poing_, e.poing ? 1.f : 0.f, ks); soin_ = vers(soin_, hc.tending ? 1.f : 0.f, ks); if (e.soin) soinQuoi_ = e.soin; }
@@ -276,6 +288,7 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
 
   // arme dans la main droite, main gauche sur le fût
   Monde w = deployer(m.a, p); Quat qa; Point pa; const auto arme = [&] { if (M) { qa = w.q[MAIN_D] * M->tenue.q; pa = w.p[MAIN_D] + tourner(w.q[MAIN_D], M->tenue.p);
+      if (suivie && mg.libre > 0) { const Quat B = w.q[POITRINE] * inverse(m.repos.q[POITRINE]); const float k2 = mg.libre * geste_; qa = slerp(qa, B * mg.armeQ, k2); pa = pa + (w.p[MAIN_D] + tourner(B, mg.arme) - pa) * k2; }   // prise au dos ou à l'étui, tenue par le fût
       if (dos_ > 0.01f) { const bool pi = e.poing; const size_t b = pi ? BASSIN_ : POITRINE; const Quat B = w.q[b] * inverse(m.repos.q[b]); const Point canon = pi ? Point{0, -1, 0} : unite(Point{0.5f, 0.87f, 0}), haut = pi ? Point{0, 0, -1} : Point{0, 0, -1};   // les deux mains prises : fusil en travers du dos, arme de poing à l'étui (places DÉCLARÉES)
         const Quat q1 = arc({0, 0, 1}, canon); const Point y1 = tourner(q1, {0, 1, 0}); const Quat q2 = autour(canon, std::atan2(dot(croix(y1, haut), canon), dot(y1, haut))) * q1; qa = slerp(qa, B * q2, dos_); pa = pa + (w.p[b] + tourner(B, pi ? Point{-0.19f, -0.02f, 0} : Point{-0.03f, 0.02f, -0.15f}) - pa) * dos_; pa.y = std::max(pa.y, 0.05f * dos_); } } else { qa = w.q[MAIN_D]; pa = w.p[MAIN_D] + tourner(qa, {0, -0.02f, 0.07f}); } }; arme();
   const float pasPoignet = vu0 ? 12 * dt : 10.f;   // 12 rad/s DÉCLARÉ
@@ -283,7 +296,13 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
   if (M && e.arme && main_ > 0.02f && !scene) { PoseOs t = p; const Point fut = M->tenue.mainGauche + (Point{0.035f, -0.075f, -0.045f} - M->tenue.mainGauche) * poing_;
     if (m.aDoigts()) { const auto mel = [&](Point a, Point b) { return a + (b - a) * poing_; };   // fusil : paume sous le fût ; pistolet : paume contre la main droite, doigts par-dessus les siens. Points DÉCLARÉS, dans le repère de l'arme
       poserMain(m, t, 0, pa + tourner(qa, mel({0.016f, -0.008f, M->tenue.mainGauche.z + 0.05f}, {0.028f, -0.045f, 0.03f})), tourner(qa, mel({-0.55f, 0.83f, 0}, {-0.95f, 0.1f, -0.2f})), tourner(qa, mel({-0.2f, -0.1f, 0.95f}, {-0.1f, -0.25f, 0.95f})), 0.6f); }
-    else ikDeuxOs(m.a, t, BRAS_G_, AVANT_BRAS_G, MAIN_G, pa + tourner(qa, fut)); p = melanger(p, t, main_); w = deployer(m.a, p); arme(); }
+    else ikDeuxOs(m.a, t, BRAS_G_, AVANT_BRAS_G, MAIN_G, pa + tourner(qa, fut)); p = melanger(p, t, main_ * (suivie ? 1 - geste_ : 1.f)); w = deployer(m.a, p); arme(); }
+  // près de l'arme dans le clip, la main gauche la suit ; loin (elle pend, ou fouille une poche), elle garde sa place par rapport au corps, déjà dans la pose
+  const float ecart = norme(mg.paume - Point{0, 0, std::clamp(mg.paume.z, -0.2f, 0.6f)}), colle = suivie ? ease(BlendCurve::Smooth, std::clamp((0.38f - ecart) / 0.16f, 0.f, 1.f)) : 0;
+  if (suivie && e.arme && !e.mort && !scene && geste_ > 0.02f) { PoseOs t = p; const Point n = tourner(qa, mg.normale), d = tourner(qa, mg.doigts), creux = d * 0.075f + n * 0.03f, corps = w.p[MAIN_G] + creux, but = corps + (pa + tourner(qa, mg.paume) - corps) * colle;   // une seule cible, donc un seul coude
+    if (m.aDoigts()) poserMain(m, t, 0, but, n, d, 0.25f); else ikDeuxOs(m.a, t, BRAS_G_, AVANT_BRAS_G, MAIN_G, but - creux); p = melanger(p, t, geste_); w = deployer(m.a, p); arme(); }
+  if (brasFondu_ < 1) { const bool debut = brasFondu_ <= 0; brasFondu_ = std::min(1.f, brasFondu_ + dt / 0.25f); const float k = ease(BlendCurve::Smooth, brasFondu_); for (size_t b : {BRAS_G_, AVANT_BRAS_G, MAIN_G}) { if (debut) brasDe_.q[b] = brasDe_.q[b] * inverse(p.q[b]); p.q[b] = normer(slerp(Quat{}, brasDe_.q[b], 1 - k) * p.q[b]); } w = deployer(m.a, p); arme(); }   // d'un geste à l'autre l'arme n'est plus la même : le bras gauche y va, il ne saute pas (écart figé, qui s'efface : pas de changement de côté en route)
+  brasFin_ = p;
   if (soin_ > 0.02f && !e.mort) {   // geste DÉCLARÉ : aucun clip local ne le montre. La main gauche travaille sur la cuisse blessée, ou va à la bouche
     const float t = temps_ * 5, va = 0.5f + 0.5f * std::sin(temps_ * 2.2f); const Point os = unite(w.p[TIBIA_G] - w.p[CUISSE_G]), haut = tourner(w.q[BASSIN_] * inverse(m.repos.q[BASSIN_]), Point{0.25f, 1, 0.8f}), dessus = unite(haut - os * dot(haut, os));   // au-dessus de la cuisse, quelle que soit sa pente
     Point but = (w.p[CUISSE_G] + w.p[TIBIA_G]) * 0.5f + dessus * (0.155f + 0.012f * std::sin(t)) + os * (0.03f * std::cos(t));

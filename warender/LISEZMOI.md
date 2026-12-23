@@ -145,6 +145,29 @@ build_wr/wr_wd2_clips warender/data/wr_wd2_choix.json noms.txt squelette.glb wd2
 
 `wr_wd2_extrait` lit aussi les index `.fat` v11, retrouve un fichier par son chemin et décompresse LZ4LW : aucun refus sur les 44 006 fichiers compressés de `san_francisco_preload` et `common`.
 
+**Ghost Recon Advanced Warfighter 2 : maniement des armes.**
+
+```sh
+build_wr/wr_graw_clips graw.bin quick.bundle
+```
+
+23 gestes debout, pour six familles d'armes : recharger chargeur vide, recharger chargeur entamé, sortir, ranger. La liste, les instants et la correspondance avec nos armes sont dans `include/wr/weapon_handling.hpp`. `graw.bin` ne contient pas le squelette de GRAW, seulement les écarts à la garde et la main gauche dans le repère de l'arme ; `g1_cuire_soldats --graw` les applique à la garde du jeu. Rien de tout cela n'est à versionner.
+
+| Famille | Gestes GRAW 2 | Nos armes |
+|---|---|---|
+| fusil, chargeur droit | `rx4` | M16A2 |
+| fusil, chargeur basculé | `m14` | AK-74, M1 et tout autre fusil |
+| pistolet-mitrailleur | `mp5` | MP 40, Thompson, PPSh-41 |
+| mitrailleuse | `saw` | M60, PKM, MG 42, DP-28 |
+| lance-roquettes | `rpg7` | RPG-7, Panzerfaust, Bazooka |
+| arme de poing | `beretta` | tous les pistolets |
+
+- **EXTRAIT** : archive `.bundle` (16 octets, taille de l'index à +8, puis dossiers et fichiers avec leur position absolue) ; animations `.diesel` (blocs type, référence, taille ; nœuds avec matrice de repos ; clés datées) ; instants où la main prend le chargeur, où il entre, où la culasse claque (`ghost_machine_*.xml`).
+- **MESURÉ** : repère de GRAW (droite +x, avant +y, haut +z, en cm) ; bras droit : aucun manque sur les recharges, jusqu'à 16 cm quand il va au dos ou à l'étui.
+- **DÉDUIT** : au-delà de 7 cm de la poignée, la main droite tient l'arme ailleurs ; l'arme suit alors sa propre trajectoire. La main gauche suit l'arme à moins de 22 cm, le corps à plus de 38 cm.
+- **DÉCLARÉ** : la correspondance des armes. Les fusils à verrou n'ont pas d'équivalent : geste du M14. Le clip est étiré à la durée de recharge du jeu, qui n'a pas changé ; dégainer s'affiche en 0,55 s.
+- **ABSENT** : le chargeur n'est pas dessiné dans la main ni retiré de l'arme ; variantes accroupies et couchées ; recul et petits gestes d'attente.
+
 ## IA de combat (`wr_combat`)
 
 | Niveau | Décide | Rythme |

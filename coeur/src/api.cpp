@@ -112,6 +112,7 @@ const float* g1_unites(void) {
     o[6] = u.pv; o[7] = float(u.faction); o[8] = float(u.etat); o[9] = float(u.arme); o[10] = float(u.munitions); o[11] = u.jambe; o[12] = u.bras; o[13] = u.humain; o[14] = u.couvert; o[15] = float(u.id); o[16] = u.macro; o[17] = u.chaleur; o[18] = u.recharge; o[19] = std::max(0.f, u.lancer); o[20] = std::max(u.stress, std::min(1.f, u.suppression)); o[21] = u.alerte; o[22] = u.adosse && !u.macro; o[23] = u.mur;
     o[24] = u.saut.t; o[25] = float(datan2(u.saut.bx - u.saut.ax, u.saut.bz - u.saut.az)); o[26] = u.saut.avant; o[27] = u.saut.course; o[28] = u.radio > 0;
     o[31] = u.cac.geste + (u.cac.victime ? 8 : 0); o[32] = u.cac.t; o[33] = float(u.cac.x - g_m->origineX); o[34] = float(u.cac.z - g_m->origineZ); o[35] = u.cac.cap;
+    o[36] = u.macro ? 0.f : u.humain ? (g_m->sac.t > 0 && !g_m->sac.objet ? g_m->sac.t : 0.f) : u.poche.geste == 2 ? std::max(0.f, u.poche.t) : 0.f; o[37] = u.enraye || u.munitions <= 0;
     const auto& S = g_m->sac; const int obj = u.humain && S.t > 0 ? S.objet : 0; o[29] = g_m->D.armes[size_t(u.arme) % g_m->D.armes.size()].poing; o[30] = u.humain ? (obj == 2 || obj == 3 ? 1.f : obj == 4 ? 2.f : S.t > 0 ? 3.f : 0.f) : u.poche.t > 0 && !u.macro ? (u.poche.geste == 1 ? 1.f : float(u.poche.geste + 1)) : 0.f;
   }
   return b_unites.data();

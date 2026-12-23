@@ -15,6 +15,7 @@ class RenduPersos {
   void init(const std::string& assets);                     // dossier assets ; vide ou incomplet : mannequin
   void shutdown();
   const std::vector<int>& deFaction(const std::string& id) const; const std::vector<int>& civils() const { return civils_; } int nombre() const { return int(modeles_.size()); }
+  wr::handling::Family famille(int arme) const { return arme >= 0 && size_t(arme) < familles_.size() ? familles_[size_t(arme)] : wr::handling::Family::Rifle; }
   void debut() { n_ = 0; for (auto& l : lots_) l.second.clear(); contours_.clear(); }
   const wr::anim::Soldat& ajouter(uint32_t cle, const Perso& p, float dt, float echelle);   // cle : identité stable du personnage
   void envoyer();                                           // matrices de l'image → carte graphique
@@ -29,6 +30,6 @@ class RenduPersos {
   static constexpr int LARGEUR = 945, PAR_LIGNE = LARGEUR / (wr::anim::NB_MATRICES * 3), LIGNES = 512, CAPACITE = PAR_LIGNE * LIGNES;
   Lod charger(const wr::anim::Maillage& m); void lots(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& u, const std::map<int, std::vector<Inst>>& l, bgfx::ProgramHandle p);
   std::vector<wr::anim::Modele> modeles_; std::vector<Gpu> gpu_; std::map<std::string, std::vector<int>> factions_; std::vector<int> defaut_, civils_; wr::anim::Mouvements mouvements_; bool animes_ = false;
-  std::vector<Lod> armes_; std::map<uint32_t, wr::anim::Soldat> soldats_; std::vector<float> matrices_; int n_ = 0; std::map<int, std::vector<Inst>> lots_, contours_;   // clé : modèle × 4 + niveau ; armes : après 1 << 20
+  std::vector<Lod> armes_; std::vector<wr::handling::Family> familles_; std::map<uint32_t, wr::anim::Soldat> soldats_; std::vector<float> matrices_; int n_ = 0; std::map<int, std::vector<Inst>> lots_, contours_;   // clé : modèle × 4 + niveau ; armes : après 1 << 20
   bgfx::VertexLayout l_; bgfx::ProgramHandle pPerso_ = BGFX_INVALID_HANDLE, pContour_ = BGFX_INVALID_HANDLE; bgfx::TextureHandle tOs_ = BGFX_INVALID_HANDLE, blanc_ = BGFX_INVALID_HANDLE, plat_ = BGFX_INVALID_HANDLE; bgfx::UniformHandle sOs_, sCouleur_, sNormale_;
 };

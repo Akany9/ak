@@ -15,6 +15,7 @@
 #include <wr/body_masks.hpp>
 #include <wr/melee.hpp>
 #include <wr/contextual_blend.hpp>
+#include <wr/weapon_handling.hpp>
 #include <wr/wr_pose.hpp>
 
 namespace wr::anim {
@@ -65,16 +66,19 @@ inline void torsader(std::array<float, NB_MATRICES>& poids, Point p, const Monde
   poids[a] = t < 1 ? w * (1 - f) : 0; poids[size_t(osTorsion(main, 0))] += t < 1 ? w * f : w * (1 - f); if (t >= 1) poids[size_t(osTorsion(main, 1))] += w * f;
 }
 struct Tenue { Quat q; Point p, mainGauche; };                                // arme dans la main droite ; poignet gauche dans le repère de l'arme
-struct Mouvement { std::string nom; int images = 1; float fps = 30, vitesse = 0; int cycles = 1; float phase = 0; std::vector<int16_t> d; };   // d : 20 quaternions, bassin, racine (x, z, lacet) par image
+struct Mouvement { std::string nom; int images = 1; float fps = 30, vitesse = 0; int cycles = 1; float phase = 0; std::vector<int16_t> d, main; };   // d : 20 quaternions, bassin, racine (x, z, lacet) par image ; main : maniement d'une arme, vide sinon (MOTS_MAIN par image)
+struct Maniement { Point paume, normale, doigts, arme; Quat armeQ; float libre = 0; };   // main gauche dans le repère de l'arme : creux, vers où il regarde, direction des doigts ; libre (0 à 1) : la main droite n'est pas à la poignée, l'arme suit alors sa propre trajectoire : place comptée depuis le poignet droit, axes de la poitrine
 struct Mouvements {
   Armature a; Tenue tenue; std::vector<Mouvement> clips;
   int trouver(const std::string& nom) const;
   int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1, saut[2] = {-1, -1}, cac[melee::NB_MOVES][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
+  int man[handling::NB_FAMILIES][handling::NB_ACTS] = {};                     // gestes de Ghost Recon, −1 : absent
+  Maniement maniement(int clip, float image) const;
   bool jambesPes() const { return nPes[0] && nPes[1] && nPes[2] && nPes[3]; }
   void ranger();                                                              // retrouve ces clips par leur nom
   void lire(int clip, float image, bool boucle, PoseOs& p, Position* racine = nullptr) const;
 };
-constexpr size_t MOTS_MOUVEMENT = NB_OS * 4 + 6;
+constexpr size_t MOTS_MOUVEMENT = NB_OS * 4 + 6, MOTS_MAIN = 17;
 bool lireMouvements(Mouvements& m, const std::vector<uint8_t>& o, std::string& erreur);
 std::vector<uint8_t> ecrireMouvements(const Mouvements& m);
 void mesurerCycles(const Armature& a, Mouvement& m, Point sens = {0, 0, 1});                          // foulées d'une boucle et phase du pied gauche, MESURÉES sur les chevilles
@@ -87,6 +91,7 @@ struct EntreeSoldat {
   // franchissement : avancement (0 : aucun), cap, distance du départ à l'obstacle
   uint8_t cac = 0; bool cacVictime = false; float cacT = 0, cacX = 0, cacZ = 0, cacCap = 0;   // corps à corps : wr::melee::Move, temps, scène commune ; un mort garde la sienne
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
+  int armeId = -1; handling::Family famille = handling::Family::Rifle; bool vide = false; float change = 0;   // quelle arme, et de quelle sorte ; vide : chargeur vide ou arme enrayée ; change : s avant d'en tenir une autre
 };
 struct Reglages {                                                             // DÉCLARÉS
   float lissage = 18, reponse = 8, torsionMax = 1.2f, abaisse = 0.22f;        // 1/s ; 1/s ; rad ; m
@@ -111,7 +116,7 @@ class Soldat {
   bool luttant(float dt, const EntreeSoldat& e, const Mouvements* M, PoseOs& p); int cacClip_ = -1; float cacT_ = 0, cacErrCap_ = 0, dos_ = 0; Point cacErr_; Fade fCac_; PoseOs cacPose_, cacAvant_;
   float saut_ = 0, sautDerniere_ = 0, sautCap_ = 0, sautDist_ = 0; Point sautPoint_; Fade fSaut_; HandPair mains_;
   uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
-  int gesteClip_ = -1, mortClip_ = -1; float gesteT_ = 0; bool recule_ = false; PoseOs derniere_; Monde monde_;
+  int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;
   Stance posture_ = Stance::Calm; Fade fVise_, fAccroupi_, fMur_, fGeste_, fMain_; float sens_ = 0, sensDe_ = 0, sensT_ = 1, sensDuree_ = 0.12f, mur_ = 0, mortDuree_ = 0.15f, vAvant_ = 0, accel_ = 0; BlendCurve sensCourbe_ = BlendCurve::Linear, mortCourbe_ = BlendCurve::Linear; Buste buste_;
   int pole_ = 0, poleAvant_ = 0; float poleT_ = 1; struct Pied { bool tenu = false; float poids = 0; Point monde, brut; } pied_[2];   // allure du moment et celle qu'on quitte ; pieds verrouillés
 };

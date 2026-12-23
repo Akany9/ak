@@ -1,4 +1,6 @@
-// Lecteurs MGS2 et WD2 sur des fichiers fabriqués : aucun fichier de jeu n'est nécessaire.
+// Lecteurs MGS2, WD2 et GRAW 2 sur des fichiers fabriqués : aucun fichier de jeu n'est nécessaire.
+#include <wr/weapon_handling.hpp>
+#include <wr/wr_graw.hpp>
 #include <wr/wr_mgs2.hpp>
 #include <wr/wr_wd2.hpp>
 
@@ -119,4 +121,30 @@ static void testMouvement() {
   VERIFIER(pres(p.lacet, 0) && M.p[CUISSE_G].x > 0.08f && M.p[MAIN_G].x > 0.5f && M.p[CRANE].y > M.p[COU].y, "recalage : face à +z, gauche en +x, tête en haut"); VERIFIER(p.pose.bassin.x == 0 && p.pose.bassin.z == 0 && pres(q.racine.z - p.racine.z, 2, 0.01f), "recalage : bassin sur place, déplacement à part");
   VERIFIER(p.manque[1] < 2e-3f && pres(M.p[PIED_D].x, a.p[7].x - p.racine.x, 3e-3f), "recalage : cheville là où la source la pose"); VERIFIER(N.p[TIBIA_G].z > 0.35f || N.p[TIBIA_G].z < -0.35f, "recalage : la cuisse suit la source");
 }
-int main() { testMGS2(); testWD2(); testMab(); testMouvement(); std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0; }
+// ---- Ghost Recon 2 : une archive et un clip d'une seconde où l'arme monte d'un quart de tour pendant que la main gauche descend de 30 cm
+static void nomme(V& b, const char* s) { while (*s) b.push_back(uint8_t(*s++)); b.push_back(0); }
+static V diesel() {
+  V o; uint32_t nb = 0; const auto bloc = [&](uint32_t type, uint32_t ref, const V& b) { for (uint32_t v : {type, ref, uint32_t(b.size())}) mets(o, o.size(), v); o.insert(o.end(), b.begin(), b.end()); ++nb; };
+  { V b; nomme(b, "anim"); mets(b, b.size(), 0u); mets(b, b.size(), 1.f); bloc(0x5dc011b8, 1, b); }
+  { V b(13); mets(b, 13, 2u); const float r = std::sqrt(0.5f); for (float v : {0.f, 0.f, 0.f, 0.f, 1.f, 1.f, r, 0.f, 0.f, r}) mets(b, b.size(), v); bloc(0x648a206c, 50, b); }   // autour de +x (droite) : le canon, +y, va vers +z, le haut
+  { V b(13); mets(b, 13, 2u); for (float v : {0.f, -5.f, 60.f, 140.f, 1.f, -5.f, 60.f, 110.f}) mets(b, b.size(), v); bloc(0x26a5128c, 51, b); }
+  struct Os { const char* n; float x, y, z; uint32_t piste; }; uint32_t ref = 100;
+  for (const Os& s : {Os{"Spine1", 0, 0, 100, 0}, {"Spine2", 0, 0, 120, 0}, {"Neck", 0, 0, 145, 0}, {"Head", 0, 0, 160, 0}, {"right_weapon_align", 10, 30, 140, 50}, {"RightHand", 10, 22, 135, 0}, {"LeftHand", -5, 60, 140, 51}, {"LeftHandMiddle1", 0, 8, 0, 0}, {"LeftHandIndex1", -3, 8, 0, 0}, {"LeftHandPinky1", 3, 8, 0, 0}}) {
+    V b; nomme(b, s.n); mets(b, b.size(), uint32_t(s.piste ? 1 : 0)); if (s.piste) { mets(b, b.size(), s.piste); mets(b, b.size(), uint64_t(0)); } b.resize(b.size() + 64); for (float v : {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, s.x, s.y, s.z, 1.f}) mets(b, b.size(), v); b.resize(b.size() + 13); mets(b, b.size(), ref >= 107 ? 106u : 0u); bloc(0x0ffcd100, ref++, b); }
+  V e; mets(e, 0, nb); e.insert(e.end(), o.begin(), o.end()); return e;
+}
+static void testGraw() {
+  using namespace wr::graw; std::string e; V a(16); for (int k = 0; k < 2; ++k) { a.push_back(1); a.push_back(1); nomme(a, k ? "anims" : "data"); }
+  for (int k = 0; k < 2; ++k) { a.push_back(2); mets(a, a.size(), uint64_t(1) << (k ? 33 : 8)); mets(a, a.size(), uint32_t(77 + k)); a.push_back(1); nomme(a, k ? "b.diesel" : "a.diesel"); a.push_back(3); } a.push_back(0); mets(a, 8, uint32_t(a.size()));
+  std::vector<Entree> I; VERIFIER(tailleIndex(a) >= a.size() && lireIndex(a, I, e) && I.size() == 2 && I[0].chemin == "data/anims/a.diesel" && I[1].chemin == "data/b.diesel" && I[1].position == uint64_t(1) << 33 && I[1].taille == 78, ".bundle : dossiers emboîtés, position au-delà de 4 Go");
+  bool sain = true; for (size_t n = 0; n + 1 < a.size(); ++n) { std::vector<Entree> x; sain &= !lireIndex(std::span(a).first(n), x, e) && x.empty(); } VERIFIER(sain, ".bundle coupé : refusé");
+  const V D = diesel(); Scene s; VERIFIER(lireDiesel(D, s, e) && s.n.size() == 10 && s.images() == 31 && s.n[size_t(s.trouver("LeftHandMiddle1"))].parent == s.trouver("LeftHand"), ".diesel : nœuds, parents, durée"); if (s.n.empty()) return;
+  const Pose p = evaluer(s, 0.5f); const size_t G = size_t(s.trouver("LeftHand")); VERIFIER(pres(p.p[G].x, 0.05f) && pres(p.p[G].y, 1.25f) && pres(p.p[G].z, 0.6f), ".diesel : gauche +x, haut +y, avant +z, en mètres ; clé interpolée");
+  Maniement m; m.nom = "essai"; VERIFIER(extraire(s, false, m, e) && m.images.size() == 31, "maniement : une image par trentième"); if (m.images.empty()) return; const Image &x = m.images.front(), &z = m.images.back(); const Point c = wr::anim::tourner(x.arme, {0, 0, 1}), h = wr::anim::tourner(z.arme, {0, 0, 1});
+  VERIFIER(pres(c.z, 1) && pres(h.y, 1), "maniement : canon devant soi, puis en l'air"); VERIFIER(pres(x.mainG.x, 0.15f) && pres(x.mainG.z, 0.3f) && pres(z.mainG.y, -0.3f) && pres(z.mainG.z, -0.3f) && pres(x.doigts.z, 1), "maniement : main gauche suivie dans le repère de l'arme"); VERIFIER(pres(m.poignet.z, -0.08f) && pres(m.poignet.y, -0.05f) && pres(z.poignetD.x, 0), "maniement : poignet droit à la poignée");
+  VERIFIER(std::fabs(x.paume.y) > 0.99f, "maniement : la paume regarde de travers aux doigts"); const auto o = ecrire({m, m}); std::vector<Maniement> L; VERIFIER(lire(o, L, e) && L.size() == 2 && ecrire(L) == o, "GRWM : aller-retour");
+  sain = true; for (size_t n = 0; n < o.size(); n += 7) { std::vector<Maniement> y; sain &= !lire(std::span(o).first(n), y, e); } for (size_t n = 0; n < D.size(); ++n) { Scene y; if (lireDiesel(std::span(D).first(n), y, e)) sain = false; V f = D; f[n] ^= 0x5a; Scene w; if (lireDiesel(f, w, e)) { evaluer(w, 0.3f); } } VERIFIER(sain, ".diesel et GRWM abîmés : refusés sans plantage");
+  using namespace wr::handling; bool ordre = true; for (const auto& f : CLIPS) for (const auto& k : f) if (!k.name.empty()) ordre &= k.t.take < 0 || (k.t.take < k.t.insert && k.t.insert < k.t.frames && (k.t.chamber < 0 || (k.t.insert < k.t.chamber && k.t.chamber < k.t.frames)));
+  VERIFIER(ordre && family_of("mp40") == Family::Smg && family_of("ak74") == Family::RockIn && family_of("m16a2") == Family::Rifle && family_of("beretta_m9") == Family::Pistol && family_of("rpg7") == Family::Launcher && family_of("m60") == Family::MachineGun, "maniement : prendre, enfoncer, armer, dans cet ordre ; familles d'armes");
+}
+int main() { testMGS2(); testWD2(); testMab(); testMouvement(); testGraw(); std::printf("\n%d / %d vérifications réussies\n", total - echecs, total); return echecs ? 1 : 0; }

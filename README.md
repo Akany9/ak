@@ -205,7 +205,7 @@ Branchement provisoire, en attendant la vraie carte : une province est un secteu
 | Vision thermique FLIR (Ironbow, bruit capteur, vignettage) | `fs_thermal.sc` | fait : signatures thermiques simulées par le cœur (tir, cadavres qui refroidissent, incendies, moteurs) |
 | Briques Lean : SceneGraph à poignées générationnelles, frustum culling Gribb-Hartmann, AppState, Lua | `natif/src/scene`, `render`, `sim` | fait |
 | Terrain : heightfield, pinceau smoothstep, splatmap RGBA8 4 couches, chunks à mise à jour dynamique | `territoire.cpp`, `fs_terrain.sc` | fait (couches procédurales, pas encore de textures d'artiste) |
-| Animation squelettique maison (mélange d'allures, IK à deux os, visée, gestes, morts) | `warender/src/wr_soldats.cpp`, `rendu_persos.cpp`, `vs_perso.sc` | fait : soldats et civils de Warender Studio, clips Watch Dogs 2, peau par instances, 3 niveaux de détail ; sans les fichiers locaux, un mannequin articulé (`outils/creer_soldats.sh`) |
+| Animation squelettique maison (mélange d'allures, IK à deux os, visée, gestes, morts) | `warender/src/wr_soldats.cpp`, `rendu_persos.cpp`, `vs_perso.sc` | fait : soldats et civils de Warender Studio, clips Watch Dogs 2, maniement des armes de Ghost Recon Advanced Warfighter 2 (recharger, sortir, ranger), peau par instances, 3 niveaux de détail ; sans les fichiers locaux, un mannequin articulé (`outils/creer_soldats.sh`) |
 | Hot-reload des shaders, modèles Blender (.glb) | — | pas encore |
 
 **Écarts assumés** : le document de conception vise Unity/C#/Havok ; ici, conformément à la demande, tout est en

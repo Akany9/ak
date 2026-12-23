@@ -31,7 +31,7 @@ void RenduPersos::init(const std::string& assets) {
   if (J.contains("factions")) for (const auto& [k, l] : J["factions"].items()) factions_[k] = liste(l); defaut_ = liste(J.value("defaut", nlohmann::json())); civils_ = liste(J.value("civils", nlohmann::json()));
   for (Modele& m : modeles_) { Gpu g; for (int i = 0; i < NB_LOD; ++i) g.lod[i] = charger(m.lod[size_t(i)]); if (m.taille && !m.couleur.empty()) { const uint16_t t = uint16_t(m.taille); g.couleur = bgfx::createTexture2D(t, t, true, 1, bgfx::TextureFormat::BC1, BGFX_SAMPLER_MIN_ANISOTROPIC, bgfx::copy(m.couleur.data(), uint32_t(m.couleur.size()))); g.normale = bgfx::createTexture2D(t, t, true, 1, bgfx::TextureFormat::BC5, BGFX_SAMPLER_MIN_ANISOTROPIC, bgfx::copy(m.normale.data(), uint32_t(m.normale.size()))); }
     gpu_.push_back(g); m.lod = {}; m.couleur = {}; m.normale = {}; }   // la carte graphique a tout : la mémoire centrale est rendue
-  for (int i = 0; i < g1_armes_count(); ++i) armes_.push_back(charger(maillageArme(g1_arme_id(i))));
+  for (int i = 0; i < g1_armes_count(); ++i) { armes_.push_back(charger(maillageArme(g1_arme_id(i)))); familles_.push_back(wr::handling::family_of(g1_arme_id(i))); }
   std::printf("personnages : %zu modèles, %s\n", modeles_.size(), animes_ ? "mouvements chargés" : "allure procédurale (assets/personnages absent)");
 }
 void RenduPersos::shutdown() {

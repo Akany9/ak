@@ -293,6 +293,11 @@ int main(int argc, char** argv) {
     if (jolt.second) VERIFIER(accord * 100 >= comp * 97, "Jolt contre r88 : %d / %d impacts identiques à 5 cm près (écart max %.3f m)", accord, comp, ecartMax);
     else std::printf("—      Jolt non compilé dans cette cible (option CMake G1_JOLT)\n");
   }
+  {  // affichage : l'arme qu'on range est annoncée, puis l'autre est en main ; chargeur vide signalé
+    g1_load(lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/frontiere_1987.json").c_str(), lire(D_ + "/reglages.json").c_str()); g1_mode(0); for (int t = 0; t < 5; ++t) g1_tick();
+    const auto J = [](int k) { return g1_unites()[int(g1_etat()[7]) * G1_STRIDE_UNITE + k]; }; const float arme = J(9), avant = J(36); const int ok = g1_changer_arme(2); g1_tick(); const float pendant = J(36), encore = J(9); for (int t = 0; t < 20; ++t) g1_tick();
+    VERIFIER(ok && avant == 0 && pendant > 0.3f && encore == arme && J(9) != arme && J(36) == 0 && J(37) == 0, "changement d'arme visible : %.2f s restantes, puis l'autre arme", double(pendant));
+  }
   {  // stratégique : 30 jours, économie finie, acte avancé
     g1_load(lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/cuba_1958.json").c_str(), lire(D_ + "/reglages.json").c_str());
     g1_mode(2); while (g1_etat()[1] < 30 * 24 * 3600.f) { g1_tick(); if (std::string(g1_events()).find("ralenti") != std::string::npos) g1_mode(2); }

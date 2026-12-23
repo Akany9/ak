@@ -1,6 +1,6 @@
 // g1_cuire_soldats : exports de Warender Studio + clips recalés → personnages du jeu (.wrpm) et mouvements (.wrmv).
 //   g1_cuire_soldats --commandes <recettes.json> <donnees>                                  options du Studio, une ligne par modèle
-//   g1_cuire_soldats <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>]
+//   g1_cuire_soldats <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>] [--franchir …] [--cac …] [--graw <graw.bin>]
 // Pour chaque modèle : 174 os ramenés à 20 (os_fc_pes.csv, plus proche ancêtre), corps remis dans la pose de repos du squelette des clips,
 // doigts articulés (deux phalanges, pliés à l'affichage selon la situation), visage composé (peau, carnation calée au cou, sourcils, barbe, implantation), habits teints, casque et équipement construits, 3 niveaux de détail.
 #include <bimg/bimg.h>
@@ -9,6 +9,7 @@
 #include <bx/allocator.h>
 #include <bx/error.h>
 #include <nlohmann/json.hpp>
+#include <wr/wr_graw.hpp>
 #include <wr/wr_soldats.hpp>
 #include <atomic>
 #include <cmath>
@@ -244,13 +245,32 @@ static Mouvements mouvements(const Armature& A, const json& J, const fs::path& a
   const int v = M.trouver("wd2_visee_tangage"); if (v < 0) throw std::runtime_error("clip wd2_visee_tangage absent"); PoseOs p; M.lire(v, 90, false, p); const Monde w = deployer(A, p); const Quat h = inverse(w.q[MAIN_D]); M.tenue.q = h; const Point prise = w.p[MAIN_D] + Point{0.07f, 0.045f, 0.075f}; M.tenue.p = tourner(h, prise - w.p[MAIN_D]); M.tenue.mainGauche = w.p[MAIN_G] - prise; return M;
 }
 
+// Maniement (Ghost Recon Advanced Warfighter 2) : la garde du jeu, à laquelle on ajoute les écarts du clip. Le tronc tourne d'autant, le poignet droit parcourt le même chemin, l'arme a la même orientation ;
+// la main gauche garde sa place par rapport à l'arme. Les deux squelettes n'ont donc pas à se ressembler.
+static void ajouterManiement(Mouvements& M, const Armature& A, const fs::path& f) {
+  std::vector<wr::graw::Maniement> L; std::string e; if (!wr::graw::lire(lire(f), L, e)) throw std::runtime_error(e); PoseOs garde; M.lire(M.trouver("wd2_visee_tangage"), 90, false, garde); const Monde g = deployer(A, garde);
+  const Quat versMain = inverse(M.tenue.q); const Point prise = tourner(versMain, M.tenue.p); static constexpr size_t TRONC[4] = {VENTRE, POITRINE, COU, CRANE};   // prise : du poignet droit à l'origine de notre arme, dans son repère
+  for (const auto& m : L) { Mouvement c; c.nom = m.nom; c.images = int(m.images.size()); c.fps = 30; float pire = 0; const Point axe{0, -m.poignet.y - prise.y, -m.poignet.z - prise.z};   // de l'origine de leur arme à la nôtre, par la place du poignet droit ; en travers, les deux sont sur l'axe du canon
+    const Point travers{prise.x + m.poignet.x, 0, 0}, ref = g.p[MAIN_D]; const Quat rep = inverse([&] { PoseOs r; r.q = A.repos; return deployer(A, r).q[POITRINE]; }());
+    for (const auto& i : m.images) { PoseOs p = garde; Monde w = g; for (size_t k = 0; k < 4; ++k) w.q[TRONC[k]] = i.tronc[k] * g.q[TRONC[k]]; for (size_t b : TRONC) p.q[b] = normer(inverse(w.q[size_t(A.parent[b])]) * w.q[b]);
+      pire = std::max(pire, ikDeuxOs(A, p, BRAS_D_, AVANT_BRAS_D, MAIN_D, g.p[MAIN_D] + i.poignetD)); p.q[MAIN_D] = normer(inverse(deployer(A, p).q[AVANT_BRAS_D]) * i.arme * versMain);
+      const float libre = std::clamp((norme(i.prise - m.poignet) - 0.03f) / 0.04f, 0.f, 1.f);   // au-delà de 7 cm : la main droite n'est plus à la poignée
+      const Point gauche = ref + i.poignetD + tourner(i.arme, i.mainG - i.prise) + travers; ikDeuxOs(A, p, BRAS_G_, AVANT_BRAS_G, MAIN_G, gauche); const Monde z = deployer(A, p); const Quat B = inverse(z.q[POITRINE] * rep);
+      const Point ici = tourner(B, travers - tourner(i.arme, i.prise + axe)); const Quat iciQ = normer(B * i.arme);
+      const Point paume = i.mainG - (i.prise - m.poignet) * (1 - libre) + axe + i.doigts * 0.075f + i.paume * 0.03f;   // creux de la main : 7,5 cm devant le poignet, 3 cm vers ce qu'elle tient (DÉCLARÉ, comme poserMain)
+      for (const Quat& q : p.q) for (float x : {q.x, q.y, q.z, q.w}) c.d.push_back(int16_t(std::lround(x * 32767)));
+      for (float x : {p.bassin.x, p.bassin.y, p.bassin.z, 0.f, 0.f, 0.f}) c.d.push_back(int16_t(std::lround(x * 1000)));
+      for (float x : {paume.x, paume.y, paume.z, i.paume.x, i.paume.y, i.paume.z, i.doigts.x, i.doigts.y, i.doigts.z, ici.x, ici.y, ici.z, iciQ.x, iciQ.y, iciQ.z, iciQ.w, libre}) c.main.push_back(int16_t(std::lround(std::clamp(x, -32.f, 32.f) * 1000))); }
+    std::printf("  %-26s %3d images, bras droit : il manque %.0f mm au pire\n", c.nom.c_str(), c.images, double(pire) * 1000); M.clips.push_back(std::move(c)); }
+}
+
 int main(int n, char** v) try {
-  std::vector<std::string> a(v + 1, v + n), pes, mgs2, sauts, cac;
+  std::vector<std::string> a(v + 1, v + n), pes, mgs2, sauts, cac; std::string graw; if (const auto i = std::find(a.begin(), a.end(), "--graw"); i != a.end()) { if (a.end() - i < 2) throw std::runtime_error("--graw : un fichier attendu"); graw = i[1]; a.erase(i, i + 2); }
   for (auto [nom, ou] : {std::pair{"--pes", &pes}, std::pair{"--mgs2", &mgs2}, std::pair{"--franchir", &sauts}, std::pair{"--cac", &cac}}) if (const auto i = std::find(a.begin(), a.end(), nom); i != a.end()) { if (a.end() - i < 3) throw std::runtime_error(std::string(nom) + " : deux fichiers attendus"); ou->assign(i + 1, i + 3); a.erase(i, i + 3); }
   if (a.size() == 3 && a[0] == "--commandes") { const json J = lireJson(a[1]); for (const json& m : J["modeles"]) { std::printf("%s --prereglage %d --ton %d --sourcils %s", m["nom"].get<std::string>().c_str(), m["prereglage"].get<int>(), m["ton"].get<int>(), m["sourcils"].get<std::string>().c_str()); for (const json& h : m["habits"]) std::printf(" --porter %s/fc26/studio_garde_robe/%s.wrgarment", a[2].c_str(), h.get<std::string>().c_str()); std::puts(""); } return 0; }
-  if (a.size() != 7) { std::fputs("usage : g1_cuire_soldats <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>] [--franchir <clips.json> <anim.bin>] [--cac <clips.json> <anim.bin>]\n", stderr); return 2; }
+  if (a.size() != 7) { std::fputs("usage : g1_cuire_soldats <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>] [--franchir <clips.json> <anim.bin>] [--cac <clips.json> <anim.bin>] [--graw <graw.bin>]\n", stderr); return 2; }
   const json R = lireJson(a[0]); Armature A; std::string e; const Octets sq = lire(a[3]); if (!lireArmature(A, sq, e)) throw std::runtime_error(e); fs::create_directories(a[6]);
-  Mouvements M = mouvements(A, lireJson(a[4]), a[5]); if (!pes.empty()) ajouterPes(M, A, pes[0], pes[1]); if (!mgs2.empty()) ajouterMgs2(M, A, mgs2[0], mgs2[1]); if (!sauts.empty()) ajouterSauts(M, sauts[0], sauts[1]); if (!cac.empty()) ajouterCac(M, cac[0], cac[1]); ecrire(fs::path(a[6]) / "mouvements.wrmv", ecrireMouvements(M)); std::printf("mouvements : %zu clips\n", M.clips.size()); for (const Mouvement& c : M.clips) if (c.cycles > 1 || c.phase != 0) std::printf("  %-20s %.2f m/s, %d foulées, phase %.2f\n", c.nom.c_str(), double(c.vitesse), c.cycles, double(c.phase));
+  Mouvements M = mouvements(A, lireJson(a[4]), a[5]); if (!pes.empty()) ajouterPes(M, A, pes[0], pes[1]); if (!mgs2.empty()) ajouterMgs2(M, A, mgs2[0], mgs2[1]); if (!sauts.empty()) ajouterSauts(M, sauts[0], sauts[1]); if (!cac.empty()) ajouterCac(M, cac[0], cac[1]); if (!graw.empty()) ajouterManiement(M, A, graw); ecrire(fs::path(a[6]) / "mouvements.wrmv", ecrireMouvements(M)); std::printf("mouvements : %zu clips\n", M.clips.size()); for (const Mouvement& c : M.clips) if (c.cycles > 1 || c.phase != 0) std::printf("  %-20s %.2f m/s, %d foulées, phase %.2f\n", c.nom.c_str(), double(c.vitesse), c.cycles, double(c.phase));
   const json& L = R["modeles"]; std::atomic<size_t> suivant{0}; std::atomic<int> rates{0}; std::vector<std::thread> th;
   for (unsigned t = 0; t < std::min(4u, std::max(1u, std::thread::hardware_concurrency())); ++t) th.emplace_back([&] { for (size_t i; (i = suivant++) < L.size();) try { const Modele m = cuire(L[i], a[1], a[2], A); ecrire(fs::path(a[6]) / (m.nom + ".wrpm"), ecrireModele(m)); std::printf("%-14s %zu / %zu / %zu triangles, échelle %.3f\n", m.nom.c_str(), m.lod[0].i.size() / 3, m.lod[1].i.size() / 3, m.lod[2].i.size() / 3, double(m.echelle)); } catch (const std::exception& x) { std::fprintf(stderr, "ÉCHEC : %s\n", x.what()); ++rates; } });
   for (auto& t : th) t.join(); return rates ? 1 : 0;

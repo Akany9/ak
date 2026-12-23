@@ -6,7 +6,7 @@ import equipement as q
 import habitacles
 import numpy as np
 from mathutils.bvhtree import BVHTree
-from tole import V, triangles
+from tole import MATIERES, V, triangles
 
 LOIN = 60.0
 HAUT = V(0, 1, 0)
@@ -16,12 +16,12 @@ class Surface:
     """Surface extérieure du véhicule à l'instant de l'appel ; chaque impact dit aussi sur quelle pièce poser le détail (il part avec la portière)."""
     def __init__(s, E, pieces=None):
         s.E, s.noms, S, T, d = E, [], [], [], 0
-        for nom, (P, F, _, _) in triangles(E, 1).items():
+        for nom, (P, F, mt, _) in triangles(E, 1).items():
             if nom.startswith(('roue', 'galet', 'barb', 'poul', 'mail', 'volant', 'interieur', 'rotor', 'anti', 'helice', 'a_', 'fourche')) or (pieces and nom not in pieces):
                 continue
             S.append(P)
             T += (F + d).tolist()
-            s.noms += [nom] * len(F)
+            s.noms += ['v_' if MATIERES[k] == 'verre' else nom for k in mt]      # rien ne se visse sur du verre
             d += len(P)
         P = np.concatenate(S)
         s.a, s.b = P.min(0), P.max(0)
@@ -89,7 +89,7 @@ class Surface:
         g = s.rayon(p + d + n * .2, -n)
         return g is not None and abs(np.dot(g[0] - p, n)) < .09 and np.dot(g[1], n) > .85
 
-    def ligne(s, P, D, r=.004, mat='chassis', niv=0, n=4, pas=.12, ecart=.0):
+    def ligne(s, P, D, r=.004, mat='chassis', niv=0, n=4, pas=.12, ecart=.0, net=False):
         """Joint, soudure ou bourrelet : le tracé P est projeté selon D ; il s'interrompt là où la tôle manque."""
         P = [V(*p) for p in P]
         L = []
@@ -105,6 +105,13 @@ class Surface:
         for x in L:
             d = D(x) if callable(D) else D
             h = s.rayon(x - d * LOIN, d)
+            if net and h is not None and lot:                         # le tracé ne saute pas du fuselage à la dérive ni à une entrée d'air
+                a, b = h[0] - lot[-1], x - x0_
+                if np.linalg.norm(a) > 1.35 * np.linalg.norm(b) + .01 or np.dot(h[1], n0_) < .80:
+                    vide()
+                    lot = []
+            if h is not None:
+                x0_, n0_ = x, h[1]
             if h is None or h[2].startswith(('v_', 'ph', 'fe')) or (lot and (h[2] != nom or np.linalg.norm(h[0] - lot[-1]) > 3.2 * pas)):
                 vide()
                 lot = []
@@ -381,7 +388,8 @@ def blinde(E, c, S, m):
             if S.plat(H, .12, .85):
                 pelle(E, S, H, 1.0, hache)
                 break
-    cable(E, S, [(X * .70, 0, z) for z in np.linspace(zar + .45, zav - 1.5, 7)] if ch else [(X * .45 * math.cos(a), 0, zar + .9 + .32 * math.sin(a)) for a in np.linspace(-.6, 5.2, 14)])
+    if ch:
+        cable(E, S, [(X * .70, 0, z) for z in np.linspace(zar + .45, zav - 1.5, 7)])
     for sg in (1, -1):
         for z in (zar + .9, zar + 1.5):
             H = S.dessus(sg * X * .30, z)
@@ -447,29 +455,60 @@ def volant_(E, c, S, m):
         if w < .12:
             continue
         cy = (y0 + y1) / 2
-        T = np.linspace(-math.pi * .5, math.pi * 1.5, 30)
+        T = np.linspace(-math.pi * .5, math.pi * 1.5, 61)
         R = max(w, (y1 - y0) / 2)
         vers = lambda x, cy=cy: V(-x[0], cy - x[1], 0) / max(1e-6, math.hypot(x[0], cy - x[1]))
-        S.ligne([(R * 1.0 * math.cos(t), cy + R * math.sin(t), z) for t in T], vers, .0035 if L < 20 else .006, 'chassis', 0, 3, .3, -.001)
+        S.ligne([(R * 1.0 * math.cos(t), cy + R * math.sin(t), z) for t in T], vers, .0035 if L < 20 else .006, 'chassis', 0, 3, .12, -.001, True)
         if L < 22:
             for t in np.linspace(-1.2, 4.3, 34):
                 d = V(-math.cos(t), -math.sin(t), 0)
                 S.vis(S.rayon(V(0, cy, z + .035) - d * LOIN, d), .0055, 'peinture', 5, .35)
+    for sg, y, z, r, sorte in getattr(E, 'cocardes_', ()):            # cocardes décalquées : grille fine projetée sur la tôle
+        def tache(contour, mat, e):
+            K = np.linspace(0, 1, 6)[1:]
+            G, ok = [], True
+            for k in np.r_[1e-3, K]:
+                L_ = []
+                for a_, b_ in contour:
+                    h_ = S.flanc(sg, y + b_ * k * r, z + a_ * k * r)
+                    if h_ is None or h_[2] != 'caisse' or abs(h_[1][0]) < .15:
+                        ok = False
+                        break
+                    L_.append(h_[0] + h_[1] * e)
+                if not ok:
+                    return
+                G.append(L_ + L_[:1])
+            E.p('caisse', mat, 1).nappe(np.array(G), ref=(0, y, z), fin=False)
+        def rond(k, n_=40):
+            return [(k * math.cos(t), k * math.sin(t)) for t in np.linspace(0, 2 * math.pi, n_, endpoint=False)]
+        if sorte == 'rouge':
+            def pic(R_):
+                P_ = [(R_ * (1 if i_ % 2 == 0 else .40) * math.cos(math.pi / 2 + math.pi * i_ / 5), R_ * (1 if i_ % 2 == 0 else .40) * math.sin(math.pi / 2 + math.pi * i_ / 5)) for i_ in range(10)]
+                return [(p_[0] + (q_[0] - p_[0]) * t, p_[1] + (q_[1] - p_[1]) * t) for p_, q_ in zip(P_, P_[1:] + P_[:1]) for t in (0, .33, .67)]
+            tache(pic(1.16), 'marquage', .0030)
+            tache(pic(1.0), 'feu_rouge', .0052)
+        else:
+            tache(rond(1.0), 'marquage', .0020)
+            tache(rond(.66), 'feu_orange' if sorte == 'orange' else 'chassis', .0032)
+            tache(rond(.33), 'marquage', .0044)
     for sg in (1, -1):                                                # lisses longitudinales, voilure
         for t in (.30, .72):
-            S.ligne([(0, f(z)[0] + (f(z)[1] - f(z)[0]) * t, z) for z in np.arange(a + L * .08, b - L * .06, .35)], (-sg, 0, 0), .003 if L < 20 else .005, 'chassis', 0, 3, .3, -.001)
+            S.ligne([(0, f(z)[0] + (f(z)[1] - f(z)[0]) * t, z) for z in np.arange(a + L * .08, b - L * .06, .35)], (-sg, 0, 0), .003 if L < 20 else .005, 'chassis', 0, 3, .12, -.001, True)
         for x in np.arange(max(1.0, l * .12), l * .47, max(.55, l * .06)):
             for d in ((0, -1, 0), (0, 1, 0)):
                 H = S.rayon(V(sg * x, 0, 0) - V(*d) * LOIN, d)
                 zc = [z for z in np.arange(b, a, -.12) if (S.rayon(V(sg * x, 0, z) - V(*d) * LOIN, d) or (0, 0, ''))[2] in ('caisse',)]
                 if len(zc) > 3:
-                    S.ligne([(sg * x, 0, zc[0] - .02), (sg * x, 0, zc[-1] + .02)], d, .003 if L < 20 else .005, 'chassis', 0, 3, .2, -.001)
+                    S.ligne([(sg * x, 0, zc[0] - .02), (sg * x, 0, zc[-1] + .02)], d, .003 if L < 20 else .005, 'chassis', 0, 3, .2, -.001, True)
         k = 0
         for z in np.linspace(b - L * .18, a + L * .2, 9):             # trappes de visite et consignes
             y0, y1, w, _ = f(z)
             y = y0 + (y1 - y0) * (.42 if k % 2 else .62)
             H = S.flanc(sg, y, z)
             e = .16 if L < 12 else .24
+            if H is not None and any(sg == sg_ and math.hypot(H[0][1] - y_, H[0][2] - z_) < r_ + e * 1.1 for sg_, y_, z_, r_, _ in getattr(E, 'cocardes_', ())):      # jamais sur la cocarde
+                k += 1
+                continue
             if S.panneau(H, e * 1.5, e, vis=8):
                 mot = (m['marche'], m['danger'], m['terre'], m['huile'], m['secours'], m['levage'], m['extincteur'])[k % 7]
                 S.texte(mot, S.flanc(sg, y - e * .5 - .05, z), .032 if L < 20 else .05, 'feu_rouge' if k % 7 in (1, 4, 6) else 'chassis')
@@ -542,24 +581,6 @@ def habitacle(E, c, S):
         E.tour(e + (0, .11, 0), e + (0, 1, 0), [(0, .046), (.018, .046)], 24)
 
 
-def cockpit(E, c):
-    """Poste de pilotage : banquettes latérales, interrupteurs, verrière d'instruments supplémentaires, palonnier, manette des gaz."""
-    for s in c['sieges'][:2]:
-        x, y, z = s
-        for sg in (1, -1):
-            E.p('interieur', 'chassis', 0).boite((x + sg * .30, y + .02, z + .22), (.13, .16, .62), .01)
-            for i in range(4):
-                for j in range(2):
-                    p = V(x + sg * (.27 + .055 * j), y + .10, z + .04 + .11 * i)
-                    E.m('acier', 0).cyl(p, p + (0, .022, .006), .004, n=5)
-                    E.m(('feu_rouge', 'phare', 'feu_orange', 'plastique')[i], 0).boite(p + (0, .004, .035), (.016, .006, .016), .002)
-        E.m('chassis', 0).tube([(x + .28, y + .10, z + .18), (x + .28, y + .20, z + .22)], .010, 6)     # gaz
-        E.m('plastique', 0).cyl((x + .24, y + .205, z + .222), (x + .32, y + .205, z + .222), .016, n=9)
-        for sg in (1, -1):                                            # palonnier
-            E.m('acier', 0).boite((x + sg * .11, y - .16, z + .72), (.09, .11, .015), .004, tourne=q.rx(-.4))
-            E.tube([(x + sg * .11, y - .12, z + .73), (x + sg * .11, y + .02, z + .80)], .008, 5)
-
-
 def detailler(E, c):
     """Point d'entrée : tout véhicule passe par ici après sa recette."""
     S = Surface(E)
@@ -569,7 +590,6 @@ def detailler(E, c):
         blinde(E, c, S, m)
     elif g in ('avion', 'helico'):
         volant_(E, c, S, m)
-        cockpit(E, c)
     elif g == 'bateau':
         navire(E, c, S, m)
     elif g == 'roues' and 'Buggy' not in c['categorie']:
@@ -577,8 +597,14 @@ def detailler(E, c):
         if c['categorie'] in ('TroopTruck', 'MLRS', 'MilitaryUtility', 'Technical', '4x4'):
             z = c['z'][-1]
             for sg in (1, -1):
-                H = S.flanc(sg, .52 * c['dim'][2], c['z'][0] - c['rayon'] - .35)
-                if sg < 0 and S.plat(H, .12, .85):
+                Z = [np.concatenate(E.L[n][0])[:, 2] for n in ('porte_avd', 'porte_ard') if n in E.L]      # jamais en travers d'une portière
+                for zp in (c['z'][0] - c['rayon'] - .35, c['z'][-1] + c['rayon'] + .55, c['z'][-1] - c['rayon'] - .50, c['z'][-1]):
+                    H = S.flanc(sg, (.52 if zp != z else .60) * c['dim'][2], zp)
+                    if S.plat(H, .12, .85) and not any(q.min() - .05 < zp + .50 and q.max() + .05 > zp - .50 for q in Z):
+                        break
+                else:
+                    H = None
+                if sg < 0 and H is not None:
                     pelle(E, S, H, .85)
                 H = S.bout(-1, sg * c['dim'][1] * .34, .40 * c['dim'][2])
                 if S.plat(H, .15, .85) and c['categorie'] != 'TroopTruck':

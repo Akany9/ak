@@ -287,6 +287,76 @@ def symboles():
     return np.asarray(im.resize((N, N), Image.LANCZOS), float)[::-1] / 255
 
 
+def cadran3():
+    """Instruments de vol : badin, altimètre, variomètre, régime ; tuyère, carburant, machmètre, accéléromètre ; rose des caps, sphère d'horizon, huile, montre ; alerte radar, tableau d'alarmes, couple, radar."""
+    from PIL import Image, ImageDraw, ImageFont
+    t = N * 4
+    q = t // 4
+    im = Image.new('RGB', (t, t), (11, 11, 12))
+    d = ImageDraw.Draw(im)
+    blanc, rouge, vert, jaune = (234, 232, 220), (205, 45, 28), (70, 165, 85), (226, 190, 50)
+    pol = lambda h: ImageFont.load_default(size=max(6, int(h)))
+    R = q * .485
+    cen = lambda k: (q * (k % 4 + .5), q * (k // 4 + .5))
+    pt = lambda c, a, r: (c[0] + np.sin(np.radians(a)) * r, c[1] - np.cos(np.radians(a)) * r)
+    def arc(k, a0, a1, n, gros, tx, zones=(), h=.20, mots=()):
+        c = cen(k)
+        for u, v, col in zones:
+            d.arc([c[0] - R * .97, c[1] - R * .97, c[0] + R * .97, c[1] + R * .97], a0 + (a1 - a0) * u - 90, a0 + (a1 - a0) * v - 90, fill=col, width=int(R * .08))
+        for i in range(n + 1):
+            a, g = a0 + (a1 - a0) * i / n, i % gros == 0
+            d.line([pt(c, a, R * (.76 if g else .85)), pt(c, a, R * .96)], fill=blanc, width=int(R * (.036 if g else .018)))
+            if g and i // gros < len(tx) and tx[i // gros]:
+                d.text(pt(c, a, R * .60), tx[i // gros], fill=blanc, anchor='mm', font=pol(R * h))
+        for y, m in mots:
+            d.text((c[0], c[1] + R * y), m, fill=blanc, anchor='mm', font=pol(R * .13))
+    arc(0, -126, 126, 24, 4, ['0', '4', '8', '12', '16', '20', '24'], ((.86, 1, rouge),), mots=((.34, 'km/h'), (.50, 'x100')))
+    arc(1, 0, 360, 50, 5, [str(i) for i in range(10)], h=.24, mots=((-.24, 'ALT'), (.30, 'x100 m')))
+    arc(2, -90, 90, 12, 2, ['30', '20', '10', '0', '10', '20', '30'], h=.17, mots=((.36, 'm/s'),))
+    arc(3, -126, 126, 22, 4, ['0', '20', '40', '60', '80', '100'], ((.60, .92, vert), (.94, 1, rouge)), mots=((.34, '% RPM'),))
+    arc(4, -126, 126, 18, 2, [str(i) for i in range(10)], ((.35, .75, vert), (.88, 1, rouge)), h=.19, mots=((.32, '°C'), (.50, 'x100')))
+    arc(5, -126, 126, 16, 4, ['0', '1/4', '1/2', '3/4', '1'], ((0, .12, rouge),), h=.19, mots=((.34, 'FUEL'),))
+    arc(6, -126, 126, 20, 4, ['0', '.5', '1', '1.5', '2', '2.5'], mots=((.34, 'MACH'),))
+    arc(7, -126, 126, 13, 1, ['-4', '', '-2', '', '0', '', '2', '', '4', '', '6', '', '8', ''], ((.92, 1, rouge),), h=.17, mots=((.36, 'G'),))
+    c = cen(8)                                                                        # rose des caps
+    d.ellipse([c[0] - R, c[1] - R, c[0] + R, c[1] + R], fill=(16, 16, 17))
+    arc(8, 0, 360, 72, 6, ['N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'W', '30', '33'], h=.22)
+    d.polygon([pt(c, 0, R * .40), pt(c, 150, R * .16), pt(c, 210, R * .16)], outline=jaune, width=8)
+    c = cen(9)                                                                        # sphère d'horizon
+    d.pieslice([c[0] - R, c[1] - R, c[0] + R, c[1] + R], 180, 360, fill=(82, 140, 190))
+    d.pieslice([c[0] - R, c[1] - R, c[0] + R, c[1] + R], 0, 180, fill=(84, 54, 32))
+    d.line([(c[0] - R, c[1]), (c[0] + R, c[1])], fill=blanc, width=9)
+    for i in (1, 2, 3):
+        for s in (1, -1):
+            l, y = R * (.16 if i % 2 else .30), c[1] - s * i * R * .20
+            d.line([(c[0] - l, y), (c[0] + l, y)], fill=blanc, width=6)
+    for a in (-60, -30, -20, -10, 0, 10, 20, 30, 60):
+        d.line([pt(c, a, R * .86), pt(c, a, R * .98)], fill=blanc, width=7)
+    arc(10, -126, 126, 16, 4, ['0', '2', '4', '6', '8'], ((0, .15, rouge), (.3, .8, vert)), mots=((.34, 'OIL'),))
+    arc(11, 0, 360, 60, 5, ['12'] + [str(i) for i in range(1, 12)], h=.19)
+    c = cen(11)
+    d.line([pt(c, 305, R * .42), c], fill=blanc, width=14)
+    d.line([pt(c, 60, R * .66), c], fill=blanc, width=10)
+    c = cen(12)                                                                       # détecteur d'alerte radar
+    d.ellipse([c[0] - R * .95, c[1] - R * .95, c[0] + R * .95, c[1] + R * .95], fill=(8, 22, 12), outline=(60, 120, 70), width=6)
+    for r in (.33, .66):
+        d.ellipse([c[0] - R * r, c[1] - R * r, c[0] + R * r, c[1] + R * r], outline=(60, 130, 75), width=5)
+    for a in range(0, 360, 45):
+        d.line([pt(c, a, R * .10), pt(c, a, R * .92)], fill=(45, 95, 55), width=4)
+    x0, y0 = q, 3 * q                                                                 # tableau d'alarmes
+    for i, (m, col) in enumerate((('FIRE', rouge), ('OIL', rouge), ('HYD', rouge), ('GEN', jaune), ('FUEL', jaune), ('PITOT', jaune), ('GEAR', vert), ('FLAPS', vert), ('ARM', rouge), ('ICE', jaune), ('PUMP', jaune), ('DOOR', rouge))):
+        a, b = x0 + (i % 3) * q / 3, y0 + (i // 3) * q / 4
+        d.rounded_rectangle([a + 8, b + 8, a + q / 3 - 8, b + q / 4 - 8], 8, fill=tuple(int(v * .42) for v in col))
+        d.text((a + q / 6, b + q / 8), m, fill=blanc, anchor='mm', font=pol(q * .075))
+    arc(14, -126, 126, 24, 4, ['0', '20', '40', '60', '80', '100', '120'], ((.45, .82, vert), (.84, 1, rouge)), h=.17, mots=((.34, '% TQ'),))
+    c = cen(15)
+    d.ellipse([c[0] - R * .97, c[1] - R * .97, c[0] + R * .97, c[1] + R * .97], fill=(10, 26, 14))
+    for i in range(1, 5):
+        r = R * i * .24
+        d.arc([c[0] - r, c[1] + R * .7 - r * 1.5, c[0] + r, c[1] + R * .7 + r * 1.5], 225, 315, fill=(70, 150, 85), width=5)
+    return np.asarray(im.resize((N, N), Image.LANCZOS), float)[::-1] / 255
+
+
 def plaque():
     """Plaque minéralogique sans valeur réelle : fond clair, caractères noirs."""
     from PIL import Image, ImageDraw, ImageFont
@@ -462,6 +532,8 @@ def matiere(nom):
         return symboles(), plat, np.full((N, N), 0.35), 0.0
     if nom == 'cadran2':
         return cadran2(), plat, np.full((N, N), 0.35), 0.0
+    if nom == 'cadran3':
+        return cadran3(), plat, np.full((N, N), 0.35), 0.0
     if nom == 'plaque':
         return plaque(), plat, np.full((N, N), 0.4), 0.0
     if nom in SCANS:

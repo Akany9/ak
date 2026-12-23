@@ -305,6 +305,9 @@ int g1_vehicule_proche(void) { return pret() && g_m->unites[size_t(g_m->joueur)]
 int g1_vehicule_interagir(void) { return pret() && g_m->parc->interagir(); }
 int g1_vehicule_siege(int sens) { return pret() && g_m->parc->changerSiege(sens); }
 int g1_vehicule_arme(void) { return pret() && g_m->parc->changerTube(); }
+const float* g1_vehicule_ouvrants(int i) { static float o[8 * G1_OUVRANT]; if (!pret() || i < 0 || size_t(i) >= g_m->parc->V.size()) return nullptr; const Vehicule& v = g_m->parc->V[size_t(i)]; const auto& O = g_m->parc->cfg(v).ouvrants; for (size_t k = 0; k < 8; ++k) { const Ouvrant& t = O[k]; const float q[G1_OUVRANT] = {t.genre == 'r' ? 1.f : t.genre == 'g' ? 2.f : 0.f, float(t.p.x), float(t.p.y), float(t.p.z), float(t.axe.x), float(t.axe.y), float(t.axe.z), t.course, float(t.poignee.x), float(t.poignee.y), float(t.poignee.z), float(t.tourelle), v.ouverture[k]}; std::copy(q, q + G1_OUVRANT, o + k * G1_OUVRANT); } return o; }
+int g1_vehicule_ouvrir(int piece) { return pret() && g_m->parc->ouvrir(piece); }
+int g1_vehicule_ouvrant_proche(void) { if (!pret()) return -1; int v = -1; const int k = g_m->parc->ouvrantProche(g_m->unites[size_t(g_m->joueur)], &v); return k < 0 || v < 0 ? -1 : v * 8 + k; }
 int g1_vehicule_ranger(int e, int nature, int place, int deposer) { return pret() && g_m->parc->ranger(e, nature, place, deposer != 0); }
 int g1_vehicule_phares(void) { if (!pret()) return 0; const int k = g_m->unites[size_t(g_m->joueur)].vehicule; if (k < 0) return 0; bool& p = g_m->parc->V[size_t(k)].phares; p = !p; return p; }
 int g1_vehicule_atteler(void) { if (!pret()) return 0; const int k = g_m->unites[size_t(g_m->joueur)].vehicule; return k >= 0 && g_m->parc->atteler(k); }

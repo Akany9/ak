@@ -172,7 +172,7 @@ def materiaux():
             c = g.teint(c, img('rouille', 0, T / .5), ro)
             un = g.m('SUBTRACT', 1.0, ro)
             met, rug, ver = g.mul(met, un), g.mix(rug, .9, ro), g.mul(ver, un)
-        inter = .25 if nom in ('interieur', 'garniture', 'skai', 'cadran', 'cadran2', 'symboles', 'mousse', 'moquette', 'gaine', 'ebonite') else .5 if nom == 'plastique' else .35 if nom in ('verre', 'phare', 'feu_rouge', 'feu_orange') else 1.0
+        inter = .25 if nom in ('interieur', 'garniture', 'skai', 'cadran', 'cadran2', 'cadran3', 'symboles', 'mousse', 'moquette', 'gaine', 'ebonite') else .5 if nom == 'plastique' else .35 if nom in ('verre', 'phare', 'feu_rouge', 'feu_orange') else 1.0
         terre = g.mul(sale, inter, g.add(g.mul(g.m('EXPONENT', g.mul(alt, -2.0)), 1.45), g.mul(.34, haut), g.mul(.55, g.m('SUBTRACT', 1.0, occ))), g.add(.35, g.mul(.95, g.mix(u[2], tache, .5)), g.mul(.35, coule)))
         cr = g.pas(.10, .75, terre)
         c = g.teint(c, img('terre', 0, T / .7), g.mul(cr, .93))

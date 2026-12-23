@@ -179,8 +179,13 @@ class Poste:
         s.note('voyant : ' + NOMS['reserve'])
 
     def temoin(s, a, b, quoi, c=.010):
-        s.E.p('interieur')
+        import tole
+        nom = 'voy_' + quoi if 'voy_' + quoi in tole.PIECES else 'interieur'      # voyant à part : le jeu l'allume
+        s.E.p(nom)
         s.symbole(quoi, s.c(a, b, .0022), s.M, c, s.n)
+        if nom != 'interieur' and nom not in s.E.pivots:
+            s.E.pivot(nom, s.c(a, b, .0022))
+        s.E.p('interieur')
         s.note('voyant : ' + NOMS[quoi])
 
 

@@ -2,7 +2,7 @@
 import math
 
 import numpy as np
-from tole import V
+from tole import M, V
 from garnissage import siege  # noqa: F401
 from habitacles import cadran, planche, volant  # noqa: F401
 
@@ -111,19 +111,53 @@ def essieu(E, z, voie, R, pont=True, lames=True, raideur=0.05, camion=False, yla
     E.m('chassis', 0).cyl((voie / 2 - 0.26 * k, R + 0.02, z - 0.10), (voie / 2 - 0.17 * k, R + (.34 if camion else .26), z - 0.15), 0.025, n=8, sym=True)     # amortisseur, dans le passage de roue
 
 
-def roue_secours(E, p, axe, R, large, jante=.60):
-    """Roue de secours complète, objet à part (masquée une fois montée) : pneu, jante tôlée, écrou central. p : face d'appui, axe : vers l'extérieur."""
-    p, n = V(*p), V(*axe)
-    j = R * jante
-    h = R - j
-    E.p('secours', 'pneu', 2).tour(p, p + n, [(large * .10, j * .97), (large * .02, j + h * .20), (0, j + h * .5), (large * .04, R - h * .16), (large * .14, R - h * .02), (large * .3, R), (large * .7, R), (large * .86, R - h * .02), (large * .96, R - h * .16), (large, j + h * .5), (large * .98, j + h * .20), (large * .90, j * .97)], 40)
-    E.m('jante', 1).tour(p, p + n, [(large * .12, j), (large * .92, j), (large * .95, j * 1.02), (large * .90, j * .94), (large * .70, j * .88), (large * .62, j * .74), (large * .66, j * .5), (large * .58, j * .36), (large * .58, 0)], 32)
-    for i in range(5):
-        a = 2 * math.pi * i / 5
-        u = np.cross(n, V(1, 0, 0) if abs(n[0]) < .9 else V(0, 1, 0))
-        w = np.cross(n, u)
-        E.m('acier', 0).cyl(p + n * large * .58 + (u * math.cos(a) + w * math.sin(a)) * j * .26, p + n * large * .72 + (u * math.cos(a) + w * math.sin(a)) * j * .26, .011, n=6)
-    E.pivot('secours', p + n * large / 2, n)
+def roue_secours(E, p, axe, R=None, large=None, jante=None):
+    """Roue de secours : posée par monter_secours, c'est la roue du véhicule elle-même. p : face d'appui, axe : vers l'extérieur."""
+    p, n = V(*p), V(*axe) / np.linalg.norm(axe)
+    E.__dict__.setdefault('secours_', []).append((p, n))
+    E.pivot('secours', p, n)
+
+
+def monter_secours(E):
+    """Copie la vraie roue avant (pneu et sa gravure, crampons, jante, voile ajouré) à la place de chaque roue de secours. Ce qui tient au moyeu reste sur l'essieu : enjoliveur, écrous et chapeau laissent voir les trous de goujons et l'alésage, et la roue tient par sa bride."""
+    L = getattr(E, 'secours_', [])
+    if not L or 'roue_av' not in E.L:
+        return
+    S, F, m, niv, uv, _ = E.L['roue_av']
+    S = np.concatenate(S)
+    pneu = np.unique([i for f, k in zip(F, m) if k == M['pneu'] for i in f])
+    K = [k for k in range(len(F)) if m[k] not in (M['acier'], M['chrome'])] or list(range(len(F)))
+    l = float(np.abs(S[pneu, 0]).max())
+    R = float(np.hypot(S[pneu, 1], S[pneu, 2]).max())
+    rj = float(np.hypot(S[pneu, 1], S[pneu, 2]).min())
+    voile = [i for k in K if m[k] != M['pneu'] for i in F[k] if np.hypot(S[i, 1], S[i, 2]) < rj * .33 and S[i, 0] > -l * .3]
+    xv = float(S[voile, 0].max()) if voile else 0.0
+    for a, (p, n) in enumerate(L):
+        u = np.cross(n, (0, 1, 0) if abs(n[1]) < .9 else (0, 0, 1))
+        u /= np.linalg.norm(u)
+        T = np.stack([n, u, np.cross(n, u)], 1)
+        c = p + n * l
+        P = E.L.setdefault('secours', [[], [], [], [], [], 0])
+        d = P[5]
+        P[0].append(S @ T.T + c)
+        P[1] += [tuple(d + i for i in F[k]) for k in K]
+        P[2] += [m[k] for k in K]
+        P[3] += [niv[k] for k in K]
+        P[4] += [uv[k] for k in K]
+        P[5] += len(S)
+        o = c + n * (xv + .002)
+        E.p('secours', 'chassis', 0).tour(o, o + n, [(0, rj * .17), (.001, 0)], 20)
+        for i in range(5):
+            t = 2 * math.pi * i / 5
+            q_ = o + (T[:, 1] * math.cos(t) + T[:, 2] * math.sin(t)) * rj * .30
+            E.tour(q_, q_ + n, [(0, .012 * R / .33), (.001, 0)], 10)
+        E.m('acier', 0).cyl(c - n * l * .8, o + n * .055, .012, n=8)       # goujon, bride et écrou à oreilles
+        E.boite(o + n * .012, (rj * .62, .018, .05), .005, tourne=np.stack([T[:, 1], n, np.cross(T[:, 1], n)], 1))
+        E.cyl(o + n * .022, o + n * .045, .024, n=6)
+        for sg in (1, -1):
+            E.boite(o + n * .042 + T[:, 1] * sg * .032, (.040, .026, .008), .003, tourne=np.stack([T[:, 1], n, np.cross(T[:, 1], n)], 1))
+        if not a:
+            E.pivot('secours', c, n)
 
 
 def echappement(E, x, z0, z1, y, r=0.022, pot=True, sortie=None):
@@ -150,20 +184,20 @@ def chenille(E, P, large, x, pas=0.137, ep=0.05):
     """Tracé fermé du train (z, y) dans le sens de marche et maillon modelé, posé par le moteur le long du tracé."""
     P = np.asarray(P, float)
     E.chenille = [large, x, pas, P]
-    E.p('maillon', 'acier', 1).boite((0, 0, 0), (large, ep * 0.5, pas * 0.86), 0.006)
-    E.m('acier', 0).boite((0, -ep * 0.45, 0), (large * 0.94, ep * 0.5, pas * 0.22), 0.005)
+    E.p('maillon', 'fonte', 1).boite((0, 0, 0), (large, ep * 0.5, pas * 0.86), 0.006)
+    E.m('fonte', 0).boite((0, -ep * 0.45, 0), (large * 0.94, ep * 0.5, pas * 0.22), 0.005)
     E.boite((0, ep * 0.7, 0), (0.05, ep * 1.1, pas * 0.35), 0.012)
     for k in (-0.42, 0.42):
         E.cyl((k * large, 0, -pas * 0.5), (k * large * 0.8, 0, -pas * 0.5), ep * 0.28, n=6)
     E.pivot('maillon', (x, 0, 0))
 
 
-def galet(E, piece, R, large, style='etoile', double=True):
+def galet(E, piece, R, large, style='etoile', double=True, mat='peinture'):
     """Galet de roulement centré à l'origine, axe x."""
     l = large / 2
     for a, b in ((-l, -l * 0.18), (l * 0.18, l)) if double else ((-l, l),):
         E.p(piece, 'pneu', 2).tour((a, 0, 0), (b, 0, 0), [(0, R * 0.86), (0, R), (b - a, R), (b - a, R * 0.86)], 24)
-        E.m('jante', 2).tour((a, 0, 0), (b, 0, 0), [(0, R * 0.86), ((b - a) * 0.35, R * 0.72), ((b - a) * 0.5, R * 0.3), ((b - a) * 0.2, R * 0.28), ((b - a) * 0.0, R * 0.2), (0, 0)] if a < 0 else [((b - a), R * 0.86), ((b - a) * 0.65, R * 0.72), ((b - a) * 0.5, R * 0.3), ((b - a) * 0.9, R * 0.28), ((b - a) * 1.12, R * 0.2), ((b - a) * 1.12, 0)], 24)
+        E.m(mat, 2).tour((a, 0, 0), (b, 0, 0), [(0, R * 0.86), ((b - a) * 0.35, R * 0.72), ((b - a) * 0.5, R * 0.3), ((b - a) * 0.2, R * 0.28), ((b - a) * 0.0, R * 0.2), (0, 0)] if a < 0 else [((b - a), R * 0.86), ((b - a) * 0.65, R * 0.72), ((b - a) * 0.5, R * 0.3), ((b - a) * 0.9, R * 0.28), ((b - a) * 1.12, R * 0.2), ((b - a) * 1.12, 0)], 24)
     n = {'etoile': 5, 'nervures': 12, 'plein': 0, 'trous': 6}[style]
     for i in range(n):
         a = 2 * math.pi * i / n
@@ -172,7 +206,7 @@ def galet(E, piece, R, large, style='etoile', double=True):
             c = M @ V(l * 0.72, R * 0.52, 0)
             E.m('chassis', 0).tour(c, c + (1, 0, 0), [(0, R * 0.12), (0.002, 0)], 8)
         else:
-            E.m('jante', 0).boite(M @ V(l * 0.66, R * 0.52, 0), (l * 0.4, R * 0.42, R * (0.16 if n == 5 else 0.05)), 0.008, tourne=M)
+            E.m(mat, 0).boite(M @ V(l * 0.66, R * 0.52, 0), (l * 0.4, R * 0.42, R * (0.16 if n == 5 else 0.05)), 0.008, tourne=M)
     for i in range(6):
         a = 2 * math.pi * i / 6
         c = V(l * 1.05, math.cos(a) * R * 0.14, math.sin(a) * R * 0.14)
@@ -249,7 +283,7 @@ def train(E, x, large, R, zs, zav, yav, rav, zar, yar, rar, jeu=0.02, avant_mote
     for z in zs:
         E.p('caisse', 'chassis', 1).tube([(x - large * 0.62, R + 0.12, z + 0.3), (x - large * 0.45, R + jeu, z)], 0.06, 7, sym=True)
     for z, y, r in retour or []:
-        E.p('caisse', 'jante', 1).cyl((x - large * 0.3, y, z), (x + large * 0.2, y, z), r, n=12, sym=True)
+        E.p('caisse', 'peinture', 1).cyl((x - large * 0.3, y, z), (x + large * 0.2, y, z), r, n=12, sym=True)
 
 
 def canon(E, p, long, r0, r1, frein=None, manchon=None, evac=None, masque=None, piece='canon', mat='peinture', bouche=0.8):
@@ -305,6 +339,7 @@ def couronne(E, y, z, r, h=0.14):
 
 def ecoutille(E, c, r=0.28, n=(0, 1, 0), piece='caisse', mat='peinture'):
     c, n = V(*c), V(*n)
+    E.__dict__.setdefault('ecoutilles', []).append((c, n, r, piece))
     E.p(piece, mat, 1).tour(c, c + n, [(0, r * 1.12), (0.025, r * 1.12), (0.03, r), (0.05, r * 0.96), (0.06, 0)], 18)
     E.m('chassis', 0).boite(c + n * 0.065 + (0, 0, r * 0.4), (0.12, 0.015, 0.02), 0.004)
     E.boite(c + n * 0.04 - (0, 0, r * 1.05), (0.14, 0.05, 0.07), 0.01)

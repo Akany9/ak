@@ -128,6 +128,10 @@ def volant(E, centre, r=0.20, incl=0.55, n=44, branches=2, mat='plastique', colo
 CASES = {'vitesse': (0, .5, .5, 1), 'tours': (.5, .5, 1, 1), 'essence': (0, .25, .25, .5), 'temperature': (.25, .25, .5, .5), 'charge': (.5, .25, .75, .5), 'huile': (.75, .25, 1, .5), 'essence_ru': (0, 0, .25, .25), 'temperature_ru': (.25, 0, .5, .25), 'huile_ru': (.5, 0, .75, .25), 'horloge': (.75, 0, 1, .25)}
 
 
+AVION = {n: ((k % 4) / 4, .75 - (k // 4) / 4, (k % 4) / 4 + .25, 1 - (k // 4) / 4) for k, n in enumerate(('av_vit', 'av_alt', 'av_var', 'av_tr', 'av_temp', 'av_ess', 'av_mach', 'av_g', 'av_cap', 'av_hor', 'av_huile', 'av_montre', 'av_rwr', 'av_alarme', 'av_couple', 'av_radar'))}      # planche des instruments de vol
+AVION['av_noir'] = (.002, .752, .012, .762)
+
+
 def cadran(E, c, r, incl, piece, a0=-2.2, long=0.82, couleur='marquage', face=None, jonc='chrome'):
     """Compteur : cuvette profonde, face graduée (planche de cadrans), aiguille à part avec son axe et sa position de repos, moyeu."""
     c = V(*c)
@@ -138,10 +142,10 @@ def cadran(E, c, r, incl, piece, a0=-2.2, long=0.82, couleur='marquage', face=No
         face += '_ru'
     E.p('interieur', 'plastique', 0).tour(c, c + n, [(0.0, r), (0.014, r * 1.02)], 40)
     E.m(jonc, 0).tour(c, c + n, [(0.012, r * 1.02), (0.0165, r * 1.05), (0.0165, r * 1.10), (0.012, r * 1.14), (0.0, r * 1.15)], 40)
-    x0, y0, x1, y1 = CASES.get(face) or planches.CASES2.get(face) or planches.CASES3[face]
+    x0, y0, x1, y1 = CASES.get(face) or AVION.get(face) or planches.CASES2.get(face) or planches.CASES3[face]
     T = np.linspace(0, 2 * math.pi, 24, endpoint=False)               # disque : une seule face, image dans sa case
     P = [c + n * .0015 + M @ V(-r * math.cos(t), r * math.sin(t), 0) for t in T]
-    E.m('cadran' if face in CASES else 'cadran2' if face in planches.CASES2 else 'symboles', 0).poser(P, [tuple(range(24))], ref=c - n, uv=[[((x0 + x1) / 2 + (x1 - x0) * .5 * math.cos(t), (y0 + y1) / 2 + (y1 - y0) * .5 * math.sin(t)) for t in T]])
+    E.m('cadran' if face in CASES else 'cadran3' if face in AVION else 'cadran2' if face in planches.CASES2 else 'symboles', 0).poser(P, [tuple(range(24))], ref=c - n, uv=[[((x0 + x1) / 2 + (x1 - x0) * .5 * math.cos(t), (y0 + y1) / 2 + (y1 - y0) * .5 * math.sin(t)) for t in T]])
     if piece:
         u = M @ V(-math.sin(a0), math.cos(a0), 0)
         w = np.cross(n, u)
@@ -494,7 +498,7 @@ def contre_portes(E, c, S):
     for ar in (False, True):
         for sg, cg in ((1, 'g'), (-1, 'd')):
             nom = 'porte_' + ('ar' if ar else 'av') + cg
-            if nom not in E.L:
+            if nom not in E.L or nom in getattr(E, 'portes_bus_', ()):
                 continue
             P = np.concatenate(E.L[nom][0])
             z0, z1 = (float(q_[2]) for q_ in garnissage.etendue(E, nom))

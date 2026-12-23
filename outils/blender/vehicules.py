@@ -19,12 +19,16 @@ from mathutils.bvhtree import BVHTree
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import apercu  # noqa: E402
+import coherence  # noqa: E402
 import details  # noqa: E402
 import engins as en  # noqa: E402
 import emblemes  # noqa: E402
+import equipement  # noqa: E402
 import habitacles  # noqa: E402
 import lettrage  # noqa: E402
 import modeles as mo  # noqa: E402
+import ouvrants  # noqa: E402
+import tole  # noqa: E402
 from tole import accorder, EXPLICITES, habiller, MATIERES, PIECES, TUILE, sommets, triangles  # noqa: E402
 
 B, P = mo.berline, dict
@@ -119,6 +123,7 @@ def recettes():
     r('peugeot_103', O('cyclo'), 0xC2701F, 0x2F5C86, 0x9AA3A0)
     r('vespa_px', O('vespa'), 0xE6E2D6, 0x5C7F86, 0x8A2A22)
     r('bicycle_utility', O('velo'), 0x141518, 0x2F4C2F)
+    r('quad_honda_trx350', O('quad'), 0xA81B12, 0x4F5B3C, second=0x2A2A28)
     r('buggy_jakkal', lambda c: K.buggy(c, 'jakkals'), K.NUTRIA)
     r('buggy_vw_sand', lambda c: K.buggy(c, 'sable'), 0xC2701F, 0xC9A03A)
     # air
@@ -184,6 +189,11 @@ def catalogue():
         c['z'] = [m - e for e in ess]
         c.setdefault('motrices', 'A')
     return L
+
+
+def demi_voie(c, k):
+    """Demi-voie de l'essieu k ; les aéronefs ont une roulette avant dans l'axe (0) ou jumelée."""
+    return c['voie_av' if k == 0 and 'voie_av' in c else 'voie'] / 2
 
 
 def option(nom, defaut=None):
@@ -264,7 +274,7 @@ def rotule(axe, a):
     return np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
 
 
-INSTRUMENTS = {'a_vit': 'vitesse', 'a_tr': 'tours', 'a_ess': 'essence', 'a_temp': 'eau'}
+INSTRUMENTS = {'a_vit': 'vitesse', 'a_tr': 'tours', 'a_ess': 'essence', 'a_temp': 'eau', 'a_alt': 'altitude', 'a_var': 'variometre'}
 
 
 def cadrans(E):
@@ -291,7 +301,7 @@ def noter_cadrans(chemin, D):
 def pose(E, c, nom):
     """Où la pièce mobile se trouve au repos, pour l'occlusion et les images (décalage)."""
     if nom.startswith('roue') and c['z']:
-        return (c['voie'] / 2, c['rayon'], c['z'][0 if nom == 'roue_av' else -1])
+        return (demi_voie(c, 0 if nom == 'roue_av' else 1), c['rayon'], c['z'][0 if nom == 'roue_av' else -1])
     if nom in ('galet', 'barbotin', 'poulie'):
         return E.pivots[nom]
     return (0, 0, 0)
@@ -349,6 +359,9 @@ def orienter(E, c):
 
 def finir(E, c):
     """Détails, habitacle ramené dans la tôle, faces remises à l'endroit."""
+    habiller(E, ('roue_av',))                                         # le pneu est gravé avant d'être copié en roue de secours
+    equipement.monter_secours(E)
+    ouvrants.ajouter(E, c)
     if '--sans-logos' not in sys.argv:
         emblemes.poser(E, details.Surface(E), c)
     else:
@@ -365,6 +378,18 @@ def finir(E, c):
     orienter(E, c)
     lettrage.imprimer(E, details.Surface(E), c['categorie'] in details.MILITAIRE or c['genre'] in ('avion', 'helico', 'chenilles'))
     habiller(E)
+    if c['genre'] == 'roues':
+        coherence.rentrer(E)
+    ouvrants.solidariser(E, c)
+    E.reste_ = coherence.rattacher(E, c)
+    coherence.courses(E, c)
+    E.reste_ += coherence.rattacher(E, c)                            # un dégagement peut avoir décollé une garniture
+    if c['id'] in ('gbaka_hiace', 'vw_combi_t2', 'gbaka_mb508d', 'police_van_mb508d', 'nissan_urvan', 'mazda_e2000', 'peugeot_j7', 'peugeot_j9', 'renault_estafette'):
+        ouvrants.doubler_portes(E)
+    for n in ('porte_avg', 'porte_avd', 'porte_arg', 'porte_ard', 'coffre') if c['genre'] == 'roues' else ():      # tôle intérieure des ouvrants : peinte, le panneau garni est vissé dessus
+        if n in E.L:
+            E.L[n][2][:] = [tole.M['peinture'] if k == tole.M['garniture'] else k for k in E.L[n][2]]
+    E.propre_ = coherence.nettoyer(E)
 
 
 def modele(c, rec):
@@ -531,14 +556,17 @@ def planche(E, c, P, dossier):
     for nom, (S, T, m, U) in triangles(E, int(option('--niveau', '0'))).items():
         W[nom], N[nom] = sommets(S, T, m, U)
     accorder(W)
+    ouvre = float(option('--ouvrir', '0'))
+    T_ = ouvrants.table(E, c)
     conduite = [float(v) for v in option('--conduite', '').split(',') if v]
     for nom, T in N.items():
         S, m = W[nom], W[nom][T[:, 0], 9]
         if nom.startswith('roue') and c['z']:
             for k, z in enumerate(c['z']):
                 if (nom == 'roue_av') == (k == 0):
-                    for sg in ((0, 1) if c['voie'] else (0,)):
-                        mettre(S, T, m, (c['voie'] / 2 * (-1 if sg else 1), c['rayon'], z), False, DEMI if sg else None)
+                    w = demi_voie(c, k)
+                    for sg in ((0, 1) if w else (0,)):
+                        mettre(S, T, m, (w * (-1 if sg else 1), c['rayon'], z), False, DEMI if sg else None)
         elif nom == 'galet':
             for z in c['z']:
                 for sg in (0, 1):
@@ -568,6 +596,9 @@ def planche(E, c, P, dossier):
             o, n = np.array(E.pivots[p]), np.array(E.axes[p])
             R = rotule(n if n[2] < 0 else -n, -a)                      # horaire vu du conducteur
             mettre(S, T, m, o - R @ o, tourne=R, nom=nom)
+        elif ouvre and E.suit.get(nom, nom) in T_:                      # --ouvrir 0..1 : portières, coffre, capot, écoutilles sur leurs charnières
+            R, o = ouvrants.pose(T_[E.suit.get(nom, nom)], ouvre)
+            mettre(S, T, m, o, tourne=R, nom=nom)
         else:
             mettre(S, T, m, (0, 0, 0), nom=nom)
     L, l, h = c['dim']
@@ -589,7 +620,7 @@ def planche(E, c, P, dossier):
     sc.camera = cam
     ctr, d = (a + b) / 2, float(np.linalg.norm(b - a))
     from mathutils import Vector
-    vues = {'t': (1.0, .72, .27), 'a': (-1.0, .62, .42), 'p': (0, 1, 0), 'i': None}
+    vues = {'t': (1.0, .72, .27), 'a': (-1.0, .62, .42), 'p': (0, 1, 0), 'q': (0, -1, 0), 'f': (1, 0, .12), 'r': (-1, 0, .12), 'i': None}
     lampe = []
     for v in option('--vues', 't'):
         if v == 'i':                                                    # vue du conducteur
@@ -748,7 +779,7 @@ def principal():
     if n > 1:
         d = tempfile.mkdtemp()
         base = [sys.executable, os.path.abspath(__file__)] if 'python' in os.path.basename(sys.executable) else [bpy.app.binary_path, '-b', '-P', os.path.abspath(__file__)]
-        reste = [a for a in sys.argv if a in ('--trous', '--sans-logos')] + [a for k in ('--rayons', '--planche', '--vues', '--large', '--niveau', '--age', '--sale', '--tourne', '--conduite') if option(k) for a in (k, option(k))]
+        reste = [a for a in sys.argv if a in ('--trous', '--sans-logos')] + [a for k in ('--rayons', '--planche', '--vues', '--large', '--niveau', '--age', '--sale', '--tourne', '--conduite', '--ouvrir') if option(k) for a in (k, option(k))]
         Q = [subprocess.Popen(base + ['--', '--seules', ','.join(c['id'] for c in L[i::n]), '--blocs', '%s/%d' % (d, i)] + reste) for i in range(n)]
         if any([q.wait() for q in Q]):
             sys.exit('un processus de fabrication a échoué')

@@ -177,32 +177,59 @@ def capot_moteur(E, z0, y1, l=.70):
         E.boite(q + (s * .008, .025, 0), (.008, .020, .040), .002)
 
 
-def pedalier(E, x, haut, camion=False):
-    """Embrayage et frein pendus au tablier, bras coudés sur un axe commun ; accélérateur articulé au plancher."""
-    z, y, _, prof = E.planche_
-    zt, so = tablier(E), E.sol_ - .006
-    a = V(x, min(haut, so + .46), zt - .05)
+CUISSE, JAMBE = .445, .430                                            # conducteur d'1,75 m : hanche-genou, genou-cheville
+
+
+def portee(hanche, sol, genou=128):
+    """Abscisse du patin de frein : la cheville tombe là où le genou s'ouvre de l'angle voulu."""
+    d = math.sqrt(CUISSE ** 2 + JAMBE ** 2 - 2 * CUISSE * JAMBE * math.cos(math.radians(genou)))
+    return hanche[2] + math.sqrt(max(.01, d * d - (hanche[1] - sol - .09) ** 2)) + .09
+
+
+def pedalier(E, x, haut, camion=False, mur=None, sol=None, hanche=None):
+    """Embrayage et frein pendus à une chaise vissée au tablier, bras coudés sur un axe commun ; accélérateur articulé au plancher. Profondeur réglée sur la jambe du conducteur."""
+    zt, so = tablier(E) if mur is None else mur, E.sol_ - .006 if sol is None else sol
+    h = E.hanche_ if hanche is None else hanche
+    zp = min(zt - .105, portee(h, so))
+    za = zp + .115                                                    # axe des bras
+    a = V(x, min(haut, so + .46), za)
     E.p('interieur', 'acier', 0).cyl(a + (.125, 0, 0), a - (.055, 0, 0), .009, n=10)
-    for k in (.13, -.058):                                            # platine de l'axe, vissée au tablier
-        E.boite(a + (k, .0, .027), (.005, .07, .060), .001)
+    for k in (.13, -.058):                                            # joues de la chaise, jusqu'au tablier
+        E.boite((a[0] + k, a[1], (za - .014 + zt) / 2), (.005, .07, zt - za + .014), .001)
+    if zt - za > .10:
+        E.boite((a[0] + .036, a[1] + .033, (za + zt) / 2), (.193, .005, zt - za), .001)
     T = hb.rx(-.42)
     for dx in (.095, -.012):
-        p = V(x + dx, so + .165, zt - .165)
+        p = V(x + dx, so + .165, zp)
         E.m('chassis', 0).tube([a + (dx, 0, 0), a + (dx, -.09, -.012), a + (dx, -.17, -.045), p + (0, .060, .012), p + T @ V(0, 0, .009)], [.0085, .0085, .0085, .0080, .0075], 8)
         E.m('acier', 0).boite(p + T @ V(0, 0, .006), (.058, .052, .005), .002, tourne=T)
         E.m('ebonite', 0).boite(p, (.062, .056, .010), .004, tourne=T)
         for j in range(5):
             E.boite(p + T @ V(0, -.018 + .009 * j, -.006), (.050, .0036, .003), .001, tourne=T)
-    b, t = V(x - .125, so + .010, zt - .150), V(x - .125, so + .175, zt - .075)        # accélérateur : du plancher vers le tablier
+    b, t = V(x - .125, so + .010, zp + .015), V(x - .125, so + .175, zp + .090)        # accélérateur : du plancher vers le tablier
     d = t - b
     A = hb.rx(math.atan2(d[2], d[1]))
     E.m('acier', 0).cyl(b + (.030, 0, 0), b - (.030, 0, 0), .006, n=8)
     E.m('ebonite', 0).boite((b + t) / 2, (.050, float(np.linalg.norm(d)), .011), .004, tourne=A)
     for j in range(11):
         E.boite((b + t) / 2 + A @ V(0, -.074 + .0148 * j, -.0065), (.040, .0045, .003), .001, tourne=A)
-    E.m('chassis', 0).tube([t - d * .25 + (0, 0, .004), (t[0], t[1] - .02, zt - .02), (t[0], t[1] + .03, zt + .005)], .005, 6)
+    E.m('chassis', 0).tube([t - d * .25 + (0, 0, .004), (t[0], t[1] - .02, max(t[2] + .004, zt - .02)), (t[0], t[1] + .03, max(t[2] + .008, zt + .005))], .005, 6)
     if not camion:                                                    # repose-pied, contre le passage de roue
-        E.m('ebonite', 0).boite((x + .185, so + .085, zt - .115), (.055, .15, .012), .004, tourne=hb.rx(-.75))
+        E.m('ebonite', 0).boite((x + .185, so + .085, zp + .05), (.055, .15, .012), .004, tourne=hb.rx(-.75))
+        if zt - zp > .14:
+            E.m('acier', 0).tube([(x + .185, so + .085, zp + .056), (x + .185, so + .085, zt)], .007, 6)
+
+
+def fosse(E, x, hanche):
+    """Blindés : cale-pied d'acier larmé, petite cloison et pédalier au bout des jambes du pilote."""
+    so = hanche[1] - .36
+    zp = portee(hanche, so)
+    zt = zp + .20
+    E.p('interieur', 'acier', 1).boite((x, so - .008, zp - .14), (.52, .014, .66), .004)
+    E.m('peinture', 1).boite((x, so + .27, zt + .006), (.50, .56, .010), .004)
+    for s in (.24, -.24):
+        E.m('acier', 0).boite((x + s, so + .10, zt - .04), (.006, .20, .08), .002)
+    pedalier(E, x, so + .46, True, zt, so, hanche)
 
 
 def console(E, y, z, sol, hauteur=.12, l=.21, mat='plastique', arriere=None):

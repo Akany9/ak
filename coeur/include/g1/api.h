@@ -104,6 +104,11 @@ G1_API void g1_catalogue_marchandises(const char* json); G1_API int g1_marchandi
 G1_API const float* g1_vehicule_cargaison(int v);    /* kg, kg max, valeur ici, litres du fût entamé ; 4 + 2k lot k : marchandise quantité */
 G1_API int g1_vehicule_proche(void); G1_API int g1_vehicule_interagir(void); G1_API int g1_vehicule_siege(int sens); G1_API int g1_vehicule_arme(void); G1_API int g1_vehicule_phares(void); G1_API int g1_vehicule_atteler(void);
 G1_API int g1_vehicule_ranger(int emplacement, int nature, int place, int deposer);   /* nature : 0 siège (de l'intérieur), 1 coffre (derrière le véhicule) */
+/* ouvrants, rangés comme les pièces (2 capot, 3 coffre, 4 à 7 portières avant g d, arrière g d ; écoutilles et verrières sur les mêmes rangs) */
+#define G1_OUVRANT 13            /* genre (0 absent, 1 tourne, 2 glisse) pivot xyz axe xyz course poignée xyz porté par la tourelle, ouverture 0 à 1 */
+G1_API const float* g1_vehicule_ouvrants(int v);     /* 8 × G1_OUVRANT */
+G1_API int g1_vehicule_ouvrir(int piece);            /* -1 : celui qu'on a sous la main ; ouvre ou ferme */
+G1_API int g1_vehicule_ouvrant_proche(void);         /* véhicule × 8 + pièce, -1 : aucun ; pour l'invite à l'écran */
 G1_API int g1_vehicule_creer(const char* id, float x, float z, float lacet); G1_API void g1_vehicule_essai(int v, int quoi, float force);   /* essais et captures : 0 explose, 1 brûle, 2 choc avant, 3 choc latéral */
 G1_API int g1_autodirecteur(void);                   /* missile du joueur : 0 rien, 1 accroche, 2 verrouillé */
 

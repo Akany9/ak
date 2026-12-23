@@ -250,12 +250,20 @@ class Caisse:
             H[0], H[-1] = B * (-1, 1, 1), B
             hayon = ar and r.get('hayon')
             j0 = r.get('j_hayon', 2)
+            if 'y_hayon' in r:                                        # hayon court au-dessus d'un capot moteur
+                j0 = min(range(len(s.T)), key=lambda j: abs(B[j, 1] - r['y_hayon'] * s.ky))
             dansh = lambda a, b: hayon and 1 <= a < len(U) - 2 and b >= j0
+            if ar and r.get('benne') and not hayon:                   # pick-up : la face arrière bascule entre les deux feux, à partir du plancher
+                yf = r['benne'][2] * s.ky
+                j0 = min((j for j in range(len(s.T) - 1) if B[j, 1] > yf + .02), default=len(s.T) - 2)
+                dansh = lambda a, b: 3 <= a < 7 and b >= j0
+                E.p('coffre', 'peinture', 2).nappe(H[3:8, j0:], ref=ref, jeu=0.003, retour=0.025)
+                s.ridelle_ = float(B[j0, 1]), H[3:8, -1].copy()
             E.p('caisse', 'peinture', 2).nappe(H, ref=ref, garder=lambda a, b: not dansh(a, b))
             if hayon:
                 E.p('coffre', 'peinture', 2).nappe(H[1:-1, j0:], ref=ref, jeu=0.003, retour=0.025)
                 E.m('garniture', 1).doublure(H[1:-1, j0:], 0.04, ref, 'garniture')
-                E.pivot('coffre', H[len(U) // 2, -1] if hayon != 'battant' else H[1, 4], (1, 0, 0) if hayon != 'battant' else (0, 1, 0))
+                E.pivot('coffre', H[len(U) // 2, j0] if hayon == 'bas' else H[len(U) // 2, -1] if hayon != 'battant' else H[1, 4], (1, 0, 0) if hayon != 'battant' else (0, 1, 0))
             if r.get('interieur', True) and ar and not r.get('vert_seul'):
                 E.p('caisse', 'garniture', 0).doublure(H, 0.05, ref, 'garniture', garder=lambda a, b: not dansh(a, b))
 
@@ -347,7 +355,7 @@ class Caisse:
                 q[:, 1] += (H[i][:, 1] - F[:, 1]) * math.sin(t)
                 q[:, 2] += (H[i][:, 2] - F[:, 2]) * (1 - math.cos(t))
                 B.append(q)
-            E.p('caisse', 'peinture', 2).nappe(np.stack(B), ref=ref)
+            E.p('coffre' if ar and r.get('hayon') and r['hayon'] != 'bas' else 'caisse', 'peinture', 2).nappe(np.stack(B), ref=ref)
         if benne:
             z0, z1, yf = float(s.z(benne[0])), float(s.z(min(benne[1], D[-1]))), benne[2] * s.ky
             I = [i for i in range(len(D)) if benne[0] - 0.02 <= D[i] <= benne[1] + 0.02]
@@ -361,8 +369,18 @@ class Caisse:
             for k in range(9):
                 E.m(None, 0).boite((-x + 2 * x * (k + 0.5) / 9, yf + 0.006, (z0 + z1) / 2), (0.05, 0.012, z0 - z1 - 0.05), 0.004)
             E.m('peinture', 1).boite((0, (yf + s.ye[I[0]]) / 2, z0 - 0.02), (2 * x, float(s.ye[I[0]]) - yf, 0.035), 0.005)
-            E.p('coffre', 'peinture', 2).boite((0, (yf + s.ye[I[-1]]) / 2, z1 + 0.015), (2 * x + 0.02, float(s.ye[I[-1]]) - yf, 0.035), 0.008)
-            E.pivot('coffre', (0, yf, z1), (1, 0, 0))
+            yc, dos = getattr(s, 'ridelle_', (yf, None))              # montants fixes qui portent les feux ; la ridelle bascule entre eux
+            xr = .66 * float(s.G[-1, -1, 0]) if dos is not None else x - .21
+            po, yh = x + .01 - xr, float(s.ye[I[-1]])
+            E.p('caisse', 'peinture', 2).boite((xr + po / 2, (yf + yh) / 2, z1 + 0.015), (po - .004, yh - yf, 0.035), 0.008, sym=True)
+            if yc > yf + .03:
+                E.boite((0, (yf + yc) / 2 - .004, z1 + 0.015), (2 * xr, yc - yf - .008, 0.035), 0.004)
+            E.p('coffre', 'peinture', 2).boite((0, (yc + yh) / 2, z1 + 0.015), (2 * xr - .006, yh - yc, 0.035), 0.008)
+            if dos is not None:                                       # chant supérieur : relie la tôle du dehors à celle du dedans
+                E.nappe(np.stack([dos, np.stack([dos[:, 0], np.full(5, yh), np.full(5, z1 + .02)], 1)]), ref=V(0, 0, z1))
+                E.pivot('coffre', (0, yc, float(dos[:, 2].mean())), (1, 0, 0))
+            else:
+                E.pivot('coffre', (0, yf, z1), (1, 0, 0))
 
     def pavillon(s, ref):
         """Habitacle vitré : montants, vitres, pare-brise, lunette, toit ; anneau continu, lignes du plan."""
@@ -460,7 +478,11 @@ class Caisse:
                     s.fenetre(g, (e / k, r.get('allege_lun', 0.07) if ar else r.get('allege_pb', 0.05), 1 - e2 / k, r.get('haut_lun', 0.9) if ar else r.get('haut_pb', 0.93)), r.get('rayon_baie', 0.06), E.piece, 'v_lun' if ar else 'v_pb', cadre, ref, 5)
             if not (ar and r.get('lunette') == 'pleine'):              # bavette sous la baie : ferme le raccord avec l'auvent ou la malle
                 X = np.linspace(0, 1, 25)
-                E.p('caisse', mt, 1).nappe(np.array([[f(u, 0.0) + (0, dy, 0) for dy in (0.002, -0.03, -0.075)] for u in X]), ref=ref)
+                E.p('coffre' if hay else 'caisse', mt, 1).nappe(np.array([[f(u, 0.0) + (0, dy, 0) for dy in (0.002, -0.03, -0.075)] for u in X]), ref=ref)
+            if hay and r.get('hayon') != 'battant':                     # le hayon emporte sa vitre et pend au toit : charnière sur son bord haut
+                P = np.concatenate(E.L['coffre'][0])
+                P = P[P[:, 1] > P[:, 1].max() - .02]
+                E.pivot('coffre', (0, float(P[:, 1].max()), float(P[:, 2].mean())), (1, 0, 0))
             if not ar:
                 s.fpb = f
             else:
@@ -700,7 +722,7 @@ class Caisse:
     def retro(s, d, y=0.10, x=0.12, h=(0.17, 0.11), mat='chrome', bras=True, deux=True):
         E = s.E
         for sg, cg in ((1, 'g'), (-1, 'd')) if deux else ((1, 'g'),):
-            po = next((p for p in s.r.get('portes', ()) if p[0] - 0.05 <= d <= p[1] and p[2]), None)
+            po = next((p for p in s.r.get('portes', ()) if p[0] - 0.05 <= d <= p[1] and p[2] and (len(p) < 4 or cg in p[3])), None)
             yy = float(s.epaule(d))
             p = V(sg * (float(s.flanc(d, yy)) - 0.01), yy + 0.01, float(s.z(d)))
             q = p + (sg * x, y, 0.02)
@@ -745,7 +767,7 @@ class Caisse:
         c = sorted({d0, d1, *[q for p in s.r.get('portes', ()) for q in p[:2] if d0 < q < d1]})
         for a, b in zip(c, c[1:]):
             for sg, cg in ((1, 'g'), (-1, 'd')):
-                po = next((p for p in s.r.get('portes', ()) if p[0] - 0.01 <= (a + b) / 2 <= p[1] and p[2]), None)
+                po = next((p for p in s.r.get('portes', ()) if p[0] - 0.01 <= (a + b) / 2 <= p[1] and p[2] and (len(p) < 4 or cg in p[3])), None)
                 E.p('porte_' + po[2] + cg if po else 'caisse', mat, 0)
                 X, T = np.linspace(a + 0.008, b - 0.008, max(2, int((b - a) / 0.05) + 2)), [[]]
                 for d in X:                                           # interrompu au droit des passages de roue

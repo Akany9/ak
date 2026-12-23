@@ -1,8 +1,9 @@
 # Carrosseries : une forme fermée tirée des lignes relevées sur les plans (abscisse d comptée depuis le pare-chocs avant, hauteur y), puis découpée en panneaux, vitres et portières.
 import math
 
+import habitacles
 import numpy as np
-from tole import V, Engin, douce, interp  # noqa: F401
+from tole import V, Engin, douce, interp, rect2, rond2  # noqa: F401
 
 GALBE = [(0, 0.95), (0.15, 0.978), (0.45, 1.0), (0.75, 0.995), (0.9, 0.98), (1, 0.945)]
 DROIT = [(0, 0.985), (0.1, 1.0), (0.93, 1.0), (1, 0.975)]
@@ -62,6 +63,8 @@ class Caisse:
 
     def roues_d(s):
         k = [s.zess[0], s.zess[-1]] if len(s.zess) > 1 and not s.r.get('cabine') else [s.zess[0]]
+        if 'depart' in s.r:
+            k = k[1:]                                                 # l'avant est bâti à part (avants.py)
         return [] if s.r.get('sans_passages') else k
 
     def construire(s):
@@ -70,7 +73,8 @@ class Caisse:
         T = np.sort(np.concatenate([T, (T[1:] + T[:-1]) / 2]))          # un rang sur deux est calculé : le galbe reste lisse
         Lp = r['roues'][2]
         # stations : avant, passages de roues, portières, capot, coffre, arrière
-        cles = [s.rond, Lp - s.rondar]
+        d0 = r.get('depart', s.rond)
+        cles = [d0, Lp - s.rondar]
         for zr in s.roues_d():
             for k in range(17):
                 cles.append(float(s.dz(zr + s.Ra * math.cos(math.pi * k / 16))))
@@ -81,7 +85,7 @@ class Caisse:
                 cles += list(r[k][:2])
         for k in r.get('coupes', ()):
             cles.append(k)
-        cles = [k for k in cles if s.rond - 1e-6 <= k <= Lp - s.rondar + 1e-6]
+        cles = [k for k in cles if d0 - 1e-6 <= k <= Lp - s.rondar + 1e-6]
         D = []
         for k in sorted(cles):
             if not D or k - D[-1] > 0.012:
@@ -108,7 +112,7 @@ class Caisse:
             tr = np.clip((y - yb0) / np.maximum(ye - yb0, 1e-3), 0, 1)
             G[:, j, 0] = s.demi(D) * douce(s.galbe, tr)
             G[:, j, 1] = y
-            fa, fr = np.clip(1 - (D - s.rond) / 0.45, 0, 1) ** 2, np.clip(1 - (Lp - s.rondar - D) / 0.45, 0, 1) ** 2
+            fa, fr = np.clip(1 - (D - s.rond) / 0.45, 0, 1) ** 2 * ('depart' not in r), np.clip(1 - (Lp - s.rondar - D) / 0.45, 0, 1) ** 2
             G[:, j, 2] = s.z(D) - s.nez(tr) * fa + s.nez(tr, True) * fr
         if r.get('bourrelet'):
             for zr in s.roues_d():
@@ -236,6 +240,12 @@ class Caisse:
             if ar and r.get('arriere') == 'aucun':
                 continue
             B = s.G[i]
+            if not ar and 'depart' in r:                              # auvent : cloison plane entre le moteur et la cabine
+                H = np.array([[(u * B[j, 0], B[j, 1], B[j, 2]) for j in range(len(s.T))] for u in U])
+                E.p('caisse', 'peinture', 2).nappe(H, ref=ref)
+                E.m('garniture', 1).nappe(H * (.98, 1, 1) - (0, 0, .03), ref=H.reshape(-1, 3).mean(0) + (0, 0, 5))
+                E.p('caisse', 'peinture', 2).poser(np.concatenate([H[:, -1], s.H[0]]), [tuple(range(len(U))) + tuple(len(U) + k for k in range(len(s.U) - 1, -1, -1))], ref=ref)
+                continue
             H = np.array([[s.av(u * B[j, 0], B[j, 1], 0, ar) for j in range(len(s.T))] for u in U])
             H[0], H[-1] = B * (-1, 1, 1), B
             hayon = ar and r.get('hayon')
@@ -265,9 +275,16 @@ class Caisse:
                 if z and z[0] - 1e-3 < dm < z[1] + 1e-3 and bk <= k < len(U) - 1 - bk:
                     return pc
             return 'caisse'
-        E.p('caisse', 'peinture', 2).nappe(H, ref=ref, garder=lambda i, k: ou(i, k) == 'caisse')
+        def battant(i, k):                                            # l'appui de glace appartient à la portière : il s'ouvre avec elle
+            q = next((p for p in s.portes if p[0] <= i < p[1] and p[2]), None)
+            cg = 'd' if k < bk else 'g' if k >= len(U) - 1 - bk else ''
+            return 'porte_' + q[2] + cg if q and cg and (len(q[3]) < 4 or cg in q[3][3]) else None
+        E.p('caisse', 'peinture', 2).nappe(H, ref=ref, garder=lambda i, k: ou(i, k) == 'caisse' and not battant(i, k))
+        for pn in sorted({battant(i, k) for i in range(len(D) - 1) for k in range(len(U) - 1)} - {None}):
+            if any(ou(i, k) == 'caisse' and battant(i, k) == pn for i in range(len(D) - 1) for k in range(len(U) - 1)):
+                E.p(pn, 'peinture', 2).nappe(H, ref=ref, garder=lambda i, k: ou(i, k) == 'caisse' and battant(i, k) == pn)
         for nom, z, pc in zones:
-            if not z:
+            if not z or (pc == 'capot' and 'depart' in r):            # capot rapporté : il vient d'avants.py
                 continue
             I = [i for i in range(len(D) - 1) if z[0] - 1e-3 < (D[i] + D[i + 1]) / 2 < z[1] + 1e-3]
             if not I:
@@ -281,6 +298,8 @@ class Caisse:
             q = P[-1] if pc == 'capot' else P[0]
             E.pivot(pc, q[len(q) // 2], (1, 0, 0))
         for i, ar in ((0, False), (len(D) - 1, True)):
+            if not ar and 'depart' in r:
+                continue
             if ar and (r.get('arriere') == 'aucun' or (benne and benne[1] > D[-1] - 0.01)):
                 continue
             yt = H[i, :, 1]
@@ -530,7 +549,7 @@ class Caisse:
                 for zr in s.roues_d():                                # le plancher se resserre entre les roues
                     lx = np.where(np.abs(s.z(D[I]) - zr) < s.Ra * 1.05, np.minimum(lx, s.c['voie'] / 2 - s.c['rayon'] * 0.28 - 0.05), lx)
                 P[:, 0, 0], P[:, 2, 0] = lx, -lx
-                E.p('interieur', 'plastique', 1).nappe(P, ref=V(0, -9, 0))
+                E.p('interieur', 'moquette' if habitacles.famille(E.id, '') == 'moderne' and s.c['categorie'] != 'Gbaka' else 'plastique', 1).nappe(P, ref=V(0, -9, 0))
                 s.sol = float(P[0, 0, 1])
 
     # --- accessoires ---
@@ -582,8 +601,10 @@ class Caisse:
                 continue
             p = s.av(q * x, y, 0, ar)
             pn = piece or ('fe_' if ar else 'ph_') + cg
-            if forme == 'rond':
-                E.p('caisse', cercle, 1).tour(p - (0, 0, sg * 0.03), p + (0, 0, sg * 1), [(0, t * 1.14), (0.03 + prof, t * 1.14), (0.036 + prof, t * 1.08), (0.03 + prof, t)], 18)
+            if forme == 'rond':                                       # la cuvelage traverse la tôle, percée à son diamètre : l'optique n'est jamais noyée
+                E.percer([rond2(t * 1.12)], p, (sg, 0, 0), (0, 1, 0), prof=.03, ep=(-.12, .12), fond=False)
+                p = p + (0, 0, sg * max(0.0, E.hauteurs[1] - .012))
+                E.p('caisse', cercle, 1).tour(p - (0, 0, sg * 0.03), p + (0, 0, sg * 1), [(E.hauteurs[0] - E.hauteurs[1] - .01, t * 1.14), (0.03 + prof, t * 1.14), (0.036 + prof, t * 1.08), (0.03 + prof, t)], 18)
                 E.p(pn, mat, 2).tour(p - (0, 0, sg * 0.03), p + (0, 0, sg * 1), [(0.024 + prof, t * 1.02), (0.036 + prof, t * 0.75), (0.043 + prof, t * 0.4), (0.045 + prof, 0)], 16)
             else:
                 hh = h or t
@@ -608,21 +629,31 @@ class Caisse:
             if pn not in E.pivots:
                 E.pivot(pn, p)
 
-    def calandre(s, x, y0, y1, n=6, mat='chrome', fond='plastique', vertical=False, cadre=None, prof=0.012, ar=False, x0=0.0):
+    def calandre(s, x, y0, y1, n=6, mat='chrome', fond='plastique', vertical=False, cadre=None, prof=0.012, ar=False, x0=0.0, fin_=0.0055):
+        """Calandre : une ouverture découpée dans la tôle, le radiateur sombre au fond, des lames logées DANS l'ouverture, en retrait de la tôle."""
         E = s.E
         y0, y1 = y0 * s.ky, y1 * s.ky
         sg = -1 if ar else 1
         X = np.linspace(-x, x, 9) + x0
-        E.p('caisse', fond, 1).nappe(np.array([[s.av(a, b, 0.004, ar) for b in (y0, (y0 + y1) / 2, y1)] for a in X]), ref=s.ref)
+        F = lambda a, b, h: s.av(a, b, h, ar)
+        o = V(0, 0, float(F(x0, (y0 + y1) / 2, 0)[2]))
+        E.percer([rect2(sg * x0 - x, sg * x0 + x, y0, y1, .012)], o, (sg, 0, 0), (0, 1, 0), prof=.045, ep=(-.30, .08), recul=.05)
+        e = max(fin_ * .8, .0022)
+        E.p('caisse')
+        def lame(P0, P1):                                             # lame plate de 25 mm de fond, chant avant à 7 mm sous la tôle
+            u = np.array([0, 1, 0]) if not vertical else np.array([1, 0, 0])
+            E.m(mat, 0).nappe([[p + u * w - (0, 0, sg * d) for w, d in ((e, .034), (e, .009), (0, .007), (-e, .009), (-e, .034))] for p in P0], ref=np.mean(P0, 0) - (0, 0, sg * .03), fin=False)
         if vertical:
             for a in np.linspace(-x, x, n + 2)[1:-1] + x0:
-                E.m(mat, 0).tube([s.av(a, y0 + 0.005, prof, ar), s.av(a, (y0 + y1) / 2, prof, ar), s.av(a, y1 - 0.005, prof, ar)], 0.006, 4)
+                lame([F(a, b, 0) for b in np.linspace(y0, y1, 3)], None)
         else:
             for b in np.linspace(y0, y1, n + 2)[1:-1]:
-                E.m(mat, 0).tube([s.av(a, b, prof, ar) for a in X], 0.0055, 4)
-        if cadre is not False:
-            C = [s.av(a, y0, prof, ar) for a in X] + [s.av(X[-1], (y0 + y1) / 2, prof, ar)] + [s.av(a, y1, prof, ar) for a in X[::-1]] + [s.av(X[0], (y0 + y1) / 2, prof, ar)]
-            E.m(cadre or mat, 1).tube(C, 0.011, 5, ferme=True)
+                lame([F(a, b, 0) for a in X], None)
+        if cadre:
+            C = [F(a, y0, .002) for a in X] + [F(X[-1], (y0 + y1) / 2, .002)] + [F(a, y1, .002) for a in X[::-1]] + [F(X[0], (y0 + y1) / 2, .002)]
+            E.m(cadre, 1).tube(C, 0.006, 5, ferme=True)
+        if not ar:
+            E.cal = (x0, (y0 + y1) / 2, float(F(x0, (y0 + y1) / 2, 0)[2]), (y1 - y0) / 2)
 
     def plaque_min(s, y, ar=False, x=0.0, hors=0.02, l=0.52, h=0.11):
         p = s.av(x, y * s.ky, hors, ar)
@@ -658,9 +689,8 @@ class Caisse:
                 E.tube([s.fpb(u + 0.17 + t, 0.085 + 0.16 * abs(t) * (1 if t > 0 else -0.25)) + (0, 0.4 * h, h) for t in (-0.15, -0.07, 0, 0.07, 0.15)], q, 5)
         z = s.r.get('auvent')
         if z:                                                         # grille d'aération devant le pare-brise
-            for i in range(26):
-                x = (i - 12.5) * 0.030
-                E.m('chassis', 0).boite((x, float(s.yl(s.r['haut'], z)) + 0.0025, float(s.z(z)) - 0.10 * (x / 0.6) ** 2), (0.020, 0.005, 0.045), 0.001)
+            y = float(s.yl(s.r['haut'], z))
+            E.percer([rect2((i - 12.5) * .030 - .0105, (i - 12.5) * .030 + .0105, -.024 + .10 * ((i - 12.5) * .05) ** 2, .024 + .10 * ((i - 12.5) * .05) ** 2, .004) for i in range(26)], (0, y, float(s.z(z))), (1, 0, 0), (0, 0, -1), prof=.012, ep=(-.05, .08), recul=.05)
 
     def bas_caisse(s, d0, d1, y0, y1, retrait=-0.004, mat='chassis', jonc='chrome'):
         """Bas de caisse sombre sous les portières, souligné d'un jonc."""

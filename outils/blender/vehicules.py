@@ -21,6 +21,8 @@ sys.path.insert(0, ICI)
 import apercu  # noqa: E402
 import details  # noqa: E402
 import engins as en  # noqa: E402
+import emblemes  # noqa: E402
+import habitacles  # noqa: E402
 import lettrage  # noqa: E402
 import modeles as mo  # noqa: E402
 from tole import accorder, EXPLICITES, habiller, MATIERES, PIECES, TUILE, sommets, triangles  # noqa: E402
@@ -150,6 +152,18 @@ def deuche(c):
     E = B(c, mo.CV2, 'beetle')
     C = lambda d: E.zav - d
     h = c['dim'][2]
+    x, y0, y1 = .19, .50, .74                                         # calandre ovale à lames, chevrons au milieu
+    S = details.Surface(E)
+    f = lambda a, b: S.bout(1, a, b)[0][2]
+    o = (0, (y0 + y1) / 2, f(0, (y0 + y1) / 2))
+    P = [(x * math.copysign(abs(math.cos(t)) ** .7, math.cos(t)), (y1 - y0) / 2 * math.copysign(abs(math.sin(t)) ** .7, math.sin(t))) for t in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
+    b_ = [f(a, o[1] + b) for a, b in P]
+    E.percer([P], o, (1, 0, 0), (0, 1, 0), prof=.03, ep=(-.35, .10), recul=.04)
+    for y in np.linspace(y0, y1, 9)[1:-1]:
+        l_ = x * (1 - (abs(y - o[1]) / ((y1 - y0) / 2)) ** (2 / .7)) ** .35
+        E.p('caisse', 'chrome', 1).tube([(a, y, f(a, y) - .012) for a in np.linspace(-l_, l_, 5)], .004, 5)
+    E.m('chrome', 1).tube([(a, o[1] + b, z + .002) for (a, b), z in zip(P, b_)], .006, 6, ferme=True)
+    E.cal = (0, o[1], o[2], (y1 - y0) / 2)
     mo.caisson(E, C(2.02), C(c['dim'][0] - .02), c['dim'][1] / 2 * .92, .42, h - .03, 'peinture', True, .06, True, nv=3)
     return E
 
@@ -304,6 +318,12 @@ def orienter(E, c):
 
 def finir(E, c):
     """Détails, habitacle ramené dans la tôle, faces remises à l'endroit."""
+    if '--sans-logos' not in sys.argv:
+        emblemes.poser(E, details.Surface(E), c)
+    else:
+        E.L.pop('logo', None)
+        E.L.pop('logo_v', None)
+    habitacles.contre_portes(E, c, details.Surface(E))
     details.detailler(E, c)
     if getattr(E, 'confiner', None) and 'interieur' in E.L:
         L = E.L['interieur'][0]
@@ -455,7 +475,7 @@ def planche(E, c, P, dossier):
         w.use_nodes = True
         apercu.ciel(w, float(option('--tourne', '0')))
     apercu.regler(E, c, float(option('--age', '.45')), float(option('--sale', '.30')))
-    def mettre(X, T, m, o, miroir=False, tourne=None):
+    def mettre(X, T, m, o, miroir=False, tourne=None, nom='v'):
         S, Nx = X[:, :3], X[:, 3:6]
         if tourne is not None:
             S, Nx = S @ tourne.T, Nx @ tourne.T
@@ -472,7 +492,7 @@ def planche(E, c, P, dossier):
         me.uv_layers.new(name='UV').data.foreach_set('uv', X[co, 6:8].astype(np.float32).ravel())
         for n_, q in (('etat', np.stack([np.clip(X[:, 8], 0, 1)] * 3 + [np.ones(len(X))], -1)), ('encre', np.concatenate([apercu.ENCRES[np.clip(X[:, 6] // 2, 0, 5).astype(int)], np.ones((len(X), 1))], -1))):
             me.attributes.new(n_, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', q.astype(np.float32).ravel())
-        ob = bpy.data.objects.new('v', me)
+        ob = bpy.data.objects.new(nom, me)
         sc.collection.objects.link(ob)
     N, W = {}, {}
     for nom, (S, T, m, U) in triangles(E, int(option('--niveau', '0'))).items():
@@ -505,7 +525,7 @@ def planche(E, c, P, dossier):
                 for sg in (0, 1):
                     mettre(S, T, m, (x, p[1], p[0]), sg, M)
         else:
-            mettre(S, T, m, (0, 0, 0))
+            mettre(S, T, m, (0, 0, 0), nom=nom)
     L, l, h = c['dim']
     pts = np.concatenate([(np.array([v.co for v in o.data.vertices])) for o in sc.collection.objects if o.type == 'MESH'])
     a, b = pts.min(0), pts.max(0)
@@ -526,16 +546,41 @@ def planche(E, c, P, dossier):
     ctr, d = (a + b) / 2, float(np.linalg.norm(b - a))
     from mathutils import Vector
     vues = {'t': (1.0, .72, .27), 'a': (-1.0, .62, .42), 'p': (0, 1, 0), 'i': None}
+    lampe = []
     for v in option('--vues', 't'):
         if v == 'i':                                                    # vue du conducteur
             s = c['sieges'][0]
-            cam.data.type, cam.data.lens = 'PERSP', 20
-            cam.location = (s[2] - .02, s[0], s[1] + .68)
-            D = Vector((1, 0, -.22))
+            cam.data.type, cam.data.lens = 'PERSP', 17
+            cam.location = (s[2] - .10, s[0], s[1] + .64)
+            D = Vector((1, -.10, -.42))
+        elif v in 'jkmw':                                               # habitacle : planche vue d'entre les sièges, sièges vus de la portière ouverte, combiné et levier de près
+            s = c['sieges'][0]
+            if 'volant' not in E.pivots:
+                continue
+            w_ = E.pivots['volant']
+            cam.data.type, cam.data.lens = 'PERSP', {'j': 17, 'k': 26, 'm': 19, 'w': 42}[v]
+            cam.location = {'w': (s[2] + .02, s[0] - .12, s[1] + .62), 'j': (s[2] + .02, 0, s[1] + .62), 'k': (s[2] + .62, s[0] + 1.35, s[1] + .75), 'm': (s[2] - .02, s[0] - .05, s[1] + .60)}[v]
+            D = Vector({'w': tuple(w_[k_] + .07 * (k_ == 1) for k_ in (2, 0, 1)), 'j': (w_[2] + .25, .02, w_[1] - .16), 'k': (s[2] - .02, s[0] - .30, s[1] + .02), 'm': (w_[2] + .22, w_[0] - .06, w_[1] - .06)}[v]) - cam.location
+            for ob in sc.collection.objects:
+                ob.hide_render = v == 'k' and ob.name.startswith(('porte_avg', 'v_g'))
+            if not lampe:                                              # lampe d'appoint d'atelier, au plafonnier
+                q_ = bpy.data.lights.new('atelier', 'AREA')
+                q_.energy, q_.size = 14, .7
+                ob = bpy.data.objects.new('atelier', q_)
+                ob.location = (s[2] + .05, 0, s[1] + .88)
+                sc.collection.objects.link(ob)
+                lampe.append(ob)
         elif v in 'fgr':                                                # à hauteur d'homme, tout près : face avant, face arrière, flanc et roue arrière
             cam.data.type, cam.data.lens = 'PERSP', 34 if v != 'r' else 42
             cam.location = {'f': (b[0] + 2.1, 1.5, 1.45), 'g': (a[0] - 2.1, 1.5, 1.45), 'r': (-.3, b[1] + 2.3, 1.25)}[v]
             D = Vector({'f': (b[0] - .6, .25, .72), 'g': (a[0] + .6, .25, .72), 'r': (a[0] * .55, b[1] * .8, .65)}[v]) - cam.location
+        elif v == 'l':                                                # l'emblème de près
+            if 'logo' not in E.pivots:
+                continue
+            x, y, z = E.pivots['logo']
+            cam.data.type, cam.data.lens = 'PERSP', 60
+            cam.location = (z + .10, x + .75, y + .10) if emblemes.MARQUES[c['id']][2] == 'cote' else (z + .95, .28, y + .12)
+            D = Vector((z, x, y)) - cam.location
         elif v == 'p':
             cam.data.type, cam.data.ortho_scale = 'ORTHO', (b[0] - a[0]) * 1.03
             D = Vector((0, -1, 0))
@@ -596,7 +641,7 @@ def principal():
     if n > 1:
         d = tempfile.mkdtemp()
         base = [sys.executable, os.path.abspath(__file__)] if 'python' in os.path.basename(sys.executable) else [bpy.app.binary_path, '-b', '-P', os.path.abspath(__file__)]
-        reste = [a for a in sys.argv if a == '--trous'] + [a for k in ('--rayons', '--planche', '--vues', '--large', '--niveau', '--age', '--sale', '--tourne') if option(k) for a in (k, option(k))]
+        reste = [a for a in sys.argv if a in ('--trous', '--sans-logos')] + [a for k in ('--rayons', '--planche', '--vues', '--large', '--niveau', '--age', '--sale', '--tourne') if option(k) for a in (k, option(k))]
         Q = [subprocess.Popen(base + ['--', '--seules', ','.join(c['id'] for c in L[i::n]), '--blocs', '%s/%d' % (d, i)] + reste) for i in range(n)]
         if any([q.wait() for q in Q]):
             sys.exit('un processus de fabrication a échoué')

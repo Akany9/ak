@@ -4,9 +4,11 @@
 import math
 
 import numpy as np
+import avants as av
 import equipement as q
+import habitacles
 from carrosserie import DROIT, Caisse
-from tole import Engin, V
+from tole import Engin, V, rect2
 
 ROND = [(0, 0.90), (0.2, 0.955), (0.5, 1.0), (0.75, 0.985), (0.9, 0.95), (1, 0.90)]
 NUTRIA, VERT_RU, OLIVE, SABLE, GRIS = 0x7C6B4E, 0x4B5237, 0x4F5537, 0xA08B62, 0x8B9296
@@ -109,9 +111,9 @@ BAS4 = dict(galbe=DROIT, base=.985, gal=.90, bombe_pb=.02, bombe_vitre=.004, gou
 LR109 = dict(BAS4, roues=(.70, 3.47, 4.45), haut=[(0, 1.04), (.2, 1.08), (.5, 1.12), (1.32, 1.19), (4.45, 1.19)], bas=[(0, .60), (1.2, .54), (1.3, .46), (2.9, .46), (3.0, .56), (4.45, .58)], toit=[(1.60, 1.945), (1.75, 1.975), (3.0, 2.0), (4.2, 1.985), (4.40, 1.96)], rond_toit=5,
              vert=[(1.40, 1.60), (1.56, 1.72), (2.28, 2.28), (2.40, 2.40), (2.62, 2.62), (4.10, 4.10), (4.44, 4.42)], genres='mvmmvm', portes=[(1.44, 2.36, 'av')], capot=(.10, 1.30), hab=(1.35, 4.4), hayon='battant', plancher=.62, pare_brise=[(0, .5), (.5, 1)], porte2=True)
 J40 = dict(BAS4, roues=(.72, 3.01, 3.84), haut=[(0, 1.06), (.1, 1.09), (.6, 1.13), (1.25, 1.17), (3.84, 1.17)], bas=[(0, .62), (1.1, .52), (2.4, .50), (3.84, .60)], toit=[(1.44, 1.80), (1.6, 1.88), (2.6, 1.95), (3.6, 1.92), (3.78, 1.84)],
-           vert=[(1.30, 1.44), (1.44, 1.54), (2.10, 2.10), (2.22, 2.22), (2.36, 2.36), (3.42, 3.42), (3.78, 3.72)], genres='mvmmvm', portes=[(1.32, 2.18, 'av')], capot=(.10, 1.22), hab=(1.25, 3.8), hayon='battant', plancher=.60, mat_toit='peinture2', gal=.92, chute_toit=.10, klarg=.93, ailes=True, sans_passages=True)
+           vert=[(1.30, 1.44), (1.44, 1.54), (2.10, 2.10), (2.22, 2.22), (2.36, 2.36), (3.42, 3.42), (3.78, 3.72)], genres='mvmmvm', portes=[(1.32, 2.18, 'av')], capot=(.10, 1.22), hab=(1.25, 3.8), hayon='battant', plancher=.60, mat_toit='peinture2', gal=.92, chute_toit=.045, rond_toit=5, klarg=.93, ailes=True, sans_passages=True)
 PATROL = dict(BAS4, roues=(.75, 3.10, 4.07), haut=[(0, 1.00), (.1, 1.03), (.6, 1.07), (1.30, 1.12), (4.07, 1.12)], bas=[(0, .56), (1.2, .48), (2.6, .46), (4.07, .56)], toit=[(1.64, 1.84), (1.85, 1.93), (2.8, 1.97), (3.8, 1.94), (4.0, 1.86)],
-              vert=[(1.34, 1.64), (1.52, 1.76), (2.28, 2.28), (2.40, 2.40), (2.56, 2.56), (3.70, 3.70), (4.02, 3.94)], genres='mvmmvm', portes=[(1.40, 2.36, 'av')], capot=(.10, 1.28), hab=(1.3, 4.0), hayon='haut', plancher=.56, gal=.86, chute_toit=.08)
+              vert=[(1.34, 1.64), (1.52, 1.76), (2.28, 2.28), (2.40, 2.40), (2.56, 2.56), (3.70, 3.70), (4.02, 3.94)], genres='mvmmvm', portes=[(1.40, 2.36, 'av')], capot=(.10, 1.28), hab=(1.3, 4.0), hayon='haut', plancher=.56, gal=.88, chute_toit=.05)
 NIVA = dict(roues=(.69, 2.89, 3.72), haut=[(0, .88), (.12, .92), (.6, .955), (1.15, .99), (3.72, .995)], bas=[(0, .42), (1.0, .32), (2.4, .30), (3.72, .42)], toit=[(1.55, 1.45), (1.75, 1.505), (2.4, 1.52), (3.1, 1.50), (3.28, 1.45)],
             vert=[(1.18, 1.56), (1.38, 1.68), (2.15, 2.15), (2.26, 2.24), (3.10, 3.00), (3.52, 3.26)], genres='mvmvm', portes=[(1.26, 2.22, 'av')], capot=(.12, 1.10), hab=(1.1, 3.5), hayon='haut', gal=.84, passage=1.25, chute_toit=.05, bombe_pb=.06)
 PAJERO = dict(NIVA, roues=(.69, 3.04, 3.93), haut=[(0, 1.00), (.12, 1.03), (.6, 1.07), (1.2, 1.12), (3.93, 1.12)], bas=[(0, .46), (1.1, .40), (2.6, .40), (3.93, .46)], toit=[(1.60, 1.78), (1.8, 1.83), (2.6, 1.85), (3.5, 1.83), (3.72, 1.78)],
@@ -119,7 +121,7 @@ PAJERO = dict(NIVA, roues=(.69, 3.04, 3.93), haut=[(0, 1.00), (.12, 1.03), (.6, 
 GW460 = dict(BAS4, roues=(.73, 3.13, 3.96), haut=[(0, 1.04), (.1, 1.06), (.6, 1.09), (1.25, 1.13), (3.96, 1.13)], bas=[(0, .58), (1.2, .48), (2.6, .46), (3.96, .56)], toit=[(1.52, 1.895), (1.7, 1.92), (2.6, 1.93), (3.7, 1.925), (3.88, 1.90)], rond_toit=5,
              vert=[(1.28, 1.52), (1.46, 1.64), (2.24, 2.24), (2.36, 2.36), (2.50, 2.50), (3.60, 3.60), (3.92, 3.90)], genres='mvmmvm', portes=[(1.34, 2.32, 'av')], capot=(.10, 1.22), hab=(1.25, 3.9), hayon='battant', plancher=.58, gal=.92)
 UAZ = dict(BAS4, roues=(.70, 3.08, 3.78), haut=[(0, 1.02), (.08, 1.08), (.4, 1.14), (1.35, 1.19), (3.78, 1.19)], bas=[(0, .56), (1.2, .42), (2.6, .42), (3.78, .52)], toit=[(1.60, 1.82), (1.9, 1.89), (2.8, 1.91), (3.5, 1.89), (3.68, 1.80)], fin_d=3.80,
-           vert=[(1.38, 1.60), (1.54, 1.68), (2.08, 2.06), (2.18, 2.16), (2.80, 2.72), (2.92, 2.80), (3.56, 3.54), (3.74, 3.68)], genres='mvmvmvm', portes=[(1.37, 2.13, 'av'), (2.13, 2.86, 'ar')], capot=(.08, 1.08), hab=(1.3, 3.7), hayon='bas', plancher=.60, mat_toit='bache', gal=.88, gouttiere=False, chute_toit=.07, mat_poignee='peinture', lunettes=[(.1, .45), (.55, .9)])
+           vert=[(1.38, 1.60), (1.54, 1.68), (2.08, 2.06), (2.18, 2.16), (2.80, 2.72), (2.92, 2.80), (3.56, 3.54), (3.74, 3.68)], genres='mvmvmvm', portes=[(1.37, 2.13, 'av'), (2.13, 2.86, 'ar')], capot=(.08, 1.08), hab=(1.3, 3.7), hayon='bas', plancher=.60, mat_toit='bache', gal=.90, gouttiere=False, chute_toit=.045, rond_toit=6, mat_poignee='peinture', lunettes=[(.1, .45), (.55, .9)], pare_brise=[(0, .5), (.5, 1)])
 CJ7 = dict(BAS4, roues=(.55, 2.92, 3.45), klarg=.90, haut=[(0, 1.00), (.06, 1.04), (.5, 1.07), (1.5, 1.14), (3.45, 1.14)], bas=[(0, .56), (1.0, .50), (3.45, .52)], toit=[(1.62, 1.72), (1.75, 1.74), (2.5, 1.76), (3.24, 1.78), (3.36, 1.74)], fin_d=3.45, larg=[(0, .66), (.4, .72), (1.45, .92), (1.55, 1), (3.5, 1)],
            vert=[(1.50, 1.62), (1.64, 1.72), (2.34, 2.38), (2.46, 2.46), (3.26, 3.12), (3.44, 3.34)], genres='mvmvm', portes=[(1.50, 2.42, 'av')], capot=(.05, 1.44), hab=(1.45, 3.4), plancher=.58, mat_toit='bache', gal=.98, gouttiere=False, ailes='plates', sans_passages=True, hayon='bas', mat_poignee='plastique', chute_toit=.02)
 COULEURS = {}
@@ -131,6 +133,7 @@ def dedans(C, style='berline', tr=0.62, **k):
     S = list(c['sieges'])
     if not S:
         return
+    E.famille = habitacles.famille(c['id'], style)
     if C.r.get('benne') or C.r.get('cabine'):                         # passagers du plateau : bancs de bois le long des ridelles
         fond = float(C.z(C.r['benne'][0])) if C.r.get('benne') else C.zav - C.fin
         D = [s for s in S if s[2] < fond]
@@ -146,12 +149,13 @@ def dedans(C, style='berline', tr=0.62, **k):
                 for z in (z0 - .1, (z0 + z1) / 2, z1 + .1):
                     E.boite((xx, yy - .12, z), (.30, .22, .04), .005)
     h = S[0]
+    E.sol_, E.hanche_ = C.sol, h
     zp = min(h[2] + tr, float(C.z(C.r['vert'][0][0])) - 0.20 if C.r.get('vert') else 9)
     dd = float(C.dz(zp))
     y = float(C.epaule(dd)) - 0.01
     cote = float(C.demi(dd)) * 0.93
     camion = style in ('camion', 'bus')
-    q.planche(E, zp, y, 2 * cote, h, prof=min(.30, max(.10, float(C.z(C.r['vert'][0][0])) - zp - .05)), simple=style in ('4x4', 'utilitaire'), haut=0.24 if not camion else 0.3, rv=0.20 if not camion else 0.25, incl=0.5 if not camion else 0.95, branches=k.get('branches', 3 if style == '4x4' else 2), radio=style != '4x4')
+    q.planche(E, zp, y, 2 * cote, h, prof=min(.45, max(.10, float(C.z(C.r['vert'][0][0])) - zp - .05)), simple=style in ('4x4', 'utilitaire'), haut=0.24 if not camion else 0.3, rv=0.20 if not camion else 0.25, incl=0.5 if not camion else 0.95, branches=k.get('branches', 3 if style == '4x4' else 2), radio=style != '4x4')
     q.levier(E, 0.0 if abs(h[0]) > 0.2 else 0.25, C.sol, h[2] + 0.30)
     # sièges : devant séparés, derrière banquettes
     rangs = {}
@@ -187,12 +191,13 @@ def mecanique(C, moteur_ar=False, pont=True, camion=False, ech=True):
         q.moteur(E, (0, (y0 + y1) / 2 - 0.04, z), (0.34, min(0.46, y1 - y0 - 0.12), 0.52), 4, trans=not moteur_ar)
         x = float(C.demi((a + b) / 2)) - C.r.get('puits', 0.32) - 0.02
         E.p('caisse', 'chassis', 1)
-        z0, z1 = float(C.z(a + 0.02)), float(C.z(b))
-        E.nappe([[(0, 0, 0), (0, 1, 0)]] if False else [[(x, y0, z0), (x, y1 + min(0, float(C.epaule(a + .02) - C.epaule((a + b) / 2))) - .03, z0)], [(x, y0, z1), (x, y1 + min(0, float(C.epaule(b) - C.epaule((a + b) / 2))) - .02, z1)]], ref=(9, 0, z0), sym=True)
+        z0, z1 = float(C.z(a + 0.02)), float(C.z(b))      # avant rapporté : ses joues viennent d'avants.py
+        if 'depart' not in r:
+            E.nappe([[(0, 0, 0), (0, 1, 0)]] if False else [[(x, y0, z0), (x, y1 + min(0, float(C.epaule(a + .02) - C.epaule((a + b) / 2))) - .03, z0)], [(x, y0, z1), (x, y1 + min(0, float(C.epaule(b) - C.epaule((a + b) / 2))) - .02, z1)]], ref=(9, 0, z0), sym=True)
         zc = z1 if not moteur_ar else z0
         E.nappe([[(-x, y0, zc), (-x, y1, zc)], [(x, y0, zc), (x, y1, zc)]], ref=(0, 0, zc - 5 if not moteur_ar else zc + 5))
         if not moteur_ar:
-            E.m('plastique', 0).boite((0, (y0 + y1) / 2, z0 - 0.09), (0.55, y1 - y0 - 0.08, 0.05), 0.01)
+            E.m('plastique', 0).boite((0, (y0 + y1) / 2, z0 - 0.09 - (0.10 if 'depart' in C.r else 0)), (0.55, y1 - y0 - 0.08, 0.05), 0.01)
             E.m('plastique').boite((x - 0.14, y1 - 0.14, z1 + 0.16), (0.18, 0.18, 0.25), 0.01)
             E.m('garniture').boite((-x + 0.12, y1 - 0.10, z1 + 0.14), (0.12, 0.15, 0.18), 0.02)
     if ech:
@@ -241,8 +246,25 @@ def aile(E, x, z, r, y, large, r1=None, mat='peinture', a0=-0.1, a1=math.pi + 0.
     E.m('chassis', 1).nappe(I, ref=(x - large / 2, y + 30, z), sym=True)
 
 
+def aile_pans(E, xi, X, z, R, jeu=.075, ep=.010, joue=.10):
+    """Garde-boue de blindé : tôle d'acier pliée en cinq pans plats, tablier vertical étroit, bord rabattu."""
+    h, l = R * 2 + jeu, R + jeu
+    P = [(z + l + .05, R * 1.02), (z + l * .92, R * 1.55), (z + l * .52, h), (z - l * .52, h), (z - l * .92, R * 1.55), (z - l - .05, R * 1.02)]
+    dessus = [[(x, y, a) for a, y in P] for x in (xi, X)]
+    E.p('caisse', 'peinture', 2)
+    for k in range(len(P) - 1):                                       # un pan par nappe : arêtes franches
+        E.nappe([[c[k], c[k + 1]] for c in dessus], ref=((xi + X) / 2, R, z), sym=True)
+        a, b = np.array(P[k]), np.array(P[k + 1])
+        d = (np.array([z, R]) - (a + b) / 2)
+        f = lambda q_: np.array([q_[0], q_[1]]) + (np.array([z, R]) - q_) * joue * .45
+        E.nappe([[(X, a[1], a[0]), (X, b[1], b[0])], [(X, f(a)[1], f(a)[0]), (X, f(b)[1], f(b)[0])]], ref=(0, R, z), sym=True)
+    E.m('chassis', 1)
+    for k in range(len(P) - 1):
+        E.nappe([[(x, c[1] - ep, c[0]) for c in P[k:k + 2]] for x in (xi, X - .004)], ref=((xi + X) / 2, 9, z), sym=True)
+
+
 def aile_plate(E, x0, x1, y, z0, z1, chute=0.35, mat='peinture', ep=0.012):
-    P = np.array([(z0, y - 0.05), (z0 - 0.06, y), (z1 + 0.10, y), (z1, y - 0.06), (z1 - chute * 0.45, y - chute)])
+    P = np.array([(z0 + 0.045, y - 0.17), (z0 + 0.035, y - 0.08), (z0 + 0.005, y - 0.025), (z0 - 0.07, y), (z1 + 0.10, y), (z1, y - 0.06), (z1 - chute * 0.45, y - chute)])
     G = np.array([[(x, b, a) for x in (x0, x1 - 0.01, x1)] for a, b in P])
     G[:, 2, 1] -= 0.03
     E.m(mat, 2).nappe(G, ref=(0, y - 2, (z0 + z1) / 2), sym=True)
@@ -251,9 +273,7 @@ def aile_plate(E, x0, x1, y, z0, z1, chute=0.35, mat='peinture', ep=0.012):
 
 def secours(E, c, z, y, x=0.0, r=None):
     R = r or c['rayon']
-    l = R * 0.5
-    E.p('caisse', 'pneu', 1).tour((x, y, z), (x, y, z - 1), [(0, R * 0.62), (0, R * 0.9), (l * 0.2, R), (l * 0.8, R), (l, R * 0.9), (l, R * 0.62)], 24)
-    E.m('jante', 1).tour((x, y, z), (x, y, z - 1), [(l * 0.1, R * 0.62), (l * 0.6, R * 0.5), (l * 0.7, R * 0.2), (l * 0.7, 0)], 20)
+    q.roue_secours(E, (x, y, z), (0, 0, -1), R, R * .5)
 
 
 def caisson(E, z0, z1, x, y0, y1, mat='peinture', nerv=True, r=0.06, portes=True, fenetres=(), nv=5, toit=None):
@@ -364,7 +384,7 @@ def berline(c, s, face='504', roue_='route', enjo=True, mat='skai', fini=None, *
     b = 'chrome' if chrome else 'plastique'
     Lp = s['roues'][2]
     A = dict(
-        **{'504': lambda: (C.phare(.575, .69, 'rect', .165, .095), C.calandre(.385, .60, .775, 4, cadre='peinture'), C.phare(.575, .555, 'rect', .155, .030, 'phare', 'caisse')),
+        **{'504': lambda: (C.phare(.575, .69, 'rect', .165, .095), C.calandre(.385, .60, .775, 5, cadre='chassis', fin_=.0024), C.phare(.575, .555, 'rect', .155, .030, 'phare', 'caisse')),
            '505': lambda: (C.phare(.565, .650, 'rect', .20, .070, cercle='plastique'), C.calandre(.35, .585, .705, 5, 'plastique'), C.phare(.62, .545, 'rect', .12, .028, 'feu_orange', 'caisse', cercle='plastique')),
            'corolla': lambda: (C.phare(.60, .60, 'rect', .075, .06), C.phare(.44, .60, 'rect', .075, .06, piece=None), C.calandre(.35, .53, .67, 5, 'plastique', cadre='chrome'), C.phare(.52, .36, 'rect', .10, .03, 'feu_orange', 'caisse', cercle='plastique')),
            'datsun': lambda: (C.phare(.58, .58, 'rond', .085), C.calandre(.46, .49, .66, 7, 'chrome'), C.phare(.55, .37, 'rect', .09, .03, 'feu_orange', 'caisse')),
@@ -376,7 +396,7 @@ def berline(c, s, face='504', roue_='route', enjo=True, mat='skai', fini=None, *
     del A
     if face == 'beetle':
         for z, sg in ((C.zess[0], 1), (C.zess[1], -1)):
-            aile(E.p('caisse'), c['voie'] / 2 + 0.115, z, c['rayon'] * 1.28, c['rayon'] * 0.96, 0.42, a0=-0.25 if sg > 0 else -0.35, a1=math.pi + (0.35 if sg > 0 else 0.25), bombe=0.07)
+            aile(E.p('caisse'), c['voie'] / 2 + 0.115, z, c['rayon'] * 1.28, c['rayon'] * 0.96, 0.42, a0=0.14 if sg > 0 else -0.35, a1=math.pi + (0.35 if sg > 0 else -0.14), bombe=0.07)
         for sg, cg in ((1, 'g'), (-1, 'd')):
             p = V(sg * c['voie'] / 2 * 0.92, 0.66, C.zess[0] + c['rayon'] * 1.05)
             E.p('caisse', 'chrome', 1).tour(p, p + (0, 0.25, 1), [(-.12, .0), (-.1, .1), (.05, .11), (.062, .105), (.055, .095)], 18)
@@ -387,8 +407,8 @@ def berline(c, s, face='504', roue_='route', enjo=True, mat='skai', fini=None, *
             E.pivot('fe_' + cg, r)
         E.p('caisse', 'plastique', 1).boite((0, .28, (C.zess[0] + C.zess[1]) / 2), (0.1, .03, .1))
         E.boite((C.w * 1.12, .27, (C.zess[0] + C.zess[1]) / 2), (.24, .03, 1.35), .01, sym=True)
-        for k_ in range(10):
-            E.m('chassis', 0).boite(((k_ - 4.5) * .05, C.yl(C.r['haut'], 3.12) + .03, float(C.z(3.12))), (.022, .012, .12), .003)
+        P_ = [V(0, float(C.yl(C.r['haut'], d_)), float(C.z(d_))) for d_ in (3.06, 3.12, 3.18)]
+        E.percer([rect2((k_ - 4.5) * .05 - .010, (k_ - 4.5) * .05 + .010, -.055, .055, .008) for k_ in range(10)], P_[1], (-1, 0, 0), P_[0] - P_[2], prof=.012, ep=(-.06, .10), recul=.06)
         for ar in (False, True):
             zz = C.zav - C.L + .12 if ar else C.zav - .10
             y = .40
@@ -407,7 +427,7 @@ def berline(c, s, face='504', roue_='route', enjo=True, mat='skai', fini=None, *
         yb, hb = {'504': (.47, .10), '505': (.52, .17), 'corolla': (.45, .15), 'datsun': (.42, .11), 'r12': (.46, .10), 'p404': (.49, .12), 'w123': (.47, .14), 'r4': (.42, .10)}[face]
         C.parechocs(False, yb, hb, .055, b, butoirs='noir' if face in ('504', 'w123', 'r12') else chrome)
         C.parechocs(True, yb + .02, hb, .055, b, butoirs='noir' if face in ('504', 'w123', 'r12') else chrome)
-        C.plaque_min(yb + (.0 if face in ('505', 'corolla') else -.09), False, hors=.095 if face in ('505', 'corolla') else .03)
+        C.plaque_min(yb + (.0 if face in ('505', 'corolla') else -hb / 2 - .062), False, hors=.095 if face in ('505', 'corolla') else .055)
         C.plaque_min(.60 if not s.get('hayon') else .62, True)
         if face not in ('504', 'r12'):
           C.baguette({'504': .60, '505': .535, 'corolla': .56, 'datsun': .60, 'r12': .30, 'p404': .835, 'w123': .755, 'r4': .50}[face], .35 if face != 'p404' else .2, Lp - .35, 'plastique' if face in ('505', 'corolla', 'w123') else 'chrome', .009 if face != '505' else .026)
@@ -451,9 +471,9 @@ def gyro(E, p, mat='feu_rouge', barre=0.0):
     E.pivot('gyro', p + (0, .06, 0), (0, 1, 0))
 
 
-def enseigne(E, C, mot, h=.13, l=.46, mat='peinture2'):
-    zt = float(C.z(C.r['vert'][0][1] + .35))
-    y = float(C.yl(C.r['toit'], C.r['vert'][0][1] + .35))
+def enseigne(E, C, mot, h=.15, l=.50, mat='peinture2'):
+    zt = float(C.z(C.r['vert'][0][1] + .28))
+    y = float(C.yl(C.r['toit'], C.r['vert'][0][1] + .28))
     E.p('caisse', mat, 1).boite((0, y + h / 2 + .02, zt), (l, h, .12), .02)
     for sg in (1, -1):
         q.texte(E, mot, (0, y + h / 2 + .02, zt + sg * .0615), (sg, 0, 0), (0, 1, 0), h * .62, 'plastique')
@@ -502,13 +522,12 @@ def fourgon(c, s, face='t3', style='utilitaire', fini=None, plus=None, terrain=F
         C.phare(.505, 1.085, 'rect', .07, .042, 'feu_orange', 'caisse', cercle='plastique')
         e = .012
         c0 = [C.av(.105 * math.cos(t), .90 + .105 * math.sin(t), e) for t in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
-        E.p('caisse', 'peinture', 1).tube(c0, .008, 6, ferme=True)
+        E.p('logo', 'peinture', 1).tube(c0, .008, 6, ferme=True)
         for L in ([(-.045, .085), (0, .01), (.045, .085)], [(-.085, .045), (-.045, -.085), (0, .0), (.045, -.085), (.085, .045)]):
             E.tube([C.av(x_, .90 + y_, e) for x_, y_ in L], .007, 6)
         for sg in (1, -1):
-            for k_ in range(9):
-                yy = .92 + k_ * .032
-                E.p('caisse', 'chassis', 0).boite((sg * (float(C.flanc(4.05, yy)) + .001), yy, float(C.z(4.05))), (.006, .009, .20), .002)
+            yy = 1.045
+            E.percer([rect2(-.10, .10, (k_ - 4) * .032 - .0085, (k_ - 4) * .032 + .0085, .007) for k_ in range(9)], (sg * float(C.flanc(4.05, yy)), yy, float(C.z(4.05))), (0, 0, -sg), (0, 1, 0), prof=.014, recul=.05)
     elif face == 'j7':                                                 # J7 (brochure 1979) : phares ronds encastrés, trappe et calandre, tôle nervurée
         C.phare(.64, .80, 'rond', .092, prof=.03)
         C.calandre(.40, .71, .925, 7, 'chrome', cadre='chrome')
@@ -632,83 +651,151 @@ def autobus(c, face, plus=None, **a):
     return E
 
 
+def avant_4x4(E, C, c, face, R):
+    """Avants cotés : Land Rover (plan carrossier 109"), J40 (cotes d'usine FJ45), CJ-7, UAZ-469, Patrol, Mercedes G, Pajero (plans quatre vues)."""
+    X, i = c['dim'][1] / 2, c['id']
+    dc = C.r['depart']
+    yw = float(C.epaule(dc))                                          # ceinture à l'auvent
+    ye = {'lr': .58, 'uaz': .62}.get(face, .54)
+    if face == 'lr':                                                  # ailes caisses, calandre en retrait entre elles, capot large posé dessus
+        z = av.aile_dalle(E, C, c, .15, dc + .01, .40, X, 1.05, .56, .58, rc=.045, rh=.03, passage=1.22, retrait=.11, ya1=yw - .03)
+        av.capot(E, C, .13, dc - .01, .66, .72, 1.075, yw + .025, r=.05, rn=.05, rf=.055, haut=.055, face=True)
+        E.p('caisse', 'peinture', 2).rect((0, .82, z - .11), (.42, 0, 0), (0, .25, 0), uv=False)
+        av.grille(E, .30, .70, .985, z - .11, 11, 'plastique', cadre='plastique', ep=.010)
+        for sg in (1, -1):
+            E.percer([rect2(sg * .36 - .030, sg * .36 + .030, .725 + .045 * k, .755 + .045 * k, .008) for k in range(6)], (0, 0, z - .11), (1, 0, 0), (0, 1, 0), prof=.015, ep=(-.03, .03), recul=.05)
+        av.optique(E, .60, .87, z, .088)
+        av.optique(E, .755, .90, z, .030, 'caisse', 'feu_orange', 'plastique')
+        av.optique(E, .755, .80, z, .026, 'caisse', 'phare', 'plastique')
+        for sg in (1, -1):                                            # sorties d'air de chauffage, marchepied d'aile
+            E.percer([rect2(-.055, .055, -.045 + .022 * k, -.034 + .022 * k, .005) for k in range(5)], (sg * X, .95, float(C.z(dc - .16))), (0, 0, -sg), (0, 1, 0), prof=.012, recul=.04)      # prises d'air de ventilation
+        av.parechocs(E, C.zav, ye - .02, c['dim'][1] * .985, .14, .06, 'jante')
+        av.joue_moteur(E, C, .20, dc, .40, .55, 1.03)
+    elif face in ('j40', 'jeep'):                                     # nez étroit, ailes rapportées
+        j = face == 'j40'
+        yj = 'yj' in i
+        n = av.capot(E, C, .30 if j else .22, dc - .01, .53 if j else .50, X * (.84 if j else .86), yw - (.12 if j else .07), yw - .012, r=.06, rn=.10 if j else .05, rf=.05 if j else .02, haut=.045 if j else .02, joues=.60, courbe=.7)
+        z = n['z']
+        ya = R * 2 + (.13 if j else .17)
+        E.p('caisse')
+        if j:                                                         # aile galbée, tablier incliné
+            aile_plate(E, .46, X, ya, C.zess[0] + R * 1.08, C.zess[0] - R * 1.50, .36, ep=.012)
+            E.m('peinture', 1).nappe([[(X - .004, ya - .035, C.zess[0] + R * 1.02), (X - .004, ya - .035, C.zess[0] - R * 1.2)], [(X - .004, ya - .075, C.zess[0] + R * 1.02), (X - .004, ya - .075, C.zess[0] - R * 1.2)]], ref=(0, ya, C.zess[0]), sym=True)
+            O = [(sg * (.355 + .118 * math.cos(t)), .87 + .118 * math.sin(t)) for sg, T in ((1, np.linspace(-math.pi / 2, math.pi / 2, 15)), (-1, np.linspace(math.pi / 2, -math.pi / 2, 15))) for t in T]
+            cx = np.array(O)
+            E.p('caisse', 'peinture2', 2).nappe([[(x * k, .87 + (y - .87) * k2, z + h) for x, y in O] for k, k2, h in ((1, 1, .001), (1, 1, .012), (.985, .95, .018), (.55, .40, .018), (.01, .01, .018))], ferme=(False, True), ref=(0, .87, z - .5))
+            av.grillage(E, lambda x, y, h: V(x, y, z + .018 + h), .235, .79, .925, 26, 8, 'chassis')
+            E.p('caisse', 'peinture2', 1).tube([(x, y, z + .022) for x, y in ((-.235, .79), (.235, .79), (.245, .80), (.245, .915), (.235, .925), (-.235, .925), (-.245, .915), (-.245, .80))], .007, 5, ferme=True)
+            q.texte(E, 'LAND CRUISER', (0, .955, z + .0185), (1, 0, 0), (0, 1, 0), .036, 'plastique')
+            av.optique(E, .31, .69, z - .004, .042, 'caisse', 'phare', 'chrome')
+            E.percer([rect2(.03 + .066 * k, .085 + .066 * k, -.016, .016, .006) for k in range(3)], (0, .69, z), (1, 0, 0), (0, 1, 0), recul=.05)
+            av.optique(E, .365, .87, z + .012, .085)
+            av.optique(E, X - .16, ya + .055, C.zess[0] + R * .80, .038, 'caisse', 'feu_orange', 'chassis')
+            E.p('caisse', 'chassis', 0).boite((X - .16, ya + .01, C.zess[0] + R * .76), (.05, .06, .06), .01, sym=True)
+        else:
+            aile_plate(E, .44, X, ya, C.zess[0] + R * 1.02, C.zess[0] - R * 1.35, .34)
+            E.percer([rect2(-.2675 + .0817 * k, -.2225 + .0817 * k, .71, .98, .020) for k in range(7)], (0, 0, z), (1, 0, 0), (0, 1, 0), prof=.03, recul=.05)      # sept fentes
+            E.cal = (0, .845, z, .13)
+            if yj:
+                for sg, cg in ((1, 'g'), (-1, 'd')):
+                    E.p('caisse', 'chrome', 1).boite((sg * .385, .88, z + .004), (.205, .15, .014), .006)
+                    E.p('ph_' + cg, 'phare', 2).boite((sg * .385, .88, z + .014), (.18, .125, .016), .007)
+                    E.pivot('ph_' + cg, (sg * .385, .88, z))
+            else:
+                av.optique(E, .385, .885, z, .085)
+            av.optique(E, .385, .735, z, .032, 'caisse', 'feu_orange', 'chassis')
+        av.joue_moteur(E, C, .62, dc, .43, .52, .80)
+        av.parechocs(E, C.zav, ye, c['dim'][1] * (.90 if j else .98), .13 if j else .10, .06, 'peinture2' if j else 'chassis')
+    elif face == 'uaz':
+        av.nez_uaz(E, C, c, dc, yw)
+        av.parechocs(E, C.zav, ye, c['dim'][1] * .96, .11, .07, 'chassis', blanc=.20)
+    else:                                                             # ailes affleurantes : Patrol, G, Pajero
+        rc, rh, ra = {'uaz': (.12, .09, .02), 'g': (.03, .022, .012), 'patrol': (.05, .035, .012), 'pajero': (.06, .035, .015)}[face]
+        dn, xi, dy = {'uaz': (.10, .46, .10), 'g': (.12, .58, .03), 'patrol': (.10, .54, .06), 'pajero': (.12, .56, .05)}[face]
+        ya, yav = yw - dy, {'uaz': .66}.get(face, .60)
+        z = av.aile_dalle(E, C, c, dn, dc + .01, xi, X, ya, float(C.bas(dc)), yav, rc=rc, rh=rh, passage=1.24, ya1=yw - .02, levre=ra)
+        n = av.capot(E, C, dn, dc - .01, xi + .01, X * .86, ya + (.0 if face != 'uaz' else .035), yw + .012, r=.05, rn=.05 if face != 'uaz' else .09, rf=.04 if face != 'uaz' else .10, haut=.03 if face != 'uaz' else .06, joues=None)
+        E.p('caisse', 'peinture', 2).rect((0, (yav + ya) / 2 - .005, z - .004), (xi + .01, 0, 0), (0, (ya - yav) / 2 + .005, 0), uv=False)
+        if face == 'g':
+            av.grille(E, .36, .76, .98, z, 6, 'plastique', cadre='plastique', prof=.022, ep=.018)
+            av.optique(E, .49, .87, z, .090, cercle='plastique')
+            for sg in (1, -1):                                        # clignotants dressés sur les ailes
+                E.p('caisse', 'feu_orange', 1).boite((sg * (X - .13), ya + .022, z - .10), (.11, .045, .12), .012)
+        elif face == 'patrol':
+            av.grille(E, .37, .74, .96, z, 7, 'plastique', cadre='chrome', prof=.02, ep=.010)
+            av.optique(E, .53, .85, z, .090)
+            for sg in (1, -1):
+                E.p('caisse', 'feu_orange', 1).boite((sg * (X - .10), .85, z - .012), (.10, .12, .04), .01)
+        else:
+            av.grille(E, .40, .80, .95, z, 5, 'plastique', cadre='plastique', prof=.02, ep=.010)
+            for sg, cg in ((1, 'g'), (-1, 'd')):
+                E.p('caisse', 'plastique', 1).boite((sg * .545, .875, z + .003), (.26, .17, .016), .006)
+                E.p('ph_' + cg, 'phare', 2).boite((sg * .545, .875, z + .014), (.225, .14, .018), .008)
+                E.pivot('ph_' + cg, (sg * .545, .875, z))
+                E.p('caisse', 'feu_orange', 1).boite((sg * (X - .075), .875, z - .010), (.09, .14, .04), .01)
+        av.joue_moteur(E, C, dn + .05, dc, xi - .10, .55, ya - .03)
+        av.parechocs(E, C.zav, ye, c['dim'][1] * (.96 if face != 'uaz' else .92), .13 if face != 'uaz' else .12, .07, 'chassis' if face in ('uaz', 'g') else 'chrome' if face == 'patrol' else 'plastique')
+
+
 def tout_terrain(c, s, face='lr', bache_=False, fini=None, plus=None, secours_=None, sculpture='terrain', **k):
     E = Engin(c['id'])
-    C = Caisse(E, c, dict(s, **(plus or {})))
+    s = dict(s, **(plus or {}))
+    franc = face != 'niva'
+    if franc:
+        s = dict(s, depart=s['vert'][0][0] - (.06 if face != 'lr' else .10), larg=[(0, 1), (9, 1)], sans_passages=False, ailes=None, conge=.018 if face not in ('uaz', 'pajero') else .04)
+    C = Caisse(E, c, s)
     dedans(C, '4x4' if face not in ('pajero', 'niva') else 'berline', tr=.60, mat='skai')
     mecanique(C)
     q.longerons(E, C.zav - .05, C.zav - C.fin + .05, .40, c['rayon'] + .14, .11, 2)
-    roues(E, c, sculpture, 'trous', c['rayon'] * .55, enjo=face in ('pajero', 'niva'), jante=.54)
-    ail = s.get('ailes')
     R = c['rayon']
-    if ail:
-        xe = c['dim'][1] / 2
-        xi = float(C.demi(.5)) * .96
-        ya = R * 2 + .13
-        z0, z1 = C.zess[0] + R * 1.30, C.zess[0] - R * 1.45
-        aile_plate(E.p('caisse'), xi * .9, xe, ya, z0, z1, .50)
-        E.m('peinture', 1).nappe([[(xi * .9, ya, z0 - .05), (xi * .9, ya + .02, z1)], [(xi * .9, .50, z0 - .05), (xi * .9, .50, z1)]], ref=(9, 0, 0), sym=True)
-        aile(E, xe, C.zess[1], R * 1.25, R, xe - float(C.demi(3.0)) * .80, a0=0, a1=math.pi, bombe=.0)
-    if face == 'lr':
-        C.phare(.60, .90, 'rond', .09, cercle='chassis')
-        C.calandre(.36, .72, 1.02, 7, 'acier')
-        C.phare(.72, .90, 'rond', .032, mat='feu_orange', piece='caisse', cercle='chassis')
-        C.phare(.74, .92, 'rond', .042, mat='feu_rouge', ar=True, cercle='chassis')
-        C.phare(.74, 1.03, 'rond', .036, mat='feu_orange', piece='caisse', ar=True, cercle='chassis')
-        yb = .58
-    elif face == 'j40':
-        C.phare(.42, .88, 'rond', .09)
-        C.calandre(.31, .78, .98, 4, 'acier', cadre='chrome')
-        C.phare(.72, .82, 'rect', .035, .08, 'feu_rouge', ar=True, cercle='chassis')
-        yb = .55
-    elif face == 'jeep':
-        C.phare(.38, .90, 'rond' if 'cj' in c['id'] else 'rect', .088, .065)
-        C.calandre(.28, .70, .98, 7, 'chassis', 'peinture', vertical=True, cadre='peinture')
-        C.phare(.74, .85, 'rect', .035, .09, 'feu_rouge', ar=True, cercle='chassis')
-        yb = .50
-    elif face == 'uaz':
-        C.phare(.58, .92, 'rond', .09, cercle='peinture')
-        C.calandre(.34, .80, .96, 3, 'peinture')
-        C.phare(.72, 1.0, 'rond', .035, mat='feu_orange', piece='caisse')
-        C.phare(.70, .84, 'rect', .04, .07, 'feu_rouge', ar=True, cercle='chassis')
-        yb = .58
+    roues(E, c, sculpture, 'trous', R * .55, enjo=face in ('pajero', 'niva'), jante=.54)
+    yb = .56 if franc else .44
+    if franc:
+        avant_4x4(E, C, c, face, R)
+        for y_, x_ in ((.90, .80), (1.02, .80)) if face == 'lr' else ():
+            C.phare(x_ * C.w / .84 * .98, y_, 'rond', .036, mat='feu_rouge' if y_ < 1 else 'feu_orange', piece=None if y_ < 1 else 'caisse', ar=True, cercle='plastique')
+        if face != 'lr':
+            C.phare({'j40': .72, 'jeep': .72, 'uaz': .70}.get(face, .72), .84, 'rect', .04 if face != 'pajero' else .05, .08, 'feu_rouge', ar=True, cercle='chassis')
+        E.p('caisse', 'plaque', 1).rect((0, ye_pl(face), C.zav + .002), (.22, 0, 0), (0, .052, 0))
     else:
-        C.phare(.62, .84 if face != 'niva' else .72, 'rond' if face != 'pajero' else 'rect', .09 if face != 'pajero' else .11, .075, cercle='chrome' if face == 'niva' else 'plastique')
-        C.calandre(.46, .76 if face != 'niva' else .64, .93 if face != 'niva' else .81, 6 if face != 'g' else 5, 'plastique')
-        C.phare(.62, .97 if face != 'niva' else .87, 'rect', .09, .028, 'feu_orange', 'caisse', cercle='plastique')
-        C.phare(.72, .84 if face != 'niva' else .72, 'rect', .05, .10, 'feu_rouge', ar=True, cercle='plastique')
-        yb = .56 if face != 'niva' else .44
-    C.parechocs(False, yb, .13, .06, 'chassis' if face in ('lr', 'j40', 'jeep', 'uaz') else 'acier' if face == 'niva' else 'plastique', hors=.05, retour=.12, butoirs=False, large=1.0)
+        C.phare(.62, .72, 'rond', .09, cercle='chrome')
+        C.calandre(.46, .64, .81, 6, 'plastique')
+        C.phare(.62, .87, 'rect', .09, .028, 'feu_orange', 'caisse', cercle='plastique')
+        C.phare(.72, .72, 'rect', .05, .10, 'feu_rouge', ar=True, cercle='plastique')
+        C.parechocs(False, yb, .13, .06, 'acier', hors=.05, retour=.12, butoirs=False, large=1.0)
+        C.plaque_min(yb, False, hors=.125, l=.44)
     if face in ('patrol', 'g', 'pajero', 'niva'):
         C.parechocs(True, yb, .13, .05, 'acier' if face == 'niva' else 'plastique', hors=.03, retour=.12, butoirs=False)
     else:
         E.p('pc_ar', 'chassis', 2).boite((0, yb, C.zav - C.fin + .045), (c['dim'][1] * .92, .11, .08), .012)
         E.pivot('pc_ar', (0, yb, C.zav - C.fin - .05))
-    C.plaque_min(yb, False, hors=.125, l=.44)
+    E.p('caisse', 'plaque', 1).rect((-.42, yb + .22, C.zav - C.fin - .012), (-.16, 0, 0), (0, .085, 0))
     C.retro(s['portes'][0][0] + .04, .16, .18, (.13, .18), 'chassis' if face != 'niva' else 'plastique')
     C.essuie()
     if secours_ == 'ar':
         secours(E, c, C.zav - C.fin - .02, float(C.epaule(3)) - .16 + .08, .12 if face != 'uaz' else -.2)
     elif secours_ == 'capot':
-        a = V(0, float(C.yl(s['haut'], .75)) + .03, float(C.z(.75)))
-        E.p('capot', 'pneu', 1).tour(a, a + (0, 1, 0), [(0, R * .62), (0, R * .9), (.04, R), (.13, R), (.17, R * .9), (.17, R * .62)], 24)
-        E.m('jante', 1).tour(a, a + (0, 1, 0), [(.03, R * .62), (.10, R * .5), (.12, R * .2), (.12, 0)], 20)
+        a = V(0, float(C.epaule(s['depart'])) + .07, float(C.z(.80)))
+        q.roue_secours(E, a, (0, 1, 0), R, R * .5)
     if face in ('lr', 'uaz', 'j40', 'g'):
-        for d in (.35, 1.0):
-            E.p('capot', 'chassis', 0).boite((float(C.demi(d)) * .80, float(C.epaule(d)) + .02, float(C.z(d))), (.03, .03, .08), .006, sym=True)
-        for y_ in (.35, .78):                                          # charnières apparentes
-            for sg, cg in ((1, 'g'), (-1, 'd')):
-                d = s['portes'][0][0]
-                yy = float(C.bas(d)) + (float(C.epaule(d)) - float(C.bas(d))) * y_
-                E.p('porte_av' + cg, 'peinture', 0).boite((sg * (float(C.flanc(d, yy)) + .012), yy, float(C.z(d + .05))), (.022, .05, .13), .006)
+        d = s['portes'][0][0]
+        yy = [float(C.bas(d)) + (float(C.epaule(d)) - float(C.bas(d))) * t for t in (.30, .80)]
+        av.charnieres(E, C, 'av', float(C.flanc(d, yy[1])), d, yy)
     if fini:
         fini(E, C)
     return E
 
 
+def ye_pl(face):
+    return {'lr': .56, 'uaz': .62}.get(face, .54)
+
+
 # --- camions ---
 def cabine(E, c, s, style='camion'):
-    C = Caisse(E, c, dict(s, cabine=True))
+    s = dict(s, cabine=True)
+    if s.get('capot') and s['capot'][1] > .8:                          # l'avant est bâti par avant_capot
+        s = dict(s, depart=s['vert'][0][0] - .02, larg=[(0, 1), (9, 1)], chute=[(0, .002)])
+    C = Caisse(E, c, s)
     dedans(C, style, tr=.58)
     return C
 
@@ -722,7 +809,7 @@ def cab_avancee(L=1.7, belt=1.62, top=2.75, bas=.78, incl=.10, **k):
 def cab_capot(cap, L, belt, top, bas, nez_y, incl=.28, **k):
     """Cabine à capot (Ural, ZIL, Mercedes court, Berliet) : capot jusqu'à d = cap."""
     return dict(dict(galbe=DROIT, base=.985, gal=.90, larg=[(0, k.pop('l0', .55)), (cap * .7, k.pop('l1', .70)), (cap, .92), (cap + .06, 1), (9, 1)], roues=(k.pop('dr', 1.2), 0, L), haut=[(0, nez_y - .04), (.10, nez_y + .02), (cap * .5, nez_y + (belt - nez_y) * .55 + .02), (cap, belt), (L, belt)], bas=[(0, bas + .05), (L, bas)], chute=[(0, .08), (cap * .8, .06), (cap + .02, .002)], toit=[(cap + incl, top - .07), (cap + incl + .3, top), (L - .2, top), (L - .02, top - .05)],
-                vert=[(cap + .02, cap + incl), (cap + .20, cap + .16 + incl), (L - .30, L - .30), (L - .02, L - .02)], genres='mvm', portes=[(cap + .10, L - .22, 'av')], capot=(.08, cap - .03), hab=(cap - .05, L), chute_toit=.08, bombe_pb=.07, bombe_lun=.01, plan_av=3, plancher=bas + .18, mat_poignee='chrome', gouttiere=True, mat_gouttiere='peinture', rond=.10, rondar=.05, sans_passages=True, haut_vitre=.88, allege=.05), **k)
+                vert=[(cap + .02, cap + incl), (cap + .20, cap + .16 + incl), (L - .30, L - .30), (L - .02, L - .02)], genres='mvm', portes=[(cap + .10, L - .22, 'av')], capot=(.08, cap - .03), hab=(cap - .05, L), chute_toit=.055, bombe_pb=.03, bombe_lun=.01, plan_av=3, plancher=bas + .18, mat_poignee='chrome', gouttiere=True, mat_gouttiere='peinture', rond=.10, rondar=.05, sans_passages=True, haut_vitre=.88, allege=.05), **k)
 
 
 def chassis_camion(E, C, c, z1=None, y=None, res=True, roue_sec=None, terrain=True, style='camion', ailes_ar=True, jumelees=False, large=None):
@@ -755,8 +842,13 @@ def face_camion(C, phares, cal, mat_pc='chassis', y_pc=.62, h_pc=.22, clig=True,
         if clig:
             C.phare(phares[0], (phares[1] + ronds + .08) / C.ky, 'rect', .06, .03, 'feu_orange', 'caisse', cercle='chassis')
     if cal:
-        C.calandre(cal[0], cal[1] / C.ky, cal[2] / C.ky, n, mat_cal, vertical=vert, cadre=cadre)
-    E.p('pc_av', mat_pc, 2).boite((0, y_pc, C.zav + hors), (2 * l * large, h_pc, .10), .02)
+        if vert:                                                      # fentes verticales directement dans la tôle (GAZ-66)
+            zc = float(C.av(0, (cal[1] + cal[2]) / 2, 0)[2])
+            E.percer([rect2(-cal[0] + 2 * cal[0] * (k + .5) / n - .020, -cal[0] + 2 * cal[0] * (k + .5) / n + .020, cal[1], cal[2], .018) for k in range(n)], (0, 0, zc), (1, 0, 0), (0, 1, 0), prof=.03, ep=(-.2, .1), recul=.05)
+            E.cal = (0, (cal[1] + cal[2]) / 2, zc, (cal[2] - cal[1]) / 2)
+        else:
+            C.calandre(cal[0], cal[1] / C.ky, cal[2] / C.ky, n, mat_cal, cadre=cadre)
+    E.p('pc_av', mat_pc, 2).boite((0, y_pc, C.zav + hors), (2 * l * large * .96, h_pc, .10), .02)
     E.pivot('pc_av', (0, y_pc, C.zav + hors))
     E.m('acier', 0).tour((.45, y_pc, C.zav + hors + .05), (.45, y_pc, C.zav + 9), [(0, .03), (.05, .025), (.05, .0)], 8, sym=True)
     E.m('plaque', 1).rect((-.1, y_pc, C.zav + hors + .052), (.22, 0, 0), (0, .055, 0))
@@ -772,7 +864,81 @@ def feux_ar(E, c, z, y, x=None):
         E.pivot('fe_' + cg, (sg * x, y, z))
         E.p('caisse', 'feu_orange', 0).boite((sg * (x + .11), y, z), (.05, .10, .05), .01)
         E.m('chassis', 0).boite((sg * x, y, z + .035), (.30, .13, .02), .004)
-    E.p('caisse', 'plaque', 1).rect((0, y - .02, z - .03), (-.24, 0, 0), (0, .055, 0))
+    E.p('caisse', 'chassis', 1).boite((0, y + .07, z + .03), (2 * x + .3, .07, .05), .008)        # traverse des feux
+    E.boite((-.36, y - .03, z + .012), (.40, .16, .012), .003)
+    E.m('plaque', 1).rect((-.36, y - .03, z + .004), (-.18, 0, 0), (0, .065, 0))
+
+
+NEZ = {  # camions à capot, d'après photos et vues d'usine : nez, demi-largeurs, hauteurs du bord (nez, auvent), arrondis (dessus, nez, plan), bombé ; calandre (x, y0, y1, barreaux, dressée, matière) ; optiques (x, y) ; ailes (bord intérieur, rayon)
+    'mb1113': dict(dn=.16, xn=.56, xc=.88, yn=1.40, dy=.02, r=.16, rn=.14, rf=.13, haut=.07, bas=.84, cal=(.40, .98, 1.32, 5, False, 'chrome'), opt=(.90, .98), ail=(.60, 1.30), pc=('peinture2', .20)),
+    'berliet': dict(dn=.20, xn=.46, xc=.66, yn=1.58, dy=.03, r=.10, rn=.09, rf=.07, haut=.05, bas=.90, cal=(.34, 1.00, 1.50, 13, True, 'chrome'), opt=(.68, 1.10), ail=(.52, 1.34), pc=('chassis', .20)),
+    'zil': dict(dn=.16, xn=.60, xc=.80, yn=1.40, dy=.03, r=.13, rn=.12, rf=.10, haut=.07, bas=.86, cal=(.50, 1.16, 1.34, 4, False, 'peinture2'), opt=(.76, 1.02), ail=(.62, 1.30), pc=('peinture2', .18)),
+    'ural': dict(dn=.24, xn=.56, xc=.98, yn=1.62, dy=.03, r=.09, rn=.08, rf=.05, haut=.10, bas=1.08, cal=(.46, 1.12, 1.56, 10, True, 'peinture'), opt=None, ail=(.56, 1.30), pc=('chassis', .24)),
+}
+NEZ.update(pompiers=NEZ['mb1113'], citerne=NEZ['mb1113'], benne=NEZ['berliet'], depannage=dict(NEZ['berliet'], pc=('chassis', .26)), grad=NEZ['ural'])
+
+
+def avant_capot(E, C, c, genre, y_pc):
+    """Capot, joues, calandre, ailes rapportées, marchepieds et pare-chocs d'un camion à capot : chaque tôle est à part."""
+    p, R, X = NEZ[genre], c['rayon'], c['dim'][1] / 2
+    dc = C.r['depart']
+    if genre == 'zil' or p is NEZ['mb1113']:
+        z_ = genre == 'zil'
+        Ra = av.nez_large(E, C, c, dc, 'zil' if z_ else '1113')
+        aile(E.p('caisse'), X - .005, C.zess[0], Ra, R, .15, a0=-.02, a1=math.pi + .15, bombe=.05)
+        for sg in (1, -1):
+            zz = float(C.z((C.r['portes'][0][0] + C.r['portes'][0][1]) / 2))
+            E.p('caisse', 'chassis', 1).boite((sg * (X - .17), R + .12, zz), (.30, .035, .62), .008)
+            E.boite((sg * (X - .32), R + .30, zz), (.02, .36, .60), .006)
+        av.parechocs(E, C.zav, y_pc, c['dim'][1] * .99, .17, .12, 'chassis' if z_ else 'peinture', bouts=.16)
+        E.p('caisse', 'chassis', 1).boite((.42, y_pc, C.zav - .16), (.07, .14, .24), .008, sym=True)
+        E.p('pc_av', 'plaque', 1).rect((-.42, y_pc, C.zav + .016), (.24, 0, 0), (0, .055, 0))
+        C.retro(C.r['portes'][0][0] + .02, .20, .24, (.16, .28), 'chassis')
+        C.essuie()
+        return
+    n = av.capot(E, C, p['dn'], dc - .01, p['xn'], p['xc'], p['yn'], float(C.epaule(dc)) - p['dy'], r=p['r'], rn=p['rn'], rf=p['rf'], haut=p['haut'], joues=p['bas'], courbe=.85)
+    z = n['z']
+    gx, g0, g1, nb, dresse, gm = p['cal']
+    av.grille(E, gx, g0, g1, z, nb, gm, 'chassis', vertical=dresse, cadre=gm if gm != 'peinture' else None, prof=.026, ep=.022 if not dresse else .014)
+    xi, kr = p['ail']
+    r = R * kr
+    large = X - .02 - xi
+    zf = C.zess[0]
+    ural = genre in ('ural', 'grad')
+    if ural:                                                          # ailes plates en tôle, phares en caisson grillagé sous leur bord avant
+        yl = 1.45
+        aile_plate(E.p('caisse'), xi - .02, X, yl, zf + R * 1.10, zf - R * 1.10, .55, ep=.014)
+        for sg, cg in ((1, 'g'), (-1, 'd')):
+            zl, o = zf + R * 1.10 + .10, sg * .84
+            E.p('caisse', 'peinture', 1).boite((o, yl - .20, zl - .07), (.42, .27, .20), .02)
+            E.p('caisse', 'chassis', 0).boite((o, yl + .035, zl - .10), (.20, .06, .10), .01)
+            for x_ in (-.06, 0, .06):
+                E.m('acier', 0).cyl((o + x_, yl - .335, zl + .085), (o + x_, yl - .075, zl + .085), .005, n=5)
+            E.m('feu_orange', 1).boite((sg * (.84 + .15), yl - .12, zl + .036), (.06, .06, .02), .008)
+        av.optique(E, .84, yl - .205, zl + .026, .088, cercle='chassis')
+    else:
+        aile(E.p('caisse'), X - .02, zf, r, R, large, a0=-.12, a1=math.pi + .18, bombe=.045)
+    for sg in (1, -1) if not ural else ():                                                # raccord aile-joue, tablier entre calandre et aile
+        E.p('caisse', 'peinture', 1).nappe([[(sg * (p['xn'] - .03), p['bas'] - .02, zf + r * .9), (sg * (p['xn'] - .03), R + r * .72, zf + r * .62)], [(sg * (xi + .06), p['bas'] - .02, zf + r * .9), (sg * (xi + .06), R + r * .72, zf + r * .62)]], ref=(0, 1, zf - 3))
+    for sg in (1, -1):
+        zz = float(C.z((C.r['portes'][0][0] + C.r['portes'][0][1]) / 2))
+        E.p('caisse', 'chassis', 1).boite((sg * (X - .17), R + .12, zz), (.30, .035, .62), .008)
+        E.boite((sg * (X - .32), R + .30, zz), (.02, .36, .60), .006)
+    if p['opt']:
+        ox, oy = p['opt']
+        zo = zf + math.sqrt(max(.01, (r + .02) ** 2 - (oy - R) ** 2)) + .015
+        for sg in (1, -1):                                            # nacelle dans l'aile
+            E.p('caisse', 'peinture', 2).tour((sg * ox, oy, zo - .22), (sg * ox, oy, 99), [(0, .02), (.05, .085), (.13, .118), (.20, .128), (.215, .122)], 26)
+            E.p('caisse', 'feu_orange', 1).boite((sg * (X - .14), R + r + .045, zf + r * .42), (.10, .05, .08), .014)
+        av.optique(E, ox, oy, zo - .006, .100)
+    m, h = p['pc']
+    av.parechocs(E, C.zav, y_pc, c['dim'][1] * .97, h, .10, m, bouts=.10)
+    E.p('caisse', 'chassis', 1).boite((.42, y_pc, C.zav - .16), (.07, .16, .24), .008, sym=True)
+    E.p('pc_av', 'plaque', 1).rect((0, y_pc, C.zav + .016), (.24, 0, 0), (0, .055, 0))
+    if genre in ('ural', 'grad'):                                     # ferrures de levage du capot, crochets
+        E.p('caisse', 'acier', 0).boite((.30, y_pc + h / 2 + .02, C.zav - .05), (.10, .05, .08), .01, sym=True)
+    C.retro(C.r['portes'][0][0] + .02, .20, .24, (.16, .30), 'chassis')
+    C.essuie()
 
 
 def ailes_camion(E, C, c, x0, r=None, dy=.0, plate=False, a0=-.05, a1=math.pi + .1):
@@ -794,22 +960,16 @@ def camion(c, genre):
     if genre == 'gaz66':
         C = cabine(E, c, cab_avancee(1.62, 1.72, 2.40, 1.02, .10, dr=c['avant'], passage=1.12))
         y = chassis_camion(E, C, c)
-        face_camion(C, (.80, 1.30), (.52, 1.16, 1.42), y_pc=.86, cadre=False)
+        face_camion(C, (.80, 1.12), (.50, 1.12, 1.48), y_pc=.86, cadre=False, vert=True, n=13)
         z0 = float(C.z(1.80))
         ridelles(E, z0, zar(C) + .02, l / 2 - .06, 1.20, .62, 'peinture', 4, 'bois', 4)
         bache(E, z0 - .02, zar(C) + .05, l / 2 - .07, 1.80, h + .30 if h < 2.6 else h)
         secours(E, c, z0 + .22, 1.55, -.55)
         feux_ar(E, c, zar(C) - .02, 1.05)
     elif genre in ('ural', 'grad'):
-        C = cabine(E, c, cab_capot(1.62, 3.0, 1.88, 2.62, 1.02, 1.66, .24, dr=c['avant'], l0=.56, l1=.62, hayon=None))
+        C = cabine(E, c, cab_capot(1.62, 3.0, 1.88, 2.62, 1.02, 1.66, .24, dr=c['avant'], l0=.56, l1=.62, hayon=None, gal=.80, pare_brise=[(0, .5), (.5, 1)]))
         y = chassis_camion(E, C, c, y=1.02)
-        ailes_camion(E, C, c, .52, R * 1.30)
-        face_camion(C, (.44, 1.50), (.42, 1.18, 1.58), y_pc=.98, h_pc=.26, vert=True, n=10, clig=False)
-        for sg, cg in ((1, 'g'), (-1, 'd')):                            # projecteurs sur les ailes
-            p = V(sg * .95, R * 2.28 + .16, C.zess[0] + R * .75)
-            E.p('caisse', 'peinture', 1).tour(p, p + (0, 0, 1), [(-.14, .03), (-.10, .09), (0, .11), (.01, .105)], 14)
-            E.p('ph_' + cg, 'phare', 2).tour(p, p + (0, 0, 1), [(.0, .10), (.02, .07), (.03, 0)], 14)
-            E.pivot('ph_' + cg, p)
+        avant_capot(E, C, c, genre, .98)
         zc = float(C.z(3.0))
         if genre == 'ural':
             secours(E, c, zc - .12, 1.62, -.45)
@@ -862,9 +1022,7 @@ def camion(c, genre):
             s['portes'] = [(cap + .10, cap + 1.10, 'av'), (cap + 1.12, Lc - .14, 'ar')]
         C = cabine(E, c, s)
         y = chassis_camion(E, C, c, terrain=genre == 'depannage', jumelees=genre not in ('depannage',), style='camion')
-        ailes_camion(E, C, c, .50 if cap > 1 else .66, R * 1.26)
-        chr_ = genre in ('mb1113', 'pompiers', 'citerne', 'zil', 'berliet')
-        face_camion(C, (.42 if cap > 1 else .70, 1.02 if cap > 1 else 1.0) if genre != 'zil' else (.55, 1.0), (.36 if cap > 1 else .48, .92, 1.24 if cap < 1 else ba - .24), 'peinture2' if cap < 1 else 'chassis', .66, .22, mat_cal='chrome' if chr_ else 'chassis', n=9, vert=genre in ('berliet', 'depannage', 'benne'), ronds=.105)
+        avant_capot(E, C, c, genre, .66)
         z0 = float(C.z(Lc + .10))
         z1 = zar(C) + .03
         yp = R * 2 + .20
@@ -1029,8 +1187,7 @@ def char(c, t):
         for sg in (1, -1):
             q.reservoir(E, sg * .55 if False else .5, 1.25, zar - .02, .28, .72) if False else E.p('caisse', 'peinture', 1).tour((sg * .30 + .33, 1.12, zar - .06), (sg * .30 - 9, 1.12, zar - .06), [(0, 0), (0, .26), (.60, .26), (.60, 0)], 16)
         viseur(E, (.86, 1.24, zav - .55), .10, 'caisse')
-        for a in range(6):                                             # grilles du compartiment moteur
-            E.p('caisse', 'chassis', 0).boite((0, 1.405, zar + .55 + .11 * a), (1.5, .03, .05), .004)
+        E.percer([rect2(-.72 + .74 * b_, -.02 + .74 * b_, -.024 - .085 * a, .024 - .085 * a, .006) for a in range(8) for b_ in (0, 1)], (0, 1.40, zar + .52), (1, 0, 0), (0, 0, -1), prof=.03, ep=(-.12, .15), recul=.08)      # grilles du compartiment moteur
         q.ecoutille(E, (.55, 1.40, zav - 1.35), .26)
         E.p('caisse', 'acier', 1).tube([(-.6, 1.0, zav - .22), (.2, 1.02, zav - .18), (.7, 1.0, zav - .22)], .03, 6)
         flanc_num(E, '213' if t == 't55' else '407', 1.16, 1.72, zt - .45, .22, 'tourelle')
@@ -1215,9 +1372,8 @@ def blinde_roues(c, t):
             E.p('caisse', 'peinture', 1).boite((sg * 1.18, 1.55, zav - 2.20), (.05, .92, .62), .012, tourne=q.rz(sg * .20))
             viseur(E, (sg * .82, 1.02, zav + .0), .10, 'caisse')
             E.p('caisse', 'peinture', 1).boite((sg * .55, 2.16, zar + 1.0), (.75, .06, 1.5), .015)
-        E.p('caisse', 'chassis', 1).boite((0, 1.55, zar - .02), (1.3, .55, .05), .01)
-        for k in range(6):
-            E.m('peinture', 0).boite((0, 1.32 + .09 * k, zar - .05), (1.25, .035, .02), .004)
+        E.p('caisse', 'peinture', 1).boite((0, 1.55, zar - .02), (1.3, .55, .05), .01)
+        E.percer([rect2(-.58, .58, -.235 + .08 * k, -.190 + .08 * k, .006) for k in range(6)], (0, 1.55, zar - .045), (-1, 0, 0), (0, 1, 0), prof=.02, ep=(-.06, .03), recul=.035)
         E.p('caisse', 'acier', 1).tube([(-1.08, 2.0, zar + .5), (-1.12, 2.28, zar + .5), (-1.12, 2.28, zar - .1)], .05, 8)
         zt = zav - 2.45
         E.p('tourelle', 'peinture', 2).coque([(zt + .82, [(.38, 2.12), (.42, 2.30), (.36, 2.48)]), (zt + .42, [(.66, 2.12), (.72, 2.32), (.58, 2.68)]), (zt - .55, [(.70, 2.12), (.76, 2.32), (.60, 2.76)]), (zt - .92, [(.45, 2.12), (.52, 2.32), (.42, 2.70)])])
@@ -1238,8 +1394,8 @@ def blinde_roues(c, t):
     elif t in ('eland', 'aml'):
         S = [(zav + .02, [(.42, .62), (.50, .80), (.44, .94)]), (zav - .55, [(.52, .42), (.80, .90), (.60, 1.24)]), (zav - .95, [(.55, .38), (.98 * X, .92), (.66, 1.36)]), (zav - 2.0, [(.55, .38), (.98 * X, .92), (.68, 1.38)]), (zar + .75, [(.52, .42), (.80, .92), (.62, 1.34)]), (zar + .02, [(.45, .66), (.62, .92), (.52, 1.12)])]
         E.p('caisse', 'peinture', 2).coque(S)
-        for z, r in ((zs[0], 1.18), (zs[1], 1.18)):
-            aile(E.p('caisse'), X, z, R * r, R * 1.02, X - .56, a0=.12 if z > 0 else -.1, a1=math.pi + (.1 if z > 0 else -.12), bombe=.0)
+        for z in zs[:2]:
+            aile_pans(E, X - .56, X, z, R)
         for sg in (1, -1):
             E.p('caisse', 'peinture', 1).boite((sg * (X - .10), 1.02, moy + .05), (.16, .55, .74), .02)      # porte et coffre latéral
             E.m('chassis', 0).boite((sg * (X - .01), 1.10, moy - .18), (.02, .03, .14), .005)
@@ -1249,8 +1405,7 @@ def blinde_roues(c, t):
         for sg in (0, .24, -.24):
             q.periscope(E, (sg, 1.32, zav - .55 - abs(sg) * .2))
         E.p('caisse', 'peinture', 1).boite((.0, 1.22, zav - .42), (.52, .05, .42), .012, tourne=q.rx(.62))
-        for k in range(5):
-            E.p('caisse', 'chassis', 0).boite((0, 1.30 - .035 * k, zar + .62 - .11 * k), (.85, .025, .05), .004, tourne=q.rx(-.3))
+        E.percer([rect2(-.42, .42, -.018 - .085 * k, .018 - .085 * k, .006) for k in range(6)], (0, 1.27, zar + .60), (1, 0, 0), (0, -.30, -.95), prof=.025, ep=(-.12, .14), recul=.06)
         zt = moy + .02
         T = [(zt + .72, [(.30, 1.40), (.38, 1.56), (.30, 1.74)]), (zt + .35, [(.58, 1.40), (.68, 1.60), (.48, 1.92)]), (zt - .45, [(.60, 1.40), (.70, 1.60), (.50, 1.98)]), (zt - .85, [(.42, 1.40), (.48, 1.58), (.36, 1.86)])]
         E.p('tourelle', 'peinture', 2).coque(T)
@@ -1272,7 +1427,7 @@ def blinde_roues(c, t):
                 E.p('tourelle', 'chassis', 0).cyl((sg * .60, 1.70, zt - .30 - .11 * k), (sg * .74, 1.84, zt - .16 - .11 * k), .04, n=8)
         if t == 'eland':
             q.mitrailleuse(E, (.22, 2.16, zt - .12), .62, .011, 'tourelle')
-        flanc_num(E, '11B' if t == 'eland' else '7', .69, 1.62, zt - .02, .15, 'tourelle')
+        flanc_num(E, '11B' if t == 'eland' else '7', .67, 1.66, zt - .10, .13, 'tourelle')
     elif t == 'chaimite':
         S = [(zav, [(.62, .88), (.70, 1.05), (.55, 1.20)]), (zav - .8, [(.72, .55), (1.02, 1.05), (.74, 1.50)]), (zav - 1.35, [(.72, .45), (X - .02, 1.05), (.80, 1.82)]), (zar + 1.2, [(.72, .45), (X - .02, 1.05), (.80, 1.84)]), (zar, [(.66, .85), (.88, 1.08), (.66, 1.55)])]
         E.p('caisse', 'peinture', 2).coque(S)
@@ -1302,9 +1457,8 @@ def blinde_roues(c, t):
         E.coque([(zav - .02, [(.56, 1.02), (.60, 1.10), (.58, 1.48)]), (zav - .25, [(.60, .95), (.64, 1.10), (.62, 1.56)]), (zc + .02, [(.66, .95), (.72, 1.12), (.70, 1.68)])])
         E.p('capot', 'peinture', 2).boite((0, 1.635, zav - .82), (1.24, .04, 1.25), .012, tourne=q.rx(-.09))
         E.pivot('capot', (0, 1.68, zc), (1, 0, 0))
-        E.p('caisse', 'chassis', 1).boite((0, 1.26, zav - .005), (.95, .38, .03), .01)
-        for k in range(7):
-            E.m('peinture', 0).boite((0, 1.11 + .05 * k, zav + .015), (.95, .02, .02), .003)
+        E.p('caisse', 'peinture', 1).boite((0, 1.26, zav - .005), (.95, .38, .03), .01)
+        E.percer([rect2(-.44, .44, -.165 + .05 * k, -.137 + .05 * k, .008) for k in range(7)], (0, 1.26, zav + .010), (1, 0, 0), (0, 1, 0), prof=.02, ep=(-.05, .03), recul=.04)
         ailes_x = .62
         aile(E.p('caisse'), X - .02, zs[0], R * 1.26, R, X - .02 - ailes_x, a0=.05, a1=math.pi - .15, bombe=.0)
         E.p('caisse', 'peinture', 2).boite(((X + ailes_x) / 2 - .02, R * 2.26, zs[0] - .02), (X - ailes_x, .04, 1.15), .01, sym=True)
@@ -1340,8 +1494,8 @@ def blinde_roues(c, t):
         return E
     q.siege(E, c['sieges'][0], .46, .6, pied=.15)
     p = c['sieges'][0]
-    q.volant(E, (p[0], p[1] + .30, p[2] + .42), .22, .8, branches=3)
-    q.planche(E, p[2] + .62, p[1] + .32, .9, p, simple=True, volant_=False)
+    E.famille = 'sovietique'
+    q.planche(E, p[2] + .60, p[1] + .32, max(.9, 2 * abs(p[0]) + .62), p, simple=True, rv=.245, incl=.7)
     for s in c['sieges'][1:3]:
         q.siege(E, s, .44, .55, pied=.12)
     return E
@@ -1661,7 +1815,7 @@ def buggy(c, t):
     if len(c['sieges']) > 2:
         q.siege(E, c['sieges'][2], .42, .3, pied=.05)
     s = c['sieges'][0]
-    q.volant(E, (s[0], s[1] + .28, s[2] + .40), .17, .6, branches=3)
+    q.volant(E, (s[0], s[1] + .28, s[2] + .40), .20, .6, branches=3)
     q.cadran(E, (s[0] + .06, s[1] + .34, s[2] + .55), .04, .2, 'a_vit')
     q.cadran(E, (s[0] - .05, s[1] + .34, s[2] + .55), .036, .2, 'a_tr')
     for sg, cg in ((1, 'g'), (-1, 'd')):

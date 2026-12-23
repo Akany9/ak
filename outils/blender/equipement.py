@@ -3,6 +3,7 @@ import math
 
 import numpy as np
 from tole import V
+from habitacles import cadran, levier, planche, siege, volant  # noqa: F401
 
 IDENT = np.eye(3)
 
@@ -72,102 +73,6 @@ def roue(E, piece, R, large, jante=0.62, sculpture='route', style='trous', enjo=
             E.m('acier', 0).cyl(c, c + (0.022, 0, 0), 0.011 * R / 0.33, n=6)
 
 
-def siege(E, p, large=0.48, dossier=0.58, incl=0.28, mat='skai', tete=False, pied=0.16, sens=1, ep=0.13, niv=1):
-    """Siège dont le point d'assise (hanche) est p : assise, dossier penché, coutures, glissières."""
-    x, y, z = p
-    E.p('interieur', mat, niv)
-    M = rx(-sens * 0.10)
-    E.boite((x, y - 0.10, z + sens * 0.13), (large, ep, 0.50), 0.035, tourne=M)
-    D = rx(sens * -incl)
-    c = V(x, y - 0.06, z - sens * 0.10) + D @ V(0, dossier / 2, -sens * ep / 2)
-    E.boite(c, (large, dossier, ep * 0.85), 0.035, tourne=D)
-    if niv == 0 or True:
-        E.m(mat, 0)
-        for k in (-0.22, 0.0, 0.22):
-            E.boite(V(x + k * large, y - 0.10 + ep / 2 + 0.002, z + sens * 0.14), (large * 0.17, 0.012, 0.42), 0.006, tourne=M)
-            E.boite(c + D @ V(k * large, 0, sens * ep * 0.43), (large * 0.17, dossier * 0.8, 0.012), 0.006, tourne=D)
-    if tete:
-        E.boite(V(x, y - 0.06, z - sens * 0.10) + D @ V(0, dossier + 0.10, -sens * ep / 2), (large * 0.5, 0.15, 0.07), 0.025, tourne=D)
-    if pied:
-        E.m('chassis', 0)
-        for k in (-0.36, 0.36):
-            E.boite((x + k * large, y - 0.165 - pied / 2, z + sens * 0.12), (0.03, pied, 0.40), 0.004)
-
-
-def volant(E, centre, r=0.20, incl=0.55, n=44, branches=2, mat='plastique', colonne=True, fin=None):
-    """Volant : l'axe de rotation est celui de la colonne ; incl : angle du plan par rapport à la verticale."""
-    c = V(*centre)
-    ax = V(0, math.sin(incl), -math.cos(incl))                       # vers le conducteur
-    M = rx(incl)
-    P = [c + M @ V(r * math.cos(t), r * math.sin(t), 0) for t in np.linspace(0, 2 * math.pi, n, endpoint=False)]
-    E.p('volant', mat, 1).tube(P, 0.0125, 6, ferme=True)
-    for k in range(branches):
-        a = math.pi * k if branches == 2 else math.pi / 2 + 2 * math.pi * k / branches
-        E.m('chrome' if branches == 2 else mat, 0)
-        for e in (-0.012, 0.012):
-            E.tube([c + M @ V(0.03 * math.cos(a), 0.03 * math.sin(a) - 0.01 + e, 0.02), c + M @ V(r * 0.97 * math.cos(a), r * 0.97 * math.sin(a) + e * 0.5, 0)], 0.006, 5)
-    E.m(mat, 1).cyl(c - ax * 0.035, c + ax * 0.005, 0.045, 0.035, 12)
-    E.pivot('volant', c, ax)
-    if colonne:
-        E.p('interieur', 'plastique', 1).cyl(c - ax * 0.03, V(*fin) if fin is not None else c - ax * 0.42, 0.03, 0.028, 8)
-        E.m('plastique', 0).tube([c - ax * 0.06, c - ax * 0.06 + M @ V(0.16, 0.02, 0)], 0.006, 5)
-
-
-def cadran(E, c, r, incl, piece, a0=-2.2, long=0.82, couleur='feu_orange'):
-    """Compteur : cuvette, face graduée (matière cadran), aiguille à part, son axe et sa position au repos."""
-    c = V(*c)
-    M = rx(incl)
-    n = M @ V(0, 0, -1)
-    E.p('interieur', 'chrome', 0).tour(c, c + n, [(0.0, r), (0.012, r * 1.06), (0.012, r * 1.13), (0.0, r * 1.15)], 20)
-    E.rect(c + n * 0.0015, M @ V(-r, 0, 0), M @ V(0, r, 0), 'cadran')
-    if piece:
-        u = M @ V(-math.sin(a0), math.cos(a0), 0)
-        w = np.cross(n, u)
-        E.p(piece, couleur, 0).poser([c + n * 0.005 - u * r * 0.18 - w * r * 0.035, c + n * 0.005 - u * r * 0.18 + w * r * 0.035, c + n * 0.005 + u * r * long], [(0, 1, 2)], ref=c - n)
-        E.pivot(piece, c + n * 0.005, n)
-        E.p('interieur', 'plastique', 0).tour(c + n * 0.004, c + n, [(0, r * 0.11), (0.004, r * 0.09), (0.005, 0)], 8)
-
-
-def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, radio=True, simple=False, volant_=True, rv=0.20, incl=0.50, branches=2):
-    """Planche de bord : z de sa face tournée vers les sièges, y de son dessus ; hanche : point d'assise du conducteur."""
-    E.p('interieur', 'plastique', 1)
-    x = hanche[0]
-    C = [(z + prof, y - haut), (z + prof, y), (z + 0.03, y + 0.01), (z - 0.005, y - 0.02), (z + 0.03, y - haut * 0.55), (z + 0.02, y - haut)]
-    E.plaque(C, large, 0, 0.0, 0.004)
-    # casquette et compteurs devant le conducteur
-    yc = y - 0.075 if not simple else y - 0.06
-    r = 0.052 if not simple else 0.045
-    E.m('plastique', 0).boite((x, y + 0.012, z - 0.0), (0.36, 0.02, 0.12), 0.008)
-    E.m('garniture', 0).boite((x, yc, z + 0.013), (0.36, 0.13, 0.03), 0.006)
-    cadran(E, (x + 0.075, yc, z - 0.004), r, 0.10, 'a_vit')
-    cadran(E, (x - 0.055, yc, z - 0.004), r * 0.92, 0.10, 'a_tr')
-    cadran(E, (x - 0.145, yc + 0.025, z - 0.004), 0.021, 0.10, 'a_ess', -0.9)
-    cadran(E, (x - 0.145, yc - 0.028, z - 0.004), 0.021, 0.10, 'a_temp', -0.9)
-    for k in range(4):
-        E.p('interieur', ('feu_rouge', 'feu_orange', 'phare', 'feu_rouge')[k], 0).boite((x + 0.06 - 0.03 * k, yc - 0.058, z - 0.004), (0.012, 0.008, 0.004), 0.002)
-    if radio:
-        E.m('plastique', 0).boite((0, y - 0.09, z + 0.0), (0.19, 0.055, 0.03), 0.004)
-        E.m('chrome').boite((0, y - 0.09, z - 0.016), (0.10, 0.02, 0.004), 0.001)
-        for k in (-0.075, 0.075):
-            E.cyl((k, y - 0.09, z - 0.015), (k, y - 0.09, z - 0.032), 0.011, n=10)
-        for k in (-0.05, 0, 0.05):
-            E.m('plastique').cyl((k, y - 0.15, z + 0.01), (k, y - 0.15, z - 0.012), 0.009, n=8)
-    E.m('plastique', 0).boite((-x * cote * 0.95, y - 0.11, z + 0.012), (0.34, 0.11, 0.03), 0.008)                    # boîte à gants
-    E.m('chrome').boite((-x * cote * 0.95, y - 0.075, z - 0.005), (0.05, 0.012, 0.01), 0.002)
-    if volant_:
-        volant(E, (x, max(hanche[1] + 0.22, y - 0.03), z - 0.17), rv, incl, branches=branches, fin=(x, y - haut * 0.8, z + 0.12))
-    # pédales et levier
-    for k in (-0.10, 0.0, 0.11):
-        E.p('interieur', 'plastique', 0).boite((x + k, hanche[1] - 0.12, z + 0.16), (0.05, 0.07, 0.012), 0.003, tourne=rx(-0.5))
-        E.m('chassis').tube([(x + k, hanche[1] - 0.10, z + 0.17), (x + k, y - haut, z + 0.24)], 0.007, 4)
-
-
-def levier(E, x, y, z, h=0.30):
-    E.p('interieur', 'plastique', 0).cyl((x, y, z), (x, y + 0.05, z), 0.06, 0.02, 10)
-    E.m('chrome').tube([(x, y + 0.03, z), (x, y + h * 0.6, z - 0.02), (x, y + h, z - 0.05)], 0.007, 5)
-    E.m('plastique').tour((x, y + h - 0.02, z - 0.05), (x, y + h + 1, z - 0.05), [(0, 0.008), (0.015, 0.022), (0.035, 0.02), (0.045, 0)], 8)
-
-
 def moteur(E, c, d, cyl=4, piece='caisse', trans=True):
     """Bloc en fonte, culasse, filtre à air rond, ventilateur, batterie ; c : centre, d : dimensions."""
     c = V(*c)
@@ -203,6 +108,21 @@ def essieu(E, z, voie, R, pont=True, lames=True, raideur=0.05, camion=False, yla
             E.m('chassis', 0 if q else 1).nappe([[(x + e, R + 0.06 + 0.10 * (abs(t) / L) ** 2 * k - 0.012 * q, z + t) for t in np.linspace(-l, l, 5)] for e in (-0.03 * k, 0.03 * k)], ref=(x, 9, z), sym=True)
         E.m('chassis', 0).boite((x, R + 0.05, z), (0.07 * k, 0.12 * k, 0.09 * k), 0.01, sym=True)
     E.m('chassis', 0).cyl((voie / 2 - 0.30 * k, R + 0.02, z - 0.10), (voie / 2 - 0.34 * k, R + 0.36, z - 0.16), 0.025, n=8, sym=True)
+
+
+def roue_secours(E, p, axe, R, large, jante=.60):
+    """Roue de secours complète, objet à part (masquée une fois montée) : pneu, jante tôlée, écrou central. p : face d'appui, axe : vers l'extérieur."""
+    p, n = V(*p), V(*axe)
+    j = R * jante
+    h = R - j
+    E.p('secours', 'pneu', 2).tour(p, p + n, [(large * .10, j * .97), (large * .02, j + h * .20), (0, j + h * .5), (large * .04, R - h * .16), (large * .14, R - h * .02), (large * .3, R), (large * .7, R), (large * .86, R - h * .02), (large * .96, R - h * .16), (large, j + h * .5), (large * .98, j + h * .20), (large * .90, j * .97)], 40)
+    E.m('jante', 1).tour(p, p + n, [(large * .12, j), (large * .92, j), (large * .95, j * 1.02), (large * .90, j * .94), (large * .70, j * .88), (large * .62, j * .74), (large * .66, j * .5), (large * .58, j * .36), (large * .58, 0)], 32)
+    for i in range(5):
+        a = 2 * math.pi * i / 5
+        u = np.cross(n, V(1, 0, 0) if abs(n[0]) < .9 else V(0, 1, 0))
+        w = np.cross(n, u)
+        E.m('acier', 0).cyl(p + n * large * .58 + (u * math.cos(a) + w * math.sin(a)) * j * .26, p + n * large * .72 + (u * math.cos(a) + w * math.sin(a)) * j * .26, .011, n=6)
+    E.pivot('secours', p + n * large / 2, n)
 
 
 def echappement(E, x, z0, z1, y, r=0.022, pot=True, sortie=None):
@@ -259,13 +179,33 @@ def galet(E, piece, R, large, style='etoile', double=True):
 
 
 def barbotin(E, piece, R, large, dents=13):
+    """Barbotin : deux couronnes à dents taillées, voile ajouré, moyeu boulonné et chapeau, comme sur les T-54/55."""
     l = large / 2
     for sg in (-1, 1):
-        E.p(piece, 'jante', 1).tour((sg * l * 0.55, 0, 0), (sg * (l * 0.55 + 1), 0, 0), [(0, R * 0.9), (0.03, R * 0.9), (0.03, R * 0.5), (0.05, R * 0.3), (0.06, 0)], 22)
-        for i in range(dents):
-            a = 2 * math.pi * i / dents
-            E.m('acier', 0).boite(rx(-a) @ V(sg * (l * 0.55 + 0.012), R * 0.94, 0), (0.03, R * 0.2, R * 0.2), 0.008, tourne=rx(-a))
-    E.m('jante', 1).cyl((-l * 0.6, 0, 0), (l * 0.6, 0, 0), R * 0.55, n=16)
+        x = sg * l * .62
+        n = dents * 6
+        C = []                                                        # profil des dents : creux arrondi, flancs, sommet plat
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            r = R * (.86, .93, 1.05, 1.07, 1.05, .93)[i % 6]
+            C.append((r * math.cos(a), r * math.sin(a)))
+        C = np.array(C)
+        ep = .035
+        f = lambda k, u: np.c_[np.full(n, x + u), C[:, 0] * k, C[:, 1] * k]
+        r1 = R * .66
+        T = 2 * np.pi * np.arange(n) / n
+        g = lambda u, r: np.c_[np.full(n, x + u), r * np.cos(T), r * np.sin(T)]
+        E.p(piece, 'acier', 2).nappe([g(ep / 2, r1), f(.985, ep / 2), f(1, ep / 2 - .006), f(1, -ep / 2 + .006), f(.985, -ep / 2), g(-ep / 2, r1), g(ep / 2, r1)], ferme=(False, True), ref=(x, 0, 0), fin=False)
+        E.m('peinture', 1).tour((x, 0, 0), (x + sg, 0, 0), [(.010, R * .70), (.022, R * .66), (.018, R * .58), (-.030, R * .50), (-.036, R * .36), (.02, R * .30), (.05, R * .27), (.06, R * .20), (.066, 0)], 30)
+        for i in range(10):
+            a = 2 * math.pi * (i + .5) / 10
+            c = V(x + sg * .020, math.cos(a) * R * .635, math.sin(a) * R * .635)
+            E.m('acier', 0).cyl(c, c + (sg * .016, 0, 0), .012, n=6)
+        for i in range(5):                                            # évidements du voile
+            a = 2 * math.pi * i / 5
+            c = V(x - sg * .028, math.cos(a) * R * .435, math.sin(a) * R * .435)
+            E.m('chassis', 0).tour(c, c + (sg, 0, 0), [(.0, R * .085), (.004, R * .080), (.005, 0)], 14)
+    E.m('peinture', 1).cyl((-l * 0.6, 0, 0), (l * 0.6, 0, 0), R * 0.42, n=20)
 
 
 def train(E, x, large, R, zs, zav, yav, rav, zar, yar, rar, jeu=0.02, avant_moteur=False, retour=None, pas=0.137, style='etoile', double=True, xg=None):

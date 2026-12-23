@@ -3,6 +3,7 @@
 import math
 
 import equipement as q
+import habitacles
 import numpy as np
 from mathutils.bvhtree import BVHTree
 from tole import V, triangles
@@ -76,6 +77,11 @@ class Surface:
         l = .62 * taille * max(len(x) for x in mot.split('\n'))
         if not s.plat(h, max(.03, min(l * .5, .5)), .8) or l * .5 > .5 and not all(s.colle(p, n, u * a) for a in (l * .5, -l * .5)):
             return False
+        for a in np.linspace(-l * .5, l * .5, max(5, int(l / .03))):  # toute la ligne sur une même tôle : ni optique, ni barreau, ni joint sous les lettres
+            for b in (-taille * .55, 0, taille * .55):
+                g = s.rayon(p + u * a + v * b + n * .15, -n)
+                if g is None or g[2] != h[2] or np.dot(g[1], n) < .75 or abs(np.dot(g[0] - p, n)) > .012 + .12 * abs(a):
+                    return False
         q.texte(s.E, mot, p, u, v, taille, mat, niv, h[2])
         return True
 
@@ -200,7 +206,7 @@ def roulant(E, c, S, m):
                 if S.texte(t, S.flanc(sg, y, zz), k * .7, 'chrome' if not mil else 'marquage', 0, ep=.003):
                     break
         for y in np.linspace(h * .60, h * .30, 9):
-            if lourd and S.texte(t, S.bout(1, 0, y), k * 1.2, 'chrome', 0, ep=.004):
+            if lourd and ('bus' in i or 'kamaz' in i) and S.texte(t, S.bout(1, 0, y), k * 1.2, 'chrome', 0, ep=.004):
                 break
     # pressions au-dessus des roues ; charge utile et tare sur les portières des utilitaires
     p = (2.0 if not lourd else 5.5) if i not in ('gaz_66', 'ural_4320') else 3.2
@@ -218,15 +224,15 @@ def roulant(E, c, S, m):
                 break
     if mil:                                                           # immatriculation d'unité, triangle de convoi, croix de position
         num = '%02d %s %03d' % (sum(map(ord, i)) % 90 + 10, {'en': 'R', 'pt': 'FA'}[langue(i, c)], sum(map(ord, i)) * 7 % 900 + 100)
-        for y in np.linspace(.52, .95, 8):
-            if S.texte(num, S.bout(1, -.18 * l, y), .055, 'marquage', 1):
+        for y in np.linspace(.50, 1.0, 14):
+            if any(S.texte(num, S.bout(1, x_ * l, y), .045, 'marquage', 1) for x_ in (-.31, .31, -.22)):
                 break
         for y in np.linspace(h * .55, .6, 10):
             if S.texte(num, S.bout(-1, .20 * l, y), .055, 'marquage', 1):
                 break
     # plaque constructeur, vis de pare-chocs et de calandre, crochets
     for y in np.linspace(h * .52, h * .40, 5):
-        if S.etiquette('TYPE %s\nNo 87-%05d\n%d KG' % (MODELES.get(i, i[:8].upper()), sum(map(ord, i)) * 37 % 99999, c['masse']), S.flanc(-1, y, z[0] - R - .28), .11, .065):
+        if S.etiquette('TYPE %s\nNo 87-%05d\n%d KG' % (MODELES.get(i, i[:8].upper().replace('_', '-')), sum(map(ord, i)) * 37 % 99999, c['masse']), S.flanc(-1, y, z[0] - R - .28), .11, .065):
             break
     if lourd or mil or c['categorie'] == '4x4':
         for x in (.32 * l, .25 * l, -.25 * l, -.32 * l):
@@ -495,7 +501,6 @@ def habitacle(E, c, S):
     s = V(*c['sieges'][0])
     P = np.concatenate(E.L['v_pb'][0])
     x0, y1, z1 = np.abs(P[:, 0]).max(), P[:, 1].max() - .035, P[P[:, 1].argmax(), 2]
-    vol = V(*E.pivots['volant'])
     E.p('interieur', 'garniture', 0)
     for sg in (1, -1):                                                # pare-soleil
         E.boite((sg * x0 * .50, y1 - .010, z1 - .20), (x0 * .60, .016, .13), .006, tourne=q.rx(.06))
@@ -509,16 +514,6 @@ def habitacle(E, c, S):
         E.m('chrome', 0).tube([(.02, sol + .05, s[2] + .12), (.02, sol + .17, s[2] + .34)], .010, 7)
         E.m('plastique', 0).cyl((.02, sol + .13, s[2] + .27), (.02, sol + .185, s[2] + .37), .016, n=9)
         E.boite((.02, sol + .045, s[2] + .13), (.07, .04, .16), .015)
-    k = vol + (-.10, -.09, .13)
-    E.m('chrome', 0).cyl(k, k - (0, -.004, .022), .014, n=12)
-    E.m('acier', 0).boite(k - (0, .008, .040), (.003, .022, .030), .001)
-    E.m('plastique', 0).boite(k - (0, .045, .050), (.004, .050, .022), .002)
-    for sg, dy in ((1, .0), (-1, .0)):                                # commodos
-        a = vol + (0, .0, .06)
-        E.tube([a, a + (sg * .11, .01, .005), a + (sg * .165, .012, -.01)], [.007, .006, .009], 6)
-    # écusson du volant, tapis, moquette
-    ax = V(*E.axes.get('volant', (0, .5, -.85)))
-    E.p('volant', 'chrome', 0).tour(vol + ax * .004, vol + ax, [(0, .026), (.004, .024), (.005, 0)], 16)
     for x in {round(float(p[0]), 2) for p in c['sieges'][:2]}:
         E.p('interieur', 'plastique', 0).boite((x, sol + .012, s[2] + .48), (.36, .012, .42), .005)
         for j in range(7):
@@ -531,11 +526,13 @@ def habitacle(E, c, S):
             E.p('interieur', 'bois', 0).tour(r + (.030 * math.cos(t), -.10 * math.sin(t) - .01, 0), r + (.030 * math.cos(t), 9, 0), [(-.006, 0), (0, .006), (.006, 0)], 6)
         E.m('bois', 0).boite(r + (0, -.135, 0), (.006, .045, .004), .001)
         E.boite(r + (0, -.126, 0), (.026, .006, .004), .001)
-    e = V(-s[0] * .35, sol + .02, s[2] + .30)                         # extincteur
     if c['dim'][2] > 1.85:
-        E.p('interieur', 'feu_rouge', 0).tour(e, e + (0, 1, 0), [(0, 0), (.0, .045), (.22, .045), (.26, .022), (.29, .018), (.29, 0)], 14)
-        E.m('chassis', 0).boite(e + (0, .305, .02), (.03, .025, .09), .004)
-        E.boite(e + (0, .12, 0), (.10, .018, .10), .003)
+        e = V(-s[0] * 1.15, sol + .03, s[2] - .44)                     # derrière le siège du passager, sur son berceau
+        with habitacles.uni(E):
+            E.p('interieur', 'feu_rouge', 0).tour(e, e + (0, 1, 0), [(0, 0), (.0, .040), (.006, .045), (.215, .045), (.235, .040), (.25, .026), (.26, .018), (.29, .018), (.29, 0)], 24)
+        E.m('chassis', 0).tube([e + (0, .30, .03), e + (0, .315, -.01), e + (0, .325, -.09)], .006, 8)
+        E.tube([e + (0, .285, -.03), e + (0, .27, -.085)], .005, 8)
+        E.tour(e + (0, .11, 0), e + (0, 1, 0), [(0, .046), (.018, .046)], 24)
 
 
 def cockpit(E, c):

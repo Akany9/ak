@@ -1,5 +1,7 @@
-# Matières des véhicules (25 couches, ordre de tole.MATIERES). Mêmes photos CC0 que les armes (photos.sh) quand elles sont là, sinon calcul. La peinture est neutre : le jeu la teinte (couleur propre à chaque véhicule).
+# Matières des véhicules (29 couches, ordre de tole.MATIERES). Mêmes photos CC0 que les armes (photos.sh) quand elles sont là, sinon calcul. La peinture est neutre : le jeu la teinte (couleur propre à chaque véhicule).
 import os
+
+import math
 
 import numpy as np
 from matieres import N, bruit, marche, normale, photo, rayures, scan, teinte
@@ -10,39 +12,58 @@ SCANS = {  # scan, teintes, contraste, rugosité, écart, relief, part d'origine
     'chassis': ('Metal046B', (0x141413, 0x1E1D1C, 0x2C2A27), 0.12, 0.66, 0.06, 0.9, 0.0, 0.0),
     'jante': ('Metal046B', (0x7F807E, 0x9A9B98, 0xB2B2AE), 0.08, 0.44, 0.05, 0.5, 0.0, 0.0),
     'plastique': ('Plastic006', (0x111110, 0x1A1A19, 0x262624), 0.13, 0.62, 0.05, 0.9, 0.0, 0.0),
-    'skai': ('Leather026', (0x2A1A10, 0x4A2F1D, 0x6B4830), 0.15, 0.48, 0.07, 1.2, 0.0, 0.0),
-    'garniture': ('Fabric048', (0x3B362C, 0x575043, 0x777060), 0.13, 0.88, 0.03, 1.0, 0.0, 0.0),
+    'skai': ('Leather037', (0x3E2616, 0x5A3820, 0x74492A), 0.10, 0.46, 0.06, 1.3, 0.0, 0.0),
+    'garniture': ('Fabric019', (0x4A4438, 0x676052, 0x857C6B), 0.10, 0.90, 0.03, 0.9, 0.0, 0.0),
     'bois': ('Wood049', (0x4B3826, 0x7A6146, 0x9F8664), 0.17, 0.78, 0.05, 1.3, 0.25, 0.0),
     'bache': ('Fabric019', (0x3B3D2A, 0x565A3C, 0x737652), 0.12, 0.9, 0.03, 1.2, 0.0, 0.0),
     'acier': ('Metal009', (0x5E5D5B, 0x7C7B78, 0x9A9995), 0.14, 0.42, 0.07, 1.0, 0.0, 0.9),
     'fonte': ('Metal038', (0x2E2D2B, 0x45433F, 0x5E5B55), 0.16, 0.72, 0.05, 1.3, 0.0, 0.5),
     'interieur': ('PaintedMetal009', (0x5E5C55, 0x77746B, 0x8C897E), 0.07, 0.6, 0.05, 0.5, 0.0, 0.0),
+    'mousse': ('Leather037', (0x141413, 0x1D1D1C, 0x2A2A28), 0.10, 0.58, 0.05, 1.2, 0.0, 0.0),
+    'moquette': ('Carpet016', (0x24201B, 0x37312A, 0x4C443A), 0.14, 0.95, 0.02, 1.4, 0.0, 0.0),
     'rouille': ('Rust004', (0x2A130A, 0x5A2D16, 0x8A4D26), 0.18, 0.86, 0.04, 1.3, 0.4, 0.0),
 }
 METAL = {'chrome': 1.0}
 
 
 def cadran():
-    """Compteur : fond noir, 0 à 180 par 20, graduations, sur 440° de course utile (−126° à 126°) comme l'aiguille."""
+    """Planche de cadrans : moitié haute, vitesse (0 à 180, −126° à 126°) et tours (0 à 60) ; bas, petits cadrans sur ±52° : essence, température, charge, huile, leurs versions soviétiques graduées en quarts, montre."""
     from PIL import Image, ImageDraw, ImageFont
     k = 4
-    im = Image.new('L', (N * k, N * k), 14)
+    t = N * k
+    im = Image.new('RGB', (t, t), (13, 13, 14))
     d = ImageDraw.Draw(im)
-    c = N * k / 2
-    try:
-        import bpy
-        f = ImageFont.load_default(size=int(N * k * 0.075))
-    except Exception:
-        f = None
-    for i in range(37):
-        a = np.radians(-126 + 252 * i / 36)
-        gros = i % 4 == 0
-        r0, r1 = (0.36 if gros else 0.41 if i % 2 == 0 else 0.43), 0.46
-        d.line([c + np.sin(a) * r0 * N * k, c - np.cos(a) * r0 * N * k, c + np.sin(a) * r1 * N * k, c - np.cos(a) * r1 * N * k], fill=235, width=int(N * k * (0.012 if gros else 0.006)))
-        if gros:
-            d.text((c + np.sin(a) * 0.285 * N * k, c - np.cos(a) * 0.285 * N * k), str(i * 5), fill=235, anchor='mm', font=f)
-    x = np.asarray(im.resize((N, N), Image.LANCZOS), float)[::-1] / 255
-    return np.stack([x * 0.95, x * 0.95, x * 0.85], -1)
+    blanc, rouge = (232, 230, 214), (205, 52, 30)
+    pol = lambda h: ImageFont.load_default(size=max(6, int(h)))
+    pt = lambda cx, cy, a, r: (cx + np.sin(np.radians(a)) * r, cy - np.cos(np.radians(a)) * r)
+    def arc(cx, cy, R, a0, a1, n, gros, textes, zone=None, col=blanc, h=.15):
+        if zone:
+            d.arc([cx - R * .93, cy - R * .93, cx + R * .93, cy + R * .93], a0 + (a1 - a0) * zone[0] - 90, a0 + (a1 - a0) * zone[1] - 90, fill=rouge, width=int(R * .07))
+        for i in range(n + 1):
+            a = a0 + (a1 - a0) * i / n
+            g = i % gros == 0
+            d.line([pt(cx, cy, a, R * (.74 if g else .84)), pt(cx, cy, a, R * .94)], fill=col, width=int(R * (.030 if g else .014)))
+            if g and textes:
+                d.text(pt(cx, cy, a, R * .57), str(textes[i // gros]), fill=col, anchor='mm', font=pol(R * h))
+    q, R = t / 4, t / 4 * .97
+    arc(q, q, R, -126, 126, 36, 4, [str(v) for v in range(0, 181, 20)])
+    d.text((q, q + R * .30), 'km/h', fill=blanc, anchor='mm', font=pol(R * .12))
+    d.rectangle([q - R * .30, q + R * .44, q + R * .30, q + R * .60], fill=(40, 40, 40))
+    d.text((q, q + R * .52), '0 6 4 8 1 7', fill=blanc, anchor='mm', font=pol(R * .13))
+    arc(3 * q, q, R, -126, 126, 30, 5, [str(v) for v in range(0, 61, 10)], (.86, 1.0))
+    d.text((3 * q, q + R * .32), 'x100 tr/min', fill=blanc, anchor='mm', font=pol(R * .10))
+    p, r = t / 8, t / 8 * .95
+    vert = (150, 215, 165)
+    for i, (col, lig, n, gros, tx, zone, mot, h) in enumerate(((0, 0, 4, 2, ('E', '1/2', 'F'), (0, .12), 'FUEL', .24), (1, 0, 4, 2, ('C', '', 'H'), (.85, 1), 'TEMP', .26), (2, 0, 4, 2, ('-', '0', '+'), None, 'AMP', .30), (3, 0, 4, 2, ('0', '2', '4'), (0, .15), 'OIL', .24),
+                                                               (0, 1, 4, 1, ('0', '1/4', '1/2', '3/4', '1'), (0, .10), '', .17), (1, 1, 4, 2, ('40', '80', '120'), (.80, 1), '', .19), (2, 1, 6, 2, ('0', '2', '4', '6'), (0, .15), '', .20))):
+        cx, cy = p * (2 * col + 1), t / 2 + p * (2 * lig + 1)
+        arc(cx, cy + r * .20, r * 1.02, -51.6, 51.6, n, gros, tx, zone, vert if lig else blanc, h)
+        d.text((cx, cy + r * .52), mot or ('БЕНЗИН' if col == 0 else '°C' if col == 1 else 'кг/см²'), fill=vert if lig else blanc, anchor='mm', font=pol(r * .20))
+    cx, cy = p * 7, t / 2 + p * 3
+    arc(cx, cy, r, 0, 330, 11, 1, ['12'] + [str(v) for v in range(1, 12)], h=.19)
+    d.line([pt(cx, cy, 305, r * .45), (cx, cy)], fill=blanc, width=int(r * .06))
+    d.line([pt(cx, cy, 60, r * .70), (cx, cy)], fill=blanc, width=int(r * .04))
+    return np.asarray(im.resize((N, N), Image.LANCZOS), float)[::-1] / 255
 
 
 def plaque():
@@ -63,6 +84,44 @@ def flou(x, n):
     for a in (0, 1):
         x = sum(np.roll(x, k, a) for k in range(-n, n + 1)) / (2 * n + 1)
     return x
+
+
+def jante_volant(cousue):
+    """Jante de volant déroulée : u, un huitième de tour ; v, autour du boudin (0,25 vers le conducteur, 0,5 vers le moyeu).
+    cousue : gaine de simili grainé, couture sellier côté moyeu ; sinon ébonite moulée, faïencée, ondulée sous les doigts. Usure : grain lustré et bruni là où passent les paumes, crasse au creux, craquelures."""
+    u, v = np.meshgrid(np.arange(N) / N, np.arange(N) / N)
+    autour = lambda a, l: np.exp(-(np.minimum(np.abs(v - a), 1 - np.abs(v - a)) / l) ** 2)
+    paume = np.clip(autour(.22, .20) * (.62 + .30 * bruit(7201, 1, 5)), 0, 1)
+    if cousue:
+        s = scan('Leather037', (0x0, 0x808080, 0xFFFFFF), .16, .60, .05, 1.0, 0.0)
+        gr = s[0][..., 0] - .5 if s else bruit(7202, 30, 120) * .16
+        rainure = autour(.5, .010)
+        k = 24
+        t = (u * k + (v - .5) * k * .55) % 1                          # points obliques, 6,5 mm
+        fil = np.clip(1 - np.abs(t - .5) / .36, 0, 1) ** .5 * np.clip(1 - np.abs(v - .5) / .040, 0, 1) ** .4
+        fil = np.where((np.abs(t - .5) < .36) & (np.abs(v - .5) < .040), fil, 0)
+        trou = np.exp(-((t - .5) / .10) ** 2) * (np.exp(-((np.abs(v - .5) - .042) / .008) ** 2))
+        craque = marche(bruit(7203, 14, 90, 1.0, .30), 1.9, 2.8) * np.clip(paume * 1.3 - .35, 0, 1)
+        h = gr * .75 * (1 - .72 * paume) - rainure * .9 + fil * 1.1 - trou * .8 - craque * .7 + autour(.5, .09) * .25
+        c = teinte(.45 + gr * .7 * (1 - .6 * paume) + bruit(7204, 1, 7) * .05, 0x141312, 0x211F1D, 0x36322E)
+        c = c * (1 - .45 * paume[..., None]) + np.array([0x3B, 0x2C, 0x22]) / 255 * .45 * paume[..., None]          # noir qui passe au brun
+        c = c * (1 - craque[..., None] * .7) + np.array([0x7A, 0x66, 0x50]) / 255 * craque[..., None] * .7           # trame qui apparaît
+        c = np.where(fil[..., None] > .05, np.array([0x8A, 0x80, 0x6E]) / 255 * (.45 + .55 * fil[..., None]), c * (1 - .5 * np.maximum(rainure, trou)[..., None]))
+        ru = .66 + gr * .15 - .33 * paume + .2 * craque + .15 * rainure
+        return c, normale(flou(h, 1) * 3.2), np.clip(ru, .22, .95), 0.0
+    s = scan('Plastic006', (0x0, 0x808080, 0xFFFFFF), .13, .4, .04, 1.0, 0.0)
+    gr = s[0][..., 0] - .5 if s else bruit(7205, 40, 256) * .10
+    a, b = bruit(7206, 3, 22, 1.0, .55), bruit(7207, 8, 60, .6, 1.0)
+    faience = np.maximum(np.exp(-(a / .035) ** 2) * (bruit(7208, 1, 6) > -.3), np.exp(-(b / .030) ** 2) * .6 * (bruit(7209, 1, 6) > .5))
+    faience = faience * (1 - .5 * paume)
+    joint = autour(0.0, .006) + autour(.5, .006)                      # plan de joint du moule
+    doigts = (.5 + .5 * np.cos(2 * math.pi * 7 * u)) * autour(.5, .17)
+    oxyde = np.clip((1 - paume) * (.45 + .22 * bruit(7210, 1, 10)), 0, 1)
+    c = teinte(.42 + gr * .5 + bruit(7211, 1, 8) * .06, 0x0B0B0C, 0x151516, 0x242323)
+    c = c * (1 - .42 * oxyde[..., None]) + np.array([0x3D, 0x3A, 0x33]) / 255 * .42 * oxyde[..., None]                # ébonite grise de soleil
+    c = c * (1 - .8 * faience[..., None]) + np.array([0x4A, 0x39, 0x2A]) / 255 * .55 * faience[..., None]            # poussière dans les craquelures
+    h = gr * .18 + doigts * 4.0 + joint * .5 - faience * .55
+    return c, normale(flou(h, 1) * 2.6), np.clip(.20 + .36 * oxyde + faience * .3 + gr * .1, .10, .9), 0.0
 
 
 def pneu():
@@ -153,9 +212,9 @@ def laque():
     e = photo('Scratches005', 'opa')
     r = np.clip(e[..., 0] * 1.4, 0, 1) if e is not None else rayures(7002, 2.9)
     pa = marche(bruit(7003, 150, 256), 1.5, 2.6)                       # paillettes d'aluminium
-    v = bruit(7004, 1, 40, .05, 1.0)                                   # coulures
-    L = .5 + bruit(7005, 0, 5) * .06 + v * .05 + pa * .22 - r * .10
-    return teinte(L, 0x6A6A6A, 0x808080, 0x989898), normale(bruit(7006, 24, 90) * .014 + bruit(7007, 1, 4) * .30 - r * .12 + pa * .02), np.clip(.27 + bruit(7008, 0, 6) * .035 + r * .22 + v * .02, .12, .7), 0.0
+    v = bruit(7004, 1, 12, .12, 1.0)                                   # coulures
+    L = .5 + bruit(7005, 0, 5) * .06 + v * .012 + pa * .16 - r * .10
+    return teinte(L, 0x6A6A6A, 0x808080, 0x989898), normale(bruit(7006, 24, 90) * .014 + bruit(7007, 1, 4) * .30 - r * .12 + pa * .02), np.clip(.27 + bruit(7008, 0, 6) * .035 + r * .22 + v * .008, .12, .7), 0.0
 
 
 def usure():
@@ -174,6 +233,8 @@ def matiere(nom):
         return usure(), plat, np.full((N, N), 0.5), 0.0
     if nom in ('peinture', 'pneu', 'phare', 'echappement'):
         return {'peinture': laque, 'pneu': pneu, 'phare': optique, 'echappement': echappement}[nom]()
+    if nom in ('gaine', 'ebonite'):
+        return jante_volant(nom == 'gaine')
     if nom == 'cadran':
         return cadran(), plat, np.full((N, N), 0.35), 0.0
     if nom == 'plaque':

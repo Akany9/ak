@@ -3,16 +3,28 @@ import math
 
 import numpy as np
 
-MATIERES = ['peinture', 'peinture2', 'chassis', 'chrome', 'pneu', 'jante', 'verre', 'phare', 'feu_rouge', 'feu_orange', 'plastique', 'skai', 'garniture', 'bois', 'bache', 'acier', 'fonte', 'cadran', 'plaque', 'marquage', 'interieur', 'terre', 'rouille', 'usure', 'echappement']
+MATIERES = ['peinture', 'peinture2', 'chassis', 'chrome', 'pneu', 'jante', 'verre', 'phare', 'feu_rouge', 'feu_orange', 'plastique', 'skai', 'garniture', 'bois', 'bache', 'acier', 'fonte', 'cadran', 'plaque', 'marquage', 'interieur', 'terre', 'rouille', 'usure', 'echappement', 'mousse', 'moquette', 'gaine', 'ebonite']
 M = {n: i for i, n in enumerate(MATIERES)}
-TUILE = {'peinture': 1.0, 'peinture2': 1.0, 'chassis': 0.8, 'skai': 0.5, 'garniture': 0.5, 'bois': 0.9, 'bache': 0.5, 'acier': 0.5, 'fonte': 0.5, 'interieur': 0.8, 'jante': 0.5, 'feu_rouge': 0.11, 'feu_orange': 0.11, 'echappement': 0.4}
+TUILE = {'peinture': 1.0, 'peinture2': 1.0, 'chassis': 0.8, 'skai': 0.5, 'garniture': 0.5, 'bois': 0.9, 'bache': 0.5, 'acier': 0.5, 'fonte': 0.5, 'interieur': 0.8, 'jante': 0.5, 'feu_rouge': 0.11, 'feu_orange': 0.11, 'echappement': 0.4, 'mousse': 0.35, 'moquette': 0.6, 'gaine': 0.16, 'ebonite': 0.16}
 CAISSE, INTERIEUR, ROUE_AV, ROUE_AR, VOLANT, MAILLON, GALET, BARBOTIN, POULIE = 0, 17, 20, 21, 22, 23, 24, 25, 26
 PIECES = dict(caisse=0, pc_av=1, pc_ar=2, capot=3, coffre=4, porte_avg=5, porte_avd=6, porte_arg=7, porte_ard=8, v_pb=9, v_lun=10, v_g=11, v_d=12, ph_g=13, ph_d=14, fe_g=15, fe_d=16, interieur=17, roue_av=20, roue_ar=21, volant=22, maillon=23, galet=24, barbotin=25, poulie=26,
-              tourelle=30, canon=34, rotor=40, anticouple=41, helice0=42, helice1=43, helice2=44, helice3=45, a_vit=50, a_tr=51, a_ess=52, a_temp=53, fourche=56, gyro=58)
+              tourelle=30, canon=34, rotor=40, anticouple=41, helice0=42, helice1=43, helice2=44, helice3=45, a_vit=50, a_tr=51, a_ess=52, a_temp=53, fourche=56, gyro=58, secours=60, logo=61, logo_v=62, t_res=63)                 # logo : pièce à part, que le jeu montre ou cache
 
 
 def V(*a):
     return np.array(a, float)
+
+
+def rect2(x0, x1, y0, y1, r=0.0):
+    """Contour rectangulaire, coins ronds de rayon r, pour percer()."""
+    r = min(r, (x1 - x0) / 2 - 1e-5, (y1 - y0) / 2 - 1e-5)
+    if r <= 0:
+        return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    return [(cx + r * math.cos(math.radians(a0 + k)), cy + r * math.sin(math.radians(a0 + k))) for cx, cy, a0 in ((x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)) for k in (0, 30, 60, 90)]
+
+
+def rond2(r, n=24):
+    return [(r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n)) for k in range(n)]
 
 
 def interp(P, x):
@@ -169,6 +181,141 @@ class Engin:
             self.poser(np.concatenate([B, B - NB * retour]), [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)], ref=c, sym=sym)
         return G
 
+    def percer(self, contours, o, u, v, prof=.022, ep=(-.07, .05), pieces=None, fond=True, recul=.09, mat=None, sym=False):
+        """Découpe de vraies ouvertures dans la tôle déjà posée. contours : polygones convexes [(a, b)…] dans le plan (o, u, v) ; la tranche est repliée vers l'intérieur sur `prof` ; fond : radiateur ou compartiment sombre, `recul` derrière."""
+        self.hauteurs = (0.0, 0.0)
+        for sg in ((1, -1) if sym else (1,)):
+            m = np.array((sg, 1, 1.0))
+            O, U_, W = np.asarray(o, float) * m, np.asarray(u, float), np.asarray(v, float)
+            U_ = U_ / np.linalg.norm(U_)
+            W = W - U_ * (W @ U_)                                     # repère droit même si v n'est donné qu'à peu près
+            W /= np.linalg.norm(W)
+            N = np.cross(U_, W)
+            if sg < 0:
+                U_, W, N = U_ * m, W * m, N * m
+            C = []
+            for c in contours:
+                c = np.asarray(c, float)
+                a = (c[:, 0] * np.roll(c[:, 1], -1) - np.roll(c[:, 0], -1) * c[:, 1]).sum()
+                C.append(c if a > 0 else c[::-1])
+            b0, b1 = np.min([c.min(0) for c in C], 0), np.max([c.max(0) for c in C], 0)
+            tri, couleur = [], None
+            for nom in (pieces or [k for k in ('caisse', 'capot', 'coffre', 'tourelle', 'porte_avg', 'porte_avd', 'porte_arg', 'porte_ard') if k in self.L]):
+                if nom not in self.L:
+                    continue
+                L = self.L[nom]
+                S = np.concatenate(L[0]) - O
+                P = np.stack([S @ U_, S @ W, S @ N], 1)
+                F_, M_, N_, T_, neuf, base = [], [], [], [], [], L[5]
+                for f, mt, nv, uv in zip(L[1], L[2], L[3], L[4]):
+                    q = P[list(f)]
+                    lo, hi = q.min(0), q.max(0)
+                    if hi[0] <= b0[0] or lo[0] >= b1[0] or hi[1] <= b0[1] or lo[1] >= b1[1] or hi[2] < ep[0] or lo[2] > ep[1] or len(f) < 3:
+                        F_.append(f); M_.append(mt); N_.append(nv); T_.append(uv)
+                        continue
+                    n = np.cross(q[1] - q[0], q[2] - q[0]) + (np.cross(q[2] - q[0], q[3] - q[0]) if len(q) > 3 else 0)
+                    if abs(n[2]) < .2 * (np.linalg.norm(n) + 1e-15):
+                        F_.append(f); M_.append(mt); N_.append(nv); T_.append(uv)
+                        continue
+                    H = np.concatenate([q, np.array(uv, float)], 1) if uv else q
+                    tri.append((q, mt, nom))
+                    restes, coupe = [H], False
+                    for c in C:
+                        suite = []
+                        for h in restes:
+                            dedans, dehors = h, []
+                            for i in range(len(c)):
+                                p0, e = c[i], c[(i + 1) % len(c)] - c[i]
+                                s = e[0] * (dedans[:, 1] - p0[1]) - e[1] * (dedans[:, 0] - p0[0])   # > 0 : du côté du trou
+                                if (s <= 1e-9).all():
+                                    dehors.append(dedans)
+                                    dedans = dedans[:0]
+                                    break
+                                if (s >= -1e-9).all():
+                                    continue
+                                A, B = [], []
+                                for k in range(len(dedans)):
+                                    x, y = dedans[k], dedans[(k + 1) % len(dedans)]
+                                    sx, sy = s[k], s[(k + 1) % len(dedans)]
+                                    (A if sx >= 0 else B).append(x)
+                                    if (sx > 0 > sy) or (sx < 0 < sy):
+                                        w = x + (y - x) * sx / (sx - sy)
+                                        A.append(w); B.append(w)
+                                if len(B) > 2:
+                                    dehors.append(np.array(B))
+                                dedans = np.array(A)
+                                if len(dedans) < 3:
+                                    dedans = h[:0]
+                                    break
+                            if len(dedans):
+                                coupe = True
+                                suite += dehors
+                            else:
+                                suite.append(h)
+                        restes = suite
+                    if not coupe:
+                        F_.append(f); M_.append(mt); N_.append(nv); T_.append(uv)
+                        continue
+                    for h in restes:
+                        d = np.linalg.norm(np.roll(h[:, :3], -1, 0) - h[:, :3], axis=1)
+                        h = h[d > 1e-6]
+                        if len(h) < 3:
+                            continue
+                        F_.append(tuple(range(base, base + len(h)))); M_.append(mt); N_.append(nv)
+                        T_.append([tuple(t) for t in h[:, 3:]] if uv else None)
+                        neuf.append(O + h[:, :1] * U_ + h[:, 1:2] * W + h[:, 2:3] * N)
+                        base += len(h)
+                L[1], L[2], L[3], L[4] = F_, M_, N_, T_
+                if neuf:
+                    L[0].append(np.concatenate(neuf))
+                    L[5] = base
+            if not tri:
+                continue
+            def haut(a, b):                                           # tôle la plus avancée sous ce point
+                r = None
+                for q, mt, nom in tri:
+                    for i in range(1, len(q) - 1):
+                        A, B, D = q[0], q[i], q[i + 1]
+                        k = (B[0] - A[0]) * (D[1] - A[1]) - (D[0] - A[0]) * (B[1] - A[1])
+                        if abs(k) < 1e-14:
+                            continue
+                        s = ((a - A[0]) * (D[1] - A[1]) - (D[0] - A[0]) * (b - A[1])) / k
+                        t = ((B[0] - A[0]) * (b - A[1]) - (a - A[0]) * (B[1] - A[1])) / k
+                        if s >= -1e-4 and t >= -1e-4 and s + t <= 1.0002:
+                            z = A[2] + s * (B[2] - A[2]) + t * (D[2] - A[2])
+                            if r is None or z > r[0]:
+                                r = (z, mt, nom)
+                return r
+            garde, zs = (self.piece, self.mat, self.niv), []
+            for c in C:
+                Q = [c[i] + (c[(i + 1) % len(c)] - c[i]) * t for i in range(len(c)) for t in np.arange(max(1, math.ceil(np.linalg.norm(c[(i + 1) % len(c)] - c[i]) / .05))) / max(1, math.ceil(np.linalg.norm(c[(i + 1) % len(c)] - c[i]) / .05))]
+                h = [haut(*p) for p in Q]
+                ok = [k[0] for k in h if k]
+                if not ok:
+                    continue
+                zs.append(min(ok))
+                self.hauteurs = (min(ok), max(ok))                    # relief de la tôle au bord du dernier trou
+                h0 = max((k for k in h if k), key=lambda k: k[0])
+                g = lambda p, z: O + p[0] * U_ + p[1] * W + z * N
+                n = len(Q)
+                Z = [k[0] if k else float(np.median(ok)) for k in h]
+                ray = .004
+                A = [g(p, z) for p, z in zip(Q, Z)]
+                cg = np.mean(Q, 0)
+                R = [p + (cg - p) * min(.35, ray / max(np.linalg.norm(cg - p), 1e-6)) for p in Q]
+                B = [g(p, z - ray) for p, z in zip(R, Z)]             # lèvre emboutie : la tôle roule vers l'intérieur
+                D = [g(p, z - prof) for p, z in zip(R, Z)]
+                f = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [(n + i, n + (i + 1) % n, 2 * n + (i + 1) % n, 2 * n + i) for i in range(n)]
+                if sg < 0:
+                    f = [k[::-1] for k in f]
+                self.p(h0[2], mat or MATIERES[h0[1]], 1).poser(np.array(A + B + D), f)
+            if fond and zs:
+                z = min(zs) - recul
+                P = [O + a * U_ + b * W + z * N for a, b in ((b0[0] - .05, b0[1] - .04), (b1[0] + .05, b0[1] - .04), (b1[0] + .05, b1[1] + .04), (b0[0] - .05, b1[1] + .04))]
+                self.p('caisse', 'plastique', 1).poser(P, [(0, 1, 2, 3) if sg > 0 else (3, 2, 1, 0)])
+            self.piece, self.mat, self.niv = garde
+        return self
+
     def doublure(self, G, ep, ref, mat, sym=False, garder=None):
         """Face intérieure d'une nappe, décalée de `ep`."""
         G = np.asarray(G, float)
@@ -271,7 +418,7 @@ class Engin:
 
     def tube(self, P, r, n=6, sym=False, ferme=False, bouts=True):
         """Tube de rayon r (ou liste) le long d'un tracé."""
-        n = cotes(float(np.max(r)), n) if n > 4 else n
+        n = max(10 if n > 6 else 0, cotes(float(np.max(r)), n)) if n > 4 else n      # sous dix côtés, la normale lissée casse et le tube paraît facetté
         P = np.asarray(P, float)
         k = len(P)
         T = np.array([P[(i + 1) % k] - P[i - 1] for i in range(k)]) if ferme else np.gradient(P, axis=0)

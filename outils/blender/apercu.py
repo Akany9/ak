@@ -172,7 +172,7 @@ def materiaux():
             c = g.teint(c, img('rouille', 0, T / .5), ro)
             un = g.m('SUBTRACT', 1.0, ro)
             met, rug, ver = g.mul(met, un), g.mix(rug, .9, ro), g.mul(ver, un)
-        inter = .25 if nom in ('interieur', 'garniture', 'skai', 'cadran') else .35 if nom in ('verre', 'phare', 'feu_rouge', 'feu_orange') else 1.0
+        inter = .25 if nom in ('interieur', 'garniture', 'skai', 'cadran', 'mousse', 'moquette', 'gaine', 'ebonite') else .5 if nom == 'plastique' else .35 if nom in ('verre', 'phare', 'feu_rouge', 'feu_orange') else 1.0
         terre = g.mul(sale, inter, g.add(g.mul(g.m('EXPONENT', g.mul(alt, -2.0)), 1.45), g.mul(.34, haut), g.mul(.55, g.m('SUBTRACT', 1.0, occ))), g.add(.35, g.mul(.95, g.mix(u[2], tache, .5)), g.mul(.35, coule)))
         cr = g.pas(.10, .75, terre)
         c = g.teint(c, img('terre', 0, T / .7), g.mul(cr, .93))
@@ -186,8 +186,10 @@ def materiaux():
         if nom != 'marquage':
             g.lie(nm.outputs[0], bs.inputs['Normal'])
         if nom == 'verre':                                            # vitre : reflet, teinte légère, poussière
-            fr = g.n('Fresnel')
+            fr = g.n('Fresnel')                                        # vitre mince : même reflet des deux côtés (sinon, vue de l'habitacle, elle réfléchit totalement)
             fr.inputs[0].default_value = 1.5
+            geo = g.n('NewGeometry')
+            g.lie(g.add(1.5, g.mul(-.8333, geo.outputs['Backfacing'])), fr.inputs[0])
             g.lie(g.add(.24, g.mul(.9, fr.outputs[0]), g.mul(.6, cr)), bs.inputs['Alpha'])
             bs.inputs['Specular IOR Level'].default_value = .9
         if nom == 'marquage':                                         # encre : bord net du champ de distance, mangée par l'écaillage

@@ -131,7 +131,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
   if (auto j = js.find("joueur"); j != js.end() && j->is_object()) {
     s.factionJoueur = std::max(0, fac(*j)); s.statut = enumParNom(*j, "statut", {"voyageur", "agent", "commandant"}, Statut::Voyageur);
     double p[2]; if (L.vec(*j, "pos", p)) { s.joueurX = p[0]; s.joueurZ = p[1]; }
-    L.str(*j, "arme", s.armeJoueur);
+    L.str(*j, "arme", s.armeJoueur); L.str(*j, "poing", s.poingJoueur);
   }
   if (auto a = js.find("actes"); a != js.end() && a->is_object()) L.opt(*a, "capital_acte_II", s.capitalActeII);
 

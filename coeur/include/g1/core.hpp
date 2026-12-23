@@ -63,7 +63,7 @@ struct ScenarioCfg {
   std::vector<std::array<double, 4>> routes;     // segments x0 z0 x1 z1 (graphe routier)
   std::vector<EscouadeCfg> escouades; std::vector<EvenementCfg> chronologie;
   struct Relation { int a, b; float valeur; bool guerre; }; std::vector<Relation> relations; struct Traite { int a, b; uint8_t type; }; std::vector<Traite> traites;   // type : wr::strat::TreatyFlags
-  int factionJoueur = 0; Statut statut = Statut::Voyageur; double joueurX = 0, joueurZ = 0; std::string armeJoueur;
+  int factionJoueur = 0; Statut statut = Statut::Voyageur; double joueurX = 0, joueurZ = 0; std::string armeJoueur, poingJoueur;
   double capitalActeII = 5e5; double heureDepart = 6;
 };
 struct DoctrineCfg { std::string id; float production = 1, radar = 1, resistance = 1, dispersion = 1; };   // facteurs ; resistance divise les chocs de moral, dispersion multiplie l'écart des frappes
@@ -99,6 +99,7 @@ struct Unite {
   int grenades = 0; float lancer = 0; double lancerX = 0, lancerZ = 0;   // lancer > 0 : bras armé (s avant de lâcher) ; < 0 : temps de repos
   float stress = 0, mur = 0; uint8_t alerte = 0; bool adosse = false;   // recopiés de l'IA d'escouade ; mur : cap qui lui tourne le dos
   struct Saut { float t = 0, avant = 0; bool course = false; double ax = 0, az = 0, x = 0, z = 0, bx = 0, bz = 0; } saut;   // franchissement : t de 0 (aucun) à 1 ; départ, aplomb de l'obstacle, arrivée ; avant : m du départ à l'obstacle
+  bool depouille = false;                   // mort dont l'arme a été ramassée
   float radio = 0;                          // s : le chef d'escouade parle dans son combiné (affichage)
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };

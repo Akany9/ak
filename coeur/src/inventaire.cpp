@@ -1,0 +1,56 @@
+// Équipement du joueur (wr/inventory_rig.hpp) : trois armes, des objets, une faim, un poids. L'arme en main reste celle de l'unité ; les autres attendent dans leur sangle avec leurs cartouches.
+#include <algorithm>
+#include <cmath>
+#include "g1/monde.hpp"
+#include "g1/strategie.hpp"
+
+namespace g1 {
+using namespace wr::inv;
+namespace { std::string T(int v) { return std::to_string(v); } }
+void Monde::equiper() {   // début de partie
+  if (joueur < 0 || size_t(joueur) >= unites.size()) return; Unite& u = unites[size_t(joueur)]; sac = {}; SoldierLoadout& l = sac.l; l.weapons[0] = {u.arme, EquipAnchor::HandRight, uint16_t(u.munitions), 1, {}};
+  if (!D.scenario.poingJoueur.empty()) { const int a = D.arme(D.scenario.poingJoueur); l.weapons[2] = {a, EquipAnchor::HolsterRight, uint16_t(D.armes[size_t(a)].chargeur), 1, {}}; sac.reserve[2] = D.armes[size_t(a)].chargeur * 2; }
+  store(l, ItemKind::MedBandage, 3); store(l, ItemKind::MedKit, 1); store(l, ItemKind::RationPack, 2); store(l, ItemKind::AmmoBox, 1); weigh(l);
+}
+bool Monde::refuserSac(const char* r) { emettre(std::string("{\"type\":\"inventaire\",\"nature\":\"refus\",\"raison\":\"") + r + "\"}"); return false; }
+bool Monde::mainsLibres(const Unite& u) const { return vivantU(u) && !mainsPrises(u) && u.lancer <= 0 && sac.t <= 0; }
+bool Monde::utiliser(int quoi) {
+  Unite& u = unites[size_t(joueur)]; if (quoi < int(ItemKind::AmmoBox) || quoi > int(ItemKind::RationPack) || mode == Mode::Strategique) return false; const ItemKind k = ItemKind(quoi); if (!mainsLibres(u)) return false;
+  if (!count(sac.l, k)) return refuserSac("vous n'en avez plus"); if ((k == ItemKind::MedBandage || k == ItemKind::MedKit) && u.pv >= 99 && u.jambe <= 0 && u.bras <= 0) return refuserSac("aucune blessure"); if (k == ItemKind::RationPack && sac.l.hunger_ration > 0.9f) return refuserSac("vous n'avez pas faim");
+  if (access_of(rule_of(k).container).crouched && !u.couvert) return refuserSac("sac à dos : accroupissez-vous"); u.recharge = 0; sac.objet = quoi; sac.arme = -1; sac.t = sac.duree = use_time(k); return true;
+}
+bool Monde::changerArme(int s) {
+  Unite& u = unites[size_t(joueur)]; if (s < 0 || s > 2 || s == sac.main || mode == Mode::Strategique || !mainsLibres(u)) return false; const WeaponRigSlot& w = sac.l.weapons[size_t(s)]; if (w.weapon_id < 0) return refuserSac(s == 2 ? "pas d'arme de poing" : "pas de seconde arme");
+  u.recharge = 0; sac.objet = 0; sac.arme = s; sac.t = sac.duree = draw_time(s == 2 ? EquipAnchor::HolsterRight : EquipAnchor::BackSlingLeft, w.attachments); return true;   // le rechargement commencé est perdu
+}
+bool Monde::ramasser() {   // l'arme d'un mort à portée de main : à la place de l'arme longue B, ou de celle en main si on en tient une longue et que B est prise
+  Unite& u = unites[size_t(joueur)]; if (mode == Mode::Strategique || !mainsLibres(u)) return false; Unite* m = nullptr; double bd = 2; for (auto& o : unites) if (!vivantU(o) && o.id != u.id && !o.depouille) { const double d = dhypot(o.x - u.x, o.z - u.z); if (d < bd && std::fabs(o.y - u.y) < 1.5) { bd = d; m = &o; } }
+  if (!m) return refuserSac("rien à ramasser"); ranger(); const int s = sac.l.weapons[1].weapon_id < 0 ? 1 : sac.main == 2 ? 1 : sac.main; for (int k = 0; k < 2; ++k) if (sac.l.weapons[size_t(k)].weapon_id == m->arme) { sac.reserve[size_t(k)] += m->munitions + m->reserve; if (k == sac.main) u.reserve = sac.reserve[size_t(k)]; m->depouille = true; m->munitions = m->reserve = 0; emettre("{\"type\":\"inventaire\",\"nature\":\"cartouches\",\"arme\":" + T(m->arme) + "}"); return true; }
+  const WeaponRigSlot avant = sac.l.weapons[size_t(s)]; const int r = sac.reserve[size_t(s)]; sac.l.weapons[size_t(s)] = {m->arme, EquipAnchor::BackSlingLeft, uint16_t(std::max(0, m->munitions)), 1 - m->usure, {}}; sac.reserve[size_t(s)] = m->reserve; emettre("{\"type\":\"inventaire\",\"nature\":\"ramasse\",\"arme\":" + T(m->arme) + "}");
+  if (avant.weapon_id >= 0) { m->arme = avant.weapon_id; m->munitions = avant.ammo_in_mag; m->reserve = r; m->usure = 1 - avant.condition; } else m->depouille = true; if (s == sac.main) sortir(s); weigh(sac.l); return true;
+}
+void Monde::ranger() { const Unite& u = unites[size_t(joueur)]; WeaponRigSlot& w = sac.l.weapons[size_t(sac.main)]; w.weapon_id = u.arme; w.ammo_in_mag = uint16_t(std::max(0, u.munitions)); w.condition = 1 - u.usure; sac.reserve[size_t(sac.main)] = u.reserve; sac.enraye[size_t(sac.main)] = u.enraye; }
+void Monde::sortir(int s) { Unite& u = unites[size_t(joueur)]; for (int k = 0; k < 3; ++k) sac.l.weapons[size_t(k)].anchor = k == s ? EquipAnchor::HandRight : k == 2 ? EquipAnchor::HolsterRight : k == 0 ? EquipAnchor::BackSlingRight : EquipAnchor::BackSlingLeft; const WeaponRigSlot& w = sac.l.weapons[size_t(s)]; u.arme = w.weapon_id; u.munitions = w.ammo_in_mag; u.reserve = sac.reserve[size_t(s)]; u.usure = 1 - w.condition; u.enraye = sac.enraye[size_t(s)]; u.recharge = 0; sac.main = s; }
+float Monde::allure() const { float v = speed_factor(sac.l.total_weight, sac.l.hunger_ration); if (sac.t > 0 && sac.objet) v *= access_of(rule_of(ItemKind(sac.objet)).container).speed; return v; }
+void Monde::tickSac(double dt) {   // à chaque tick du combat détaillé
+  Unite& u = unites[size_t(joueur)]; SoldierLoadout& l = sac.l; l.health = u.pv / 100; if (!vivantU(u)) { sac.t = 0; return; }
+  if (sac.t > 0) { const AccessRule a = access_of(rule_of(ItemKind(sac.objet)).container); const bool saute = u.saut.t > 0, touche = sac.objet && a.interruptible && u.pv < sac.pv - 0.5f, leve = sac.objet && a.crouched && !u.couvert;
+    if (saute || touche || leve || entree.tir) { sac.t = 0; if (!saute || sac.objet) emettre("{\"type\":\"inventaire\",\"nature\":\"interrompu\"}"); }   // tirer, sauter, se lever ou être touché : l'objet n'est pas perdu
+    else if ((sac.t -= float(dt)) <= 0) { sac.t = 0; if (sac.objet) appliquer(ItemKind(sac.objet)); else if (sac.arme >= 0) { ranger(); sortir(sac.arme); } } }
+  sac.pv = u.pv;
+}
+void Monde::appliquer(ItemKind k) {
+  Unite& u = unites[size_t(joueur)]; if (!take(sac.l, k)) return; const char* n = "";
+  if (k == ItemKind::MedBandage) { u.pv = std::min(100.f, u.pv + 25); u.jambe = std::max(0.f, u.jambe - 0.5f); u.bras = std::max(0.f, u.bras - 0.5f); n = "bandage"; } else if (k == ItemKind::MedKit) { u.pv = 100; u.jambe = u.bras = 0; n = "trousse"; }
+  else if (k == ItemKind::RationPack) { sac.l.hunger_ration = std::min(1.f, sac.l.hunger_ration + 0.6f); n = "ration"; } else if (k == ItemKind::AmmoBox) { u.reserve += D.armes[size_t(u.arme) % D.armes.size()].chargeur * 2; n = "munitions"; }
+  emettre(std::string("{\"type\":\"inventaire\",\"nature\":\"") + n + "\"}");
+}
+void Monde::vivre(double heures) {   // toutes les échelles de temps : la faim avance ; hors du temps réel, il mange tout seul ce qu'il a
+  SoldierLoadout& l = sac.l; l.hunger_ration = std::max(0.f, l.hunger_ration - float(heures / 24)); if (mode != Mode::Tactique && l.hunger_ration < 0.3f && take(l, ItemKind::RationPack)) l.hunger_ration += 0.6f;
+  if (ticks % 40 || !strat) return; const Unite& u = unites[size_t(joueur)]; if (!vivantU(u)) return;   // au dépôt ami : rations, soins et caisses, selon ce que les convois ont apporté au secteur
+  for (auto& s : structures) { if (s.etat == 2 || (s.c.role != Role::QG && s.c.role != Role::AvantPoste && s.c.role != Role::Depot) || s.c.faction < 0 || !strat->allies(u.faction, s.c.faction) || dhypot(s.c.x - u.x, s.c.z - u.z) > std::max(double(D.reglages.ravitaillementRayon), std::max(s.c.l, s.c.p) * 0.5 + 10)) continue;
+    const Secteur* q = strat->secteur(s.c.x, s.c.z); const float r = q ? q->s.supply_level : 1.f; if (r > 0.3f) l.hunger_ration = 1; const auto completer = [&](ItemKind k, float plein) { return store(l, k, std::max(0, int(std::lround(plein * r)) - count(l, k))); }; int n = completer(ItemKind::MedBandage, 3) + completer(ItemKind::RationPack, 3); n += completer(ItemKind::MedKit, 1.4f);
+    const int c = std::max(0, int(std::lround(2 * r)) - count(l, ItemKind::AmmoBox)), prix = D.armes[size_t(u.arme) % D.armes.size()].chargeur * 2; for (int k = 0; k < c && s.stock[Munitions] >= float(prix); ++k) if (store(l, ItemKind::AmmoBox, 1)) { s.stock[Munitions] -= float(prix); ++n; }
+    if (n) emettre("{\"type\":\"inventaire\",\"nature\":\"depot\",\"nb\":" + T(n) + "}"); break; }
+}
+}  // namespace g1

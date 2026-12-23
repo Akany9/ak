@@ -336,7 +336,7 @@ void Monde::avancerSaut(Unite& u, double dt) {
 void Monde::tickJoueur(Unite& u, double dt) {
   const Reglages& R = D.reglages; const Entree& e = entree;
   float vit = e.sprint && !e.visee ? R.sprint : e.visee || e.accroupi ? R.marche : R.course;
-  if (e.accroupi) vit *= 0.6f; vit *= 1 - 0.6f * u.jambe;   // boiterie
+  if (e.accroupi) vit *= 0.6f; vit *= (1 - 0.6f * u.jambe) * allure();   // boiterie, poids, faim, geste en cours
   double s = dsin(e.lacetCam), c = dcos(e.lacetCam);
   double mx = s * e.avant - c * e.cote, mz = c * e.avant + s * e.cote, L = dhypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
   if (e.franchir) franchir(u, L > 0.1 ? mx : s, L > 0.1 ? mz : c);
@@ -344,10 +344,10 @@ void Monde::tickJoueur(Unite& u, double dt) {
   if (e.visee || e.tir) u.lacet = e.lacetCam;
   else if (L > 0.1) u.lacet = float(u.lacet + ang(datan2(mx, mz) - u.lacet) * std::min(1.0, dt * 10));
   u.tangage = e.tangageCam;
-  if (e.recharger && !mainsPrises(u) && u.recharge <= 0 && (u.munitions < D.armes[size_t(u.arme) % D.armes.size()].chargeur || u.enraye) && u.reserve > 0) u.recharge = D.armes[size_t(u.arme) % D.armes.size()].rechargement * (1 + u.bras);
-  if (e.grenade && u.lancer == 0) {   // là où regarde la caméra, à portée de bras
+  if (e.recharger && sac.t <= 0 && !mainsPrises(u) && u.recharge <= 0 && (u.munitions < D.armes[size_t(u.arme) % D.armes.size()].chargeur || u.enraye) && u.reserve > 0) u.recharge = D.armes[size_t(u.arme) % D.armes.size()].rechargement * (1 + u.bras);
+  if (e.grenade && u.lancer == 0 && sac.t <= 0) {   // là où regarde la caméra, à portée de bras
     double x = 0, z = 0; if (!pointVise(x, z)) { x = u.x + dsin(e.lacetCam) * 40; z = u.z + dcos(e.lacetCam) * 40; } if (armerGrenade(u, x, z) && statut != Statut::Commandant) suspicion = 1; }
-  if (e.tir && u.lancer <= 0) {   // visée TPS : le rayon de la caméra donne le point visé, l'arme tire de l'épaule vers ce point
+  if (e.tir && u.lancer <= 0 && sac.t <= 0) {   // visée TPS : le rayon de la caméra donne le point visé, l'arme tire de l'épaule vers ce point
     double dx = dsin(e.lacetCam) * dcos(e.tangageCam), dy = dsin(e.tangageCam), dz = dcos(e.lacetCam) * dcos(e.tangageCam);
     Touche T; double portee = D.armes[size_t(u.arme) % D.armes.size()].portee;
     double px = e.camX + dx * portee, py = e.camY + dy * portee, pz = e.camZ + dz * portee;
@@ -519,7 +519,7 @@ void Monde::tickCombat(double dt) {
     if (u.lancer > 0) { u.lancer -= float(dt); if (u.lancer <= 0) { lancerGrenade(u); u.lancer = -1; } } else if (u.lancer < 0) u.lancer = std::min(0.f, u.lancer + float(dt));
     if (u.recharge > 0) { u.recharge -= float(dt); if (u.recharge <= 0) { int pris = std::min(u.reserve, a.chargeur - u.munitions); u.munitions += pris; u.reserve -= pris; u.enraye = false; u.recharge = 0; } }
     u.radio = std::max(0.f, u.radio - float(dt)); if (u.saut.t > 0) { avancerSaut(u, dt); if (mainsPrises(u) && !u.humain) continue; }
-    if (u.humain) tickJoueur(u, dt); else if (ia) ia->agir(u, dt); else tickIA(u, dt);
+    if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent
   tickProjectiles(dt);

@@ -62,6 +62,6 @@
     {"faction": "neutre", "pos": [860, -370], "nb": 5, "arme": "m16a2", "objectif": [860, -370]},
     {"faction": "neutre", "pos": [860, 380], "nb": 5, "arme": "m16a2", "objectif": [860, 380]}
   ],
-  "joueur": {"faction": "ouest", "statut": "commandant", "pos": [30, -250], "arme": "m16a2"},
+  "joueur": {"faction": "ouest", "statut": "commandant", "pos": [30, -250], "poing": "beretta_m9", "arme": "m16a2"},
   "chronologie": []
 }

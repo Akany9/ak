@@ -58,7 +58,7 @@
     { "faction": "wehrmacht",   "pos": [0, 360],     "nb": 6, "arme": "mp40",       "objectif": [0, 360],
       "ronde": [[-62, 368], [62, 368], [62, 472], [-62, 472]] }
   ],
-  "joueur": { "faction": "armee_rouge", "statut": "agent", "pos": [40, -250], "arme": "mosin_9130" },
+  "joueur": { "faction": "armee_rouge", "statut": "agent", "pos": [40, -250], "poing": "tt33", "arme": "mosin_9130" },
   "actes": { "capital_acte_II": 4500000 },
   "chronologie": [],
   "_chronologie": "la chronologie et la machine à états narrative sont dans le script Lua (champ script)"

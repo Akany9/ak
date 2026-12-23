@@ -56,6 +56,13 @@ G1_API int g1_heightmap16(const void* pixels, int cote, float altMin, float altM
    vers l'avant-poste le plus proche, fixer ou déborder l'ennemi signalé. Le Commandant joint toutes ses escouades (radio, 0,3 à 0,8 s ; de vive
    voix à moins de 15 m), l'Agent celles à portée de voix. Renvoie 0 si l'ordre est refusé (événement « refus »). */
 G1_API int g1_escouades_count(void); G1_API const float* g1_escouades(void);
+#define G1_INVENTAIRE 32         /* 4 emplacements (longue A, longue B, poing, libre) × 5 : arme (-1 : vide) chargeur réserve état (0 à 1) sangle rapide ; puis 20 emplacement en main, 21 caisses de cartouches,
+                                    22 bandages, 23 trousses, 24 rations, 25 faim (1 : rassasié), 26 poids (kg), 27 objet en cours (0 : aucun), 28 arme qu'on sort (-1), 29 avancement (0 à 1), 30 allure (0 à 1), 31 réservé */
+G1_API const float* g1_inventaire(void);
+G1_API int g1_utiliser(int objet);               /* 1 caisse de cartouches, 2 bandage, 3 trousse (accroupi), 4 ration ; 0 : refusé, raison dans les événements */
+G1_API int g1_changer_arme(int emplacement);     /* 0 à 2 */
+G1_API int g1_ramasser(void);                    /* l'arme d'un mort à moins de 2 m */
+G1_API const char* g1_arme_nom(int i);
 G1_API int g1_ordre(int escouade, int ordre, int discret, int avecPoint, float x, float z);
 G1_API const float* g1_point_vise(void);       /* x, z (repère local), 1 si la caméra montre quelque chose */
 

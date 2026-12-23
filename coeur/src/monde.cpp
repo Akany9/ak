@@ -41,7 +41,7 @@ Monde::Monde(const Donnees& d) : D(d), rng(d.scenario.graine) {
   }
   joueur = creerUnite(s.factionJoueur, s.joueurX, s.joueurZ, D.arme(s.armeJoueur), true);
   if (statut == Statut::Commandant) suspicion = 1;
-  strat = std::make_unique<Strategie>(*this); divisions = std::make_unique<Divisions>(*this);
+  equiper(); strat = std::make_unique<Strategie>(*this); divisions = std::make_unique<Divisions>(*this);
   if (D.reglages.ia == "wr") { std::string av; ia = std::make_unique<IaEscouade>(*this, D.reglages.combat, av); if (!av.empty()) emettre("{\"type\":\"avertissement\",\"texte\":\"" + av + "\"}"); }
   origineX = std::round(s.joueurX / TUILE) * TUILE; origineZ = std::round(s.joueurZ / TUILE) * TUILE;
   tickStreaming(); tickBrouillard();
@@ -101,7 +101,7 @@ void Monde::tick() {
   temps += dtJeu; heure += dtJeu / 3600.0; ++ticks;
   if (mode != Mode::Strategique) { tickCombat(TICK); tickCapture(TICK); }
   else { for (auto& p : projectiles) p.actif = false; tickCapture(dtJeu); }   // en vue macro, le combat de détail est suspendu ; les divisions au contact sont résolues par attrition (divisions.cpp)
-  tickLogistique(dtJeu); strat->tick(); divisions->tick();
+  tickLogistique(dtJeu); strat->tick(); divisions->tick(); vivre(dtJeu / 3600);
   const double hApres = temps / 3600.0;
   for (int h = int(std::floor(hAvant)) + 1; h <= int(std::floor(hApres)); ++h) {   // une fois par heure de jeu
     tickEconomie(); tickSociete(); expedierHoraire(*this); if (script) script->heure(h);

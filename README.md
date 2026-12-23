@@ -51,7 +51,7 @@ coeur/build/g1_sim coeur/data cuba_1958.json 720 2 --evenements    # 30 jours en
 ```
 
 Commandes : `ZQSD`/`WASD` (touches physiques), souris, clic gauche tirer, clic droit épauler, `Maj` sprint, `C`
-accroupi, `R` recharger, `G` grenade, `Espace` enjamber l'appui de fenêtre devant soi, **molette : zoom continu** de la vue TPS jusqu'à la carte stratégique, `M` carte,
+accroupi, `R` recharger, `G` grenade, `Espace` enjamber l'appui de fenêtre devant soi, **flèches : menu en croix** (une pression choisit, tenir équipe ou utilise), `E` ramasser l'arme d'un mort, `I` équipement, **molette : zoom continu** de la vue TPS jusqu'à la carte stratégique, `M` carte,
 `Échap` libérer la souris.
 
 Escouades : `Tab` choisir, `1` tenir, `2` avancer, `3` / `4` déborder par la gauche / la droite, `5` fixer par le feu, `6` se replier,
@@ -171,6 +171,15 @@ Branchement provisoire, en attendant la vraie carte : une province est un secteu
 - Relais radio : dans la province d'un QG debout et à côté, le délai d'un ordre est réduit de 40 %.
 - Loyauté : elle suit le moral des provinces et la stabilité de la faction. Sous 0,35, le clan bascule : plus d'offensive, garnisons qui
   décrochent plus tôt, insurrections depuis la province la plus à bout (si le scénario a une faction insurgée).
+
+**Équipement du joueur** (`warender/include/wr/inventory_rig.hpp`, `quick_cross_menu.hpp`, `coeur/src/inventaire.cpp`). Durées, masses et effets DÉCLARÉS.
+
+- Deux armes longues et une arme de poing, chacune avec ses cartouches et son usure. Sortir l'arme de poing prend 0,55 s, une arme longue 1,2 s.
+- Poche : en marchant. Sacoche : ralentit. Sac à dos : accroupi et immobile, une blessure interrompt. Un objet interrompu n'est pas perdu.
+- Bandage +25 PV, trousse 100 PV, ration contre la faim (au pire -15 % d'allure, jamais mortelle), caisse = deux chargeurs. Poids : -25 % au plus.
+- Au dépôt ami, le sac se remplit selon le ravitaillement du secteur, donc selon les convois ; les caisses sont prises sur son stock.
+- Croix : gauche/droite les armes, haut/bas soin, ration, grenade, radio (escouade suivante). Le jeu ne s'arrête pas.
+- Pas encore : fabrication, accessoires d'arme, sac pour les soldats de l'IA, geste animé propre au soin ou au repas.
 
 ## Document d'architecture r88 — mise en œuvre
 

@@ -94,7 +94,7 @@ struct Camera {
 };
 
 int main(int argc, char** argv) {
-  std::string data, scenario = "berlin_1945.json", capture; std::vector<std::array<float, 3>> frappes; std::vector<std::array<float, 2>> poses, etapes; std::vector<Evenement> passes; int chaleur = 0, images = 120, W = 1600, H = 900; float distance = 3.2f, avance = 0, lacetArg = -999, heuresHeadless = 1;
+  bool montrerSac = false; std::string data, scenario = "berlin_1945.json", capture; std::vector<std::array<float, 3>> frappes; std::vector<std::array<float, 2>> poses, etapes; std::vector<Evenement> passes; int chaleur = 0, images = 120, W = 1600, H = 900; float distance = 3.2f, avance = 0, lacetArg = -999, heuresHeadless = 1;
   bool flir = false, contours = true, vitrine = false, sansTable = false; std::string assets; AppStateManager& app = AppStateManager::instance();
   fs::path exe = fs::absolute(argc ? argv[0] : ".");
   for (fs::path p : {exe.parent_path() / "data", exe.parent_path() / "../coeur/data", exe.parent_path() / "../../coeur/data", fs::path("coeur/data"), fs::path("../coeur/data")})
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
   for (fs::path p : {exe.parent_path() / "assets", fs::path("assets"), fs::path("../assets"), exe.parent_path() / "../assets", exe.parent_path() / "../../assets"}) if (assets.empty() && fs::exists(p / "soldats.json")) assets = p.string();
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i]; auto suite = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
-    if (a == "--data") data = suite(); else if (a == "--assets") assets = suite(); else if (a == "--vitrine") vitrine = true; else if (a == "--sans-table") sansTable = true; else if (a == "--scenario") scenario = suite(); else if (a == "--capture") capture = suite();
+    if (a == "--data") data = suite(); else if (a == "--assets") assets = suite(); else if (a == "--vitrine") vitrine = true; else if (a == "--sac") montrerSac = true; else if (a == "--sans-table") sansTable = true; else if (a == "--scenario") scenario = suite(); else if (a == "--capture") capture = suite();
     else if (a == "--images") images = std::atoi(suite().c_str()); else if (a == "--distance") distance = float(std::atof(suite().c_str()));
     else if (a == "--largeur") W = std::atoi(suite().c_str()); else if (a == "--hauteur") H = std::atoi(suite().c_str());
     else if (a == "--avance") avance = float(std::atof(suite().c_str())); else if (a == "--lacet") lacetArg = float(std::atof(suite().c_str()));
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
   int heat = chaleur, arme = -1, modeDemande = -1, image = 0; bool fin = false, tir = false, viser = false, souris = false; float minuteur = 0; std::deque<std::pair<std::string, bool>> fil; MiniCarte mini; Theatre theatre; theatre.choix = suivie; for (const Evenement& v : passes) { fil.push_front({v.texte, v.grave}); if (fil.size() > 9) fil.pop_back(); }
   uint64_t avant = SDL_GetTicksNS(); const int fj = int(g1_etat()[16]);
   // ordres aux escouades : le cœur juge (statut, portée de voix, accès)
-  const char* ETATS[] = {"", " · transmission…", " · en cours", " · en place", " · ROMPU", " · sans réponse"}; int choix = -1; bool discret = false; float carteX = 0, carteZ = 0; bool carteOk = false;
+  const char* ETATS[] = {"", " · transmission…", " · en cours", " · en place", " · ROMPU", " · sans réponse"}; int choix = -1; bool discret = false; float carteX = 0, carteZ = 0; bool carteOk = false; wr::ui::QuickCrossState croix; float bordDroit = float(W) - 12; bool sacOuvert = montrerSac; if (montrerSac) { croix.is_open = true; croix.active_axis = wr::ui::CrossAxis::HorizontalWeapons; croix.auto_close_s = 1e9f; }
   const auto choisir = [&](int sens) { const int n = g1_escouades_count(); if (!n) { choix = -1; return; } const float* e = g1_escouades(); int i = -1; for (int k = 0; k < n; ++k) if (int(e[k * G1_STRIDE_ESCOUADE]) == choix) i = k;
     if (sens == 0 && i >= 0) return; if (sens == 0) { float best = 1e30f; for (int k = 0; k < n; ++k) { const float* q = e + k * G1_STRIDE_ESCOUADE; const float d = q[16] + (q[13] > 0 ? 0.f : 1e6f); if (d < best) { best = d; choix = int(q[0]); } } return; }   // au départ : la plus proche qui obéit
     for (int k = 1; k <= n; ++k) { const int j = ((i + sens * k) % n + n) % n; if (e[j * G1_STRIDE_ESCOUADE + 13] > 0) { choix = int(e[j * G1_STRIDE_ESCOUADE]); return; } } };
@@ -174,7 +174,7 @@ int main(int argc, char** argv) {
       if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_O && !io.WantCaptureKeyboard) contours = !contours;
       if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !io.WantCaptureKeyboard) {
         static const int SUITE[] = {1, 5, 3, 4, 2, 6, 8, 7}; const SDL_Scancode s = e.key.scancode; if (s >= SDL_SCANCODE_1 && s <= SDL_SCANCODE_8) ordonner(SUITE[s - SDL_SCANCODE_1]);
-        if (s == SDL_SCANCODE_0) ordonner(0); if (s == SDL_SCANCODE_9) ordonner(9); if (s == SDL_SCANCODE_TAB) choisir((e.key.mod & SDL_KMOD_SHIFT) ? -1 : 1); if (s == SDL_SCANCODE_V) discret = !discret; }
+        if (s == SDL_SCANCODE_I) sacOuvert = !sacOuvert; if (s == SDL_SCANCODE_E && cam.mode() < 2) g1_ramasser(); if (s == SDL_SCANCODE_0) ordonner(0); if (s == SDL_SCANCODE_9) ordonner(9); if (s == SDL_SCANCODE_TAB) choisir((e.key.mod & SDL_KMOD_SHIFT) ? -1 : 1); if (s == SDL_SCANCODE_V) discret = !discret; }
       if (app.mode() == EngineMode::Editor && cam.mode() == 2 && !io.WantCaptureMouse) {   // éditeur : pinceau de terrain sous la souris
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pinceau = e.button.button == SDL_BUTTON_LEFT ? 1.f : -1.f;
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) pinceau = 0;
@@ -198,6 +198,9 @@ int main(int argc, char** argv) {
     float avantAxe = (K[SDL_SCANCODE_W] ? 1.f : 0.f) - (K[SDL_SCANCODE_S] ? 1.f : 0.f), cote = (K[SDL_SCANCODE_D] ? 1.f : 0.f) - (K[SDL_SCANCODE_A] ? 1.f : 0.f);
     if (cam.mode() == 2 || io.WantCaptureKeyboard) avantAxe = cote = 0;
     unsigned b = (K[SDL_SCANCODE_LSHIFT] ? 1u : 0u) | (K[SDL_SCANCODE_C] ? 2u : 0u) | (tir && souris ? 4u : 0u) | (viser ? 8u : 0u) | (K[SDL_SCANCODE_R] ? 16u : 0u) | (K[SDL_SCANCODE_G] && !io.WantCaptureKeyboard ? 32u : 0u) | (K[SDL_SCANCODE_SPACE] && !io.WantCaptureKeyboard ? 64u : 0u);
+    if (cam.mode() < 2 && !io.WantCaptureKeyboard) {   // croix : flèches ; une pression choisit, tenir équipe ou utilise
+      using wr::ui::CrossKey; const CrossKey ck = K[SDL_SCANCODE_LEFT] ? CrossKey::Left : K[SDL_SCANCODE_RIGHT] ? CrossKey::Right : K[SDL_SCANCODE_UP] ? CrossKey::Up : K[SDL_SCANCODE_DOWN] ? CrossKey::Down : CrossKey::None; const wr::ui::CrossAction ca = wr::ui::update_cross(croix, ck, dt);
+      if (ca.axis == wr::ui::CrossAxis::HorizontalWeapons) g1_changer_arme(ca.index); else if (ca.axis == wr::ui::CrossAxis::VerticalItems) { const float* I = g1_inventaire(); if (ca.index == 0) g1_utiliser(I[23] > 0 && (b & 2u) && (g1_etat()[14] < 60 || I[22] <= 0) ? 3 : 2); else if (ca.index == 1) g1_utiliser(4); else if (ca.index == 2) b |= 32u; else choisir(1); } }   // soin : la trousse accroupi si c'est grave, sinon un bandage ; radio : escouade suivante
     g1_input(avantAxe, cote, cam.lacet, cam.visee, cam.eye[0], cam.eye[1], cam.eye[2], b);
     g1_step(dt);
     for (Evenement& v : evenements(g1_events())) {
@@ -241,15 +244,16 @@ int main(int argc, char** argv) {
                 int(E[34]), int(E[35]), rendu.batimentsVisibles, rendu.batimentsCulles, rendu.chunksVisibles);
     ImGui::Text("%s%s%s", flir ? "FLIR (F) · " : "", contours ? "contours (O) · " : "", app.mode() == EngineMode::Editor ? "ÉDITEUR : clic gauche monter, droit creuser (vue carte)" : "");
     ImGui::End();
-    ImGui::SetNextWindowPos({float(pw) - 12, float(ph) - 12}, 0, {1, 1}); ImGui::SetNextWindowBgAlpha(0.6f);
+    ImGui::SetNextWindowPos({bordDroit, float(ph) - 12}, 0, {1, 1}); ImGui::SetNextWindowBgAlpha(0.6f);
     ImGui::Begin("vitals", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
     ImGui::Text("%d / %d · %d grenades (G) %s", int(E[10]), int(E[11]), int(E[38]), E[39] > 0 ? "lancer…" : E[13] ? "ENRAYÉ — R" : E[12] > 0 ? "rechargement…" : ""); ImGui::ProgressBar(std::max(0.f, E[14]) / 100.f, {180, 6}, "");
     ImGui::End();
     if (cam.mode() == 2) { float vp[16]; bx::mtxMul(vp, O.view, O.proj); theatre.dessiner(vp, float(pw), float(ph), [](float x, float z, const void* r) { return static_cast<const RenduMonde*>(r)->hauteur(x, z); }, &rendu); } else arme = -1;
+    if (sacOuvert) dessinerSac(&sacOuvert); if (cam.mode() < 2) dessinerCroix(croix, bordDroit - (croix.is_open ? 180.f : 85.f), float(ph) - (croix.is_open ? 250.f : 150.f));
     if (cam.mode() < 2) { mini.maj(); mini.dessiner(120, float(ph) - 120, 105, rendu.joueur, cam.lacet); }
     if (cam.mode() < 2) ImGui::GetForegroundDrawList()->AddCircle({pw * 0.5f, ph * 0.5f}, 8, IM_COL32(255, 255, 255, 200));
     ImGui::SetNextWindowPos({float(pw) - 12, 12}, ImGuiCond_FirstUseEver, {1, 0}); ImGui::SetNextWindowSize({340, 0}, ImGuiCond_FirstUseEver);
-    ImGui::Begin("Commandement");
+    ImGui::Begin("Commandement"); { const ImVec2 p = ImGui::GetWindowPos(), t = ImGui::GetWindowSize(); bordDroit = p.x + t.x > float(pw) - 60 && p.x > float(pw) * 0.4f && p.y + t.y > float(ph) - 420 ? p.x - 12 : float(pw) - 12; }   // munitions et croix à gauche du panneau quand il descend jusqu'à elles
     ImGui::Combo("carte de chaleur", &heat, HEAT, 10);
     if (ImGui::Button("tactique")) cam.cible = 3.2f; ImGui::SameLine(); if (ImGui::Button("exploration")) cam.cible = 200; ImGui::SameLine(); if (ImGui::Button("carte")) cam.cible = 1200;
     if (ImGui::CollapsingHeader("Escouades (Tab)", ImGuiTreeNodeFlags_DefaultOpen)) {

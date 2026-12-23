@@ -154,6 +154,15 @@ const float* g1_factions(void) {
 }
 const char* g1_faction_nom(int i) { return pret() && i >= 0 && i < int(g_m->factions.size()) ? g_m->factions[i].c.nom.c_str() : ""; }
 int g1_armes_count(void) { return pret() ? int(g_m->D.armes.size()) : 0; }
+const char* g1_arme_nom(int i) { return pret() && i >= 0 && i < int(g_m->D.armes.size()) ? g_m->D.armes[size_t(i)].nom.c_str() : ""; }
+const float* g1_inventaire(void) {
+  static float o[G1_INVENTAIRE]; if (!pret()) return o; const Monde& m = *g_m; const auto& S = m.sac; const Unite& u = m.unites[size_t(m.joueur)]; using wr::inv::ItemKind; using wr::inv::count;
+  for (int k = 0; k < 4; ++k) { const auto& w = S.l.weapons[size_t(k)]; const bool main = k == S.main; float* q = o + k * 5; q[0] = float(main ? u.arme : w.weapon_id); q[1] = float(main ? u.munitions : int(w.ammo_in_mag)); q[2] = float(main ? u.reserve : S.reserve[size_t(k)]); q[3] = main ? 1 - u.usure : w.condition; q[4] = (w.attachments.flags & 8) ? 1.f : 0.f; }
+  o[20] = float(S.main); o[21] = float(count(S.l, ItemKind::AmmoBox)); o[22] = float(count(S.l, ItemKind::MedBandage)); o[23] = float(count(S.l, ItemKind::MedKit)); o[24] = float(count(S.l, ItemKind::RationPack)); o[25] = S.l.hunger_ration; o[26] = S.l.total_weight; o[27] = S.t > 0 ? float(S.objet) : 0.f; o[28] = S.t > 0 ? float(S.arme) : -1.f; o[29] = S.t > 0 && S.duree > 0 ? 1 - S.t / S.duree : 0.f; o[30] = m.allure(); o[31] = 0; return o;
+}
+int g1_utiliser(int k) { return pret() && g_m->utiliser(k) ? 1 : 0; }
+int g1_changer_arme(int s) { return pret() && g_m->changerArme(s) ? 1 : 0; }
+int g1_ramasser(void) { return pret() && g_m->ramasser() ? 1 : 0; }
 const char* g1_arme_id(int i) { return pret() && i >= 0 && i < int(g_m->D.armes.size()) ? g_m->D.armes[size_t(i)].id.c_str() : ""; }
 const char* g1_faction_id(int i) { return pret() && i >= 0 && i < int(g_m->factions.size()) ? g_m->factions[i].c.id.c_str() : ""; }
 const float* g1_relations(void) {
@@ -251,6 +260,7 @@ unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au
   for (auto& s : g_m->structures) mix(std::llround(s.pv * 10));
   for (auto& q : g_m->strat->secteurs) { mix(std::llround(q.s.morale * 1e4)); mix(std::llround(q.s.supply_level * 1e4)); } mix(std::llround(g_m->strat->tension * 100)); for (auto& p : g_m->strat->pistes) mix(int64_t(p.size())); for (uint8_t t : g_m->strat->traites) mix(t); for (auto& c : g_m->strat->hierarchie.clans) mix(std::llround(c.loyalty * 1e4));
   for (auto& c : g_m->convois) { mix(std::llround(c.x * 1000)); mix(std::llround(c.z * 1000)); mix(c.etat); }
+  { const auto& S = g_m->sac; mix(S.main); mix(std::llround(S.t * 1000)); mix(std::llround(S.l.hunger_ration * 1e4)); for (auto& i : S.l.items) mix(int64_t(i.kind) * 256 + i.quantity); }
   mix(int64_t(g_m->ticks)); return h;
 }
 }  // extern "C"

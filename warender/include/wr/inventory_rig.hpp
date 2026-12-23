@@ -1,0 +1,42 @@
+// inventory_rig : ce qu'un soldat porte, où, combien de temps il faut pour l'atteindre et ce que ça pèse. Note de conception de l'utilisateur ; durées, masses et effets DÉCLARÉS.
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace wr::inv {
+enum class CarryContainer : uint8_t { Pocket, Satchel, Backpack };
+enum class EquipAnchor : uint8_t { HandRight, HolsterRight, BackSlingLeft, BackSlingRight };
+enum class ItemKind : uint8_t { Empty = 0, AmmoBox, MedBandage, MedKit, RationPack, OpticSight, WeaponPart };
+struct WeaponAttachmentMask { uint8_t flags = 0; };                            // bit 0 optique, 1 poignée, 2 chargeur étendu, 3 sangle rapide
+struct WeaponRigSlot { int32_t weapon_id = -1; EquipAnchor anchor = EquipAnchor::BackSlingLeft; uint16_t ammo_in_mag = 0; float condition = 1.0f; WeaponAttachmentMask attachments; };
+struct InventoryItem { ItemKind kind = ItemKind::Empty; CarryContainer container = CarryContainer::Pocket; uint8_t quantity = 0; float weight_kg = 0.1f; };
+struct SoldierLoadout {
+  std::array<WeaponRigSlot, 4> weapons{}; std::vector<InventoryItem> items;    // 0 : arme longue A, 1 : arme longue B, 2 : arme de poing, 3 : libre
+  uint8_t pocket_cap = 4, satchel_cap = 8, backpack_cap = 16; float health = 1.0f, max_health = 1.0f, hunger_ration = 1.0f, total_weight = 0.0f;
+};
+
+struct ItemRule { CarryContainer container; float weight_kg, use_s; };          // use_s : une fois l'objet en main
+[[nodiscard]] constexpr ItemRule rule_of(ItemKind k) noexcept {
+  switch (k) { case ItemKind::AmmoBox: return {CarryContainer::Satchel, 0.9f, 1.5f}; case ItemKind::MedBandage: return {CarryContainer::Pocket, 0.1f, 2.5f}; case ItemKind::MedKit: return {CarryContainer::Backpack, 1.2f, 6.f};
+    case ItemKind::RationPack: return {CarryContainer::Satchel, 0.6f, 4.f}; case ItemKind::OpticSight: return {CarryContainer::Backpack, 0.5f, 3.f}; case ItemKind::WeaponPart: return {CarryContainer::Backpack, 0.4f, 3.f}; default: return {CarryContainer::Pocket, 0.f, 0.f}; }
+}
+struct AccessRule { float reach_s, speed; bool crouched, interruptible; };      // poche : en marchant ; sacoche : ralentit ; sac à dos : accroupi, arrêté, et un choc interrompt
+[[nodiscard]] constexpr AccessRule access_of(CarryContainer c) noexcept { return c == CarryContainer::Pocket ? AccessRule{0.4f, 0.8f, false, false} : c == CarryContainer::Satchel ? AccessRule{1.0f, 0.45f, false, false} : AccessRule{2.2f, 0.f, true, true}; }
+[[nodiscard]] constexpr float use_time(ItemKind k) noexcept { return access_of(rule_of(k).container).reach_s + rule_of(k).use_s; }
+
+[[nodiscard]] inline int capacity(const SoldierLoadout& l, CarryContainer c) { return c == CarryContainer::Pocket ? l.pocket_cap : c == CarryContainer::Satchel ? l.satchel_cap : l.backpack_cap; }
+[[nodiscard]] inline int carried(const SoldierLoadout& l, CarryContainer c) { int n = 0; for (const InventoryItem& i : l.items) if (i.container == c) n += i.quantity; return n; }
+[[nodiscard]] inline int count(const SoldierLoadout& l, ItemKind k) { int n = 0; for (const InventoryItem& i : l.items) if (i.kind == k) n += i.quantity; return n; }
+[[nodiscard]] constexpr float weapon_weight(EquipAnchor a) noexcept { return a == EquipAnchor::HolsterRight ? 1.0f : 4.2f; }   // kg, chargeur compris
+inline void weigh(SoldierLoadout& l) { float w = 0; for (const InventoryItem& i : l.items) w += i.weight_kg * float(i.quantity); for (size_t k = 0; k < l.weapons.size(); ++k) if (l.weapons[k].weapon_id >= 0) w += weapon_weight(k == 2 ? EquipAnchor::HolsterRight : EquipAnchor::BackSlingLeft); l.total_weight = w; }
+inline int store(SoldierLoadout& l, ItemKind k, int n) {                       // ce qui a pu entrer
+  if (k == ItemKind::Empty || n <= 0) return 0; const ItemRule r = rule_of(k); n = std::min(n, capacity(l, r.container) - carried(l, r.container)); if (n <= 0) return 0;
+  for (InventoryItem& i : l.items) if (i.kind == k) { i.quantity = uint8_t(i.quantity + n); weigh(l); return n; } l.items.push_back({k, r.container, uint8_t(n), r.weight_kg}); weigh(l); return n;
+}
+inline bool take(SoldierLoadout& l, ItemKind k) { for (size_t i = 0; i < l.items.size(); ++i) if (l.items[i].kind == k && l.items[i].quantity) { if (!--l.items[i].quantity) l.items.erase(l.items.begin() + long(i)); weigh(l); return true; } return false; }
+// vitesse : pleine jusqu'à 8 kg portés, −25 % au plus à 28 kg ; la faim n'enlève que 15 %, et ne tue pas
+[[nodiscard]] constexpr float speed_factor(float weight_kg, float hunger) noexcept { return (1.f - 0.25f * std::clamp((weight_kg - 8.f) / 20.f, 0.f, 1.f)) * (hunger < 0.25f ? 0.85f + 0.6f * std::max(0.f, hunger) : 1.f); }
+[[nodiscard]] constexpr float draw_time(EquipAnchor a, WeaponAttachmentMask m) noexcept { return a == EquipAnchor::HolsterRight ? 0.55f : (m.flags & 8) ? 0.75f : 1.2f; }
+}  // namespace wr::inv

@@ -16,6 +16,26 @@ static std::string escouade(int id) {   // même numéro que dans le panneau « 
   return "";
 }
 
+// Menu en croix (wr/quick_cross_menu.hpp) : discret en bas à droite au-dessus des munitions, plein quand il est ouvert. Et le sac, à la demande.
+void dessinerCroix(const wr::ui::QuickCrossState& s, float x, float y) {
+  const float* I = g1_inventaire(); ImDrawList* L = ImGui::GetForegroundDrawList(); const bool o = s.is_open; const float c = o ? 34.f : 15.f, pas = c * 2 + 4; const auto teinte = [&](int a) { return IM_COL32(235, 235, 225, o ? a : a / 3); };
+  const auto cartouche = [&](float cx, float cy, const char* t, const char* sous, bool choisi, bool tenu, bool vide) { L->AddRectFilled({cx - c, cy - c}, {cx + c, cy + c}, choisi && o ? IM_COL32(120, 105, 50, 215) : IM_COL32(16, 18, 20, o ? 190 : 90), 4); L->AddRect({cx - c, cy - c}, {cx + c, cy + c}, tenu ? IM_COL32(255, 225, 120, o ? 255 : 120) : teinte(120), 4, 0, choisi && o ? 2.5f : 1.f);
+    if (!o) return; const ImVec2 d = ImGui::CalcTextSize(t); L->PushClipRect({cx - c + 2, cy - c}, {cx + c - 2, cy + c}, true); L->AddText({std::max(cx - c + 3, cx - d.x / 2), cy - 14}, teinte(vide ? 110 : 255), t); const ImVec2 e = ImGui::CalcTextSize(sous); L->AddText({cx - e.x / 2, cy + 4}, teinte(vide ? 110 : 210), sous); L->PopClipRect(); };
+  char a[32], b[32]; for (int k = 0; k < 3; ++k) { const float* q = I + k * 5; const bool vide = q[0] < 0; std::snprintf(a, sizeof a, "%s", vide ? "vide" : g1_arme_nom(int(q[0]))); std::snprintf(b, sizeof b, vide ? "" : "%d/%d", int(q[1]), int(q[2])); static const float DX[3] = {-1, 1, 2}; cartouche(x + DX[k] * pas, y, a, b, s.active_axis == wr::ui::CrossAxis::HorizontalWeapons && s.selected_weapon == k, int(I[20]) == k, vide); }
+  const int soins = int(I[22] + I[23]); const char* N[4] = {"soin", "ration", "grenade", "radio"}; const int Q[4] = {soins, int(I[24]), int(g1_etat()[38]), -1}; static const float DY[4] = {-2, -1, 1, 2};
+  for (int k = 0; k < 4; ++k) { std::snprintf(b, sizeof b, Q[k] < 0 ? "" : "x%d", Q[k]); cartouche(x, y + DY[k] * pas, N[k], b, s.active_axis == wr::ui::CrossAxis::VerticalItems && s.selected_item == k, false, Q[k] == 0); }
+  if (I[29] > 0) { L->PathArcTo({x, y}, c * 0.8f, -1.5708f, -1.5708f + 6.2832f * I[29], 32); L->PathStroke(IM_COL32(255, 225, 120, 255), 0, 4); }
+}
+void dessinerSac(bool* ouvert) {
+  const float* I = g1_inventaire(); ImGui::SetNextWindowPos({12, 140}, ImGuiCond_FirstUseEver); if (!ImGui::Begin("Équipement (I)", ouvert, ImGuiWindowFlags_AlwaysAutoResize)) { ImGui::End(); return; }
+  if (ImGui::BeginTabBar("sac")) {
+    if (ImGui::BeginTabItem("Armes et sangles")) { static const char* OU[3] = {"longue A", "longue B", "poing"}; for (int k = 0; k < 3; ++k) { const float* q = I + k * 5; ImGui::PushID(k); if (q[0] < 0) ImGui::TextDisabled("%s : vide", OU[k]); else { ImGui::Text("%s : %s, %d / %d, état %.0f %%", OU[k], g1_arme_nom(int(q[0])), int(q[1]), int(q[2]), q[3] * 100); ImGui::SameLine(); if (int(I[20]) == k) ImGui::TextDisabled("en main"); else if (ImGui::SmallButton("sortir")) g1_changer_arme(k); } ImGui::PopID(); } ImGui::TextDisabled("E : ramasser l'arme d'un mort"); ImGui::EndTabItem(); }
+    if (ImGui::BeginTabItem("Sac")) { static const struct { int k; const char *nom, *ou; } O[4] = {{2, "Bandage", "poche, en marchant"}, {3, "Trousse de soins", "sac à dos, accroupi"}, {4, "Ration", "sacoche, ralentit"}, {1, "Caisse de cartouches", "sacoche, ralentit"}}; for (auto& q : O) { ImGui::PushID(q.k); const int n = int(I[20 + q.k]); ImGui::Text("%s x%d", q.nom, n); ImGui::SameLine(190); ImGui::TextDisabled("%s", q.ou); ImGui::SameLine(360); ImGui::BeginDisabled(n == 0); if (ImGui::SmallButton("utiliser")) g1_utiliser(q.k); ImGui::EndDisabled(); ImGui::PopID(); }
+      char t[64]; std::snprintf(t, sizeof t, "faim : rassasié à %.0f %%", I[25] * 100); ImGui::ProgressBar(I[25], {-1, 0}, t); ImGui::Text("poids %.1f kg, allure %.0f %%", I[26], I[30] * 100); ImGui::EndTabItem(); }
+    ImGui::EndTabBar(); }
+  ImGui::End();
+}
+
 std::string nomSecteur(int i) {   // par sa place sur la carte : aucun nom de lieu inventé
   if (i < 0 || i >= g1_secteurs_count()) return "?"; const float *q = g1_secteurs() + i * G1_STRIDE_SECTEUR, *E = g1_etat(), x = q[0] + E[8], z = q[1] + E[9], c = g1_terrain_taille() * 0.12f; std::string r = z < -c ? "nord" : z > c ? "sud" : ""; const char* o = x < -c ? "ouest" : x > c ? "est" : "";
   if (*o) r += (r.empty() ? "" : "-") + std::string(o); return std::to_string(i + 1) + " " + (r.empty() ? "centre" : r);
@@ -41,6 +61,8 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   if (t == "pont_repare") return "Pont rouvert par " + faction(e, "par");
   if (t == "etat_major") { const std::string n = texteDe(e, "nature"), qui = "État-major (" + faction(e, "de") + ") : ", ou = "secteur " + nomSecteur(int(nombre(e, "secteur"))), nb = std::to_string(int(nombre(e, "nb"))) + " hommes";
     return qui + (n == "attaque" ? "ordre général d'attaque" : n == "defense" ? "ordre général de défense" : n == "offensive" ? "offensive vers le " + ou + ", " + nb : n == "assaut" ? "assaut sur le " + ou + ", " + nb : n == "renfort" ? "renfort envoyé au " + ou + ", " + nb : "repli, " + nb + " restants"); }
+  if (t == "inventaire") { const std::string n = texteDe(e, "nature"), a = nombre(e, "arme", -1) >= 0 ? g1_arme_nom(int(nombre(e, "arme"))) : "";
+    return n == "refus" ? "Impossible : " + texteDe(e, "raison") : n == "interrompu" ? "Geste interrompu" : n == "ramasse" ? "Arme ramassée : " + a : n == "cartouches" ? "Cartouches récupérées : " + a : n == "bandage" ? "Bandage posé" : n == "trousse" ? "Blessures soignées" : n == "ration" ? "Ration mangée" : n == "munitions" ? "Caisse de cartouches ouverte" : "Dépôt : sac complété"; }
   if (t == "clan") { const std::string q = faction(e, "faction"); return texteDe(e, "nature") == "bascule" ? "Clan au bord de la rupture : " + q : "QG perdu par " + q + " : ses troupes voisines vacillent"; }
   if (t == "division") { const std::string s = texteDe(e, "etat"); if (s == "prive") return "Ravitaillement perdu : " + texteDe(e, "nb") + " division(s) privée(s)"; const std::string q = int(nombre(e, "branche")) == 0 ? "Infanterie " + std::to_string(int(nombre(e, "escouade")) + 1) : "Division";
     return q + " : " + (s == "arrivee" ? "arrivée à destination" : s == "contact" ? "ennemi au contact" : s == "bloque" ? "plus de passage, en attente" : "reprend sa marche"); }

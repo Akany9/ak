@@ -53,7 +53,7 @@
     { "faction": "m26j",   "pos": [-1290, -1170],"nb": 2, "arme": "bazooka_m9","objectif": [-1290, -1170] },
     { "faction": "mafia",  "pos": [1120, 860],  "nb": 4, "arme": "thompson",   "objectif": [1120, 860] }
   ],
-  "joueur": { "faction": "m26j", "statut": "commandant", "pos": [-1270, -1160], "arme": "m1_garand" },
+  "joueur": { "faction": "m26j", "statut": "commandant", "pos": [-1270, -1160], "poing": "m1911a1", "arme": "m1_garand" },
   "actes": { "capital_acte_II": 120000 },
   "chronologie": [],
   "_chronologie": "la chronologie et la machine à états narrative sont dans le script Lua (champ script)"

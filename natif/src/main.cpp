@@ -259,7 +259,7 @@ int main(int argc, char** argv) {
       ImGui::TextDisabled("1 tenir · 2 avancer · 3/4 déborder · 5 fixer\n6 se replier · 7 me suivre · 8 nettoyer\n9 pont provisoire · 0 état-major"); ImGui::Checkbox("tir à vue seulement (V)", &discret);
     }
     if (ImGui::CollapsingHeader("Théâtre", ImGuiTreeNodeFlags_DefaultOpen)) {
-      const float* T = g1_strategie(); char l[96]; std::snprintf(l, sizeof l, "tension %.0f / 100", T[0]); ImGui::ProgressBar(T[0] / 100, {-1, 0}, l); std::snprintf(l, sizeof l, "moral mondial %.0f %%", T[1] * 100); ImGui::ProgressBar(T[1], {-1, 0}, l);
+      const float* T = g1_strategie(); char l[96]; std::snprintf(l, sizeof l, "tension %.0f / 100", T[0]); ImGui::ProgressBar(T[0] / 100, {-1, 0}, l); std::snprintf(l, sizeof l, "moral mondial %.0f %%", T[1] * 100); ImGui::ProgressBar(T[1], {-1, 0}, l); { const int fj = int(E[16]); const float y = g1_loyaute(fj); std::snprintf(l, sizeof l, "loyauté de votre clan %.0f %%%s", y * 100, y < 0.35f ? " : il bascule" : ""); ImGui::ProgressBar(y, {-1, 0}, l); }
       if (int(E[5]) == 2 && T[2] + T[3] + T[4] > 0) { static const char* N[] = {"artillerie", "missile", "CBRN"};
         for (int k = 0; k < 3; ++k) { if (k) ImGui::SameLine(); std::snprintf(l, sizeof l, "%s (%.0f)", N[k], T[2 + k]); ImGui::BeginDisabled(T[2 + k] <= 0 || cam.mode() != 2); if (ImGui::RadioButton(l, arme == k)) arme = arme == k ? -1 : k; ImGui::EndDisabled(); }
         ImGui::TextDisabled("%s", cam.mode() != 2 ? "frappes : depuis la vue carte" : arme < 0 ? "choisir une arme, puis un point de la carte" : arme == 2 ? "CBRN : ruine la zone, rompt vos alliances, embargo général" : "clic gauche : tirer ; clic droit : annuler"); }

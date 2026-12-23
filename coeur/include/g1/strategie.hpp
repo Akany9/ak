@@ -10,6 +10,7 @@
 #include <vector>
 #include <wr/strategic_divisions.hpp>
 #include <wr/strategic_sector.hpp>
+#include <wr/world_hierarchy.hpp>
 #include "core.hpp"
 
 namespace g1 {
@@ -58,8 +59,10 @@ class Strategie {
   std::vector<Chantier> ponts; std::vector<Provisoire> provisoires; std::vector<uint8_t> traites; std::vector<Frappe> frappes; std::vector<Retombee> retombees; std::vector<std::array<int, 3>> arsenal; float tension = 0;
   size_t nf = 0; bool enFrappe = false; int civilesDetruites = -1; double coutUs = 0; int patrouilles() const { return int(patrouilles_.size()); }
   bool occupee(int faction, int escouade) const { for (auto& p : patrouilles_) if (p.faction == faction && p.escouade == escouade) return true; for (auto& p : provisoires) if (p.faction == faction && p.escouade == escouade) return true; return false; }   // en patrouille alliée ou sur un pont
+  wr::strat::WorldHierarchy hierarchie; float delaiRadio(double x, double z, int f) const { const int k = secteurDe(x, z); return k < 0 || f < 0 ? 1.f : hierarchie.radio_factor(uint32_t(k), uint16_t(f)); }   // hierarchie.cpp
   std::vector<std::vector<int>> voisins;                                           // secteurs qui se touchent
  private:
+  void batirHierarchie(); void copierProvinces(); void suivreHierarchie(double heures); std::vector<int> qg_;                    // structure de chaque QG
   struct Patrouille { int faction, escouade, secteur; double avX, avZ; };
   void presence(); void detecter(); void transmettre(); void patrouiller(); void neutralite(float dt);
   void infrastructures(); void ravitaillement(); void moral(double heures); void subirRetombees(double heures); void decider(); void impact(const Frappe& f);

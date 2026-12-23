@@ -86,6 +86,7 @@ G1_API const float* g1_relations(void);        /* nf × nf : relation (−100..1
 /* couche stratégique (secteurs, contacts, frappes, coalitions) */
 #define G1_STRIDE_SECTEUR 14    /* x z proprietaire (-1 : personne) infra (bits : 1 caserne, 2 usine, 4 aérodrome, 8 dépôt, 16 radar, 32 base navale) moral ravitaillement
                                    degats conteste insurrection relie source amis hostiles production ; pour les secteurs ennemis, le jeu ne montre que ce qu'il veut */
+G1_API float g1_loyaute(int faction);            /* loyauté du clan de cette faction, 0 à 1 ; sous 0,35 il bascule */
 #define G1_STRIDE_PISTE 8       /* x z rayon etat (1 écho radar inconnu, 2 identifié) faction (-1 : inconnue) nb (0 : inconnu) age (s) id */
 #define G1_STRIDE_ZONE 5        /* x z rayon nature (0 à 2 : frappe en route, 3 : retombées) reste (s réelles ; h de jeu pour les retombées) */
 G1_API int g1_secteurs_count(void);    G1_API const float* g1_secteurs(void);

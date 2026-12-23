@@ -105,7 +105,8 @@ bool Combat::tacheCorps(int id) {
 void Combat::chercher(int id) {                                          // d'une cachette à l'autre autour du corps ; personne ne reprend un endroit déjà vu
   Soldat& s = S[size_t(id)]; Intention& i = s.intention; Escouade& e = E[size_t(s.escouade)]; i.geste = Geste::Fouiller; i.viser = true; i.regard = s.regard;
   if (temps > e.fouilleJusqua) { s.fouille = false; return; }
-  if (s.fouilleBut.x > 1e8f) { s.fouilleA = -1; tmpAbris_.clear(); T.abris(e.fouilleCentre, R.fouilleRayon, tmpAbris_); int libres = 0; Point p = e.fouilleCentre + unite(Point{tirage(s.alea) - 0.5f, 0, tirage(s.alea) - 0.501f}) * (R.fouilleRayon * (0.3f + 0.7f * tirage(s.alea)));
+  if (s.fouilleBut.x > 1e8f) { s.fouilleA = -1; tmpAbris_.clear(); T.abris(e.fouilleCentre, R.fouilleRayon, tmpAbris_); int libres = 0; const Point sens = unite(Point{tirage(s.alea) - 0.5f, 0, tirage(s.alea) - 0.501f}); Point p = e.fouilleCentre + sens * (R.fouilleRayon * (0.3f + 0.7f * tirage(s.alea)));   // deux instructions : l'ordre des tirages ne dépend plus du compilateur
+   
     for (const Abri& a : tmpAbris_) if (std::find(e.fouilles.begin(), e.fouilles.end(), cle(a.pos.x, a.pos.z, 5)) == e.fouilles.end() && tirage(s.alea) * float(++libres) < 1) p = a.pos;
     e.fouilles.push_back(cle(p.x, p.z, 5)); s.fouilleBut = p; s.examenLimite = temps + 6 + dist(s.pos, p); s.fouilleAttente = R.fouilleRegardMin + (R.fouilleRegardMax - R.fouilleRegardMin) * tirage(s.alea); }
   if (s.fouilleA < 0 && dist(s.pos, s.fouilleBut) > 1.2f && temps < s.examenLimite) { aller(id, s.fouilleBut, R.marche, nullptr); if (i.vitesse > 0) i.regard = vers(s.pos, i.destination); return; }

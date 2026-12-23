@@ -132,13 +132,14 @@ bool Divisions::engager(const Division& d) {   // vue stratégique : une salve p
   const int n = std::max(1, int(TICK * m_.echelle / 60)); bool tir = false; std::vector<int> v; for (auto& u : m_.unites) if (vivant(u) && !u.humain && dhypot(u.x - d.x, u.z - d.z) < CONTACT + 50) v.push_back(u.id); for (int k = 0; k < n; ++k) for (int i : v) if (Unite& u = m_.unites[size_t(i)]; vivant(u)) tir |= m_.feuMacro(u);
   return tir;   // faux : plus une cartouche, ou personne à portée ; la marche reprend
 }
-void Divisions::avancer(Division& d, double dt) {   // temps compressé : la colonne parcourt le tracé, le chef devant
-  const int c = chef(d); if (c < 0) return; Unite& u = m_.unites[size_t(c)]; if (!u.macro && m_.mode != Mode::Strategique) return;
+bool Divisions::avancer(Division& d, double dt, bool premier) {   // temps compressé : la colonne parcourt le tracé, le chef devant
+  const int c = chef(d); if (c < 0) return false; Unite& u = m_.unites[size_t(c)]; if (!u.macro && m_.mode != Mode::Strategique) return false;
   bool proche = false, avecJoueur = false; for (auto& o : m_.unites) if (vivant(o) && m_.guerre[size_t(u.faction) * m_.factions.size() + size_t(o.faction)] && !(o.humain && m_.statut != Statut::Commandant) && dhypot(o.x - u.x, o.z - u.z) < (d.contact ? CONTACT + 50 : CONTACT)) { proche = true; avecJoueur |= o.faction == m_.D.scenario.factionJoueur; }
-  if (proche && (!d.contact || m_.mode != Mode::Strategique || engager(d))) { if (!d.contact) { d.contact = true; if (int(d.d.faction) == m_.D.scenario.factionJoueur || avecJoueur) m_.ralentir("contact"); evenement(d, "contact"); } return; } if (!proche) d.contact = false;   // une seule alerte par rencontre : le joueur reste maître du temps
+  if (proche && (!d.contact || m_.mode != Mode::Strategique || (premier && engager(d)))) { if (!d.contact) { d.contact = true; if (int(d.d.faction) == m_.D.scenario.factionJoueur || avecJoueur) m_.ralentir("contact"); evenement(d, "contact"); } return false; } if (!proche) d.contact = false;   // une seule alerte par rencontre : le joueur reste maître du temps
   double x = u.x, z = u.z; while (dt > 0) { const Point &p = d.trace[d.suivant], &a = d.trace[d.suivant - 1]; const double L = dhypot(p.x - a.x, p.z - a.z), v = p.duree > 0.01f ? L / p.duree : 1e9, q = dhypot(p.x - x, p.z - z); const double fait = std::min(q, v * dt); const double dx = q > 1e-6 ? (p.x - x) / q : 0, dz = q > 1e-6 ? (p.z - z) / q : 0;
     double y0 = x + dx * fait, y1 = z + dz * fait; const double derriere = dhypot(y0 - a.x, y1 - a.z); int r = 0; for (int k : m_.ia->membres(d.groupe)) { Unite& o = m_.unites[size_t(k)]; if (!vivant(o)) continue; const double e = std::min(derriere, 2.5 * r++); o.x = y0 - dx * e; o.z = y1 - dz * e; o.y = m_.solRoute(o.x, o.z); if (q > 1e-6) o.lacet = float(datan2(dx, dz)); o.vx = o.vz = 0; }
-    x = y0; z = y1; dt -= v > 0 ? fait / v : dt; ordre(d, p.x, p.z); d.x = x; d.z = z; if (q - fait > 0.01) break; if (!franchi(d)) return; }
+    x = y0; z = y1; dt -= v > 0 ? fait / v : dt; ordre(d, p.x, p.z); d.x = x; d.z = z; if (q - fait > 0.01) break; if (!franchi(d)) return false; }
+  return true;
 }
 void Divisions::tick() {
   const bool lent = m_.ticks % 40 == 0 || m_.ticks % 100 == 0 || liste.empty(); const auto t0 = std::chrono::steady_clock::now();
@@ -148,7 +149,7 @@ void Divisions::tick() {
     for (auto& d : liste) { if (d.groupe >= 0) { suivre(d); continue; } if (d.convoi < 0) continue; d.trace.clear(); d.suivant = 1; for (auto& c : m_.convois) if (c.id == d.convoi) { d.trace.push_back({c.x, c.z, 0, false}); double x = c.x, z = c.z; for (size_t k = size_t(std::max(0, c.etape)); k < c.chemin.size(); ++k) { const Noeud& n = m_.noeuds[size_t(c.chemin[k])]; d.trace.push_back({n.x, n.z, float(dhypot(n.x - x, n.z - z)) / d.d.speed_mps, k + 1 == c.chemin.size()}); x = n.x; z = n.z; } }
       while (!d.d.gps_route.empty() && dhypot(d.d.gps_route.front().x - d.x, d.d.gps_route.front().z - d.z) < 60) d.d.gps_route.erase(d.d.gps_route.begin()); } }
   etatsMajors(TICK * m_.echelle);
-  if (m_.mode != Mode::Tactique) for (auto& d : liste) if (d.groupe >= 0 && !d.trace.empty() && d.etat == Etat::Marche) avancer(d, TICK * m_.echelle);
+  if (m_.mode != Mode::Tactique) for (auto& d : liste) if (d.groupe >= 0 && !d.trace.empty() && d.etat == Etat::Marche) { double reste = TICK * m_.echelle; for (bool premier = true; reste > 0; premier = false, reste -= 30) if (!avancer(d, std::min(30.0, reste), premier)) break; }   // par pas de 30 s de jeu : une colonne ne saute pas par-dessus l'ennemi
   if (lent) coutUs = std::max(coutUs * 0.95, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count());
 }
 }  // namespace g1

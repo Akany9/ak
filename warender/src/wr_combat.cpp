@@ -24,7 +24,7 @@ int Combat::bataillon(int camp, const std::vector<int>& esc, Point objectif) {
 }
 void Combat::ordonner(int ie, const Ordre& o, Point commandant) {
   Escouade& e = E[size_t(ie)]; Message m; m.type = TypeMessage::Ordre; m.escouade = ie; m.ordre = o; m.ordre.emisA = temps; m.ordre.accuse = false;
-  const bool voix = e.chef >= 0 && dist(S[size_t(e.chef)].pos, commandant) < 15; m.livreA = temps + (voix ? 0.f : R.radioMin + (R.radioMax - R.radioMin) * tirage(e.alea)); file_.push_back(m); ++compteurs.messages;
+  const bool voix = e.chef >= 0 && dist(S[size_t(e.chef)].pos, commandant) < 15; m.livreA = temps + (voix ? 0.f : (R.radioMin + (R.radioMax - R.radioMin) * tirage(e.alea)) * e.radio); file_.push_back(m); ++compteurs.messages;
 }
 
 void Combat::regrouper() {                                       // grille des vivants, refaite 5 fois par seconde

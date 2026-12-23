@@ -30,7 +30,7 @@ class Divisions {
   std::vector<Division> liste; double coutUs = 0; long calculs = 0;
  private:
   void etatsMajors(double secondes); void decider(int f); void conduire(double secondes); void rejoindre(); bool libre(const Division& d) const; bool lancer(Division& d, const std::vector<wr::strat::GpsWaypoint>& etapes); void annoncer(int f, const char* quoi, int secteur, int nb); bool danger(int f, double ax, double az, double bx, double bz, double ox, double oz) const;
-  void recenser(); void corridors(); void suivre(Division& d); void avancer(Division& d, double dt); bool engager(const Division& d); bool franchi(Division& d); void deplacerConvoi(Division& d, std::string& refus, bool& ok);
+  void recenser(); void corridors(); void suivre(Division& d); bool avancer(Division& d, double dt, bool premier); bool engager(const Division& d); bool franchi(Division& d); void deplacerConvoi(Division& d, std::string& refus, bool& ok);
   bool troncon(const Division& d, double ax, double az, double bx, double bz, std::vector<Point>& r); bool degage(double ax, double az, double bx, double bz, bool murs = true) const; float degats(double x, double z) const;
   bool refaire(Division& d); void evenement(const Division& d, const char* etat); void ordre(Division& d, double x, double z); Division* trouver(uint32_t id); int chef(const Division& d) const;
   Monde& m_; std::vector<wr::strat::CorridorEdge> champs_; size_t noeuds_ = 0; long reseau_ = -1; uint32_t prochain_ = 1;

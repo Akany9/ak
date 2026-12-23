@@ -164,6 +164,7 @@ void IaEscouade::tenirOrdre(int k, double dt) {
 
 void IaEscouade::marche(int k) { Groupe& g = G[size_t(k)]; detacher(g); g.bat = -1; g.parJoueur = g.suit = g.designe = g.ronde = false; g.iRonde = -1; g.etat = EtatOrdre::Aucun; g.ordre = {}; g.objX = 1e30; for (int q : g.u) C.S[size_t(q)].ronde = -1; }
 void IaEscouade::choc(double x, double z, float rayon, float force) { for (Soldat& s : C.S) if (s.vivant()) { const float d = float(dhypot(s.pos.x - x, s.pos.z - z)); if (d < rayon) s.stress = std::min(1.f, s.stress + force * (1 - d / rayon)); } }
+void IaEscouade::ebranler(int f, const std::vector<char>& ou, float force) { for (size_t k = 0; k < C.S.size() && k < m_.unites.size(); ++k) { const Unite& u = m_.unites[k]; const int s = m_.strat->secteurDe(u.x, u.z); if (!u.humain && u.faction == f && s >= 0 && size_t(s) < ou.size() && ou[size_t(s)] && C.S[k].vivant()) C.S[k].stress = std::min(1.f, C.S[k].stress + force); } }
 bool IaEscouade::renseigner(int faction, double x, double z, float rayon, float portee) {   // écho radar proche : l'escouade la plus voisine sait qu'il y a quelqu'un, ni qui ni combien
   int g = -1; double best = portee; for (size_t k = 0; k < G.size(); ++k) { const int c = chef(G[k]); if (G[k].joueur || !G[k].detail || c < 0 || m_.unites[size_t(c)].faction != faction || C.E[size_t(G[k].esc)].aContact) continue; const double d = dhypot(m_.unites[size_t(c)].x - x, m_.unites[size_t(c)].z - z); if (d < best) { best = d; g = int(k); } }
   if (g < 0) return false; C.signaler(chef(G[size_t(g)]), -1, {float(x), 0, float(z)}, rayon); return true;
@@ -175,6 +176,7 @@ void IaEscouade::avant(double dt) {
     s.regard = {dsin(u.lacet), 0, dcos(u.lacet)}; s.vitesse = std::sqrt(u.vx * u.vx + u.vz * u.vz); s.accroupi = u.couvert; s.sante = std::max(0.001f, u.pv / 100);
     s.munitions = u.enraye || u.recharge > 0 ? 0.f : float(u.munitions) / float(std::max(1, m_.D.armes[size_t(u.arme) % m_.D.armes.size()].chargeur)); s.grenades = u.lancer == 0 && u.recharge <= 0 ? u.grenades : 0; s.moral = std::min(s.moral, 0.6f + 0.4f * std::clamp(m_.factions[size_t(u.faction)].moral, 0.f, 1.f)); if (m_.strat && !u.humain) s.moral = std::min(s.moral, m_.strat->plafondMoral(u));
     if (reprise) { s.contacts = {}; s.stress = 0; s.route.clear(); } }                                                                                    // retour de la vue stratégique : des heures ont passé
+  if (m_.strat && m_.ticks % 40 == 1) for (Groupe& g : G) if (const int c = chef(g); c >= 0) C.E[size_t(g.esc)].radio = m_.strat->delaiRadio(m_.unites[size_t(c)].x, m_.unites[size_t(c)].z, m_.unites[size_t(c)].faction);
   sommeil(); ordres(dt); const Unite& J = U[size_t(m_.joueur)]; C.camera = {float(J.x), 0, float(J.z)}; C.visibilite = float(m_.porteeVue() / std::max(1.f, m_.D.reglages.perception));
   for (size_t k = 0; k < U.size(); ++k) { Suivi& v = suivi_[k]; v.son -= float(dt); if (C.S[k].present() && C.S[k].vitesse > 3 && v.son <= 0) { v.son = 0.5f; C.pasEntendu(int(k)); } }
   C.pas(float(dt)); for (size_t k = 0; k < U.size(); ++k) if (C.S[k].present()) U[k].suppression = C.S[k].stress;

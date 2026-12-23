@@ -98,6 +98,7 @@ struct Escouade {
   float sansChefDepuis = -1, prochain = 0, bondDepuis = 0; int element = 0; int cote = 1;  // élément qui bouge ; côté du débordement
   float combatJusqua = -1e9f; int corps = -1, couvreur = -1; float corpsLimite = 0;       // après un combat, un corps n'est plus une nouvelle ; corps en cours d'examen
   Point fouilleCentre; float fouilleJusqua = -1e9f; std::vector<int64_t> fouilles;         // endroits déjà pris ou vus
+  float radio = 1;                                                                        // facteur du délai des ordres : un relais proche le réduit
   int piece = -1, porte = 0, phase = 0, verificateur = -1; float phaseA = 0, grenadeA = -1e9f; Point aVerifier;                    // 0 devant la porte, 1 entrée, 2 vérification
 };
 struct Bataillon {

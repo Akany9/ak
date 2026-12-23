@@ -53,6 +53,7 @@ Strategie::Strategie(Monde& m) : nf(m.factions.size()), m_(m) {
   for (auto& t : m.D.scenario.traites) fixer(t.a, t.b, t.type, true);
   infrastructures(); presence(); ravitaillement();
   const SectorRules R = regles(m.D.reglages.strategie); for (size_t k = 0; k < secteurs.size(); ++k) { StrategicSector& s = secteurs[k].s; s.id = uint32_t(k); if (s.owner_faction != NO_OWNER) s.morale = moraleTarget(s, m.factions[s.owner_faction].moral, 0, R); s.insurgency_risk = s.morale < R.insurgency; }
+  batirHierarchie();
 }
 
 int Strategie::secteurDe(double x, double z) const { const int c = m_.celluleIndex(x, z); return c < 0 ? -1 : int(carte[size_t(c)]); }
@@ -60,7 +61,7 @@ const DoctrineCfg& Strategie::doctrine(int f) const { static const DoctrineCfg A
 void Strategie::evenement(const std::string& corps) { m_.emettre("{\"type\":" + corps + "}"); }
 float Strategie::production(const Structure& s) const { const Secteur* q = secteur(s.c.x, s.c.z); return (q ? wr::strat::production(q->s, regles(m_.D.reglages.strategie)) : 1.f) * doctrine(s.c.faction).production; }
 float Strategie::plafondMoral(const Unite& u) const {   // la garnison d'un secteur ; partout, une division mal ravitaillée décroche plus tôt
-  const Secteur* q = secteur(u.x, u.z); return std::min(m_.divisions ? morale_cap(m_.divisions->ravitaillement(u)) : 1.f, q && int(q->s.owner_faction) == u.faction ? garrisonMorale(q->s, regles(m_.D.reglages.strategie)) : 1.f);
+  const Secteur* q = secteur(u.x, u.z); return std::min(m_.divisions ? morale_cap(m_.divisions->ravitaillement(u)) : 1.f, q && int(q->s.owner_faction) == u.faction ? garrisonMorale(q->s, regles(m_.D.reglages.strategie)) : 1.f) * (hierarchie.rebelling(uint16_t(u.faction)) ? 0.8f : 1.f);   // un clan qui bascule se bat à contrecœur
 }
 float Strategie::moralMondial() const { double v = 0, n = 0; for (auto& q : secteurs) if (q.s.owner_faction != NO_OWNER) { v += double(q.s.morale) * q.cellules; n += q.cellules; } return n > 0 ? float(v / n) : 1.f; }
 
@@ -71,7 +72,7 @@ void Strategie::tick() {
   const auto t0 = std::chrono::steady_clock::now();                // mesure seulement : rien n'en dépend
   if (aRefaire_) { infrastructures(); ravitaillement(); aRefaire_ = false; }
   if (c3) { construire(CADENCE3 * TICK * m_.echelle); presence(); detecter(); transmettre(); patrouiller(); neutralite(float(CADENCE3 * TICK)); }
-  if (c4) { const double h = CADENCE4 * TICK * m_.echelle / 3600; infrastructures(); ravitaillement(); subirRetombees(h); reparer(h); moral(h); decider(); sapeurs(); }
+  if (c4) { const double h = CADENCE4 * TICK * m_.echelle / 3600; infrastructures(); ravitaillement(); subirRetombees(h); reparer(h); moral(h); suivreHierarchie(h); decider(); sapeurs(); }
   coutUs = std::max(coutUs * 0.95, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count());
 }
 

@@ -167,6 +167,7 @@ const float* g1_secteurs(void) {
   for (auto& q : g_m->strat->secteurs) { const auto& s = q.s; const float o[G1_STRIDE_SECTEUR] = {float(q.x - g_m->origineX), float(q.z - g_m->origineZ), s.owner_faction == wr::strat::NO_OWNER ? -1.f : float(s.owner_faction), float(s.infra_mask), s.morale, s.supply_level, s.damage_ratio, float(s.is_contested), float(s.insurgency_risk), float(q.relie), float(q.source), float(q.amis), float(q.hostiles), q.ancre >= 0 ? g_m->strat->production(g_m->structures[size_t(q.ancre)]) : 0.f}; b_sect.insert(b_sect.end(), o, o + G1_STRIDE_SECTEUR); }
   return b_sect.data();
 }
+float g1_loyaute(int f) { return pret() && f >= 0 && size_t(f) < g_m->strat->hierarchie.clans.size() ? g_m->strat->hierarchie.clans[size_t(f)].loyalty : 0.f; }
 const unsigned char* g1_secteurs_carte(void) { return pret() ? g_m->strat->carte.data() : nullptr; }
 static const std::vector<Piste>& pistesJoueur() { return g_m->strat->pistes[size_t(g_m->D.scenario.factionJoueur)]; }
 int g1_pistes_count(void) { return pret() ? int(pistesJoueur().size()) : 0; }
@@ -248,7 +249,7 @@ unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au
   for (auto& u : g_m->civils) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); }
   for (auto& f : g_m->factions) { mix(std::llround(f.tresor)); mix(std::llround(f.stabilite * 1e4)); }
   for (auto& s : g_m->structures) mix(std::llround(s.pv * 10));
-  for (auto& q : g_m->strat->secteurs) { mix(std::llround(q.s.morale * 1e4)); mix(std::llround(q.s.supply_level * 1e4)); } mix(std::llround(g_m->strat->tension * 100)); for (auto& p : g_m->strat->pistes) mix(int64_t(p.size())); for (uint8_t t : g_m->strat->traites) mix(t);
+  for (auto& q : g_m->strat->secteurs) { mix(std::llround(q.s.morale * 1e4)); mix(std::llround(q.s.supply_level * 1e4)); } mix(std::llround(g_m->strat->tension * 100)); for (auto& p : g_m->strat->pistes) mix(int64_t(p.size())); for (uint8_t t : g_m->strat->traites) mix(t); for (auto& c : g_m->strat->hierarchie.clans) mix(std::llround(c.loyalty * 1e4));
   for (auto& c : g_m->convois) { mix(std::llround(c.x * 1000)); mix(std::llround(c.z * 1000)); mix(c.etat); }
   mix(int64_t(g_m->ticks)); return h;
 }

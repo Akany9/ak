@@ -164,6 +164,14 @@ défendre, puis trace les itinéraires qui vont avec. Une décision toutes les 3
 - Vue stratégique : elle suspendait tout combat. Désormais une division en marche au contact se bat par attrition, les points forts se prennent au
   temps de jeu, et les renforts forment de vraies escouades. Un allié ne « prend » plus le poste de son allié.
 
+**Hiérarchie du monde** (`warender/include/wr/world_hierarchy.hpp`, `coeur/src/hierarchie.cpp`). Région > province > ville > QG > clan, sans échelle.
+Branchement provisoire, en attendant la vraie carte : une province est un secteur, un clan une faction, une région les provinces d'un même clan au départ.
+
+- QG pris ou rasé : son clan perd 0,15 de loyauté, le moral de sa province et des voisines baisse, ses soldats sur place prennent 0,25 de stress.
+- Relais radio : dans la province d'un QG debout et à côté, le délai d'un ordre est réduit de 40 %.
+- Loyauté : elle suit le moral des provinces et la stabilité de la faction. Sous 0,35, le clan bascule : plus d'offensive, garnisons qui
+  décrochent plus tôt, insurrections depuis la province la plus à bout (si le scénario a une faction insurgée).
+
 ## Document d'architecture r88 — mise en œuvre
 
 | Exigence du document | Où | État |

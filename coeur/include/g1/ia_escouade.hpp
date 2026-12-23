@@ -63,6 +63,7 @@ class IaEscouade final : public wr::ai::Terrain {
   bool disponible(int g) const { const Groupe& q = G[size_t(g)]; return !q.joueur && !q.ronde && !q.parJoueur && !q.muet; }   // ni au joueur, ni de ronde
   void marche(int g);                                                              // elle suit l'objectif de ses hommes : ni ordre du joueur, ni ronde, ni chef de bataillon
   void choc(double x, double z, float rayon, float force);                         // bombardement : stress immédiat, qui baisse avec la distance
+  void ebranler(int faction, const std::vector<char>& secteurs, float force);       // QG perdu : stress des siens dans ces secteurs
   bool renseigner(int faction, double x, double z, float rayon, float portee);
   void bruit(double x, double z, bool tir) { F.bruit({float(x), 0, float(z)}, tir); }
   Navigation nav; wr::ai::Combat C; wr::ai::Foule F; long bloques = 0;

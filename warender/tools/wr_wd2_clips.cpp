@@ -69,6 +69,7 @@ int main(int argc, char** argv) {
     if (v.boucle) j["periode"] = n - 1;                                        // la dernière image répète la première
     j["sortie"] = {{"image", n - 1}, {"origine", "ABSENT"}}; j["foot_lock"] = {{"origine", "MESURE"}, {"fenetres", jf}};
     j["provenance"] = {{"chemin", v.chemin}}; if (v.obstacle) { const anim::Point o = anim::tourner(c0, anim::Point{0, 0, 0} - r0); j["obstacle"] = {{"x", mm(o.x)}, {"z", mm(o.z)}, {"longueur_cm", v.obstacle}, {"hauteur", mm(haut)}}; }
+    j["depart"] = {{"x", mm(r0.x)}, {"z", mm(r0.z)}, {"lacet", mm(l0)}};    // place dans la scène d'origine : deux clips joués ensemble (attaquant et victime) la partagent
     j["root"] = root;
     std::printf("%-58s %3d images, %.2f / %.2f m, %4.0f°, %zu appuis, glissement %.0f mm, IK manquée de %.0f mm%s\n", v.nom.c_str(), n, r1.x, r1.z, lt * 57.29578f, F.size(), glisse * 1000, manque * 1000, v.boucle ? (", raccord " + std::to_string(int(raccord)) + " mm").c_str() : "");
     sortie["clips"].push_back(std::move(j)); poses.emplace_back(v.nom, std::move(P)); rotations.emplace_back(v.nom, std::move(W)); }

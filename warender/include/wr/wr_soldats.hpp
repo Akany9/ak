@@ -13,6 +13,7 @@
 
 #include <wr/anim_scheduler.hpp>
 #include <wr/body_masks.hpp>
+#include <wr/melee.hpp>
 #include <wr/contextual_blend.hpp>
 #include <wr/wr_pose.hpp>
 
@@ -68,7 +69,7 @@ struct Mouvement { std::string nom; int images = 1; float fps = 30, vitesse = 0;
 struct Mouvements {
   Armature a; Tenue tenue; std::vector<Mouvement> clips;
   int trouver(const std::string& nom) const;
-  int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1, saut[2] = {-1, -1};   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
+  int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1, saut[2] = {-1, -1}, cac[melee::NB_MOVES][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
   bool jambesPes() const { return nPes[0] && nPes[1] && nPes[2] && nPes[3]; }
   void ranger();                                                              // retrouve ces clips par leur nom
   void lire(int clip, float image, bool boucle, PoseOs& p, Position* racine = nullptr) const;
@@ -84,6 +85,7 @@ struct EntreeSoldat {
   float stress = 0, mur = 0; Alertness alerte = Alertness::Calm; bool adosse = false;   // mur : cap qui tourne le dos au mur, quand adosse
   float saut = 0, sautCap = 0, sautAvant = VAULT_BEFORE_M; bool sautCourse = false, radio = false, poing = false; uint8_t soin = 0;   // poing : arme de poing en main ; soin : 1 se panse, 2 mange
   // franchissement : avancement (0 : aucun), cap, distance du départ à l'obstacle
+  uint8_t cac = 0; bool cacVictime = false; float cacT = 0, cacX = 0, cacZ = 0, cacCap = 0;   // corps à corps : wr::melee::Move, temps, scène commune ; un mort garde la sienne
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
 };
 struct Reglages {                                                             // DÉCLARÉS
@@ -106,6 +108,7 @@ class Soldat {
   void vivant(float dt, const EntreeSoldat& e, const Mouvements& mv, const Reglages& r, PoseOs& p);
   void procedural(float dt, const EntreeSoldat& e, const Modele& m, const Reglages& r, PoseOs& p);
   bool sauter(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, PoseOs& p); void calerSaut(float dt, const EntreeSoldat& e, const Mouvements* M);
+  bool luttant(float dt, const EntreeSoldat& e, const Mouvements* M, PoseOs& p); int cacClip_ = -1; float cacT_ = 0, cacErrCap_ = 0, dos_ = 0; Point cacErr_; Fade fCac_; PoseOs cacPose_, cacAvant_;
   float saut_ = 0, sautDerniere_ = 0, sautCap_ = 0, sautDist_ = 0; Point sautPoint_; Fade fSaut_; HandPair mains_;
   uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
   int gesteClip_ = -1, mortClip_ = -1; float gesteT_ = 0; bool recule_ = false; PoseOs derniere_; Monde monde_;

@@ -26,4 +26,4 @@ Le moteur fonctionne sans ce dossier : les rendus retombent sur les volumes low-
 outils/creer_soldats.sh <wr_studio> <donnees du Studio> <build natif>/g1_cuire_soldats squelette.glb clips.json anim.bin
 ```
 
-`clips.json` et `anim.bin` sortent de `wr_wd2_clips` (voir `warender/LISEZMOI.md`). Compter environ 10 Mo par personnage.
+`clips.json` et `anim.bin` sortent de `wr_wd2_clips` (voir `warender/LISEZMOI.md`). Le corps à corps s'ajoute avec `--cac <clips.json> <anim.bin>`, sortis du même outil avec `warender/data/wr_wd2_cac.json` ; sans lui, le jeu garde les règles mais les soldats n'ont pas les gestes. Compter environ 10 Mo par personnage.

@@ -1,5 +1,6 @@
 // Adaptateur entre le Monde et wr_combat : voir g1/ia_escouade.hpp. Ici, aucune décision tactique, seulement des conversions,
 // l'intendance (cartouches, soins aux avant-postes) et l'exécution des intentions.
+#include <wr/melee.hpp>
 #include <algorithm>
 #include <cmath>
 #include "g1/ia_escouade.hpp"
@@ -179,6 +180,7 @@ void IaEscouade::avant(double dt) {
   if (m_.strat && m_.ticks % 40 == 1) for (Groupe& g : G) if (const int c = chef(g); c >= 0) C.E[size_t(g.esc)].radio = m_.strat->delaiRadio(m_.unites[size_t(c)].x, m_.unites[size_t(c)].z, m_.unites[size_t(c)].faction);
   sommeil(); ordres(dt); const Unite& J = U[size_t(m_.joueur)]; C.camera = {float(J.x), 0, float(J.z)}; C.visibilite = float(m_.porteeVue() / std::max(1.f, m_.D.reglages.perception));
   for (size_t k = 0; k < U.size(); ++k) { Suivi& v = suivi_[k]; v.son -= float(dt); if (C.S[k].present() && C.S[k].vitesse > 3 && v.son <= 0) { v.son = 0.5f; C.pasEntendu(int(k)); } }
+  for (const Unite& u : U) if (u.cac.geste == 4 && u.cac.victime && debout(u)) C.S[size_t(u.id)].contacts = {};   // étranglé : il ne peut prévenir personne
   C.pas(float(dt)); for (size_t k = 0; k < U.size(); ++k) if (C.S[k].present()) U[k].suppression = C.S[k].stress;
   civils(dt);
 }
@@ -230,6 +232,13 @@ bool IaEscouade::adosser(Unite& u, Suivi& v, const Soldat& s) const {   // à l'
 }
 void IaEscouade::agir(Unite& u, double dt) {
   if (!connu(u.id)) return; Soldat& s = C.S[size_t(u.id)]; Suivi& v = suivi_[size_t(u.id)]; const wr::ai::Intention& i = s.intention;
+  if (u.cacRepos <= 0) if (int geste = 0, k = m_.cacCible(u, geste); k >= 0 && C.ennemis(s.camp, C.S[size_t(k)].camp) && m_.hostiles(u, m_.unites[size_t(k)])) { wr::melee::View w; const Unite& o = m_.unites[size_t(k)]; w.distance = float(dhypot(o.x - u.x, o.z - u.z)); w.victim_cos = geste >= 3 ? -1.f : 1.f; w.victim_aware = geste != 4;
+    const bool su = sait(u, o); if (su && wr::melee::ai_wants(w, u.munitions > 0 && u.recharge <= 0 && !u.enraye && u.poche.t <= 0) && m_.attaquerCac(u)) { u.etat = EtatUnite::Engagement; return; } }
+  if (s.alerte != wr::ai::Alerte::Calme && u.cacRepos <= 0 && u.jambe < 0.5f && m_.cacLibre(u)) for (const wr::ai::Contact& c : s.contacts) {   // aller au contact : dans le dos d'un homme qui ne se doute de rien, ou sur un ennemi tout proche quand l'arme est vide
+    if (c.cible < 0 || !c.visible || size_t(c.cible) >= m_.unites.size()) continue; const Unite& o = m_.unites[size_t(c.cible)]; const double dx = o.x - u.x, dz = o.z - u.z, d = dhypot(dx, dz); if (d < 0.1 || d > wr::melee::STALK_M || std::fabs(o.y - u.y) > 0.4 || !m_.cacLibre(o) || !m_.hostiles(u, o)) continue;
+    wr::melee::View w; w.distance = float(d); w.victim_cos = float(-(dsin(o.lacet) * dx + dcos(o.lacet) * dz) / d); w.victim_aware = o.humain ? w.victim_cos > -0.3f : sait(o, u); const float vit = wr::melee::ai_closes(w, u.munitions > 0 && u.recharge <= 0 && !u.enraye && u.poche.t <= 0, s.stress); if (vit <= 0) continue;
+    bool pris = false; for (const Unite& q : m_.unites) pris |= q.id != u.id && q.faction == u.faction && debout(q) && dhypot(q.x - o.x, q.z - o.z) < d; float r; int b; if (pris || (m_.physique && m_.physique->raycast(float(u.x), float(u.y + 0.7), float(u.z), float(dx / d), 0, float(dz / d), float(d), r, b))) continue;   // un seul y va, le plus proche, en ligne droite
+    u.stress = s.stress; u.alerte = 2; u.adosse = u.couvert = false; u.cible = o.id; u.etat = EtatUnite::Engagement; u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.tangage = 0; deplacer(m_, u, float(dx / d) * vit, float(dz / d) * vit, dt); return; }
   m_.ravitailler(u); const bool occupe = equiper(u, s, dt); const Arme& a = m_.D.armes[size_t(u.arme) % m_.D.armes.size()];
   if (u.poche.t <= 0 && u.recharge <= 0 && u.reserve > 0) { if (u.enraye) u.recharge = a.rechargement * 1.5f; else if (u.munitions <= 0 || (i.recharger && u.munitions < a.chargeur)) u.recharge = a.rechargement * (1 + u.bras); }
   u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Combat ? 2 : s.alerte == wr::ai::Alerte::Calme ? 0 : 1; u.adosse = false;
@@ -250,7 +259,10 @@ void IaEscouade::tir(const Unite& u) { if (!connu(u.id)) return; Suivi& v = suiv
 void IaEscouade::balle(const Unite& u, double distance, int tireur) { if (connu(u.id) && connu(tireur)) C.balleProche(u.id, float(distance), C.S[size_t(tireur)].pos); }
 void IaEscouade::souffle(const Unite& u) { if (connu(u.id)) { Soldat& s = C.S[size_t(u.id)]; s.stress = std::min(1.f, s.stress + 0.8f); } }
 void IaEscouade::grenade(double x, double z, float rayon, float delai) { C.explosif({float(x), 0, float(z)}, rayon, delai); }
-void IaEscouade::blesse(const Unite& u, float avant, int tireur) {
-  if (!connu(u.id) || !C.S[size_t(u.id)].vivant()) return; Soldat& s = C.S[size_t(u.id)]; s.sante = std::max(0.001f, avant / 100); C.blesse(u.id, u.pv <= 0 ? 10.f : std::min(s.sante * 0.99f, (avant - u.pv) / 100), connu(tireur) ? C.S[size_t(tireur)].pos : s.pos);
+bool IaEscouade::sait(const Unite& u, const Unite& o) const {   // il l'a reconnu, et le voit ou l'a vu il y a moins de 3 s ; sinon on peut le surprendre
+  if (!connu(u.id)) return true; for (const wr::ai::Contact& c : C.S[size_t(u.id)].contacts) if (c.cible == o.id && c.confirme && (c.visible || C.temps - c.vuA < 3)) return true; return false;
+}
+void IaEscouade::blesse(const Unite& u, float avant, int tireur, bool silencieux) {
+  if (!connu(u.id) || !C.S[size_t(u.id)].vivant()) return; Soldat& s = C.S[size_t(u.id)]; s.sante = std::max(0.001f, avant / 100); C.blesse(u.id, u.pv <= 0 ? 10.f : std::min(s.sante * 0.99f, (avant - u.pv) / 100), connu(tireur) ? C.S[size_t(tireur)].pos : s.pos, silencieux);
 }
 }  // namespace g1

@@ -31,9 +31,10 @@ using FingerAngles = std::array<float, 11>;
     case HandPose::CigaretteHold: return {5, 15, 10, 12, 14, 14, 42, 50, 50, 55, 10}; case HandPose::Pointing: return {22, 55, 0, 0, 74, 88, 76, 90, 74, 90, 12}; case HandPose::OpenBrace: return {-8, 0, -6, 2, -6, 2, -6, 2, -6, 2, -5}; default: return {4, 8, 14, 18, 17, 21, 20, 24, 23, 26, 6}; }
 }
 
-struct HandContext { bool armed = true, reloading = false, throwing = false, radio = false, vaulting = false, running = false, sidearm = false, tending = false; };   // sidearm : arme de poing ; tending : se soigne ou mange
+struct HandContext { bool armed = true, reloading = false, throwing = false, radio = false, vaulting = false, running = false, sidearm = false, tending = false, grappling = false; };   // sidearm : arme de poing ; tending : se soigne ou mange
 struct HandPair { HandPose left = HandPose::Relaxed, right = HandPose::Relaxed; };
 [[nodiscard]] constexpr HandPair resolve_hands(const HandContext& c) noexcept {
+  if (c.grappling) return {HandPose::Fist, HandPose::Fist};                                                       // corps à corps : poings fermés, l'arme est dans le dos
   if (c.tending) return {c.vaulting ? HandPose::OpenBrace : HandPose::MapOrFolder, c.armed ? HandPose::RifleTrigger : HandPose::Relaxed};
   if (!c.armed) return c.running ? HandPair{HandPose::Fist, HandPose::Fist} : HandPair{};
   HandPair h{HandPose::RifleForegrip, c.sidearm ? HandPose::PistolGrip : HandPose::RifleTrigger};                 // la main droite ne lâche l'arme que pour lancer

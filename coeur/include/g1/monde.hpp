@@ -36,7 +36,7 @@ class Monde {
   void avancer(double dtReel);   // accumulateur : appelle tick() à 20 Hz, borne la spirale de la mort à 8 ticks
   void tick();
   // --- entrées du joueur (TPS)
-  struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false, grenade = false, franchir = false; } entree;
+  struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false, grenade = false, franchir = false, cac = false; } entree; bool cacTenu = false;
   bool decreter(int faction, int decret, bool actif);         // refusé au Voyageur (§ 7 module 4.7)
   bool terraformer(int outil, double x, double z, float rayon, float force, bool dev);
   bool ordonner(int escouade, int type, bool discret, bool avecPoint, double x, double z);   // ordre du joueur ; refus : événement « refus »
@@ -100,6 +100,8 @@ class Monde {
   bool feuMacro(Unite& u); long renforts = 0;
   bool franchir(Unite& u, double dx, double dz);              // enjambe l'appui de fenêtre qu'il a juste devant lui, dans ce sens ; faux : rien à enjamber, ou pas maintenant
   void avancerSaut(Unite& u, double dt); bool mainsPrises(const Unite& u) const; long sauts = 0;
+  // corps à corps : attaquerCac cherche la cible et choisit le geste ; parerCac : la victime repousse, juste avant un coup
+  bool hostiles(const Unite& a, const Unite& b) const; bool cacLibre(const Unite& u) const; int cacCible(const Unite& u, int& geste) const; bool attaquerCac(Unite& a); bool parerCac(Unite& v); bool demarrerCac(Unite& a, Unite& v, int geste); void avancerCac(Unite& u, double dt); void frapperCac(Unite& a, Unite& v, bool dernier); struct { long attaques = 0, parades = 0, etouffes = 0, tues = 0; } cacs;
   std::vector<Unite> civils; int civilsTues = 0; void blesserCivil(int id, float degats, int tireur, int faction);   // civils.cpp ; hors de `unites` : ni camp, ni arme
   void amenager(); const Interieur* interieurDe(double x, double z, int& salle) const; Boite boitePan(const Structure& s, const Pan& p) const; int structureDe(int boite) const;   // interieurs.cpp
   static void versLocal(const Structure& s, double x, double z, double& lx, double& lz); static void versMonde(const Structure& s, double lx, double lz, double& x, double& z);

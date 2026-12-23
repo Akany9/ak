@@ -3,6 +3,7 @@
 // matériaux, blessures localisées (jambes → boiterie, bras → précision et rechargement), usure et enrayement des armes,
 // suppression, IA d'escouade (patrouille, engagement, couverture, repli), destruction par seuil (structures
 // « pré-fracturées » : intacte → endommagée → fracturée) reliée au modèle de données (ponts → graphe, usines → économie).
+#include <wr/melee.hpp>
 #include <algorithm>
 #include <cmath>
 #include "g1/ia_escouade.hpp"
@@ -248,7 +249,7 @@ void Monde::tickProjectiles(double dt) {
 
 // --------------------------------------------------------------------------------------------- déplacement
 void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
-  if (u.saut.t > 0) return;                                              // en plein franchissement : c'est lui qui avance le corps
+  if (u.saut.t > 0 || u.cac.geste) return;                                              // en plein franchissement : c'est lui qui avance le corps
   float ax = cibleVx - u.vx, az = cibleVz - u.vz, a = std::sqrt(ax * ax + az * az), maxA = m.D.reglages.accel * float(dt);
   if (a > maxA) { ax *= maxA / a; az *= maxA / a; }
   u.vx += ax; u.vz += az; double nx = u.x + u.vx * dt, nz = u.z + u.vz * dt;
@@ -315,10 +316,10 @@ static wr::anim::ActiveClipState enCours(const Unite& u) {
   using wr::anim::AnimPriority; if (!vivant(u)) return {0, AnimPriority::Terminal, 0, 1}; if (u.saut.t > 0) return {1, AnimPriority::Contextual, u.saut.t, rythme(u).cancel_from}; if (u.lancer > 0) return {2, AnimPriority::Contextual, 0, 1};   // bras armé : la grenade part d'abord
   return {0, u.recharge > 0 ? AnimPriority::UpperLayer : AnimPriority::Locomotion, 0, 1};
 }
-bool Monde::mainsPrises(const Unite& u) const { wr::anim::AnimRequest r; r.priority = wr::anim::AnimPriority::UpperLayer; return u.saut.t > 0 && !wr::anim::can_preempt(enCours(u), r); }
+bool Monde::mainsPrises(const Unite& u) const { wr::anim::AnimRequest r; r.priority = wr::anim::AnimPriority::UpperLayer; return u.cac.geste || (u.saut.t > 0 && !wr::anim::can_preempt(enCours(u), r)); }
 bool Monde::franchir(Unite& u, double dx, double dz) {
   using namespace wr::anim; AnimRequest demande; demande.state = Stance::Vault; demande.source = ClipSource::WD2; demande.priority = AnimPriority::Contextual;
-  if (u.jambe > 0.5f || u.saut.t > 0 || !can_preempt(enCours(u), demande)) return false; const double L = dhypot(dx, dz); if (L < 1e-6) return false; dx /= L; dz /= L;
+  if (u.jambe > 0.5f || u.saut.t > 0 || u.cac.geste || !can_preempt(enCours(u), demande)) return false; const double L = dhypot(dx, dz); if (L < 1e-6) return false; dx /= L; dz /= L;
   for (const Interieur& r : interieurs) { const Structure& s = structures[size_t(r.structure)]; const double q = (s.c.l + s.c.p) * 0.5 + 2; if (s.etat == 2 || std::fabs(u.x - s.c.x) > q || std::fabs(u.z - s.c.z) > q) continue;
     double lx, lz, ox, oz; versLocal(s, u.x, u.z, lx, lz); versLocal(s, s.c.x + dx, s.c.z + dz, ox, oz);
     for (const Passage& f : r.fenetres) { const double d = (lx - f.x) * f.dx + (lz - f.z) * f.dz, c = std::fabs((lx - f.x) * f.dz - (lz - f.z) * f.dx), sens = d > 0 ? -1 : 1, a = std::fabs(d);   // d : à l'intérieur si positif
@@ -373,6 +374,7 @@ static bool hostile(const Monde& m, const Unite& a, const Unite& b) {
   return m.guerre[size_t(a.faction) * m.factions.size() + b.faction] != 0;
 }
 
+bool Monde::hostiles(const Unite& a, const Unite& b) const { return hostile(*this, a, b); }
 double Monde::porteeVue() const {
   const Reglages& R = D.reglages; bool nuit = heure - 24 * std::floor(heure / 24) < 5.5 || heure - 24 * std::floor(heure / 24) > 20.5; double portee = nuit ? R.perceptionNuit : R.perception;
   if (meteo == 2 || meteo == 3) portee *= 1 - 0.6 * meteoIntensite; else if (meteo == 1 || meteo == 4) portee *= 1 - 0.3 * meteoIntensite;   // météo scriptée
@@ -507,12 +509,13 @@ void Monde::tickCombat(double dt) {
   if (ia) ia->avant(dt);
   const Unite& J = unites[joueur]; nbDetaillees = nbMacro = 0;
   for (auto& u : unites) {
+    if (!vivant(u) && u.cac.geste) { if (!u.cac.victime) u.cac = {}; else if (u.cac.t < wr::melee::timing(wr::melee::Move(u.cac.geste)).duration()) avancerCac(u, dt); }   // il finit de tomber
     if (!vivant(u)) { u.chaleur = std::max(0.3f, u.chaleur - 0.002f * float(dt)); continue; }   // le corps refroidit
     factions[u.faction].unitesVivantes++;
     u.chaleur += (0.85f - u.chaleur) * std::min(1.f, 0.2f * float(dt));
     bool macro = !u.humain && (ia ? !ia->detaillee(u) : dhypot(u.x - J.x, u.z - J.z) > D.reglages.bulleTps);
     if (macro) {
-      if (!u.macro) { u.macro = true; u.cible = -1; u.poche.t = 0; u.poche.geste = 0; if (u.poche.enPoing && u.poche.munitions + u.poche.reserve > 0) echangerArme(u); } if (u.saut.t > 0) { u.x = u.saut.bx; u.z = u.saut.bz; u.saut = {}; }
+      if (!u.macro) { u.macro = true; u.cible = -1; u.poche.t = 0; u.poche.geste = 0; u.cac = {}; if (u.poche.enPoing && u.poche.munitions + u.poche.reserve > 0) echangerArme(u); } if (u.saut.t > 0) { u.x = u.saut.bx; u.z = u.saut.bz; u.saut = {}; }
       ++nbMacro; u.cadence = std::max(0.f, u.cadence - float(dt)); tickMacro(u, dt); continue;
     }
     if (u.macro) { u.macro = false; u.routeX = 1e30; }   // entrée dans la bulle : réinstanciation 3D complète
@@ -521,6 +524,11 @@ void Monde::tickCombat(double dt) {
     u.cadence = std::max(0.f, u.cadence - float(dt));
     if (u.lancer > 0) { u.lancer -= float(dt); if (u.lancer <= 0) { lancerGrenade(u); u.lancer = -1; } } else if (u.lancer < 0) u.lancer = std::min(0.f, u.lancer + float(dt));
     if (u.recharge > 0) { u.recharge -= float(dt); if (u.recharge <= 0) { int pris = std::min(u.reserve, a.chargeur - u.munitions); u.munitions += pris; u.reserve -= pris; u.enraye = false; u.recharge = 0; } }
+    u.cacRepos = std::max(0.f, u.cacRepos - float(dt));
+    if (u.humain) { const bool appui = entree.cac && !cacTenu; cacTenu = entree.cac; if (appui && !(u.cac.geste ? parerCac(u) : attaquerCac(u)) && !u.cac.geste) emettre("{\"type\":\"cac\",\"nature\":\"rien\"}");
+      const auto& T = wr::melee::timing(wr::melee::Move(u.cac.geste)); if (u.cac.geste && !u.cac.victime && u.cac.t >= T.seconds(T.cancel) && (entree.avant != 0 || entree.cote != 0 || entree.tir)) u.cac = {}; }   // le geste fini, bouger ou tirer le coupe
+    else if (u.cac.geste && !u.cac.victime) { const auto& T = wr::melee::timing(wr::melee::Move(u.cac.geste)); if (u.cac.t >= T.seconds(T.cancel)) u.cac = {}; }
+    if (u.cac.geste) { avancerCac(u, dt); if (u.humain) { u.cible = -1; } else u.etat = EtatUnite::Engagement; continue; }
     u.radio = std::max(0.f, u.radio - float(dt)); if (u.saut.t > 0) { avancerSaut(u, dt); if (mainsPrises(u) && !u.humain) continue; }
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }

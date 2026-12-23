@@ -99,6 +99,8 @@ struct Unite {
   int grenades = 0; float lancer = 0; double lancerX = 0, lancerZ = 0;   // lancer > 0 : bras armé (s avant de lâcher) ; < 0 : temps de repos
   float stress = 0, mur = 0; uint8_t alerte = 0; bool adosse = false;   // recopiés de l'IA d'escouade ; mur : cap qui lui tourne le dos
   struct Saut { float t = 0, avant = 0; bool course = false; double ax = 0, az = 0, x = 0, z = 0, bx = 0, bz = 0; } saut;   // franchissement : t de 0 (aucun) à 1 ; départ, aplomb de l'obstacle, arrivée ; avant : m du départ à l'obstacle
+  // corps à corps (corps_a_corps.cpp) : geste wr::melee::Move, 0 : aucun ; t : s ; x, z, cap : la scène, commune aux deux hommes ; ax, az, lacet : d'où il part ; porte : le dernier coup est parti
+  struct Cac { uint8_t geste = 0; bool victime = false, porte = false; int autre = -1; float t = 0, cap = 0, lacet = 0; double x = 0, z = 0, ax = 0, az = 0; } cac; float cacRepos = 0;
   bool depouille = false;                   // mort dont l'arme a été ramassée
   // équipement d'un soldat de l'IA : l'arme qu'il n'a pas en main, ses pansements, le geste en cours (1 se panse, 2 change d'arme, 3 fouille un mort)
   struct Poche { int arme = -1, munitions = 0, reserve = 0; float usure = 0; bool enraye = false, enPoing = false; uint8_t pansements = 2, geste = 0; float t = 0, pv = 0; int corps = -1; } poche;

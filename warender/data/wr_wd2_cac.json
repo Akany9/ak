@@ -1,0 +1,18 @@
+{
+  "_doc": "Corps à corps de Watch Dogs 2 : cinq paires attaquant (_a) et victime (_v), jouées dans la même scène. Images utiles et instants des coups : wr/melee.hpp.",
+  "squelette": "bf8ab221f3fc0d7b",
+  "appui_vitesse": 0.8,
+  "franchissements": false,
+  "clips": [
+    { "nom": "wd2_cac_face_a", "famille": "cac", "chemin": "animations/takedown/punch/b20-019-01_tkdown-punch-01_mplyr_000f_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_face_v", "famille": "cac", "chemin": "animations/takedown/punch/b20-019-01_tkdown-punch-01_mnpc_000f_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_bref_a", "famille": "cac", "chemin": "animations/takedown/punch/b20-019-01_tkdown-punch-01a_mplyr_000f_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_bref_v", "famille": "cac", "chemin": "animations/takedown/punch/b20-019-01_tkdown-punch-01a_mnpc_000f_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_dos_a", "famille": "cac", "chemin": "animations/takedown/punch/b20-025-01_tkdown-punch-01a_mplyr_180b_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_dos_v", "famille": "cac", "chemin": "animations/takedown/punch/b20-025-01_tkdown-punch-01a_mnpc_180b_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_etrangle_a", "famille": "cac", "chemin": "animations/takedown/punch/b20-015-01_tkdown-stealth-civ-01_mplyr_180b_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_etrangle_v", "famille": "cac", "chemin": "animations/takedown/punch/b20-015-01_tkdown-stealth-civ-01_mnpc_180b_norm_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_repousse_a", "famille": "cac", "chemin": "animations/takedown/monkeyfist/b00-000-00_tkdown-b-01-fail_mplyr_000f_combat_nowep.mab", "couche": "contextuelle" },
+    { "nom": "wd2_cac_repousse_v", "famille": "cac", "chemin": "animations/takedown/monkeyfist/b00-000-00_tkdown-b-01-fail_mnpc_000f_combat_nowep.mab", "couche": "contextuelle" }
+  ]
+}

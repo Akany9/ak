@@ -197,7 +197,7 @@ int main(int argc, char** argv) {
     const bool* K = SDL_GetKeyboardState(nullptr); cam.vise = viser; cam.maj(dt, rendu.joueur, rendu);
     float avantAxe = (K[SDL_SCANCODE_W] ? 1.f : 0.f) - (K[SDL_SCANCODE_S] ? 1.f : 0.f), cote = (K[SDL_SCANCODE_D] ? 1.f : 0.f) - (K[SDL_SCANCODE_A] ? 1.f : 0.f);
     if (cam.mode() == 2 || io.WantCaptureKeyboard) avantAxe = cote = 0;
-    unsigned b = (K[SDL_SCANCODE_LSHIFT] ? 1u : 0u) | (K[SDL_SCANCODE_C] ? 2u : 0u) | (tir && souris ? 4u : 0u) | (viser ? 8u : 0u) | (K[SDL_SCANCODE_R] ? 16u : 0u) | (K[SDL_SCANCODE_G] && !io.WantCaptureKeyboard ? 32u : 0u) | (K[SDL_SCANCODE_SPACE] && !io.WantCaptureKeyboard ? 64u : 0u);
+    unsigned b = (K[SDL_SCANCODE_LSHIFT] ? 1u : 0u) | (K[SDL_SCANCODE_C] ? 2u : 0u) | (tir && souris ? 4u : 0u) | (viser ? 8u : 0u) | (K[SDL_SCANCODE_R] ? 16u : 0u) | (K[SDL_SCANCODE_G] && !io.WantCaptureKeyboard ? 32u : 0u) | (K[SDL_SCANCODE_SPACE] && !io.WantCaptureKeyboard ? 64u : 0u) | (K[SDL_SCANCODE_X] && !io.WantCaptureKeyboard && cam.mode() < 2 ? 128u : 0u);
     if (cam.mode() < 2 && !io.WantCaptureKeyboard) {   // croix : flèches ; une pression choisit, tenir équipe ou utilise
       using wr::ui::CrossKey; const CrossKey ck = K[SDL_SCANCODE_LEFT] ? CrossKey::Left : K[SDL_SCANCODE_RIGHT] ? CrossKey::Right : K[SDL_SCANCODE_UP] ? CrossKey::Up : K[SDL_SCANCODE_DOWN] ? CrossKey::Down : CrossKey::None; const wr::ui::CrossAction ca = wr::ui::update_cross(croix, ck, dt);
       if (ca.axis == wr::ui::CrossAxis::HorizontalWeapons) g1_changer_arme(ca.index); else if (ca.axis == wr::ui::CrossAxis::VerticalItems) { const float* I = g1_inventaire(); if (ca.index == 0) g1_utiliser(I[23] > 0 && (b & 2u) && (g1_etat()[14] < 60 || I[22] <= 0) ? 3 : 2); else if (ca.index == 1) g1_utiliser(4); else if (ca.index == 2) b |= 32u; else choisir(1); } }   // soin : la trousse accroupi si c'est grave, sinon un bandage ; radio : escouade suivante
@@ -246,7 +246,7 @@ int main(int argc, char** argv) {
     ImGui::End();
     ImGui::SetNextWindowPos({bordDroit, float(ph) - 12}, 0, {1, 1}); ImGui::SetNextWindowBgAlpha(0.6f);
     ImGui::Begin("vitals", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
-    ImGui::Text("%d / %d · %d grenades (G) %s", int(E[10]), int(E[11]), int(E[38]), E[39] > 0 ? "lancer…" : E[13] ? "ENRAYÉ — R" : E[12] > 0 ? "rechargement…" : ""); ImGui::ProgressBar(std::max(0.f, E[14]) / 100.f, {180, 6}, "");
+    ImGui::Text("%d / %d · %d grenades (G) %s", int(E[10]), int(E[11]), int(E[38]), E[39] > 0 ? "lancer…" : E[13] ? "ENRAYÉ — R" : E[12] > 0 ? "rechargement…" : ""); ImGui::ProgressBar(std::max(0.f, E[14]) / 100.f, {180, 6}, ""); if (const int g = g1_corps_a_corps()) ImGui::TextColored({1, 0.8f, 0.3f, 1}, "X : %s", g == 6 ? "parer juste avant le coup" : g == 4 ? "étrangler sans bruit" : g == 3 ? "frapper par derrière" : "frapper");
     ImGui::End();
     if (cam.mode() == 2) { float vp[16]; bx::mtxMul(vp, O.view, O.proj); theatre.dessiner(vp, float(pw), float(ph), [](float x, float z, const void* r) { return static_cast<const RenduMonde*>(r)->hauteur(x, z); }, &rendu); } else arme = -1;
     if (sacOuvert) dessinerSac(&sacOuvert); if (cam.mode() < 2) dessinerCroix(croix, bordDroit - (croix.is_open ? 180.f : 85.f), float(ph) - (croix.is_open ? 250.f : 150.f));

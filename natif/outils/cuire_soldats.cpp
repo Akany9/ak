@@ -223,6 +223,17 @@ static void ajouterSauts(Mouvements& M, const fs::path& clips, const fs::path& a
     M.clips.push_back(std::move(m)); }
 }
 
+// Corps à corps (Watch Dogs 2) : la partie utile de chaque paire, images de wr::melee::TIMINGS ; racine dans la scène commune, tournée pour que l'attaquant parte vers +z.
+static void ajouterCac(Mouvements& M, const fs::path& clips, const fs::path& anim) {
+  static const char* const PAIRES[wr::melee::NB_MOVES][2] = {{}, {"wd2_cac_face_a", "wd2_cac_face_v"}, {"wd2_cac_bref_a", "wd2_cac_bref_v"}, {"wd2_cac_dos_a", "wd2_cac_dos_v"}, {"wd2_cac_etrangle_a", "wd2_cac_etrangle_v"}, {"wd2_cac_repousse_a", "wd2_cac_repousse_v"}};
+  const json J = lireJson(clips); Poses P; std::string e; if (!P.charger(lire(anim), e)) throw std::runtime_error("corps à corps : " + e);
+  for (int g = 1; g < wr::melee::NB_MOVES; ++g) { float tour = 0; for (int v = 0; v < 2; ++v) { const json* c = nullptr; for (const json& q : J["clips"]) if (q["nom"] == PAIRES[g][v]) c = &q; const wr::melee::Timing& T = wr::melee::TIMINGS[g]; if (!c || !c->contains("depart") || (*c)["images"] <= T.last) throw std::runtime_error(std::string("corps à corps absent : ") + PAIRES[g][v]);
+    const json &R = (*c)["root"], &D = (*c)["depart"]; const float x0 = D["x"], z0 = D["z"], l0 = D["lacet"]; if (!v) tour = std::fabs(std::remainder(l0, 6.2831853f)) > 1.5f ? 3.14159265f : 0.f; const float s = std::sin(l0), k = std::cos(l0), sens = tour > 0 ? -1.f : 1.f; Mouvement m; m.nom = "wd2_cac_" + std::to_string(g) + (v ? "_v" : "_a"); m.images = T.last - T.first + 1; m.fps = 30;
+    for (int i = T.first; i <= T.last; ++i) { PoseOs p; if (!P.lire(PAIRES[g][v], float(i), false, p)) throw std::runtime_error(std::string("pose absente : ") + PAIRES[g][v]); for (const Quat& q : p.q) for (float x : {q.x, q.y, q.z, q.w}) m.d.push_back(int16_t(std::lround(x * 32767))); for (float x : {p.bassin.x, p.bassin.y, p.bassin.z}) m.d.push_back(int16_t(std::lround(x * 1000)));
+      const float rx = R[size_t(i) * 3], rz = R[size_t(i) * 3 + 1], rl = R[size_t(i) * 3 + 2]; for (float x : {sens * (x0 + rx * k + rz * s), sens * (z0 - rx * s + rz * k), l0 + rl - tour}) m.d.push_back(int16_t(std::lround(x * 1000))); }
+    M.clips.push_back(std::move(m)); } }
+}
+
 static Mouvements mouvements(const Armature& A, const json& J, const fs::path& anim) {
   Mouvements M; M.a = A; Poses P; std::string e; if (!P.charger(lire(anim), e)) throw std::runtime_error("anim.bin : " + e);
   for (const json& c : J["clips"]) { const std::string n = c["nom"], fam = c["famille"]; if (fam == "vault" || fam == "escalade" || !c.contains("root")) continue; Mouvement m; m.nom = n; m.images = c["images"]; m.fps = c["fps"]; m.vitesse = c["root_motion"]["vitesse"]; const json& R = c["root"];
@@ -234,12 +245,12 @@ static Mouvements mouvements(const Armature& A, const json& J, const fs::path& a
 }
 
 int main(int n, char** v) try {
-  std::vector<std::string> a(v + 1, v + n), pes, mgs2, sauts;
-  for (auto [nom, ou] : {std::pair{"--pes", &pes}, std::pair{"--mgs2", &mgs2}, std::pair{"--franchir", &sauts}}) if (const auto i = std::find(a.begin(), a.end(), nom); i != a.end()) { if (a.end() - i < 3) throw std::runtime_error(std::string(nom) + " : deux fichiers attendus"); ou->assign(i + 1, i + 3); a.erase(i, i + 3); }
+  std::vector<std::string> a(v + 1, v + n), pes, mgs2, sauts, cac;
+  for (auto [nom, ou] : {std::pair{"--pes", &pes}, std::pair{"--mgs2", &mgs2}, std::pair{"--franchir", &sauts}, std::pair{"--cac", &cac}}) if (const auto i = std::find(a.begin(), a.end(), nom); i != a.end()) { if (a.end() - i < 3) throw std::runtime_error(std::string(nom) + " : deux fichiers attendus"); ou->assign(i + 1, i + 3); a.erase(i, i + 3); }
   if (a.size() == 3 && a[0] == "--commandes") { const json J = lireJson(a[1]); for (const json& m : J["modeles"]) { std::printf("%s --prereglage %d --ton %d --sourcils %s", m["nom"].get<std::string>().c_str(), m["prereglage"].get<int>(), m["ton"].get<int>(), m["sourcils"].get<std::string>().c_str()); for (const json& h : m["habits"]) std::printf(" --porter %s/fc26/studio_garde_robe/%s.wrgarment", a[2].c_str(), h.get<std::string>().c_str()); std::puts(""); } return 0; }
-  if (a.size() != 7) { std::fputs("usage : g1_cuire_soldats <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>] [--franchir <clips.json> <anim.bin>]\n", stderr); return 2; }
+  if (a.size() != 7) { std::fputs("usage : g1_cuire_soldats <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>] [--franchir <clips.json> <anim.bin>] [--cac <clips.json> <anim.bin>]\n", stderr); return 2; }
   const json R = lireJson(a[0]); Armature A; std::string e; const Octets sq = lire(a[3]); if (!lireArmature(A, sq, e)) throw std::runtime_error(e); fs::create_directories(a[6]);
-  Mouvements M = mouvements(A, lireJson(a[4]), a[5]); if (!pes.empty()) ajouterPes(M, A, pes[0], pes[1]); if (!mgs2.empty()) ajouterMgs2(M, A, mgs2[0], mgs2[1]); if (!sauts.empty()) ajouterSauts(M, sauts[0], sauts[1]); ecrire(fs::path(a[6]) / "mouvements.wrmv", ecrireMouvements(M)); std::printf("mouvements : %zu clips\n", M.clips.size()); for (const Mouvement& c : M.clips) if (c.cycles > 1 || c.phase != 0) std::printf("  %-20s %.2f m/s, %d foulées, phase %.2f\n", c.nom.c_str(), double(c.vitesse), c.cycles, double(c.phase));
+  Mouvements M = mouvements(A, lireJson(a[4]), a[5]); if (!pes.empty()) ajouterPes(M, A, pes[0], pes[1]); if (!mgs2.empty()) ajouterMgs2(M, A, mgs2[0], mgs2[1]); if (!sauts.empty()) ajouterSauts(M, sauts[0], sauts[1]); if (!cac.empty()) ajouterCac(M, cac[0], cac[1]); ecrire(fs::path(a[6]) / "mouvements.wrmv", ecrireMouvements(M)); std::printf("mouvements : %zu clips\n", M.clips.size()); for (const Mouvement& c : M.clips) if (c.cycles > 1 || c.phase != 0) std::printf("  %-20s %.2f m/s, %d foulées, phase %.2f\n", c.nom.c_str(), double(c.vitesse), c.cycles, double(c.phase));
   const json& L = R["modeles"]; std::atomic<size_t> suivant{0}; std::atomic<int> rates{0}; std::vector<std::thread> th;
   for (unsigned t = 0; t < std::min(4u, std::max(1u, std::thread::hardware_concurrency())); ++t) th.emplace_back([&] { for (size_t i; (i = suivant++) < L.size();) try { const Modele m = cuire(L[i], a[1], a[2], A); ecrire(fs::path(a[6]) / (m.nom + ".wrpm"), ecrireModele(m)); std::printf("%-14s %zu / %zu / %zu triangles, échelle %.3f\n", m.nom.c_str(), m.lod[0].i.size() / 3, m.lod[1].i.size() / 3, m.lod[2].i.size() / 3, double(m.echelle)); } catch (const std::exception& x) { std::fprintf(stderr, "ÉCHEC : %s\n", x.what()); ++rates; } });
   for (auto& t : th) t.join(); return rates ? 1 : 0;

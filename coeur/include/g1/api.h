@@ -14,9 +14,9 @@ extern "C" {
 #define G1_API __attribute__((visibility("default")))
 #endif
 
-#define G1_STRIDE_UNITE 29      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
+#define G1_STRIDE_UNITE 31      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
                                    stress(0..1) alerte(0 calme, 1 doute ou recherche, 2 combat) adosse(1 : debout, dos à un mur) mur(cap qui tourne le dos au mur)
-                                   saut(0 : aucun, sinon avancement jusqu'à 1) saut_cap saut_avant(m du départ à l'obstacle) saut_course(1 : lancé) radio(1 : combiné en main) */
+                                   saut(0 : aucun, sinon avancement jusqu'à 1) saut_cap saut_avant(m du départ à l'obstacle) saut_course(1 : lancé) radio(1 : combiné en main) ; 29 arme de poing en main ; 30 geste : 1 se panse, 2 mange, 3 change d'arme, 4 fouille un mort */
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
 #define G1_STRIDE_MUR 9         /* x y z (centre) l h p lacet materiau structure : murs des rez-de-chaussée ouverts */
 #define G1_STRIDE_PROJECTILE 7  /* x y z vx vy vz explosif (2 : grenade) */

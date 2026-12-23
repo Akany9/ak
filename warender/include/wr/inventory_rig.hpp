@@ -39,4 +39,20 @@ inline bool take(SoldierLoadout& l, ItemKind k) { for (size_t i = 0; i < l.items
 // vitesse : pleine jusqu'à 8 kg portés, −25 % au plus à 28 kg ; la faim n'enlève que 15 %, et ne tue pas
 [[nodiscard]] constexpr float speed_factor(float weight_kg, float hunger) noexcept { return (1.f - 0.25f * std::clamp((weight_kg - 8.f) / 20.f, 0.f, 1.f)) * (hunger < 0.25f ? 0.85f + 0.6f * std::max(0.f, hunger) : 1.f); }
 [[nodiscard]] constexpr float draw_time(EquipAnchor a, WeaponAttachmentMask m) noexcept { return a == EquipAnchor::HolsterRight ? 0.55f : (m.flags & 8) ? 0.75f : 1.2f; }
+
+// Ce qu'un soldat de l'IA fait de son équipement : une seule décision à la fois, sans tirage au sort. Seuils DÉCLARÉS.
+enum class KitAction : uint8_t { None, DrawSidearm, BackToLong, Bandage };
+struct KitView {
+  bool sidearm_out = false, jammed = false, enemy_visible = false, in_fight = false, covered = false; int mag = 0, reserve = 0, other_mag = 0, other_reserve = 0, bandages = 0;   // mag, reserve : arme en main ; other : l'autre
+  float enemy_m = 1e9f, reload_s = 0, health = 1, wound = 0, stress = 0;       // wound : la pire des blessures aux membres
+};
+inline constexpr float SIDEARM_M = 15.f, PATCH_CALM = 0.65f, PATCH_FIGHT = 0.5f, PATCH_WOUND = 0.3f, PATCH_STRESS = 0.5f;
+[[nodiscard]] constexpr KitAction decide_kit(const KitView& v) noexcept {
+  const bool vide = v.mag <= 0 || v.jammed, sec = v.mag <= 0 && v.reserve <= 0, autre = v.other_mag + v.other_reserve > 0;
+  if (!v.sidearm_out && autre && vide && (sec || (v.enemy_visible && v.enemy_m < SIDEARM_M && v.reload_s > draw_time(EquipAnchor::HolsterRight, {})))) return KitAction::DrawSidearm;   // de près, dégainer va plus vite que recharger
+  if (v.sidearm_out && autre && (sec || !v.enemy_visible)) return KitAction::BackToLong;
+  const bool blesse = v.health < (v.in_fight ? PATCH_FIGHT : PATCH_CALM) || v.wound > PATCH_WOUND;
+  if (v.bandages > 0 && blesse && !v.enemy_visible && (!v.in_fight || (v.covered && v.stress < PATCH_STRESS))) return KitAction::Bandage;
+  return KitAction::None;
+}
 }  // namespace wr::inv

@@ -111,6 +111,7 @@ const float* g1_unites(void) {
     o[0] = float(u.x - g_m->origineX); o[1] = float(u.y); o[2] = float(u.z - g_m->origineZ); o[3] = u.lacet; o[4] = u.tangage; o[5] = std::sqrt(u.vx * u.vx + u.vz * u.vz);
     o[6] = u.pv; o[7] = float(u.faction); o[8] = float(u.etat); o[9] = float(u.arme); o[10] = float(u.munitions); o[11] = u.jambe; o[12] = u.bras; o[13] = u.humain; o[14] = u.couvert; o[15] = float(u.id); o[16] = u.macro; o[17] = u.chaleur; o[18] = u.recharge; o[19] = std::max(0.f, u.lancer); o[20] = std::max(u.stress, std::min(1.f, u.suppression)); o[21] = u.alerte; o[22] = u.adosse && !u.macro; o[23] = u.mur;
     o[24] = u.saut.t; o[25] = float(datan2(u.saut.bx - u.saut.ax, u.saut.bz - u.saut.az)); o[26] = u.saut.avant; o[27] = u.saut.course; o[28] = u.radio > 0;
+    const auto& S = g_m->sac; const int obj = u.humain && S.t > 0 ? S.objet : 0; o[29] = g_m->D.armes[size_t(u.arme) % g_m->D.armes.size()].poing; o[30] = u.humain ? (obj == 2 || obj == 3 ? 1.f : obj == 4 ? 2.f : S.t > 0 ? 3.f : 0.f) : u.poche.t > 0 && !u.macro ? (u.poche.geste == 1 ? 1.f : float(u.poche.geste + 1)) : 0.f;
   }
   return b_unites.data();
 }
@@ -253,7 +254,7 @@ int g1_deplacer(int id, float x, float z, int ajouter, int attaque) { if (!pret(
 void g1_annuler_itineraire(int id) { if (pret() && id > 0) g_m->divisions->annuler(uint32_t(id)); }
 unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au mm / centime pour rester portable)
   if (!pret()) return 0; uint32_t h = 2166136261u; auto mix = [&](int64_t v) { for (int k = 0; k < 8; ++k) { h ^= uint8_t(v >> (8 * k)); h *= 16777619u; } };
-  for (auto& u : g_m->unites) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); mix(int(u.etat)); }
+  for (auto& u : g_m->unites) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); mix(int(u.etat)); mix(u.arme * 64 + u.poche.pansements * 8 + u.poche.geste); }
   for (auto& d : g_m->divisions->liste) { mix(int(d.etat)); mix(std::llround(d.d.supply_ratio * 1000)); mix(int64_t(d.trace.size())); }
   for (auto& u : g_m->civils) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); }
   for (auto& f : g_m->factions) { mix(std::llround(f.tresor)); mix(std::llround(f.stabilite * 1e4)); }

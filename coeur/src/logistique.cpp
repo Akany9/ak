@@ -75,7 +75,7 @@ static void expedier(Monde& m) {   // horaire : production → QG ; QG → avant
       const int esc = 1000 + int(fi) + int(m.factions.size()) * int(m.renforts++);   // une escouade à elle, pas un numéro partagé par tous les renforts du camp
       for (int k = 0; k < 4; ++k) {
         int u = m.creerUnite(int(fi), D->c.x + m.rng.sym() * 6, D->c.z + D->c.p * 0.5 + 4 + k, arme, false);
-        m.unites[u].escouade = esc; if (but >= 0) { m.unites[u].objX = m.structures[but].c.x; m.unites[u].objZ = m.structures[but].c.z + m.structures[but].c.p * 0.5 + 6; }
+        m.unites[u].escouade = esc; m.doter(u, k == 0); if (but >= 0) { m.unites[u].objX = m.structures[but].c.x; m.unites[u].objZ = m.structures[but].c.z + m.structures[but].c.p * 0.5 + 6; }
       }
       m.emettre("{\"type\":\"renforts\",\"faction\":" + std::to_string(fi) + "}");
     }

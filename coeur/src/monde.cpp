@@ -32,7 +32,7 @@ Monde::Monde(const Donnees& d) : D(d), rng(d.scenario.graine) {
     const EscouadeCfg& q = s.escouades[e]; int arme = D.arme(q.arme);
     for (int k = 0; k < q.nb; ++k) {
       int u = creerUnite(q.faction, q.x + (k % 3) * 2.5, q.z + (k / 3) * 2.5, arme, false);
-      unites[u].escouade = int(e); unites[u].objX = q.objX; unites[u].objZ = q.objZ;
+      unites[u].escouade = int(e); unites[u].objX = q.objX; unites[u].objZ = q.objZ; doter(u, k == 0);
     }
   }
   for (auto& u : unites) {   // orientation initiale : face à l'escouade ennemie la plus proche

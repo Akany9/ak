@@ -179,7 +179,14 @@ Branchement provisoire, en attendant la vraie carte : une province est un secteu
 - Bandage +25 PV, trousse 100 PV, ration contre la faim (au pire -15 % d'allure, jamais mortelle), caisse = deux chargeurs. Poids : -25 % au plus.
 - Au dépôt ami, le sac se remplit selon le ravitaillement du secteur, donc selon les convois ; les caisses sont prises sur son stock.
 - Croix : gauche/droite les armes, haut/bas soin, ration, grenade, radio (escouade suivante). Le jeu ne s'arrête pas.
-- Pas encore : fabrication, accessoires d'arme, sac pour les soldats de l'IA, geste animé propre au soin ou au repas.
+- Pas encore : fabrication, accessoires d'arme. Le geste de soin et de repas est DÉCLARÉ (bras gauche par IK), pas tiré d'un clip.
+
+**Équipement des soldats de l'IA** (`decide_kit` dans `inventory_rig.hpp`, `IaEscouade::equiper`). Seuils DÉCLARÉS, aucune décision tirée au sort.
+
+- Deux pansements chacun : au calme sous 65 % de santé ou avec un membre touché ; au combat sous 50 %, à couvert seulement. Un ennemi vu, un coup reçu ou une grenade à fuir interrompt le geste, sans perdre le pansement.
+- Arme de poing (champ `"poing"` d'une faction) pour les chefs, les mitrailleurs et les tireurs de roquettes : sortie si l'arme longue est vide, ou à moins de 15 m quand recharger prendrait plus de temps.
+- À sec : le soldat prend les cartouches ou l'arme d'un mort à moins de 25 m, sinon il va à l'avant-poste, où pansements et cartouches sont refaits sur le stock.
+- Limites : ni faim ni poids ; loin du joueur (simulation en gros), aucun de ces gestes.
 
 ## Document d'architecture r88 — mise en œuvre
 

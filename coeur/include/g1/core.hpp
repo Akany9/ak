@@ -40,14 +40,14 @@ struct Arme {
   std::string id, nom; float v0 = 750, masseG = 10, traineeK = 0.0012f;   // trainée : a = −k |v| v
   float cadenceRpm = 500, dispersionMoa = 4, degats = 40, penetrationMm = 8, portee = 400;
   int chargeur = 30; float rechargement = 2.5f, usureParTir = 0.0004f, enrayementBase = 0.0005f;
-  bool explosif = false; float rayonExplosion = 0, impulsion = 0, delai = 0;   // anti-structure (ex. lance-roquettes) ; delai > 0 : grenade, éclate après ce temps (s) et non au choc
+  bool poing = false, explosif = false; float rayonExplosion = 0, impulsion = 0, delai = 0;   // anti-structure (ex. lance-roquettes) ; delai > 0 : grenade, éclate après ce temps (s) et non au choc
 };
 struct FactionCfg {
   std::string id, nom, type; uint32_t couleur = 0xffffff;
   double tresor = 1e6, dette = 0, masseMonetaire = 1e7, impot = 0.2;
   std::array<float, NB_POSTES> budget{0.2f, 0.4f, 0.15f, 0.2f, 0.05f};   // part des recettes
   std::string doctrine = "usure"; float agressivite = 0.5f, prudence = 0.5f, corruption = 0.1f;
-  float moral = 0.6f, stabilite = 0.6f; bool ia = true; std::string arme, doctrineStrategique; std::array<int, 3> frappes{}; std::string grenade; int grenades = 2;   // frappes : salves d'artillerie, missiles, CBRN disponibles
+  float moral = 0.6f, stabilite = 0.6f; bool ia = true; std::string arme, doctrineStrategique; std::array<int, 3> frappes{}; std::string grenade, poing; int grenades = 2;   // frappes : salves d'artillerie, missiles, CBRN disponibles
     // arme à délai portée par chaque homme ; vide : aucune
 };
 struct StructureCfg { Role role = Role::Residentiel; double x = 0, z = 0; float l = 10, h = 10, p = 10, lacet = 0; int materiau = 0, faction = -1; float interieur = 0; };   // interieur : chance (0 à 1) d'avoir un rez-de-chaussée praticable
@@ -100,6 +100,8 @@ struct Unite {
   float stress = 0, mur = 0; uint8_t alerte = 0; bool adosse = false;   // recopiés de l'IA d'escouade ; mur : cap qui lui tourne le dos
   struct Saut { float t = 0, avant = 0; bool course = false; double ax = 0, az = 0, x = 0, z = 0, bx = 0, bz = 0; } saut;   // franchissement : t de 0 (aucun) à 1 ; départ, aplomb de l'obstacle, arrivée ; avant : m du départ à l'obstacle
   bool depouille = false;                   // mort dont l'arme a été ramassée
+  // équipement d'un soldat de l'IA : l'arme qu'il n'a pas en main, ses pansements, le geste en cours (1 se panse, 2 change d'arme, 3 fouille un mort)
+  struct Poche { int arme = -1, munitions = 0, reserve = 0; float usure = 0; bool enraye = false, enPoing = false; uint8_t pansements = 2, geste = 0; float t = 0, pv = 0; int corps = -1; } poche;
   float radio = 0;                          // s : le chef d'escouade parle dans son combiné (affichage)
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };

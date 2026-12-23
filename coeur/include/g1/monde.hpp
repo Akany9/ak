@@ -95,6 +95,8 @@ class Monde {
   struct Sac { wr::inv::SoldierLoadout l; std::array<int, 4> reserve{}; std::array<bool, 4> enraye{}; int main = 0, objet = 0, arme = -1; float t = 0, duree = 0, pv = 100; } sac;
   void equiper(); bool utiliser(int objet); bool changerArme(int emplacement); bool ramasser(); void tickSac(double dt); void vivre(double heures); float allure() const; bool mainsLibres(const Unite& u) const;
   void appliquer(wr::inv::ItemKind k); void ranger(); void sortir(int emplacement); bool refuserSac(const char* raison); static bool vivantU(const Unite& u) { return u.etat != EtatUnite::Mort; }
+  void doter(int u, bool chef);   // arme de poing réglementaire : chefs, mitrailleurs, tireurs de roquettes
+  void echangerArme(Unite& u); void fouiller(Unite& u, Unite& mort); struct { long pansements = 0, degaines = 0, fouilles = 0; } gestes;
   bool feuMacro(Unite& u); long renforts = 0;
   bool franchir(Unite& u, double dx, double dz);              // enjambe l'appui de fenêtre qu'il a juste devant lui, dans ce sens ; faux : rien à enjamber, ou pas maintenant
   void avancerSaut(Unite& u, double dt); bool mainsPrises(const Unite& u) const; long sauts = 0;

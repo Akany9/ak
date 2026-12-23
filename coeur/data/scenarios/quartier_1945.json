@@ -73,7 +73,7 @@
  },
  "factions": [
   {
-   "id": "armee_rouge",
+   "id": "armee_rouge", "poing": "tt33",
    "grenade": "grenade_f1",
    "grenades": 2,
    "nom": "Armée rouge (1er front biélorusse)",
@@ -98,7 +98,7 @@
    "ia": true
   },
   {
-   "id": "wehrmacht",
+   "id": "wehrmacht", "poing": "p38",
    "grenade": "grenade_m24",
    "grenades": 2,
    "nom": "Wehrmacht (défense de Berlin)",

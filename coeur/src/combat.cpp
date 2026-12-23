@@ -382,6 +382,9 @@ void Monde::ravitailler(Unite& u) {   // aux avant-postes amis (stocks physiques
   const Reglages& R = D.reglages; const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
   const bool grenades = armeGrenade(u) >= 0 && u.grenades < factions[size_t(u.faction)].c.grenades && ticks % 20 == 0;
   if (grenades) for (auto& s : structures) if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.etat != 2 && dhypot(s.c.x - u.x, s.c.z - u.z) < std::max(double(R.ravitaillementRayon), std::max(s.c.l, s.c.p) * 0.5 + 10)) { u.grenades = factions[size_t(u.faction)].c.grenades; break; }
+  if (ticks % 20 == 0 && !u.humain && (u.poche.pansements < 2 || (u.poche.arme >= 0 && u.poche.reserve < D.armes[size_t(u.poche.arme)].chargeur * 2)))   // pansements et cartouches de l'autre arme
+    for (auto& s : structures) if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.etat != 2 && dhypot(s.c.x - u.x, s.c.z - u.z) < std::max(double(R.ravitaillementRayon), std::max(s.c.l, s.c.p) * 0.5 + 10)) {
+      u.poche.pansements = 2; if (u.poche.arme >= 0) { const int pris = std::clamp(int(s.stock[Munitions]), 0, std::max(0, D.armes[size_t(u.poche.arme)].chargeur * 2 - u.poche.reserve)); u.poche.reserve += pris; s.stock[Munitions] -= float(pris); } break; }
   if (u.reserve < a.chargeur * 2)
     for (auto& s : structures)
       if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < std::max(double(R.ravitaillementRayon), std::max(s.c.l, s.c.p) * 0.5 + 10)) {
@@ -509,7 +512,7 @@ void Monde::tickCombat(double dt) {
     u.chaleur += (0.85f - u.chaleur) * std::min(1.f, 0.2f * float(dt));
     bool macro = !u.humain && (ia ? !ia->detaillee(u) : dhypot(u.x - J.x, u.z - J.z) > D.reglages.bulleTps);
     if (macro) {
-      if (!u.macro) { u.macro = true; u.cible = -1; } if (u.saut.t > 0) { u.x = u.saut.bx; u.z = u.saut.bz; u.saut = {}; }
+      if (!u.macro) { u.macro = true; u.cible = -1; u.poche.t = 0; u.poche.geste = 0; if (u.poche.enPoing && u.poche.munitions + u.poche.reserve > 0) echangerArme(u); } if (u.saut.t > 0) { u.x = u.saut.bx; u.z = u.saut.bz; u.saut = {}; }
       ++nbMacro; u.cadence = std::max(0.f, u.cadence - float(dt)); tickMacro(u, dt); continue;
     }
     if (u.macro) { u.macro = false; u.routeX = 1e30; }   // entrée dans la bulle : réinstanciation 3D complète

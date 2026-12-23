@@ -74,6 +74,7 @@ class IaEscouade final : public wr::ai::Terrain {
   void peupler(); void civils(double dt); bool civilDansLaLigne(const Unite& u, double x, double z) const; std::vector<Suivi> suiviC_;
   void relever(Groupe& g); void rattacher(size_t depuis); void detacher(Groupe& g); void reprendre(Groupe& g);
   std::vector<int> salles(int interieur, wr::ai::Point depuis); int batiment(wr::ai::Point p, double marge) const; void nettoyerSeul(Groupe& g);
+  bool equiper(Unite& u, const wr::ai::Soldat& s, double dt); int corpsUtile(const Unite& u, double portee) const;   // gestes d'équipement ; vrai : le geste l'occupe tout entier
   bool adosser(Unite& u, Suivi& v, const wr::ai::Soldat& s) const; void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
   bool connu(int id) const { return id >= 0 && size_t(id) < C.S.size(); }
   Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<int> groupe_; uint64_t dernier_ = 0;

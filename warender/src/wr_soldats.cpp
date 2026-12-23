@@ -213,7 +213,8 @@ Quat mainPour(const Modele& m, const Monde& w, int g, Poignet a) {
 // Pose une main par sa paume : centre, normale (vers ce qu'elle touche) et sens des doigts souhaité ; libre : part laissée à l'avant-bras, pour que le poignet reste droit.
 static void poserMain(const Modele& m, PoseOs& p, int g, Point centre, Point N, Point doigts, float libre) {
   const int b = g ? MAIN_D : MAIN_G; const Phalange& maj = m.doigts[size_t(g * 10 + 4)]; const Point base = maj.pivot - m.repos.p[size_t(b)], a0 = unite(base), n0 = unite(croix(maj.plier, a0)); N = unite(N);
-  const Monde w = deployer(m.a, p); Point av = unite(centre - w.p[size_t(b - 1)]) * libre + doigts * (1 - libre); av = unite(av - N * dot(av, N)); ikDeuxOs(m.a, p, b - 2, b - 1, b, centre - av * (norme(base) * 0.8f) - N * 0.03f);
+  Point av; for (int k = 0; k < 3; ++k) {   // l'IK déplace le coude, donc la direction de l'avant-bras : on recommence depuis sa nouvelle place
+    const Monde w = deployer(m.a, p); av = unite(centre - w.p[size_t(b - 1)]) * libre + doigts * (1 - libre); av = unite(av - N * dot(av, N)); ikDeuxOs(m.a, p, b - 2, b - 1, b, centre - av * (norme(base) * 0.8f) - N * 0.03f); }
   const Quat q1 = arc(a0, av); const Point n1 = tourner(q1, n0); const Quat q = autour(av, std::atan2(dot(croix(n1, N), av), dot(n1, N))) * q1; const Monde z = deployer(m.a, p); p.q[size_t(b)] = normer(inverse(z.q[size_t(b - 1)]) * q * m.repos.q[size_t(b)]);
 }
 // L'avant-bras suit la charnière du coude, la main garde son orientation, puis le poignet est ramené dans ce qu'un poignet peut faire.
@@ -271,7 +272,7 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
       poserMain(m, t, 0, pa + tourner(qa, mel({0.016f, -0.008f, M->tenue.mainGauche.z + 0.05f}, {0.028f, -0.045f, 0.03f})), tourner(qa, mel({-0.55f, 0.83f, 0}, {-0.95f, 0.1f, -0.2f})), tourner(qa, mel({-0.2f, -0.1f, 0.95f}, {-0.1f, -0.25f, 0.95f})), 0.6f); }
     else ikDeuxOs(m.a, t, BRAS_G_, AVANT_BRAS_G, MAIN_G, pa + tourner(qa, fut)); p = melanger(p, t, main_); w = deployer(m.a, p); arme(); }
   if (soin_ > 0.02f && !e.mort) {   // geste DÉCLARÉ : aucun clip local ne le montre. La main gauche travaille sur la cuisse blessée, ou va à la bouche
-    const float t = temps_ * 5, va = 0.5f + 0.5f * std::sin(temps_ * 2.2f); const Point os = unite(w.p[TIBIA_G] - w.p[CUISSE_G]), haut = tourner(w.q[BASSIN_], Point{0.25f, 1, 0.8f}), dessus = unite(haut - os * dot(haut, os));   // au-dessus de la cuisse, quelle que soit sa pente
+    const float t = temps_ * 5, va = 0.5f + 0.5f * std::sin(temps_ * 2.2f); const Point os = unite(w.p[TIBIA_G] - w.p[CUISSE_G]), haut = tourner(w.q[BASSIN_] * inverse(m.repos.q[BASSIN_]), Point{0.25f, 1, 0.8f}), dessus = unite(haut - os * dot(haut, os));   // au-dessus de la cuisse, quelle que soit sa pente
     Point but = (w.p[CUISSE_G] + w.p[TIBIA_G]) * 0.5f + dessus * (0.155f + 0.012f * std::sin(t)) + os * (0.03f * std::cos(t));
     if (soinQuoi_ == 2) but = w.p[CRANE] + tourner(w.q[CRANE] * inverse(m.repos.q[CRANE]), Point{0.05f, 0.0f, 0.17f}) + Point{0, -0.22f * (1 - va), 0.04f * (1 - va)};
     PoseOs t2 = p; if (m.aDoigts()) { if (soinQuoi_ == 2) poserMain(m, t2, 0, but, w.p[CRANE] - but + Point{0, -0.05f, 0}, tourner(w.q[POITRINE] * inverse(m.repos.q[POITRINE]), Point{-0.8f, 0.6f, 0}), 0.3f); else poserMain(m, t2, 0, but - dessus * 0.05f, dessus * -1.f, os, 0.6f); } else ikDeuxOs(m.a, t2, BRAS_G_, AVANT_BRAS_G, MAIN_G, but);

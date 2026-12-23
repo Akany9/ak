@@ -33,7 +33,7 @@ struct Script::Impl {
       int a = arme ? m.D.arme(*arme) : 0, premier = -1, esc = 2000 + int(m.unites.size());
       for (int k = 0; k < n; ++k) {
         int u = m.creerUnite(f, x + (k % 4) * 2.5, z + (k / 4) * 2.5, a, false); if (premier < 0) premier = u;
-        m.unites[u].escouade = esc; m.unites[u].objX = ox.value_or(x); m.unites[u].objZ = oz.value_or(z);
+        m.unites[u].escouade = esc; m.doter(u, k == 0); m.unites[u].objX = ox.value_or(x); m.unites[u].objZ = oz.value_or(z);
       }
       m.emettre("{\"type\":\"escouade\",\"faction\":" + std::to_string(f) + ",\"nb\":" + std::to_string(n) + "}");
       return premier;

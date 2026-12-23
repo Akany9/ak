@@ -26,6 +26,9 @@
 #include "interface.hpp"
 #include "rendu_monde.hpp"
 #include "sim/app_state.hpp"
+#include "visee.hpp"
+#include "ecran.hpp"
+#include <nlohmann/json.hpp>
 
 namespace fs = std::filesystem;
 static std::string lire(const fs::path& p) { std::ifstream f(p, std::ios::binary); std::stringstream s; s << f.rdbuf(); return s.str(); }
@@ -79,30 +82,31 @@ struct Rappels : bgfx::CallbackI {
 
 // ------------------------------------------------------------------------------------------------ caméra TPS → carte (port de camera.js)
 struct Camera {
-  float lacet = 0, tangage = -0.1f, distance = 3.2f, cible = 3.2f, eye[3] = {}, fwd[3] = {}; bool vise = false;
+  float lacet = 0, tangage = -0.1f, distance = 3.2f, cible = 3.2f, eye[3] = {}, fwd[3] = {}; float ads = 0, dL = 0, dT = 0, yeux = 1.62f; bool premiere = false, accroupi = false;   // ads : visée, 0 à 1 ; dL, dT : balancement et recul
   int mode() const { return distance > 450 ? 2 : distance > 60 ? 1 : 0; }
   void maj(float dt, const float* p, const RenduMonde& R) {
     distance += (cible - distance) * (1 - std::exp(-dt * 6));
-    float t = std::clamp((distance - 8) / (450.f - 8), 0.f, 1.f), tang = tangage * (1 - t) - 1.25f * t, d = distance * (vise ? 0.55f : 1);
+    float t = std::clamp((distance - 8) / (450.f - 8), 0.f, 1.f), lacet = this->lacet + dL * (1 - t), tang = (tangage + dT) * (1 - t) - 1.25f * t, d = distance * (1 - 0.45f * ads);
     float f[3] = {std::sin(lacet) * std::cos(tang), std::sin(tang), std::cos(lacet) * std::cos(tang)}, rx = -std::cos(lacet), rz = std::sin(lacet), ep = 0.55f * (1 - t);
-    float foc[3] = {p[0], p[1] + 1.55f * (1 - t), p[2]};
+    yeux += ((accroupi ? 1.12f : 1.62f) - yeux) * (1 - std::exp(-dt * 9)); if (premiere && mode() == 0) { eye[0] = p[0] + f[0] * 0.10f; eye[1] = p[1] + yeux; eye[2] = p[2] + f[2] * 0.10f; std::memcpy(fwd, f, sizeof f); visee = tang; regard = lacet; return; }
+    regard = lacet; float foc[3] = {p[0], p[1] + 1.55f * (1 - t), p[2]};
     eye[0] = foc[0] - f[0] * d + rx * ep; eye[1] = foc[1] - f[1] * d + 0.25f * (1 - t); eye[2] = foc[2] - f[2] * d + rz * ep;
     eye[1] = std::max(eye[1], R.hauteur(eye[0], eye[2]) + 0.6f); if (distance < 12) { const float k = g1_libre(foc[0], foc[1], foc[2], eye[0], eye[1], eye[2]); if (k < 1) for (int i = 0; i < 3; ++i) eye[i] = foc[i] + (eye[i] - foc[i]) * std::max(0.f, k * 0.9f - 0.02f); }   // un mur derrière : la caméra se rapproche
     std::memcpy(fwd, f, sizeof f); visee = tang;
   }
-  float visee = 0;
+  float visee = 0, regard = 0;                              // direction du regard, balancement compris
 };
 
 int main(int argc, char** argv) {
   bool montrerSac = false; std::string data, scenario = "berlin_1945.json", capture; std::vector<std::array<float, 3>> frappes; std::vector<std::array<float, 2>> poses, etapes; std::vector<Evenement> passes; int chaleur = 0, images = 120, W = 1600, H = 900; float distance = 3.2f, avance = 0, lacetArg = -999, heuresHeadless = 1;
-  bool flir = false, contours = true, vitrine = false, sansTable = false; std::string assets; AppStateManager& app = AppStateManager::instance();
+  bool flir = false, contours = true, vitrine = false, armurerie = false, sansTable = false, vuePremiere = false, viseForce = false; std::string armeForcee; int styleImage = 1, lunetteForcee = 0;  bool blesser = false; float boum = 0; int tirForce = 0; float tangageArg = -999; std::string assets; AppStateManager& app = AppStateManager::instance();
   fs::path exe = fs::absolute(argc ? argv[0] : ".");
   for (fs::path p : {exe.parent_path() / "data", exe.parent_path() / "../coeur/data", exe.parent_path() / "../../coeur/data", fs::path("coeur/data"), fs::path("../coeur/data")})
     if (data.empty() && fs::exists(p / "armes.json")) data = p.string();
   for (fs::path p : {exe.parent_path() / "assets", fs::path("assets"), fs::path("../assets"), exe.parent_path() / "../assets", exe.parent_path() / "../../assets"}) if (assets.empty() && fs::exists(p / "soldats.json")) assets = p.string();
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i]; auto suite = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
-    if (a == "--data") data = suite(); else if (a == "--assets") assets = suite(); else if (a == "--vitrine") vitrine = true; else if (a == "--sac") montrerSac = true; else if (a == "--sans-table") sansTable = true; else if (a == "--scenario") scenario = suite(); else if (a == "--capture") capture = suite();
+    if (a == "--data") data = suite(); else if (a == "--assets") assets = suite(); else if (a == "--vitrine") vitrine = true; else if (a == "--armurerie") armurerie = true; else if (a == "--premiere") vuePremiere = true; else if (a == "--image") styleImage = std::clamp(std::atoi(suite().c_str()), 0, 2); else if (a == "--boum") boum = float(std::atof(suite().c_str())); else if (a == "--blesser") blesser = true; else if (a == "--vise") viseForce = true; else if (a == "--arme") armeForcee = suite(); else if (a == "--lunette") lunetteForcee = std::atoi(suite().c_str()); else if (a == "--tirer") tirForce = std::atoi(suite().c_str()); else if (a == "--tangage") tangageArg = float(std::atof(suite().c_str())); else if (a == "--sac") montrerSac = true; else if (a == "--sans-table") sansTable = true; else if (a == "--scenario") scenario = suite(); else if (a == "--capture") capture = suite();
     else if (a == "--images") images = std::atoi(suite().c_str()); else if (a == "--distance") distance = float(std::atof(suite().c_str()));
     else if (a == "--largeur") W = std::atoi(suite().c_str()); else if (a == "--hauteur") H = std::atoi(suite().c_str());
     else if (a == "--avance") avance = float(std::atof(suite().c_str())); else if (a == "--lacet") lacetArg = float(std::atof(suite().c_str()));
@@ -111,7 +115,8 @@ int main(int argc, char** argv) {
   }
   if (scenario.find(".json") == std::string::npos) scenario += ".json";
   fs::path D(data);
-  if (!g1_load(lire(D / "materiaux.json").c_str(), lire(D / "armes.json").c_str(), lire(D / "scenarios" / scenario).c_str(), lire(D / "reglages.json").c_str())) {
+  std::string texteScenario = lire(D / "scenarios" / scenario); if (!armeForcee.empty()) { auto j = nlohmann::json::parse(texteScenario, nullptr, false); if (!j.is_discarded() && j.contains("joueur")) { j["joueur"]["arme"] = armeForcee; texteScenario = j.dump(); } }   // contrôle : arme du joueur
+  if (!g1_load(lire(D / "materiaux.json").c_str(), lire(D / "armes.json").c_str(), texteScenario.c_str(), lire(D / "reglages.json").c_str())) {
     std::fprintf(stderr, "cœur : %s (données : %s)\n", g1_error(), data.c_str()); return 1;
   }
   if (*g1_script_nom() && !g1_script(lire(D / "scripts" / g1_script_nom()).c_str(), g1_script_nom())) { std::fprintf(stderr, "script : %s\n", g1_error()); return 1; }
@@ -145,7 +150,8 @@ int main(int argc, char** argv) {
 
   IMGUI_CHECKVERSION(); ImGui::CreateContext(); ImGuiIO& io = ImGui::GetIO(); io.IniFilename = nullptr; ImGui::StyleColorsDark();
   ImGui::GetStyle().WindowRounding = 6; ImGui_ImplSDL3_InitForOther(win); imgui_bgfx::init();
-  RenduMonde rendu; rendu.init(assets); rendu.persos.reglages.circonstances = !sansTable; float msPersos = 0; Camera cam; cam.distance = cam.cible = distance;
+  RenduMonde rendu; rendu.init(assets); rendu.persos.reglages.circonstances = !sansTable; float msPersos = 0; Camera cam; Visee vz; vz.premiere = vuePremiere; Ecran ecran; ecran.style = styleImage; float retard[2] = {}, regardPrec[2] = {}; cam.distance = cam.cible = distance;
+  if (tangageArg > -900) cam.tangage = tangageArg;
   { const float* U = g1_unites(); cam.lacet = lacetArg > -900 ? lacetArg : U[int(g1_etat()[7]) * G1_STRIDE_UNITE + 3]; }
 
   const char* DECRETS[] = {"État d'urgence", "Couvre-feu", "Conscription", "Nationalisation", "Liberté de la presse", "Planche à billets", "Travail forcé"};
@@ -160,7 +166,7 @@ int main(int argc, char** argv) {
     if (sens == 0 && i >= 0) return; if (sens == 0) { float best = 1e30f; for (int k = 0; k < n; ++k) { const float* q = e + k * G1_STRIDE_ESCOUADE; const float d = q[16] + (q[13] > 0 ? 0.f : 1e6f); if (d < best) { best = d; choix = int(q[0]); } } return; }   // au départ : la plus proche qui obéit
     for (int k = 1; k <= n; ++k) { const int j = ((i + sens * k) % n + n) % n; if (e[j * G1_STRIDE_ESCOUADE + 13] > 0) { choix = int(e[j * G1_STRIDE_ESCOUADE]); return; } } };
   const auto ordonner = [&](int o) { choisir(0); if (choix < 0) return; const bool sans = o == 0 || o == 8 || (o == 6 && cam.mode() < 2); float x = carteX, z = carteZ; bool ok = carteOk; if (cam.mode() < 2) { const float* p = g1_point_vise(); x = p[0]; z = p[1]; ok = p[2] > 0; } g1_ordre(choix, o, discret, !sans && ok, x, z); };
-  struct Demande { int de, vers; std::string texte; float utilite; }; std::vector<Demande> demandes; float pinceau = 0;
+  bool panneauFerme = false; struct Demande { int de, vers; std::string texte; float utilite; }; std::vector<Demande> demandes; float pinceau = 0;
 
   while (!fin) {
     SDL_Event e;
@@ -168,13 +174,14 @@ int main(int argc, char** argv) {
       ImGui_ImplSDL3_ProcessEvent(&e);
       if (e.type == SDL_EVENT_QUIT) fin = true;
       if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) { pw = e.window.data1; ph = e.window.data2; bgfx::SwapChain sc = init.swapChain; sc.width = uint32_t(pw); sc.height = uint32_t(ph); bgfx::reset(BGFX_RESET_VSYNC, &sc); }
-      if (e.type == SDL_EVENT_MOUSE_MOTION && souris) { float s = cam.vise ? 0.0011f : 0.0022f; cam.lacet -= e.motion.xrel * s; cam.tangage = std::clamp(cam.tangage - e.motion.yrel * s, -1.2f, 1.0f); }
+      if (e.type == SDL_EVENT_MOUSE_MOTION && souris) { const float s = 0.0022f * std::tan(vz.champVertical(65) * 0.0087266f) / std::tan(65 * 0.0087266f); cam.lacet -= e.motion.xrel * s; cam.tangage = std::clamp(cam.tangage - e.motion.yrel * s, -1.2f, 1.0f); }
+      if (e.type == SDL_EVENT_MOUSE_WHEEL && !io.WantCaptureMouse && vz.active && vz.lunette) { vz.cran(e.wheel.y > 0 ? 1 : -1); continue; }   // tambour de hausse
       if (e.type == SDL_EVENT_MOUSE_WHEEL && !io.WantCaptureMouse) cam.cible = std::clamp(cam.cible * std::exp(-e.wheel.y * 0.15f), 2.2f, 3000.f);
       if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F && !io.WantCaptureKeyboard) flir = !flir;
       if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_O && !io.WantCaptureKeyboard) contours = !contours;
       if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && !io.WantCaptureKeyboard) {
         static const int SUITE[] = {1, 5, 3, 4, 2, 6, 8, 7}; const SDL_Scancode s = e.key.scancode; if (s >= SDL_SCANCODE_1 && s <= SDL_SCANCODE_8) ordonner(SUITE[s - SDL_SCANCODE_1]);
-        if (s == SDL_SCANCODE_I) sacOuvert = !sacOuvert; if (s == SDL_SCANCODE_E && cam.mode() < 2) g1_ramasser(); if (s == SDL_SCANCODE_0) ordonner(0); if (s == SDL_SCANCODE_9) ordonner(9); if (s == SDL_SCANCODE_TAB) choisir((e.key.mod & SDL_KMOD_SHIFT) ? -1 : 1); if (s == SDL_SCANCODE_V) discret = !discret; }
+        if (s == SDL_SCANCODE_I) sacOuvert = !sacOuvert; if (s == SDL_SCANCODE_E && cam.mode() < 2) g1_ramasser(); if (s == SDL_SCANCODE_0) ordonner(0); if (s == SDL_SCANCODE_9) ordonner(9); if (s == SDL_SCANCODE_TAB) choisir((e.key.mod & SDL_KMOD_SHIFT) ? -1 : 1); if (s == SDL_SCANCODE_V) discret = !discret; if (s == SDL_SCANCODE_T) vz.premiere = !vz.premiere; if (s == SDL_SCANCODE_K) ecran.style = (ecran.style + 1) % 3; if (s == SDL_SCANCODE_L) vz.changerLunette(rendu.persos.armes, rendu.armeJoueur); }
       if (app.mode() == EngineMode::Editor && cam.mode() == 2 && !io.WantCaptureMouse) {   // éditeur : pinceau de terrain sous la souris
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pinceau = e.button.button == SDL_BUTTON_LEFT ? 1.f : -1.f;
         if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) pinceau = 0;
@@ -194,18 +201,21 @@ int main(int argc, char** argv) {
     }
     uint64_t now = SDL_GetTicksNS(); float dt = std::min(0.1f, float(now - avant) * 1e-9f); avant = now;
     if (cam.mode() != modeDemande) { modeDemande = cam.mode(); g1_mode(modeDemande); if (modeDemande == 2 && souris) { souris = false; SDL_SetWindowRelativeMouseMode(win, false); } }
-    const bool* K = SDL_GetKeyboardState(nullptr); cam.vise = viser; cam.maj(dt, rendu.joueur, rendu);
+    const bool* K = SDL_GetKeyboardState(nullptr); const float* J = g1_unites() + int(g1_etat()[7]) * G1_STRIDE_UNITE; const int armeJ = int(J[9]); const std::string idJ = g1_arme_id(armeJ);
+    { static bool monte = false; if (!monte && rendu.armeJoueur >= 0) { monte = true; for (int k = 0; k < lunetteForcee; ++k) vz.changerLunette(rendu.persos.armes, rendu.armeJoueur); } }
+    vz.maj(dt, float(SDL_GetTicks()) * 0.001f, rendu.persos.armes, rendu.armeJoueur, armeJ, (viser || viseForce) && cam.mode() == 0 && J[8] != 4 && J[18] <= 0 && J[19] <= 0, K[SDL_SCANCODE_LSHIFT], J[5], J[20], J[12], K[SDL_SCANCODE_C] || J[14] == 1, J[29] > 0, rendu.tirsJoueur, g1_impulsion(armeJ));
+    cam.ads = vz.ads; cam.dL = vz.dLacet; cam.dT = vz.dTangage; cam.premiere = vz.premiere; cam.accroupi = J[14] == 1; cam.maj(dt, rendu.joueur, rendu); g1_hausse(vz.metres());
     float avantAxe = (K[SDL_SCANCODE_W] ? 1.f : 0.f) - (K[SDL_SCANCODE_S] ? 1.f : 0.f), cote = (K[SDL_SCANCODE_D] ? 1.f : 0.f) - (K[SDL_SCANCODE_A] ? 1.f : 0.f);
     if (cam.mode() == 2 || io.WantCaptureKeyboard) avantAxe = cote = 0;
     unsigned b = (K[SDL_SCANCODE_LSHIFT] ? 1u : 0u) | (K[SDL_SCANCODE_C] ? 2u : 0u) | (tir && souris ? 4u : 0u) | (viser ? 8u : 0u) | (K[SDL_SCANCODE_R] ? 16u : 0u) | (K[SDL_SCANCODE_G] && !io.WantCaptureKeyboard ? 32u : 0u) | (K[SDL_SCANCODE_SPACE] && !io.WantCaptureKeyboard ? 64u : 0u) | (K[SDL_SCANCODE_X] && !io.WantCaptureKeyboard && cam.mode() < 2 ? 128u : 0u);
     if (cam.mode() < 2 && !io.WantCaptureKeyboard) {   // croix : flèches ; une pression choisit, tenir équipe ou utilise
       using wr::ui::CrossKey; const CrossKey ck = K[SDL_SCANCODE_LEFT] ? CrossKey::Left : K[SDL_SCANCODE_RIGHT] ? CrossKey::Right : K[SDL_SCANCODE_UP] ? CrossKey::Up : K[SDL_SCANCODE_DOWN] ? CrossKey::Down : CrossKey::None; const wr::ui::CrossAction ca = wr::ui::update_cross(croix, ck, dt);
       if (ca.axis == wr::ui::CrossAxis::HorizontalWeapons) g1_changer_arme(ca.index); else if (ca.axis == wr::ui::CrossAxis::VerticalItems) { const float* I = g1_inventaire(); if (ca.index == 0) g1_utiliser(I[23] > 0 && (b & 2u) && (g1_etat()[14] < 60 || I[22] <= 0) ? 3 : 2); else if (ca.index == 1) g1_utiliser(4); else if (ca.index == 2) b |= 32u; else choisir(1); } }   // soin : la trousse accroupi si c'est grave, sinon un bandage ; radio : escouade suivante
-    g1_input(avantAxe, cote, cam.lacet, cam.visee, cam.eye[0], cam.eye[1], cam.eye[2], b);
+    if (tirForce > 0 && image > images - 40 && image % 6 == 0) { b |= 4u; } if (viseForce) b |= 8u; g1_input(avantAxe, cote, cam.regard, cam.visee, cam.eye[0], cam.eye[1], cam.eye[2], b);
     g1_step(dt);
     for (Evenement& v : evenements(g1_events())) {
       if (v.type == "terraformation" || v.type == "terrain") rendu.majTerrain();
-      if (v.type == "explosion") rendu.explosion(v.x, v.y, v.z, v.r);
+      if (v.type == "explosion") { rendu.explosion(v.x, v.y, v.z, v.r); if (cam.mode() == 0) ecran.explosion(std::hypot(v.x - rendu.joueur[0], v.y - rendu.joueur[1] - 1, v.z - rendu.joueur[2]), v.r); }
       if (v.type == "negociation") demandes.push_back({v.de, v.vers, v.texte, v.utilite});   // proposition adressée au joueur (Utility AI du cœur, texte par modèles) : c'est lui qui tranche
       else if (!v.texte.empty()) { fil.push_front({v.texte, v.grave}); if (fil.size() > 9) fil.pop_back(); }
     }
@@ -219,11 +229,17 @@ int main(int argc, char** argv) {
                    {0.62f * amb, 0.68f * amb, 0.74f * amb, 0}, {heat > 0 && cam.distance > 40 ? 0.8f : 0.f, std::min(1.f, cam.distance / 300.f), cam.mode() == 2 ? 0.00012f : 0.0009f, std::min(1.f, cam.distance / 150.f)}};
     uint32_t fond = (uint32_t(L.brouillard[0] * 255) << 24) | (uint32_t(L.brouillard[1] * 255) << 16) | (uint32_t(L.brouillard[2] * 255) << 8) | 0xff;
     (void)fond; OptionsRendu O; bx::Vec3 oeil = {cam.eye[0], cam.eye[1], cam.eye[2]}, vers = {cam.eye[0] + cam.fwd[0], cam.eye[1] + cam.fwd[1], cam.eye[2] + cam.fwd[2]};
-    bx::mtxLookAt(O.view, oeil, vers, {0, 1, 0}, bx::Handedness::Right);
-    bx::mtxProj(O.proj, cam.vise && cam.distance < 8 ? 45.f : 65.f, float(pw) / float(std::max(1, ph)), cam.distance > 200 ? 2.f : 0.1f, 2000.f + cam.distance * 4,
+    const float fov = cam.mode() == 0 ? ecran.champ(vz.champVertical(65), vz.ads) : 65.f; ecran.maj(dt, float(SDL_GetTicks()) * 0.001f, blesser && image > images - 12 ? 45.f : g1_etat()[14], g1_unites()[int(E[7]) * G1_STRIDE_UNITE + 5], vz.premiere, cam.lacet, cam.tangage, fov, vz.ads);
+    if (boum > 0 && image == images - 14) { const float x = rendu.joueur[0] + std::sin(cam.lacet) * boum, z = rendu.joueur[2] + std::cos(cam.lacet) * boum; rendu.explosion(x, rendu.hauteur(x, z), z, 7); ecran.explosion(boum, 7); }   // contrôle
+    if (rendu.tirsJoueur && wr::handling::family_of(idJ) == wr::handling::Family::Launcher) ecran.roquette();
+    { const float dl = std::remainder(cam.lacet - regardPrec[0], 6.2831853f), dg = cam.tangage - regardPrec[1]; regardPrec[0] = cam.lacet; regardPrec[1] = cam.tangage; const float lim = ecran.style == Ecran::CAMESCOPE ? 0.10f : 0.05f, c = std::exp(-dt * 8); retard[0] = std::clamp((retard[0] - dl * 0.5f) * c, -lim, lim); retard[1] = std::clamp((retard[1] + dg * 0.5f) * c, -lim, lim); }
+    float roulis = 0; if (cam.mode() == 0) { const float k = vz.dansLunette() ? 0.25f : 1.f, cl = cam.regard + ecran.dLacet * k, ct = cam.visee + ecran.dTangage * k; roulis = ecran.roulis * k; oeil.y += ecran.dy; vers = {oeil.x + std::sin(cl) * std::cos(ct), oeil.y + std::sin(ct), oeil.z + std::cos(cl) * std::cos(ct)}; }
+    bx::mtxLookAt(O.view, oeil, vers, {std::cos(cam.regard) * std::sin(roulis), std::cos(roulis), -std::sin(cam.regard) * std::sin(roulis)}, bx::Handedness::Right); bx::mtxProj(O.proj, fov, float(pw) / float(std::max(1, ph)), cam.distance > 200 ? 2.f : vz.premiere && cam.mode() == 0 ? 0.05f : 0.1f, 2000.f + cam.distance * 4,
                 bgfx::getCaps()->homogeneousDepth, bx::Handedness::Right);
     std::memcpy(O.eye, cam.eye, sizeof O.eye); O.largeur = pw; O.hauteur = ph; O.echelleUnites = std::max(1.f, cam.distance / 60.f); O.toutesTuiles = cam.mode() == 2;
-    O.flir = flir; O.contours = contours; O.vitrine = vitrine; O.temps = float(SDL_GetTicks()) * 0.001f; O.dt = dt; O.escouade = choix;
+    O.flir = flir; O.contours = contours; O.vitrine = vitrine; O.armurerie = armurerie; O.premiere = vz.premiere && cam.mode() == 0; O.lunette = O.premiere && vz.dansLunette(); if (cam.mode() == 0) { const float s = cam.fwd[0] * L.soleil[0] + cam.fwd[1] * L.soleil[1] + cam.fwd[2] * L.soleil[2]; vz.parametres(O.visee, float(pw) / float(std::max(1, ph)), std::clamp((s - 0.93f) / 0.07f, 0.f, 1.f));
+      float vp[16]; bx::mtxMul(vp, O.view, O.proj); const float S[4] = {cam.eye[0] + L.soleil[0] * 900, cam.eye[1] + L.soleil[1] * 900, cam.eye[2] + L.soleil[2] * 900, 1}; float q[4]; bx::vec4MulMtx(q, S, vp); float so[3] = {}; if (q[3] > 0) { so[0] = q[0] / q[3] * float(pw) / float(std::max(1, ph)); so[1] = q[1] / q[3]; so[2] = std::clamp((s - 0.55f) / 0.3f, 0.f, 1.f) * std::min(1.f, ks * 1.6f) * (g1_libre(cam.eye[0], cam.eye[1], cam.eye[2], cam.eye[0] + L.soleil[0] * 300, cam.eye[1] + L.soleil[1] * 300, cam.eye[2] + L.soleil[2] * 300) >= 0.999f ? 1.f : 0.f); } ecran.parametres(O.visee + 8, so); }   // soleil : seulement si rien ne le cache
+    { auto& v = rendu.persos.vue; std::memcpy(v.oeil, cam.eye, sizeof v.oeil); std::memcpy(v.avant, cam.fwd, sizeof v.avant); v.visee = vz.ads; v.recul = vz.recul; v.retard[0] = retard[0] * (1 - vz.ads); v.retard[1] = retard[1] * (1 - vz.ads); } O.temps = float(SDL_GetTicks()) * 0.001f; O.dt = dt; O.escouade = choix;
     carteOk = false; if (pinceau != 0 || cam.mode() == 2) {   // rayon souris → terrain (marche le long du rayon) : endroit d'un ordre sur la carte, ou pinceau gratuit de l'éditeur (mode développement du cœur)
       float mx, my; SDL_GetMouseState(&mx, &my); float vp[16], inv[16]; bx::mtxMul(vp, O.view, O.proj); bx::mtxInverse(inv, vp);
       float nx = mx / float(pw) * 2 - 1, ny = 1 - my / float(ph) * 2; bx::Vec3 a0 = bx::mulH({nx, ny, 0.f}, inv), b2 = bx::mulH({nx, ny, 1.f}, inv), d = bx::normalize(bx::sub(b2, a0));
@@ -249,9 +265,11 @@ int main(int argc, char** argv) {
     ImGui::Text("%d / %d · %d grenades (G) %s", int(E[10]), int(E[11]), int(E[38]), E[39] > 0 ? "lancer…" : E[13] ? "ENRAYÉ — R" : E[12] > 0 ? "rechargement…" : ""); ImGui::ProgressBar(std::max(0.f, E[14]) / 100.f, {180, 6}, ""); if (const int g = g1_corps_a_corps()) ImGui::TextColored({1, 0.8f, 0.3f, 1}, "X : %s", g == 6 ? "parer juste avant le coup" : g == 4 ? "étrangler sans bruit" : g == 3 ? "frapper par derrière" : "frapper");
     ImGui::End();
     if (cam.mode() == 2) { float vp[16]; bx::mtxMul(vp, O.view, O.proj); theatre.dessiner(vp, float(pw), float(ph), [](float x, float z, const void* r) { return static_cast<const RenduMonde*>(r)->hauteur(x, z); }, &rendu); } else arme = -1;
+    if (ecran.style == Ecran::CAMESCOPE && cam.mode() == 0 && !vz.dansLunette()) { auto* D = ImGui::GetForegroundDrawList(); char l[64]; const int hh = int(std::fmod(E[0], 24.f)), mm = int(std::fmod(E[0] * 60, 60.f)); std::snprintf(l, sizeof l, "J%03d  %02d:%02d", int(E[0] / 24) + 1, hh, mm); D->AddText(nullptr, 24, {float(pw) * 0.5f - 60, 14}, IM_COL32(235, 235, 220, 200), l); if (std::fmod(O.temps, 1.f) < 0.6f) D->AddCircleFilled({float(pw) * 0.5f - 78, 26}, 6, IM_COL32(230, 40, 30, 220)); }   // incrustation de caméscope
     if (sacOuvert) dessinerSac(&sacOuvert); if (cam.mode() < 2) dessinerCroix(croix, bordDroit - (croix.is_open ? 180.f : 85.f), float(ph) - (croix.is_open ? 250.f : 150.f));
     if (cam.mode() < 2) { mini.maj(); mini.dessiner(120, float(ph) - 120, 105, rendu.joueur, cam.lacet); }
-    if (cam.mode() < 2) ImGui::GetForegroundDrawList()->AddCircle({pw * 0.5f, ph * 0.5f}, 8, IM_COL32(255, 255, 255, 200));
+    if (cam.mode() == 0) vz.dessiner(float(pw), float(ph), fov, armeJ, wr::handling::family_of(idJ) == wr::handling::Family::Launcher, g1_dispersion()); else if (cam.mode() == 1) ImGui::GetForegroundDrawList()->AddCircle({pw * 0.5f, ph * 0.5f}, 8, IM_COL32(255, 255, 255, 200));
+    if (vz.dansLunette() && cam.mode() == 0) ImGui::SetNextWindowCollapsed(true); else if (vz.premiere != panneauFerme) { panneauFerme = vz.premiere; ImGui::SetNextWindowCollapsed(panneauFerme); }   // première personne : l'écran au jeu
     ImGui::SetNextWindowPos({float(pw) - 12, 12}, ImGuiCond_FirstUseEver, {1, 0}); ImGui::SetNextWindowSize({340, 0}, ImGuiCond_FirstUseEver);
     ImGui::Begin("Commandement"); { const ImVec2 p = ImGui::GetWindowPos(), t = ImGui::GetWindowSize(); bordDroit = p.x + t.x > float(pw) - 60 && p.x > float(pw) * 0.4f && p.y + t.y > float(ph) - 420 ? p.x - 12 : float(pw) - 12; }   // munitions et croix à gauche du panneau quand il descend jusqu'à elles
     ImGui::Combo("carte de chaleur", &heat, HEAT, 10);

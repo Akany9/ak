@@ -62,6 +62,10 @@ Escouades : `Tab` choisir, `1` tenir, `2` avancer, `3` / `4` déborder par la ga
 `wr_anim` (clips unifiés PES / MGS2 / Watch Dogs 2, graphe à trois couches) et `wr_ai` (scores d'utilité d'escouade) : modules C++20
 autonomes, à copier dans le dépôt du moteur Warender. `wr_combat`, l'IA de combat, est branchée sur le cœur ; `wr_soldats` anime les personnages du rendu natif. Voir `warender/LISEZMOI.md`.
 
+## Armes, visée et image
+
+73 modèles faits sous Blender, visée en première et troisième personne avec six lunettes, effets d'écran : sources, touches et limites dans [`docs/ARMES_ET_VISEE.md`](docs/ARMES_ET_VISEE.md).
+
 ## Assets 3D (Cities: Skylines → glTF)
 
 `outils/crp2glb` convertit les paquets d'assets Cities: Skylines (`.crp`, format « Colossal Raw Package » décodé par

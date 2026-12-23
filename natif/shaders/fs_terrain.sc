@@ -2,6 +2,7 @@ $input v_monde, v_uv, v_splat
 // Splatting 4 couches (document r88, § 7) + cartes de chaleur, lignes de niveau et brouillard d'information de la
 // vue stratégique. u_mode.x = 1 : sortie thermique (température dans .r) pour la passe FLIR.
 #include <bgfx_shader.sh>
+#include "lueurs.sh"
 uniform vec4 u_soleil, u_couleurSoleil, u_ciel, u_sol, u_brouillard, u_oeil, u_mode;
 uniform vec4 u_params;        // x carte de chaleur, y lignes de niveau, z densité du brouillard, w brouillard d'information
 SAMPLER2D(s_chaleur, 0);
@@ -23,7 +24,7 @@ void main() {
     gl_FragColor = vec4(t, t, t, 1.0); return;
   }
   vec3 ambiant = mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5);
-  vec3 c = albedo * (u_couleurSoleil.xyz * lambert + ambiant);
+  vec3 c = albedo * (u_couleurSoleil.xyz * lambert + ambiant + lueurs(v_monde, n));
   float h = texture2D(s_chaleur, v_uv).x;
   c = mix(c, rampe(h) * (0.55 + 0.45 * lambert), u_params.x * 0.75);
   float niv = abs(fract(v_monde.y / 10.0 - 0.5) - 0.5) / max(fwidth(v_monde.y / 10.0), 1e-4);

@@ -65,6 +65,9 @@ inline void torsader(std::array<float, NB_MATRICES>& poids, Point p, const Monde
   const size_t a = main ? AVANT_BRAS_D : AVANT_BRAS_G; const float w = poids[a]; if (w <= 0) return; const Point d = repos.p[a + 1] - repos.p[a]; const float t = std::clamp(dot(p - repos.p[a], d) / dot(d, d), 0.f, 1.f) * 2, f = t < 1 ? t : t - 1;
   poids[a] = t < 1 ? w * (1 - f) : 0; poids[size_t(osTorsion(main, 0))] += t < 1 ? w * f : w * (1 - f); if (t >= 1) poids[size_t(osTorsion(main, 1))] += w * f;
 }
+// Bretelle d'une arme au dos : ressort amorti. Raideur 65, amortissement 10, écart de 0,22 rad au plus, cible −accélération × 0,015.
+inline constexpr float SLING_DAMPING = 10, SLING_MAX = 0.22f, SLING_PULL = 0.015f, BOLT_S = 1.15f;   // BOLT_S : manœuvre d'un verrou, DÉCLARÉ
+inline float gesteVerrou(float t) { const auto f = [](float x) { x = std::clamp(x, 0.f, 1.f); return x * x * (3 - 2 * x); }; return f((t - 0.38f) / 0.18f) - f((t - 0.6f) / 0.18f); }   // ouverture de la culasse selon l'avancement du geste
 struct Tenue { Quat q; Point p, mainGauche; };                                // arme dans la main droite ; poignet gauche dans le repère de l'arme
 struct Mouvement { std::string nom; int images = 1; float fps = 30, vitesse = 0; int cycles = 1; float phase = 0; std::vector<int16_t> d, main; };   // d : 20 quaternions, bassin, racine (x, z, lacet) par image ; main : maniement d'une arme, vide sinon (MOTS_MAIN par image)
 struct Maniement { Point paume, normale, doigts, arme; Quat armeQ; float libre = 0; };   // main gauche dans le repère de l'arme : creux, vers où il regarde, direction des doigts ; libre (0 à 1) : la main droite n'est pas à la poignée, l'arme suit alors sa propre trajectoire : place comptée depuis le poignet droit, axes de la poitrine
@@ -73,6 +76,7 @@ struct Mouvements {
   int trouver(const std::string& nom) const;
   int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1, saut[2] = {-1, -1}, cac[melee::NB_MOVES][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
   int man[handling::NB_FAMILIES][handling::NB_ACTS] = {};                     // gestes de Ghost Recon, −1 : absent
+  float prise[handling::NB_FAMILIES][handling::NB_ACTS] = {}, prisEcart[handling::NB_FAMILIES][handling::NB_ACTS] = {};   // rechargements : image où la main gauche passe au plus près du chargeur encore en place, et à quelle distance (MESURÉ)
   Maniement maniement(int clip, float image) const;
   bool jambesPes() const { return nPes[0] && nPes[1] && nPes[2] && nPes[3]; }
   void ranger();                                                              // retrouve ces clips par leur nom
@@ -91,6 +95,8 @@ struct EntreeSoldat {
   // franchissement : avancement (0 : aucun), cap, distance du départ à l'obstacle
   uint8_t cac = 0; bool cacVictime = false; float cacT = 0, cacX = 0, cacZ = 0, cacCap = 0;   // corps à corps : wr::melee::Move, temps, scène commune ; un mort garde la sienne
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
+  int tirs = 0; uint8_t verrou = 0; float course = 0; Point puits, levier;    // coups partis depuis l'image précédente ; 1 : verrou, 2 : pompe, 3 : arme qu'on casse ; recul de la culasse, m ; puits du chargeur (nul : inconnu) et levier d'armement, repère de l'arme
+  int dosId = -1; bool dosPoing = false; float dosRaideur = 65;               // arme portée au dos ou à l'étui ; raideur de sa bretelle (tubes lourds : moins)
   int armeId = -1; handling::Family famille = handling::Family::Rifle; bool vide = false; float change = 0;   // quelle arme, et de quelle sorte ; vide : chargeur vide ou arme enrayée ; change : s avant d'en tenir une autre
 };
 struct Reglages {                                                             // DÉCLARÉS
@@ -106,6 +112,8 @@ class Soldat {
   void pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* mv, float echelle, float* matrices, const Reglages& r = {});
   Point position() const { return ou_; }
   float lacet() const { return lacet_; }
+  // Pièces de l'arme en main, matrices 3 × 4 du monde. chargeur : 0 en place, 1 absent, 2 dans la main gauche (chargeurM) ; culasse : part de sa course.
+  struct Pieces { int chargeur = 0; float culasse = 0; bool dos = false; float chargeurM[12] = {}, dosM[12] = {}, torse[12] = {}; }; const Pieces& pieces() const { return pieces_; } Pieces& pieces() { return pieces_; }
   HandPair mains() const { return mains_; } Poignet poignetDe(int main) const { return poignet_[main]; }
   const Monde& monde() const { return monde_; }                               // repère du personnage, au sol
  private:
@@ -118,6 +126,7 @@ class Soldat {
   uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
   int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;
   Stance posture_ = Stance::Calm; Fade fVise_, fAccroupi_, fMur_, fGeste_, fMain_; float sens_ = 0, sensDe_ = 0, sensT_ = 1, sensDuree_ = 0.12f, mur_ = 0, mortDuree_ = 0.15f, vAvant_ = 0, accel_ = 0; BlendCurve sensCourbe_ = BlendCurve::Linear, mortCourbe_ = BlendCurve::Linear; Buste buste_;
+  Pieces pieces_; float recul_ = 0, reculV_ = 0, cycle_ = 9, verrouT_ = 9, balance_[2] = {}, balanceV_[2] = {};   // recul ; s depuis le dernier coup ; geste du verrou ; ballant de l'arme au dos (rad)
   int pole_ = 0, poleAvant_ = 0; float poleT_ = 1; struct Pied { bool tenu = false; float poids = 0; Point monde, brut; } pied_[2];   // allure du moment et celle qu'on quitte ; pieds verrouillés
 };
 }  // namespace wr::anim

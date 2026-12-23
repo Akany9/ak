@@ -90,11 +90,12 @@ class Monde {
   void ravitailler(Unite& u); double porteeVue() const;   // cartouches aux avant-postes ; m, selon l'heure et la météo
   void tickJoueur(Unite& u, double dt);
   void tickMacro(Unite& u, double dt);   // SimLOD
-  void tirer(Unite& u, float lacet, float tangage);
+  float hausse = 0; float chute(const Arme& a, float metres) const; float dispersion(const Unite& u) const;   // visée du joueur
+  void tirer(Unite& u, float lacet, float tangage); void jetArriere(Unite& u, const Arme& a, float lacet); bool amiDerriere(const Unite& u, float souffle, double lacet) const;
   // équipement du joueur (inventaire.cpp) ; objet : wr::inv::ItemKind en cours d'emploi, arme : emplacement qu'on sort, t : s restantes, main : emplacement tenu
   struct Sac { wr::inv::SoldierLoadout l; std::array<int, 4> reserve{}; std::array<bool, 4> enraye{}; int main = 0, objet = 0, arme = -1; float t = 0, duree = 0, pv = 100; } sac;
   void equiper(); bool utiliser(int objet); bool changerArme(int emplacement); bool ramasser(); void tickSac(double dt); void vivre(double heures); float allure() const; bool mainsLibres(const Unite& u) const;
-  void appliquer(wr::inv::ItemKind k); void ranger(); void sortir(int emplacement); bool refuserSac(const char* raison); static bool vivantU(const Unite& u) { return u.etat != EtatUnite::Mort; }
+  void appliquer(wr::inv::ItemKind k); void ranger(); void sortir(int emplacement); void peser(); bool refuserSac(const char* raison); static bool vivantU(const Unite& u) { return u.etat != EtatUnite::Mort; }
   void doter(int u, bool chef);   // arme de poing réglementaire : chefs, mitrailleurs, tireurs de roquettes
   void echangerArme(Unite& u); void fouiller(Unite& u, Unite& mort); struct { long pansements = 0, degaines = 0, fouilles = 0; } gestes;
   bool feuMacro(Unite& u); long renforts = 0;

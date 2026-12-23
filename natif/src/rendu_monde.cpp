@@ -51,14 +51,14 @@ bgfx::TextureHandle couche(uint32_t graine, const float base[3], const float var
 }  // namespace
 
 void RenduMonde::init(const std::string& assets) {
-  persos.init(assets);
+  persos.init(assets); effets.init();
   lTerrain_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true).end();
   lPos_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float).end();
   lCouleur_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true).end();
   lEcran_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float).end();
   pTerrain_ = g1shaders::programme("vs_terrain", "fs_terrain"); pInstance_ = g1shaders::programme("vs_instance", "fs_instance");
   pCouleur_ = g1shaders::programme("vs_couleur", "fs_couleur");  
-  pThermique_ = g1shaders::programme("vs_ecran", "fs_thermal"); pCopie_ = g1shaders::programme("vs_ecran", "fs_copie");
+  pThermique_ = g1shaders::programme("vs_ecran", "fs_thermal"); pCopie_ = g1shaders::programme("vs_ecran", "fs_copie"); pVisee_ = g1shaders::programme("vs_ecran", "fs_visee"); uVisee_ = bgfx::createUniform("u_visee", bgfx::UniformType::Vec4, 7); uLueur_ = bgfx::createUniform("u_lueur", bgfx::UniformType::Vec4, 4);
   std::vector<PN> b; boite(b, 1, 1, 1, 0, 0.5f, 0);
   vbBoite_ = bgfx::createVertexBuffer(bgfx::copy(b.data(), uint32_t(b.size() * sizeof(PN))), lPos_);
   { std::vector<PN> v; boule(v, 8); vbBoule_ = bgfx::createVertexBuffer(bgfx::copy(v.data(), uint32_t(v.size() * sizeof(PN))), lPos_); v.clear(); anneau(v, 1.2f, 1.6f); vbAnneau_ = bgfx::createVertexBuffer(bgfx::copy(v.data(), uint32_t(v.size() * sizeof(PN))), lPos_); }
@@ -77,12 +77,12 @@ void RenduMonde::init(const std::string& assets) {
 }
 
 void RenduMonde::shutdown() {
-  persos.shutdown();
+  persos.shutdown(); effets.shutdown();
   for (auto& c : chunks_) if (bgfx::isValid(c.vb)) bgfx::destroy(c.vb);
   for (auto h : {uMonde_, uSoleil_, uCouleurSoleil_, uCiel_, uSol_, uBrouillard_, uOeil_, uParams_, uMode_, uContour_, uThermique_, sChaleur_, sInc_, sCouches_[0], sCouches_[1], sCouches_[2], sCouches_[3], sGBuffer_, sBruit_}) bgfx::destroy(h);
   for (auto t : tCouches_) bgfx::destroy(t);
   bgfx::destroy(tBruit_); bgfx::destroy(vbBoite_); bgfx::destroy(vbBoule_); bgfx::destroy(vbAnneau_);
-  for (auto p : {pTerrain_, pInstance_, pCouleur_, pThermique_, pCopie_}) bgfx::destroy(p);
+  for (auto p : {pTerrain_, pInstance_, pCouleur_, pThermique_, pCopie_, pVisee_}) bgfx::destroy(p); bgfx::destroy(uVisee_); bgfx::destroy(uLueur_);
   if (bgfx::isValid(tChaleur_)) { bgfx::destroy(tChaleur_); bgfx::destroy(tInc_); }
   if (bgfx::isValid(fb_)) bgfx::destroy(fb_);
 }
@@ -149,6 +149,7 @@ float RenduMonde::hauteur(float x, float z) const {
 }
 
 void RenduMonde::uniformes(const float eye[3], const Eclairage& E, float mode) {
+  bgfx::setUniform(uLueur_, effets.lueurs(), 4);
   const float* S = g1_etat(); float monde[4] = {taille_, S[8], S[9], 0}, oeil[4] = {eye[0], eye[1], eye[2], 0}, m[4] = {mode, 0, 0, 0};
   bgfx::setUniform(uMonde_, monde); bgfx::setUniform(uOeil_, oeil); bgfx::setUniform(uSoleil_, E.soleil); bgfx::setUniform(uCouleurSoleil_, E.couleurSoleil);
   bgfx::setUniform(uCiel_, E.ciel); bgfx::setUniform(uSol_, E.sol); bgfx::setUniform(uBrouillard_, E.brouillard); bgfx::setUniform(uParams_, E.params); bgfx::setUniform(uMode_, m);
@@ -220,11 +221,15 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   const auto cache = [&](int f, float x, float z) { if (!o.toutesTuiles || f == camp || (f >= 0 && (Tr[camp * g1_factions_count() + f] & 1))) return false; for (int k = 0; k < nPi; ++k) { const float* q = Pi + k * G1_STRIDE_PISTE; if (q[3] >= 2 && q[6] <= 0 && int(q[4]) == f && std::hypot(q[0] - x, q[1] - z) < 60) return false; } return true; };
   for (int i = 0; i < nU; ++i) {
     const float* u = U + i * G1_STRIDE_UNITE; const int f = int(u[7]), id = int(u[15]), etat = int(u[8]); if (i != j && cache(f, u[0], u[2])) continue; const bool faction = f >= 0 && f < g1_factions_count(); Perso p; const std::vector<int>& M = persos.deFaction(faction ? g1_faction_id(f) : ""); p.modele = M[size_t(id) % M.size()]; p.arme = int(u[9]);
-    p.e.x = u[0]; p.e.y = u[1]; p.e.z = u[2]; p.e.lacet = u[3]; p.e.tangage = u[4]; p.e.pv = u[6]; p.e.mort = etat == 4; p.e.accroupi = u[14] == 1; p.e.vise = etat == 1 || etat == 2 || etat == 5; p.e.recharge = u[18]; p.e.lancer = u[19]; p.e.stress = u[20]; p.e.alerte = wr::anim::Alertness(int(u[21])); p.e.adosse = u[22] > 0; p.e.mur = u[23]; p.e.saut = u[24]; p.e.sautCap = u[25]; p.e.sautAvant = u[26]; p.e.sautCourse = u[27] > 0; p.e.radio = u[28] > 0; p.e.poing = u[29] > 0; p.e.cac = uint8_t(int(u[31]) & 7); p.e.cacVictime = u[31] >= 8; p.e.cacT = u[32]; p.e.cacX = u[33]; p.e.cacZ = u[34]; p.e.cacCap = u[35]; p.e.armeId = p.arme; p.e.famille = persos.famille(p.arme); p.e.change = u[36]; p.e.vide = u[37] > 0; p.e.soin = u[30] == 1 || u[30] == 4 ? 1 : u[30] == 2 ? 2 : 0; place(p);
+    p.e.x = u[0]; p.e.y = u[1]; p.e.z = u[2]; p.e.lacet = u[3]; p.e.tangage = u[4]; p.e.pv = u[6]; p.e.mort = etat == 4; p.e.accroupi = u[14] == 1; p.e.vise = etat == 1 || etat == 2 || etat == 5; p.e.recharge = u[18]; p.e.lancer = u[19]; p.e.stress = u[20]; p.e.alerte = wr::anim::Alertness(int(u[21])); p.e.adosse = u[22] > 0; p.e.mur = u[23]; p.e.saut = u[24]; p.e.sautCap = u[25]; p.e.sautAvant = u[26]; p.e.sautCourse = u[27] > 0; p.e.radio = u[28] > 0; p.e.poing = u[29] > 0 || persos.famille(int(u[9])) == wr::handling::Family::Pistol; p.e.cac = uint8_t(int(u[31]) & 7); p.e.cacVictime = u[31] >= 8; p.e.cacT = u[32]; p.e.cacX = u[33]; p.e.cacZ = u[34]; p.e.cacCap = u[35]; p.e.armeId = p.arme; p.e.famille = persos.famille(p.arme); p.e.change = u[36]; p.e.vide = u[37] > 0; p.usure = std::max(0.15f, u[38]); p.dos = u[39] >= 0 ? int(u[39]) : -1;
+    { Coup& c = coups_[id]; p.e.tirs = c.arme == p.arme && c.munitions > int(u[10]) ? std::min(6, c.munitions - int(u[10])) : 0; c = {p.arme, int(u[10])}; } p.e.soin = u[30] == 1 || u[30] == 4 ? 1 : u[30] == 2 ? 2 : 0; place(p);
     float c[4]; couleur(c, faction ? uint32_t(F[f * G1_STRIDE_FACTION + 22]) : 0x9a9a9a); std::memcpy(p.teinte, c, sizeof p.teinte); p.chaleur = u[17]; if (p.e.mort) p.clarte = 0.6f;
     if (o.contours && !p.e.mort && i != j && !inc_.empty()) {   // escouade du joueur (bleu) ; ennemi repéré = cellule confirmée par le brouillard d'information (rouge)
       const int ci = int((u[0] + ox + taille_ / 2) / cell_), cj = int((u[2] + oz + taille_ / 2) / cell_); const bool repere = ci >= 0 && cj >= 0 && ci < n_ && cj < n_ && inc_[size_t(cj) * n_ + ci] < 0.01f; if (f == fj) p.contour = 0x4aa3ff; else if (repere) p.contour = 0xff4a3a; }
-    const wr::anim::Soldat& s = persos.ajouter(uint32_t(id), p, o.dt, eu); if (i == j) { joueur[0] = s.position().x; joueur[1] = s.position().y; joueur[2] = s.position().z; joueur[3] = s.lacet(); }
+    if (i == j) { tirsJoueur = p.e.tirs; armeJoueur = persos.modeleArme(p.arme); if (o.premiere && !p.e.mort) { p.premiere = true; p.distance = 0.5f; if (!p.e.recharge) p.e.vise = true; p.visible = !o.lunette; } }
+    const wr::anim::Soldat& s = persos.ajouter(uint32_t(id), p, o.dt, eu);
+    if (i != j && !p.e.mort && persos.armeVue && p.distance > 25 && persos.modeleArme(p.arme) >= 0 && persos.armes.modele(persos.modeleArme(p.arme)).optique >= 0) { const Vec q = point(persos.armeM, persos.armes.modele(persos.modeleArme(p.arme)).p[RenduArmes::LUNETTE] + Vec{0, 0.04f, 0.18f}), v = unitaire(Vec{o.eye[0], o.eye[1], o.eye[2]} - q), z = unitaire(direction(persos.armeM, {0, 0, 1})); const float r = (scal(v, z) - 0.985f) / 0.015f; if (r > 0) effets.reflet(q, r * std::min(3.f, p.distance / 60)); }   // une lunette pointée sur vous luit if (p.e.tirs && !p.e.mort && persos.armeVue && p.distance < 200 && eu < 1.01f) effets.tir(persos.armes, persos.modeleArme(p.arme), persos.armeM, p.e.famille == wr::handling::Family::Launcher && persos.armes.modele(persos.modeleArme(p.arme)).id != "m79", p.e.famille == wr::handling::Family::Pistol);
+    if (i == j) { joueur[0] = s.position().x; joueur[1] = s.position().y; joueur[2] = s.position().z; joueur[3] = s.lacet(); }
   }
   const float* Ci = g1_civils(); const int nCi = g1_civils_count();
   for (int i = 0; i < nCi; ++i) { const float* c = Ci + i * G1_STRIDE_CIVIL; Perso p; p.modele = persos.civils()[size_t(i) % persos.civils().size()]; p.e.x = c[0]; p.e.y = c[1]; p.e.z = c[2]; p.e.lacet = c[3]; p.e.arme = false; p.e.mort = c[5] == 4; p.e.peur = c[5] == 3 && c[4] < 0.3f; if (c[5] == 3) { p.e.alerte = wr::anim::Alertness::Combat; p.e.stress = 0.8f; } p.chaleur = c[6]; if (p.e.mort) p.clarte = 0.6f;
@@ -235,11 +240,18 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     if (i == 0) { p.e.adosse = true; p.e.vise = false; p.e.mur = p.e.lacet; } if (i == 7) { p.e.vise = true; p.e.lacet = a + 3.14159f; }   // dos à un mur ; tourne en rond sans quitter sa cible des yeux
     if (i == 1) { const float u = std::fmod(t, 3.f) / wr::anim::VAULT_STAND.duration_s, x = u < 1 ? (u < wr::anim::VAULT_STAND.over ? -wr::anim::VAULT_BEFORE_M * (1 - u / wr::anim::VAULT_STAND.over) : wr::anim::VAULT_AFTER_M * (u - wr::anim::VAULT_STAND.over) / (1 - wr::anim::VAULT_STAND.over)) : 0;   // enjambe un appui, vu de profil, puis attend dessus
       p.e.x = joueur[0] + std::sin(a) * d + std::cos(a) * (g + x); p.e.z = joueur[2] + std::cos(a) * d - std::sin(a) * (g + x); p.e.y = hauteur(p.e.x, p.e.z); p.e.lacet = p.e.sautCap = a + 1.5708f; p.e.saut = u < 1 ? std::max(1e-3f, u) : 0; }
-    p.teinte[1] = p.teinte[2] = 0.2f; place(p); persos.ajouter(0x60000000u + uint32_t(i), p, o.dt, 1); }
+    p.teinte[1] = p.teinte[2] = 0.2f; p.usure = 0.4f; if (i == 2 || i == 8 || i == 9 || i == 11) p.dos = (i * 7 + 27) % std::max(1, g1_armes_count()); if ((i == 3 || i == 7) && !p.e.recharge) { const int a0 = int(t / 4) * 5 + i; p.arme = p.e.armeId = a0 % std::max(1, g1_armes_count()); p.e.famille = persos.famille(p.arme); p.e.poing = p.e.famille == wr::handling::Family::Pistol; p.e.tirs = std::fmod(t, 1.4f) < o.dt; }
+    place(p); persos.ajouter(0x60000000u + uint32_t(i), p, o.dt, 1); if (p.e.tirs && persos.armeVue) effets.tir(persos.armes, persos.modeleArme(p.arme), persos.armeM, p.e.famille == wr::handling::Family::Launcher, p.e.poing); }
+  if (o.vitrine && std::fmod(o.temps, 6.f) < o.dt) { const float a = joueur[3], x = joueur[0] + std::sin(a) * 16, z = joueur[2] + std::cos(a) * 16; effets.explosion({x, hauteur(x, z), z}, 7); }
   if (o.vitrine) for (int i = 0; i < 10; ++i) {   // corps à corps : les cinq paires, en boucle
     const int g = i / 2 + 1; const bool v = i & 1; const wr::melee::Timing& T = wr::melee::TIMINGS[g]; const float a = joueur[3], c = a + 1.5708f, lat = float(g) * 3.6f - 11.5f, d = 9.5f, t = std::fmod(o.temps, 8.f), D = T.duration(); const auto q = wr::melee::path(wr::melee::Move(g), v, std::min(t, D)); Perso p; p.modele = (v ? 3 : 0) % persos.nombre(); p.arme = v ? 1 : 0;
     p.e.cacX = joueur[0] + std::sin(a) * d + std::cos(a) * lat; p.e.cacZ = joueur[2] + std::cos(a) * d - std::sin(a) * lat; p.e.cacCap = c; p.e.x = p.e.cacX + q.x * std::cos(c) + q.z * std::sin(c); p.e.z = p.e.cacZ - q.x * std::sin(c) + q.z * std::cos(c); p.e.y = hauteur(p.e.x, p.e.z); p.e.lacet = c + (v && T.face_to_face ? 3.14159f : 0.f);
     if (t < D || (v && T.lethal)) { p.e.cac = uint8_t(g); p.e.cacVictime = v; p.e.cacT = std::min(t, D); } p.e.mort = v && T.lethal && t >= T.seconds(T.final_hit()); p.teinte[v ? 2 : 0] = 0.6f; place(p); persos.ajouter(0x68000000u + uint32_t(i), p, o.dt, 1); }
+  if (o.armurerie && persos.armes.pret()) { const int n = persos.armes.nombre(), L = 8; const float a = joueur[3];   // contrôle visuel : tous les modèles accrochés devant le joueur, de profil
+    for (int i = 0; i < n; ++i) { const RenduArmes::Modele& m = persos.armes.modele(i); const float g = (float(i % L) - 3.5f) * 1.05f, h = 0.35f + float(i / L) * 0.42f, d = 6.5f, k = m.taille < 0.45f ? std::min(8.f, 0.4f / m.taille) : 1.f, sa = std::sin(a), ca = std::cos(a), M[12] = {k * sa, 0, k * ca, joueur[0] + sa * d + ca * g, 0, k, 0, hauteur(joueur[0], joueur[2]) + h, k * ca, 0, -k * sa, joueur[2] + ca * d - sa * g}; persos.armes.ajouter(i, M, {1, 0.3f, 0.5f}, 1); } }
+  // grenades en vol : le modèle, qui tourne sur lui-même
+  { const float* P = g1_projectiles(); for (int i = 0; i < g1_projectiles_count(); ++i) { const float* p = P + i * G1_STRIDE_PROJECTILE; const int m = p[6] > 0 ? persos.modeleArme(int(p[7])) : -1; if (m < 0) continue; const bool main = p[6] > 1.5f; const float v = std::sqrt(p[3] * p[3] + p[4] * p[4] + p[5] * p[5]); if (!main) continue; const float t = v > 0.6f ? o.temps * 9 : 1.2f, c = std::cos(t), s = std::sin(t), l = std::atan2(p[3], p[5]), cl = std::cos(l), sl = std::sin(l), M[12] = {cl, sl * s, sl * c, p[0], 0, c, -s, p[1] + 0.03f, -sl, cl * s, cl * c, p[2]}; persos.armes.ajouter(m, M, {1, 0.3f, 0.3f}, std::hypot(p[0] - o.eye[0], p[1] - o.eye[1], p[2] - o.eye[2])); } }
+  effets.pas(o.dt, [&](float x, float z) { return hauteur(x, z); }, persos.armes, o.eye);
   persos.envoyer(); const auto u1 = [&] { uniformes(o.eye, E, th); float p[4] = {2.5f, 0, 0, 0}; bgfx::setUniform(uContour_, p); };
   const uint32_t stencilEcrit = BGFX_STENCIL_TEST_ALWAYS | BGFX_STENCIL_FUNC_REF(1) | BGFX_STENCIL_FUNC_RMASK(0xff) | BGFX_STENCIL_OP_FAIL_S_KEEP | BGFX_STENCIL_OP_FAIL_Z_KEEP | BGFX_STENCIL_OP_PASS_Z_REPLACE;
   persos.dessiner(VUE_SCENE, opaque, stencilEcrit, u1);
@@ -281,7 +293,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
       if (choisie) { trs(in.m, q[1], q[2] + 2.4f * e, q[3], 0.785f, 0, 0.22f * e, 0.22f * e, 0.22f * e); couleur(in.c, 0xf2c230); fl.push_back(in); } } }
   for (Eclair& x : eclairs_) { x.t += o.dt / 0.6f; const float r = x.rayon * (0.3f + x.t) * 0.6f; Inst in; trs(in.m, x.x, x.y, x.z, 0, 0, r, r, r); if (o.flir) temperature(in.c, 1); else couleur(in.c, 0xffb040, 2.2f, 1); in.c[3] = std::max(0.f, 0.9f * (1 - x.t)); ec.push_back(in); }
   eclairs_.erase(std::remove_if(eclairs_.begin(), eclairs_.end(), [](const Eclair& x) { return x.t >= 1; }), eclairs_.end());
-  soumettre(VUE_SCENE, pInstance_, an, vbAnneau_, voile); soumettre(VUE_SCENE, pInstance_, fl, vbBoite_, opaque | BGFX_STATE_CULL_CW); soumettre(VUE_SCENE, pInstance_, ec, vbBoule_, voile);
+  soumettre(VUE_SCENE, pInstance_, an, vbAnneau_, voile); soumettre(VUE_SCENE, pInstance_, fl, vbBoite_, opaque | BGFX_STATE_CULL_CW); soumettre(VUE_SCENE, pInstance_, ec, vbBoule_, voile); effets.dessiner(VUE_SCENE, o.eye, [&] { uniformes(o.eye, E, th); });
   // ---- post-traitement vers l'écran : copie, ou vision thermique FLIR
   bgfx::setViewName(VUE_POST, "post"); bgfx::setViewRect(VUE_POST, 0, 0, uint16_t(o.largeur), uint16_t(o.hauteur)); bgfx::setViewTransform(VUE_POST, nullptr, nullptr);
   bgfx::setViewClear(VUE_POST, BGFX_CLEAR_NONE); bgfx::touch(VUE_POST);
@@ -289,8 +301,8 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     const bool bas = bgfx::getCaps()->originBottomLeft; struct E5 { float x, y, z, u, v; };
     E5 tri[3] = {{-1, -1, 0, 0, bas ? 0.f : 1.f}, {3, -1, 0, 2, bas ? 0.f : 1.f}, {-1, 3, 0, 0, bas ? 2.f : -1.f}};   // triangle plein écran
     bgfx::TransientVertexBuffer tvb; bgfx::allocTransientVertexBuffer(&tvb, 3, lEcran_); std::memcpy(tvb.data, tri, sizeof tri);
-    float tp[4] = {o.temps, 3.0f, 0, 0}; bgfx::setUniform(uThermique_, tp);
+    float tp[4] = {o.temps, 3.0f, 0, 0}; bgfx::setUniform(uThermique_, tp); bgfx::setUniform(uVisee_, o.visee, 7);
     bgfx::setTexture(0, sGBuffer_, fbCouleur_); bgfx::setTexture(1, sBruit_, tBruit_);
-    bgfx::setVertexBuffer(0, &tvb); bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A); bgfx::submit(VUE_POST, o.flir ? pThermique_ : pCopie_);
+    bgfx::setVertexBuffer(0, &tvb); bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A); bgfx::submit(VUE_POST, o.flir ? pThermique_ : o.visee[2] > 0 || o.visee[3] > 0.001f ? pVisee_ : pCopie_);
   }
 }

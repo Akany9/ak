@@ -30,7 +30,7 @@ struct Offset { float x, z; };
 
 inline constexpr float REACH_M = 2.0f, REACH_BACK_M = 2.3f, FACING = 0.5f;    // m, m, cosinus : il faut avoir sa cible devant soi (60°)
 inline constexpr float COMBO_HIT = 40.f, COUNTER_S = 0.45f, REST_S = 2.0f, REFLEX = 0.45f;   // points du premier coup ; s avant un coup où il peut être paré ; s avant de rattaquer ; chance de parer d'un soldat calme et en pleine santé
-struct View { float distance = 1e9f, attacker_cos = 1, victim_cos = 1; bool victim_aware = false; float victim_health = 1; };   // cos : 1 si l'un regarde l'autre, −1 s'il lui tourne le dos
+struct View { float distance = 1e9f, attacker_cos = 1, victim_cos = 1; bool victim_aware = false; float victim_health = 1; bool victim_busy = false; float attacker_health = 1; };   // cos : 1 si l'un regarde l'autre, −1 s'il lui tourne le dos ; victim_busy : il recharge, se soigne, change d'arme ou son arme est vide
 [[nodiscard]] constexpr Move choose(const View& v) noexcept {
   const bool dos = v.victim_cos < -0.5f; if (v.distance > (dos ? REACH_BACK_M : REACH_M) || v.attacker_cos < FACING) return Move::None;
   if (dos) return v.victim_aware ? Move::BackStrike : Move::Choke; return v.victim_health > 0.5f ? Move::FrontCombo : Move::FrontQuick;
@@ -39,10 +39,12 @@ struct View { float distance = 1e9f, attacker_cos = 1, victim_cos = 1; bool vict
   if (!v.victim_aware || v.victim_cos < 0.f) return 0; return REFLEX * (1 - 0.5f * stress) * (0.4f + 0.6f * v.victim_health) * (busy ? 0.4f : 1.f);
 }
 [[nodiscard]] constexpr bool ai_wants(const View& v, bool can_shoot) noexcept {   // de près seulement ; de dos sans bruit ; sinon quand il ne peut pas tirer, ou à bout portant
-  const Move m = choose(v); if (m == Move::None) return false; return m == Move::Choke || !can_shoot || v.distance < 1.3f;
+  const Move m = choose(v); if (m == Move::None) return false; return m == Move::Choke || m == Move::BackStrike || !can_shoot || v.distance < 1.8f;
 }
-inline constexpr float STALK_M = 8.f, RUSH_M = 4.5f, STALK_MS = 2.5f, RUSH_MS = 5.f;   // m, m/s : plus lent que 3 m/s, son pas ne s'entend pas
+inline constexpr float STALK_M = 12.f, RUSH_M = 7.f, POINT_BLANK_M = 3.5f, STALK_MS = 2.5f, RUSH_MS = 5.f;   // m, m/s : plus lent que 3 m/s, son pas ne s'entend pas
 [[nodiscard]] constexpr float ai_closes(const View& v, bool can_shoot, float stress) noexcept {   // vitesse à laquelle il va au contact, 0 : il n'y va pas
-  if (!v.victim_aware && v.victim_cos < -0.3f && v.distance < STALK_M && stress < 0.4f) return STALK_MS; return !can_shoot && v.distance < RUSH_M && stress < 0.7f ? RUSH_MS : 0.f;
+  if (!v.victim_aware && v.victim_cos < -0.3f && v.distance < STALK_M && stress < 0.4f) return STALK_MS;
+  if (v.attacker_health < 0.35f || stress > 0.7f) return 0;                    // blessé ou cloué, il garde ses distances
+  const bool ouverture = !can_shoot || v.victim_busy; return (ouverture && v.distance < RUSH_M) || v.distance < POINT_BLANK_M ? RUSH_MS : 0.f;   // il se jette sur un homme qui ne peut pas riposter, ou à bout portant
 }
 }  // namespace wr::melee

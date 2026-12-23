@@ -14,7 +14,7 @@ struct WeaponRigSlot { int32_t weapon_id = -1; EquipAnchor anchor = EquipAnchor:
 struct InventoryItem { ItemKind kind = ItemKind::Empty; CarryContainer container = CarryContainer::Pocket; uint8_t quantity = 0; float weight_kg = 0.1f; };
 struct SoldierLoadout {
   std::array<WeaponRigSlot, 4> weapons{}; std::vector<InventoryItem> items;    // 0 : arme longue A, 1 : arme longue B, 2 : arme de poing, 3 : libre
-  uint8_t pocket_cap = 4, satchel_cap = 8, backpack_cap = 16; float health = 1.0f, max_health = 1.0f, hunger_ration = 1.0f, total_weight = 0.0f;
+  uint8_t pocket_cap = 4, satchel_cap = 8, backpack_cap = 16; float health = 1.0f, max_health = 1.0f, hunger_ration = 1.0f, total_weight = 0.0f; std::array<float, 4> weapon_kg{};   // poids propre d'une arme lourde ; 0 : poids ordinaire
 };
 
 struct ItemRule { CarryContainer container; float weight_kg, use_s; };          // use_s : une fois l'objet en main
@@ -30,7 +30,7 @@ struct AccessRule { float reach_s, speed; bool crouched, interruptible; };      
 [[nodiscard]] inline int carried(const SoldierLoadout& l, CarryContainer c) { int n = 0; for (const InventoryItem& i : l.items) if (i.container == c) n += i.quantity; return n; }
 [[nodiscard]] inline int count(const SoldierLoadout& l, ItemKind k) { int n = 0; for (const InventoryItem& i : l.items) if (i.kind == k) n += i.quantity; return n; }
 [[nodiscard]] constexpr float weapon_weight(EquipAnchor a) noexcept { return a == EquipAnchor::HolsterRight ? 1.0f : 4.2f; }   // kg, chargeur compris
-inline void weigh(SoldierLoadout& l) { float w = 0; for (const InventoryItem& i : l.items) w += i.weight_kg * float(i.quantity); for (size_t k = 0; k < l.weapons.size(); ++k) if (l.weapons[k].weapon_id >= 0) w += weapon_weight(k == 2 ? EquipAnchor::HolsterRight : EquipAnchor::BackSlingLeft); l.total_weight = w; }
+inline void weigh(SoldierLoadout& l) { float w = 0; for (const InventoryItem& i : l.items) w += i.weight_kg * float(i.quantity); for (size_t k = 0; k < l.weapons.size(); ++k) if (l.weapons[k].weapon_id >= 0) w += l.weapon_kg[k] > 0 ? l.weapon_kg[k] : weapon_weight(k == 2 ? EquipAnchor::HolsterRight : EquipAnchor::BackSlingLeft); l.total_weight = w; }
 inline int store(SoldierLoadout& l, ItemKind k, int n) {                       // ce qui a pu entrer
   if (k == ItemKind::Empty || n <= 0) return 0; const ItemRule r = rule_of(k); n = std::min(n, capacity(l, r.container) - carried(l, r.container)); if (n <= 0) return 0;
   for (InventoryItem& i : l.items) if (i.kind == k) { i.quantity = uint8_t(i.quantity + n); weigh(l); return n; } l.items.push_back({k, r.container, uint8_t(n), r.weight_kg}); weigh(l); return n;

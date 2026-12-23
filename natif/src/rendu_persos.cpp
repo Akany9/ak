@@ -31,10 +31,11 @@ void RenduPersos::init(const std::string& assets) {
   if (J.contains("factions")) for (const auto& [k, l] : J["factions"].items()) factions_[k] = liste(l); defaut_ = liste(J.value("defaut", nlohmann::json())); civils_ = liste(J.value("civils", nlohmann::json()));
   for (Modele& m : modeles_) { Gpu g; for (int i = 0; i < NB_LOD; ++i) g.lod[i] = charger(m.lod[size_t(i)]); if (m.taille && !m.couleur.empty()) { const uint16_t t = uint16_t(m.taille); g.couleur = bgfx::createTexture2D(t, t, true, 1, bgfx::TextureFormat::BC1, BGFX_SAMPLER_MIN_ANISOTROPIC, bgfx::copy(m.couleur.data(), uint32_t(m.couleur.size()))); g.normale = bgfx::createTexture2D(t, t, true, 1, bgfx::TextureFormat::BC5, BGFX_SAMPLER_MIN_ANISOTROPIC, bgfx::copy(m.normale.data(), uint32_t(m.normale.size()))); }
     gpu_.push_back(g); m.lod = {}; m.couleur = {}; m.normale = {}; }   // la carte graphique a tout : la mémoire centrale est rendue
-  for (int i = 0; i < g1_armes_count(); ++i) { armes_.push_back(charger(maillageArme(g1_arme_id(i)))); familles_.push_back(wr::handling::family_of(g1_arme_id(i))); }
+  armes.init(assets); for (int i = 0; i < g1_armes_count(); ++i) { modeleArme_.push_back(armes.trouver(g1_arme_id(i))); armes_.push_back(charger(maillageArme(g1_arme_id(i)))); familles_.push_back(wr::handling::family_of(g1_arme_id(i))); }
   std::printf("personnages : %zu modèles, %s\n", modeles_.size(), animes_ ? "mouvements chargés" : "allure procédurale (assets/personnages absent)");
 }
 void RenduPersos::shutdown() {
+  armes.shutdown();
   const auto d = [](auto h) { if (bgfx::isValid(h)) bgfx::destroy(h); }; for (Gpu& g : gpu_) { for (Lod& l : g.lod) { d(l.vb); d(l.ib); } d(g.couleur); d(g.normale); } for (Lod& l : armes_) { d(l.vb); d(l.ib); }
   d(tOs_); d(blanc_); d(plat_); d(sOs_); d(sCouleur_); d(sNormale_); d(pPerso_); d(pContour_);
 }
@@ -42,10 +43,30 @@ const std::vector<int>& RenduPersos::deFaction(const std::string& id) const { co
 
 const Soldat& RenduPersos::ajouter(uint32_t cle, const Perso& p, float dt, float echelle) {
   const auto t0 = std::chrono::steady_clock::now(); if (!n_) ms = 0; Soldat& s = soldats_.try_emplace(cle, cle * 2654435761u >> 7).first->second; const bool place = n_ < CAPACITE; float vide[NB_MATRICES * 12]; float* o = place ? &matrices_[size_t(n_ / PAR_LIGNE) * LARGEUR * 4 + size_t(n_ % PAR_LIGNE) * NB_MATRICES * 12] : vide;
-  s.pas(dt, p.e, modeles_[size_t(p.modele)], animes_ ? &mouvements_ : nullptr, echelle, o, reglages);
-  if (place && p.visible) { Inst i{{float(n_ % PAR_LIGNE) * NB_MATRICES * 3, float(n_ / PAR_LIGNE), p.clarte, p.chaleur}, {p.teinte[0], p.teinte[1], p.teinte[2], 1}}; const int l = p.distance < 14 ? 0 : p.distance < 45 ? 1 : 2;   // paliers DÉCLARÉS, m
-    lots_[p.modele * 4 + l].push_back(i); const bool arme = p.arme >= 0 && size_t(p.arme) < armes_.size() && p.distance < 250; if (arme) lots_[(1 << 20) + p.arme].push_back(i);
-    if (p.contour) { for (int k = 0; k < 3; ++k) i.c[k] = float(p.contour >> (16 - 8 * k) & 255) / 255; i.c[3] = 0.75f; contours_[p.modele * 4 + std::max(1, l)].push_back(i); if (arme) contours_[(1 << 20) + p.arme].push_back(i); }
+  const int ma = modeleArme(p.arme), md = modeleArme(p.dos); wr::anim::EntreeSoldat E = p.e; const auto pt = [](Vec v) { return wr::anim::Point{v.x, v.y, v.z}; };
+  if (ma >= 0) { const RenduArmes::Modele& w = armes.modele(ma); E.verrou = uint8_t(w.verrou); E.course = w.course; E.puits = pt(w.p[RenduArmes::CHARGEUR]); E.levier = pt(w.p[RenduArmes::LEVIER]); }
+  if (md >= 0) { E.dosId = p.dos; E.dosPoing = famille(p.dos) == wr::handling::Family::Pistol; E.dosRaideur = famille(p.dos) == wr::handling::Family::Launcher ? 38.f : 65.f; }   // tube lourd : ballant plus lent
+  s.pas(dt, E, modeles_[size_t(p.modele)], animes_ ? &mouvements_ : nullptr, echelle, o, reglages);
+  if (p.premiere) {   // l'œil prend la place de la tête ; en visant, tout le corps suit l'arme jusqu'à ce que sa ligne de mire passe par l'œil
+    float* A = o + OS_ARME * 12; const float* C = o + size_t(CRANE) * 12; const Point t0 = modeles_[size_t(p.modele)].repos.p[CRANE]; const Vec tete = point(C, {t0.x, t0.y + 0.08f, t0.z + 0.02f}), oeil{vue.oeil[0], vue.oeil[1], vue.oeil[2]}, f = unitaire({vue.avant[0], vue.avant[1], vue.avant[2]}), dr = unitaire(vect({0, 1, 0}, f)), ht = vect(f, dr);
+    Vec a{0, 0.06f, 0}, d{0, 0, 1}; float recul = 0.24f; if (ma >= 0) { const RenduArmes::Modele& w = armes.modele(ma); if (w.optique >= 0) { a = w.p[RenduArmes::LUNETTE] + armes.oculaire(w.optique); recul = 0.06f; } else if (w.guidon.z > w.cran.z + 0.03f) { a = w.cran; d = unitaire(w.guidon - w.cran); a.y += p.e.famille == wr::handling::Family::Pistol ? 0.0025f : 0.0045f; recul = p.e.famille == wr::handling::Family::Pistol ? 0.42f : std::clamp(w.cran.z + 0.21f, 0.07f, 0.45f); } }
+    const Vec x{1, 0, 0}, y = unitaire(vect(d, x)); const auto col = [](const float* m, int k) { return Vec{m[k], m[4 + k], m[8 + k]}; }; Vec R[3], W[3] = {col(A, 0), col(A, 1), col(A, 2)}; const Vec dep = oeil - tete; const float k = vue.visee * vue.visee * (3 - 2 * vue.visee);
+    // repère voulu de l'arme : d → avant, y → haut ; W = [x y z] de l'arme. Colonnes voulues = image des axes de l'arme
+    const auto image = [&](Vec v) { return dr * scal(v, x) + ht * scal(v, y) + f * scal(v, d); }; const Vec E[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}; for (int c = 0; c < 3; ++c) R[c] = W[c] * (1 - k) + image(E[c]) * k; R[2] = unitaire(R[2]); R[0] = unitaire(vect(R[1], R[2])); R[1] = vect(R[2], R[0]);
+    for (Vec& r : R) r = unitaire(r + vect({0, 1, 0}, r) * vue.retard[0] + vect(dr, r) * vue.retard[1]);   // l'arme traîne derrière le regard
+    const Vec p0 = Vec{A[3], A[7], A[11]} + dep, p1 = oeil + f * recul - (R[0] * a.x + R[1] * a.y + R[2] * a.z), pf = p0 * (1 - k) + p1 * k - f * (0.03f * vue.recul);
+    float T[12]; const Vec po{A[3], A[7], A[11]}; for (int c = 0; c < 3; ++c) { const Vec w{W[0].x * (c == 0) + W[0].y * (c == 1) + W[0].z * (c == 2), W[1].x * (c == 0) + W[1].y * (c == 1) + W[1].z * (c == 2), W[2].x * (c == 0) + W[2].y * (c == 1) + W[2].z * (c == 2)}, q = R[0] * w.x + R[1] * w.y + R[2] * w.z; T[c] = q.x; T[4 + c] = q.y; T[8 + c] = q.z; }   // T = R · Wᵀ
+    const Vec tr = pf - direction(T, po); T[3] = tr.x; T[7] = tr.y; T[11] = tr.z; const auto porter = [&](float* m) { float r[12]; for (int l = 0; l < 3; ++l) for (int c = 0; c < 4; ++c) r[l * 4 + c] = T[l * 4] * m[c] + T[l * 4 + 1] * m[4 + c] + T[l * 4 + 2] * m[8 + c] + (c == 3 ? T[l * 4 + 3] : 0); std::memcpy(m, r, sizeof r); };
+    for (int b = 0; b < NB_MATRICES; ++b) porter(o + b * 12); wr::anim::Soldat::Pieces& P = s.pieces(); porter(P.chargeurM); porter(P.dosM); porter(P.torse);
+    const auto effacer = [&](int b, float bas = 0.30f) { float* c = o + b * 12; std::memset(c, 0, 12 * 4); c[3] = oeil.x - f.x * 0.35f; c[7] = oeil.y - bas; c[11] = oeil.z - f.z * 0.35f; }; effacer(COU); if (k > 0.05f || p.e.famille == wr::handling::Family::Pistol) for (int b : {BASSIN_, HANCHE, CUISSE_G, TIBIA_G, PIED_G, CUISSE_D, TIBIA_D, PIED_D, VENTRE, POITRINE, EPAULE_G, EPAULE_D, BRAS_G_, BRAS_D_}) effacer(b, 0.9f);   // en visant : les avant-bras, les mains et l'arme seulement
+    float* c = o + size_t(CRANE) * 12; std::memset(c, 0, 12 * 4); c[3] = oeil.x - f.x * 0.35f; c[7] = oeil.y - 0.1f; c[11] = oeil.z - f.z * 0.35f; }   // la tête ne se voit pas elle-même
+  if (place && p.visible) { Inst i{{float(n_ % PAR_LIGNE) * NB_MATRICES * 3, float(n_ / PAR_LIGNE), p.clarte, p.chaleur}, {p.teinte[0], p.teinte[1], p.teinte[2], 1}}; const int l = p.premiere || p.distance < 14 ? 0 : p.distance < 45 ? 1 : 2;   // paliers DÉCLARÉS, m
+    lots_[p.modele * 4 + l].push_back(i); const bool arme = p.arme >= 0 && size_t(p.arme) < armes_.size() && p.distance < 250; armeVue = false;
+    if (arme && ma >= 0) { std::memcpy(armeM, o + wr::anim::OS_ARME * 12, sizeof armeM); armeVue = true; const auto& P = s.pieces(); const AspectArme A{p.clarte, p.chaleur * 0.8f, p.usure}; const bool lanceur = p.e.famille == wr::handling::Family::Launcher, proche = p.distance < 25 && echelle < 1.01f && !(p.premiere && vue.visee > 0.05f);
+      armes.ajouter(ma, armeM, A, p.distance, {P.chargeur ? P.chargeur : lanceur && p.e.vide ? 1 : 0, P.culasse, P.chargeurM}); const bool tient = p.e.cac == 0; if (proche) armes.sangle(cle * 2, ma, armeM, P.torse, !tient, dt, A);
+      if (P.dos && md >= 0) { armes.ajouter(md, P.dosM, A, p.distance, {}); if (proche && !E.dosPoing) armes.sangle(cle * 2 + 1, md, P.dosM, P.torse, true, dt, A); } }
+    else if (arme) lots_[(1 << 20) + p.arme].push_back(i);
+    if (p.contour) { for (int k = 0; k < 3; ++k) i.c[k] = float(p.contour >> (16 - 8 * k) & 255) / 255; i.c[3] = 0.75f; contours_[p.modele * 4 + std::max(1, l)].push_back(i); if (arme && ma < 0) contours_[(1 << 20) + p.arme].push_back(i); }
     ++n_; }
   ms += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count(); return s;
 }
@@ -56,5 +77,5 @@ void RenduPersos::lots(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const 
     const bool tex = !arme && bgfx::isValid(gpu_[size_t(k / 4)].couleur); bgfx::setTexture(0, sOs_, tOs_); bgfx::setTexture(1, sCouleur_, tex ? gpu_[size_t(k / 4)].couleur : blanc_); bgfx::setTexture(2, sNormale_, tex ? gpu_[size_t(k / 4)].normale : plat_);
     bgfx::setVertexBuffer(0, l.vb); bgfx::setIndexBuffer(l.ib); bgfx::setInstanceDataBuffer(&b); bgfx::setState(etat); bgfx::setStencil(stencil); bgfx::submit(vue, p); }
 }
-void RenduPersos::dessiner(bgfx::ViewId v, uint64_t e, uint32_t s, const std::function<void()>& u) { lots(v, e, s, u, lots_, pPerso_); }
+void RenduPersos::dessiner(bgfx::ViewId v, uint64_t e, uint32_t s, const std::function<void()>& u) { lots(v, e, s, u, lots_, pPerso_); armes.dessiner(v, e, s, u); }
 void RenduPersos::contours(bgfx::ViewId v, uint64_t e, uint32_t s, const std::function<void()>& u) { lots(v, e, s, u, contours_, pContour_); }

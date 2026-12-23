@@ -103,6 +103,7 @@ float g1_libre(float x0, float y0, float z0, float x1, float y1, float z1) {
   if (!pret() || !g_m->physique) return 1; const float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = std::sqrt(dx * dx + dy * dy + dz * dz); float d; int b; if (l < 1e-4f) return 1;
   return g_m->physique->raycast(float(x0 + g_m->origineX), y0, float(z0 + g_m->origineZ), dx, dy, dz, l, d, b) ? d / l : 1.f;
 }
+static int portee(const Monde::Sac& s) { for (int k : {0, 1, 2}) if (k != s.main && s.l.weapons[size_t(k)].weapon_id >= 0) return s.l.weapons[size_t(k)].weapon_id; return -1; }   // la première qu'il ne tient pas
 int g1_unites_count(void) { return pret() ? int(g_m->unites.size()) : 0; }
 const float* g1_unites(void) {
   if (!pret()) return nullptr; const auto& U = g_m->unites; b_unites.resize(U.size() * G1_STRIDE_UNITE);
@@ -112,7 +113,7 @@ const float* g1_unites(void) {
     o[6] = u.pv; o[7] = float(u.faction); o[8] = float(u.etat); o[9] = float(u.arme); o[10] = float(u.munitions); o[11] = u.jambe; o[12] = u.bras; o[13] = u.humain; o[14] = u.couvert; o[15] = float(u.id); o[16] = u.macro; o[17] = u.chaleur; o[18] = u.recharge; o[19] = std::max(0.f, u.lancer); o[20] = std::max(u.stress, std::min(1.f, u.suppression)); o[21] = u.alerte; o[22] = u.adosse && !u.macro; o[23] = u.mur;
     o[24] = u.saut.t; o[25] = float(datan2(u.saut.bx - u.saut.ax, u.saut.bz - u.saut.az)); o[26] = u.saut.avant; o[27] = u.saut.course; o[28] = u.radio > 0;
     o[31] = u.cac.geste + (u.cac.victime ? 8 : 0); o[32] = u.cac.t; o[33] = float(u.cac.x - g_m->origineX); o[34] = float(u.cac.z - g_m->origineZ); o[35] = u.cac.cap;
-    o[36] = u.macro ? 0.f : u.humain ? (g_m->sac.t > 0 && !g_m->sac.objet ? g_m->sac.t : 0.f) : u.poche.geste == 2 ? std::max(0.f, u.poche.t) : 0.f; o[37] = u.enraye || u.munitions <= 0;
+    o[36] = u.macro ? 0.f : u.humain ? (g_m->sac.t > 0 && !g_m->sac.objet ? g_m->sac.t : 0.f) : u.poche.geste == 2 ? std::max(0.f, u.poche.t) : 0.f; o[37] = u.enraye || u.munitions <= 0; o[38] = u.usure; o[39] = float(u.humain ? portee(g_m->sac) : u.poche.arme);
     const auto& S = g_m->sac; const int obj = u.humain && S.t > 0 ? S.objet : 0; o[29] = g_m->D.armes[size_t(u.arme) % g_m->D.armes.size()].poing; o[30] = u.humain ? (obj == 2 || obj == 3 ? 1.f : obj == 4 ? 2.f : S.t > 0 ? 3.f : 0.f) : u.poche.t > 0 && !u.macro ? (u.poche.geste == 1 ? 1.f : float(u.poche.geste + 1)) : 0.f;
   }
   return b_unites.data();
@@ -129,7 +130,7 @@ const float* g1_point_vise(void) { double x = 0, z = 0; const bool ok = pret() &
 int g1_projectiles_count(void) { if (!pret()) return 0; int k = 0; for (auto& p : g_m->projectiles) k += p.actif; return k; }
 const float* g1_projectiles(void) {
   if (!pret()) return nullptr; b_proj.clear();
-  for (auto& p : g_m->projectiles) if (p.actif) { float o[7] = {float(p.x - g_m->origineX), float(p.y), float(p.z - g_m->origineZ), float(p.vx), float(p.vy), float(p.vz), g_m->D.armes[size_t(p.arme) % g_m->D.armes.size()].delai > 0 ? 2.f : float(g_m->D.armes[size_t(p.arme) % g_m->D.armes.size()].explosif)}; b_proj.insert(b_proj.end(), o, o + 7); }
+  for (auto& p : g_m->projectiles) if (p.actif) { float o[G1_STRIDE_PROJECTILE] = {float(p.x - g_m->origineX), float(p.y), float(p.z - g_m->origineZ), float(p.vx), float(p.vy), float(p.vz), g_m->D.armes[size_t(p.arme) % g_m->D.armes.size()].delai > 0 ? 2.f : float(g_m->D.armes[size_t(p.arme) % g_m->D.armes.size()].explosif), float(p.arme)}; b_proj.insert(b_proj.end(), o, o + G1_STRIDE_PROJECTILE); }
   return b_proj.data();
 }
 int g1_convois_count(void) { return pret() ? int(g_m->convois.size()) : 0; }
@@ -156,6 +157,10 @@ const float* g1_factions(void) {
   return b_fac.data();
 }
 const char* g1_faction_nom(int i) { return pret() && i >= 0 && i < int(g_m->factions.size()) ? g_m->factions[i].c.nom.c_str() : ""; }
+void g1_hausse(float m) { if (pret()) g_m->hausse = m > 0 && m < 5000 ? m : 0; }
+float g1_chute(int a, float m) { return pret() && a >= 0 && size_t(a) < g_m->D.armes.size() ? g_m->chute(g_m->D.armes[size_t(a)], m) : 0; }
+float g1_impulsion(int a) { return pret() && a >= 0 && size_t(a) < g_m->D.armes.size() ? g_m->D.armes[size_t(a)].masseG * 1e-3f * g_m->D.armes[size_t(a)].v0 * float(g_m->D.armes[size_t(a)].plombs) : 0; }
+float g1_dispersion(void) { return pret() ? g_m->dispersion(g_m->unites[size_t(g_m->joueur)]) : 0; }
 int g1_armes_count(void) { return pret() ? int(g_m->D.armes.size()) : 0; }
 const char* g1_arme_nom(int i) { return pret() && i >= 0 && i < int(g_m->D.armes.size()) ? g_m->D.armes[size_t(i)].nom.c_str() : ""; }
 const float* g1_inventaire(void) {

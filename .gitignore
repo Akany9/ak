@@ -2,3 +2,6 @@ build/
 coeur/build/
 natif/build*/
 assets/personnages
+assets/armes/armes_graw.wrar
+assets/effets/
+__pycache__/

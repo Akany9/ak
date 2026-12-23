@@ -1,5 +1,6 @@
 $input v_monde, v_uv, v_color0, v_normale, v_perso
 #include <bgfx_shader.sh>
+#include "lueurs.sh"
 SAMPLER2D(s_couleur, 1); SAMPLER2D(s_normale, 2);
 uniform vec4 u_soleil, u_couleurSoleil, u_ciel, u_sol, u_brouillard, u_oeil, u_params, u_mode;
 void main() {
@@ -10,7 +11,7 @@ void main() {
   vec2 r = texture2D(s_normale, v_uv).xy * 2.0 - 1.0; r *= step(vec2_splat(0.012), abs(r));
   if (k > 1e-20) { float f = inversesqrt(k); n = normalize(t * f * r.x + b * f * r.y + n * sqrt(max(0.05, 1.0 - dot(r, r)))); }
   vec3 c = pow(texture2D(s_couleur, v_uv).xyz, vec3_splat(2.2)) * v_color0.xyz * v_perso.x, s = normalize(u_soleil.xyz);
-  float lambert = max(dot(n, s), 0.0); vec3 lum = u_couleurSoleil.xyz * lambert + mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5);
+  float lambert = max(dot(n, s), 0.0); vec3 lum = u_couleurSoleil.xyz * lambert + mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5) + lueurs(v_monde, n);
   c = pow(c, vec3_splat(1.0 / 2.2)) * lum;                                    // le reste de la scène est éclairé dans l'espace de l'écran : même règle ici
   vec3 h = normalize(s + normalize(vue)); c += u_couleurSoleil.xyz * (pow(max(dot(n, h), 0.0), 24.0) * 0.06 * lambert);
   gl_FragColor = vec4(mix(c, u_brouillard.xyz, 1.0 - exp(-length(vue) * u_params.z)), 1.0);

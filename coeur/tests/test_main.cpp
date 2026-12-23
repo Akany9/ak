@@ -298,6 +298,19 @@ int main(int argc, char** argv) {
     const auto J = [](int k) { return g1_unites()[int(g1_etat()[7]) * G1_STRIDE_UNITE + k]; }; const float arme = J(9), avant = J(36); const int ok = g1_changer_arme(2); g1_tick(); const float pendant = J(36), encore = J(9); for (int t = 0; t < 20; ++t) g1_tick();
     VERIFIER(ok && avant == 0 && pendant > 0.3f && encore == arme && J(9) != arme && J(36) == 0 && J(37) == 0, "changement d'arme visible : %.2f s restantes, puis l'autre arme", double(pendant));
   }
+  {  // lanceurs : souffle arrière, ami derrière, tube jeté, missile sans cible, chevrotine, encombrement
+    const auto scene = [&](const char* arme, auto&& corps) { Monde m(d); m.unites.resize(1); m.projectiles.clear(); m.structures.clear(); m.synchroniserPhysique(false); std::vector<uint16_t> px(16, 0); m.chargerHeightmap16(px.data(), 4, 0, 0); m.joueur = 0; Unite& u = m.unites[0]; u.x = u.z = 0; u.y = m.hauteur(0, 0); u.arme = d.arme(arme); u.munitions = 6; u.reserve = 9; u.enraye = false; u.usure = 0; u.pv = 100; u.humain = true; corps(m); };
+    const auto homme = [](Monde& m, double x, double z) { Unite o = m.unites[0]; o.id = 90 + int(m.unites.size()); o.humain = false; o.x = x; o.z = z; o.y = m.hauteur(x, z); m.unites.push_back(o); };
+    float derriere = 0, devant = 0, cote = 0; bool vu = false, libre = true; int reste = -1, partis = -1, plombs = 0; scene("rpg7", [&](Monde& m) { homme(m, 0, -4); homme(m, 0, 4); homme(m, 5, 0); vu = m.amiDerriere(m.unites[0], d.armes[size_t(d.arme("rpg7"))].souffle, 0); libre = !m.amiDerriere(m.unites[0], d.armes[size_t(d.arme("rpg7"))].souffle, 1.5708); m.tirer(m.unites[0], 0, 0); derriere = 100 - m.unites[1].pv; devant = 100 - m.unites[2].pv; cote = 100 - m.unites[3].pv; });
+    VERIFIER(derriere > 10 && devant == 0 && cote == 0 && vu && libre, "RPG-7 : le souffle arrière blesse l'homme à 4 m derrière (%.0f), ni devant ni de côté ; l'IA voit l'ami derrière", double(derriere));
+    scene("m72_law", [&](Monde& m) { m.tirer(m.unites[0], 0, 0); reste = m.unites[0].reserve; }); scene("sa7_grail", [&](Monde& m) { m.tirer(m.unites[0], 0, 0); partis = 0; for (auto& p : m.projectiles) partis += p.actif; }); scene("remington_870", [&](Monde& m) { m.tirer(m.unites[0], 0, 0); for (auto& p : m.projectiles) plombs += p.actif; });
+    VERIFIER(reste == 0 && partis == 0 && plombs == d.armes[size_t(d.arme("remington_870"))].plombs && plombs >= 8, "M72 : tube jeté après un coup ; SA-7 : ne part pas sans avion ; fusil à pompe : %d plombs", plombs);
+  }
+  {  // hausse de la lunette : réglée à 600 m, la balle passe au point visé à 600 m
+    double ecart[2] = {}; for (int h = 0; h < 2; ++h) { Monde m(d); m.unites.clear(); m.projectiles.clear(); m.structures.clear(); std::vector<uint16_t> px(16, 0); m.chargerHeightmap16(px.data(), 4, 0, 0); const int a = d.arme("svd_dragunov"); const Arme& A = d.armes[size_t(a)]; const double t = h ? m.chute(A, 600) : 0, c = std::sqrt(1 - t * t); Projectile p{}; p.y = 200; p.z = -300; p.vz = A.v0 * c; p.vy = A.v0 * t; p.arme = a; p.vie = 5; p.actif = true; p.tireur = -1; m.projectiles.push_back(p);
+      double y0 = 200, z0 = -300; while (m.projectiles[0].actif && m.projectiles[0].z < 300) { y0 = m.projectiles[0].y; z0 = m.projectiles[0].z; m.tickProjectiles(SOUS_PAS_BALISTIQUE); } const Projectile& q = m.projectiles[0]; ecart[h] = y0 + (q.y - y0) * (300 - z0) / std::max(1e-6, q.z - z0) - 200; }
+    VERIFIER(ecart[0] < -2 && std::fabs(ecart[1]) < 0.08, "SVD à 600 m : %.2f m sans hausse, %.3f m avec le tambour à 600", ecart[0], ecart[1]);
+  }
   {  // stratégique : 30 jours, économie finie, acte avancé
     g1_load(lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/cuba_1958.json").c_str(), lire(D_ + "/reglages.json").c_str());
     g1_mode(2); while (g1_etat()[1] < 30 * 24 * 3600.f) { g1_tick(); if (std::string(g1_events()).find("ralenti") != std::string::npos) g1_mode(2); }

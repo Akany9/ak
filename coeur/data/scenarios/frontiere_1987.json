@@ -52,15 +52,15 @@
   "escouades": [
     {"faction": "ouest", "pos": [0, -190], "nb": 6, "arme": "m16a2", "objectif": [20, -150]},
     {"faction": "ouest", "pos": [40, -230], "nb": 6, "arme": "m60", "objectif": [60, -150]},
-    {"faction": "ouest", "pos": [-300, -300], "nb": 5, "arme": "m16a2", "objectif": [-300, -140]},
-    {"faction": "garde_nord", "pos": [-860, -190], "nb": 6, "arme": "m16a2", "objectif": [-860, -150]},
-    {"faction": "garde_nord", "pos": [-700, -200], "nb": 5, "arme": "m16a2", "objectif": [-640, -140]},
+    {"faction": "ouest", "pos": [-300, -300], "nb": 5, "arme": "r1_fal", "objectif": [-300, -140]},
+    {"faction": "garde_nord", "pos": [-860, -190], "nb": 6, "arme": "hk_g3a3", "objectif": [-860, -150]},
+    {"faction": "garde_nord", "pos": [-700, -200], "nb": 5, "arme": "r4_galil", "objectif": [-640, -140]},
     {"faction": "est", "pos": [0, 230], "nb": 6, "arme": "ak74", "objectif": [0, 150]},
     {"faction": "est", "pos": [40, 260], "nb": 5, "arme": "pkm", "objectif": [60, 160]},
-    {"faction": "est", "pos": [-512, 240], "nb": 6, "arme": "ak74", "objectif": [-512, -150]},
+    {"faction": "est", "pos": [-512, 240], "nb": 6, "arme": "akm", "objectif": [-512, -150]},
     {"faction": "est", "pos": [80, 300], "nb": 2, "arme": "rpg7", "objectif": [70, 170]},
-    {"faction": "neutre", "pos": [860, -370], "nb": 5, "arme": "m16a2", "objectif": [860, -370]},
-    {"faction": "neutre", "pos": [860, 380], "nb": 5, "arme": "m16a2", "objectif": [860, 380]}
+    {"faction": "neutre", "pos": [860, -370], "nb": 5, "arme": "r1_fal", "objectif": [860, -370]},
+    {"faction": "neutre", "pos": [860, 380], "nb": 5, "arme": "vz_58", "objectif": [860, 380]}
   ],
   "joueur": {"faction": "ouest", "statut": "commandant", "pos": [30, -250], "poing": "beretta_m9", "arme": "m16a2"},
   "chronologie": []

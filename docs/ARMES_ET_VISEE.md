@@ -1,0 +1,83 @@
+# Armes, visée et image
+
+Prototype privé. Les profils viennent de manuels et de documents publics : ils servent à la **silhouette et aux cotes extérieures** des modèles du jeu, pas à fabriquer quoi que ce soit.
+
+![Planche des modèles](captures/armes_planche.jpg)
+
+![Lunettes](captures/lunettes.jpg)
+
+## Modèles (`outils/blender/`)
+
+73 modèles : 58 armes et lanceurs, 6 lunettes, 4 grenades, 5 étuis. Chacun est écrit par une recette (`arsenal.py`), habillé de détails et d'inscriptions (`details.py`), puis cuit en trois niveaux de détail dans `assets/armes/armes.wrar`.
+
+```sh
+sh outils/blender/photos.sh photos                    # matières CC0
+ARMES_PHOTOS=photos python outils/blender/armes.py -- --sortie assets/armes/armes.wrar --blend armes.blend     # avec le module bpy
+```
+
+`diesel.py` et `graw.py` lisent les maillages de Ghost Recon pour comparaison ; ils ne servent pas aux modèles livrés, et rien de ces maillages n'est versionné.
+
+| Document | Sert à |
+|---|---|
+| FSTC-CS-07-35-66, DIA DST-1110H-163-76 | armes légères de l'Est : profils et cotes |
+| FM 100-2-3, OPFOR Worldwide Equipment Guide 1999 | SVD avec PSO-1, RPG-7V |
+| TM-E 30-451 (1945) | armes allemandes, grenade à manche 24 |
+| TM 43-0001-29, FM 23-30 (1969) | M67 (2,5 po de diamètre, 3,53 po), Mk 2 (2,25 po, 4,5 po), allumeurs |
+| manuels M1911A1, M1, M1 Carbine, BAR, M60, M79, M72, notice Remington 870 | armes américaines |
+
+**Écart mesuré** entre silhouette et document (surface hors profil, %) : Type 56 5,2 · AKM 5,4 · vz. 58 4,2 · SKS 6,0 · Mosin M44 6,9 · AK-74 7,3 · AKMS 7,6 · Mosin 91/30 8,7 · SVD 9,2 · DP-28 9,3 · RPD 12,6 · Makarov 14,0 · PKM 16,1. Le TT-33 (36 %) n'est pas une mesure exploitable.
+
+**DÉCLARÉ, sans dessin officiel retrouvé** : F-1, PGO-7, SUIT, Hensoldt, ZF39, lunette de chasse, SS77, Webley, M20 et M9 (bazooka), Carl Gustaf, RPG-2, M16A2, fusils à canons juxtaposés, fusil de chasse, Thompson, SA-7. Pour la Sten, un croquis seulement.
+
+**Matières CC0** : Poly Haven (`walnut_veneer_02`, `brown_leather`), ambientCG (Metal007, 009, 027, 038, 046B, Wood066, Plastic006, Rust004, Fabric019, PaintedMetal004, Scratches003, Fingerprints002).
+
+`fs_arme.sc` éclaire en PBR (GGX, métal, rugosité, occlusion). L'usure de l'arme dans le cœur (0 à 1) met le métal à nu sur les arêtes, puis la rouille et la crasse ; les verres ont un reflet antireflet violet ou vert.
+
+## Pièces mobiles
+
+Culasse qui recule, verrou manœuvré après le coup, chargeur retiré et porté par la main, roquette absente quand le tube est vide, douilles éjectées qui rebondissent, arme au dos avec sangle simulée (14 points, moins de 25 m). La sangle suit l'épaule et la poitrine, avec un peu de retard.
+
+## Visée
+
+| Touche | Effet |
+|---|---|
+| `T` | première ou troisième personne |
+| clic droit | épauler |
+| `L` | monter, changer ou retirer la lunette (montages de `weapons_1987.json`) |
+| molette, lunette à l'œil | tambour de hausse |
+| `Maj` en visant | retenir son souffle (5 s) |
+| `K` | image nette, cinéma, caméscope 1987 |
+
+- **Première personne** : l'œil se place dans la vraie ligne de mire du modèle (cran et guidon mesurés sur le maillage) ou dans l'oculaire. Le champ de l'image ronde est celui de la lunette : à 1000 m, un millième du réticule vaut un mètre.
+- **Troisième personne** : zoom partiel par-dessus l'épaule, même réticule estompé.
+- **Sans lunette** : l'écart de la croix est la dispersion réelle du prochain coup.
+- **Hausse** : elle change vraiment le tir. SVD à 600 m : 4,28 m trop bas sans hausse, 5,5 cm au tambour 600 (test automatique).
+- Balancement selon posture, stress, blessure, vitesse ; ombre de la pupille qui glisse au recul ; reflet d'une lunette pointée sur vous.
+
+| Lunette | Grossissement, champ | Réticule |
+|---|---|---|
+| PSO-1 | 4 ×, 6° (publiés) | chevrons 1100 à 1300 m, dérive au millième, télémètre pour 1,7 m |
+| PGO-7V | 2,7 ×, 13° (DÉCLARÉ) | distances calculées par la balistique du jeu, télémètre pour 2,7 m |
+| SUIT L2A1 | 4 ×, 8° (DÉCLARÉ) | aiguille renversée, pointe au tritium |
+| Hensoldt | 4 ×, 6° (DÉCLARÉ) | croix graduée au millième |
+| ZF39 | 4 ×, 6° (DÉCLARÉ) | trois barres et pointe |
+| Chasse 4 × 32 | 4 ×, 6,5° (DÉCLARÉ) | croisillon à branches épaisses |
+
+## Image (`ecran.cpp`, `fs_visee.sc`, `effets.cpp`)
+
+| Source | Ce qui en vient |
+|---|---|
+| **Crysis**, EXTRAIT (`Libs/MaterialEffects/Flowgraphs`, `Libs/Particles`) | explosion proche : flou 0,5 → 0 en 4 s, netteté 3 → 1 à 1,9 s, noir puis retour en 0,6 s, secousse de 3° à 10 Hz pendant 0,8 s ; terre sur l'objectif, couleur et durées ; blessure : flou radial 6 s, rouge 4 s ; mort : perte des couleurs 4 s ; tir de lanceur : flou 0,25 → 0 en 1,6 s ; particules des explosions et des bouches |
+| **Ghost Recon**, EXTRAIT (`e_explosion_high.xml`) | lumière d'explosion : couleur 255 188 155, portée 15 m, courbe d'une seconde ; elle éclaire sol, murs, hommes et armes |
+| **Ghost Recon**, DÉCLARÉ | étalonnage chaud et poussiéreux, halo des lumières : ses shaders d'image n'étaient pas dans les fichiers lus |
+| **Bodycam**, inspiration DÉCLARÉE | grand-angle en barillet, bords irisés, coups de caméra à chaque pas, arme qui traîne derrière le regard, bruit d'image |
+
+En 1987 il n'y a pas de caméra de police : l'effet est celui d'un **caméscope de reportage** (lignes, neige, blancs brûlés, date incrustée). Les secousses bougent l'image, jamais le tir.
+
+## Limites
+
+- Position couchée : elle n'existe pas dans le cœur.
+- SA-7 : modélisé, mais il refuse de tirer, faute d'avions dans le jeu.
+- Statistiques des armes ajoutées : DÉCLARÉES d'après des valeurs publiques, `weapons_1987-v2.json` n'ayant pas été reçu.
+- Grossissement par lunette : l'image entière est zoomée ; il n'y a pas de second rendu autour du tube.
+- Essayé seulement sous Linux avec un rendu logiciel : ni Windows, ni carte graphique, ni souris réelle.

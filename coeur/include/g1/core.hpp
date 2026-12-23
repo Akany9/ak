@@ -40,7 +40,9 @@ struct Arme {
   std::string id, nom; float v0 = 750, masseG = 10, traineeK = 0.0012f;   // trainée : a = −k |v| v
   float cadenceRpm = 500, dispersionMoa = 4, degats = 40, penetrationMm = 8, portee = 400;
   int chargeur = 30; float rechargement = 2.5f, usureParTir = 0.0004f, enrayementBase = 0.0005f;
-  bool poing = false, explosif = false; float rayonExplosion = 0, impulsion = 0, delai = 0;   // anti-structure (ex. lance-roquettes) ; delai > 0 : grenade, éclate après ce temps (s) et non au choc
+  bool poing = false, explosif = false; float rayonExplosion = 0, impulsion = 0, delai = 0, souffle = 0, poidsKg = 0;   // souffle : portée du jet arrière, m ; poidsKg : arme chargée (0 : poids ordinaire)
+  bool unique = false, antiaerien = false; int plombs = 1;   // tube jeté après un coup ; autodirecteur : rien à viser au sol ; projectiles par cartouche
+  // rayonExplosion : anti-structure (ex. lance-roquettes) ; delai > 0 : grenade, éclate après ce temps (s) et non au choc
 };
 struct FactionCfg {
   std::string id, nom, type; uint32_t couleur = 0xffffff;

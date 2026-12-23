@@ -14,13 +14,13 @@ extern "C" {
 #define G1_API __attribute__((visibility("default")))
 #endif
 
-#define G1_STRIDE_UNITE 38      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
+#define G1_STRIDE_UNITE 40      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
                                    stress(0..1) alerte(0 calme, 1 doute ou recherche, 2 combat) adosse(1 : debout, dos à un mur) mur(cap qui tourne le dos au mur)
                                    saut(0 : aucun, sinon avancement jusqu'à 1) saut_cap saut_avant(m du départ à l'obstacle) saut_course(1 : lancé) radio(1 : combiné en main) ; 29 arme de poing en main ; 30 geste : 1 se panse, 2 mange, 3 change d'arme, 4 fouille un mort ; corps à corps : 31 geste (wr::melee::Move, + 8 pour la victime ; un mort garde le sien)
-                                   32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée */
+                                   32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée ; 38 usure de l'arme en main (0 à 1) ; 39 arme portée au dos ou à l'étui (−1 : aucune) */
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
 #define G1_STRIDE_MUR 9         /* x y z (centre) l h p lacet materiau structure : murs des rez-de-chaussée ouverts */
-#define G1_STRIDE_PROJECTILE 7  /* x y z vx vy vz explosif (2 : grenade) */
+#define G1_STRIDE_PROJECTILE 8  /* x y z vx vy vz explosif (2 : grenade) arme */
 #define G1_STRIDE_CIVIL 7       /* x y z lacet vitesse etat (0 marche, 1 occupé, 2 doute, 3 fuite, 4 mort) chaleur(FLIR) */
 #define G1_STRIDE_CONVOI 8      /* x y z lacet faction bien quantite etat */
 #define G1_STRIDE_FACTION 24    /* tresor dette masse inflation taux prixIndice moral stabilite risque pib recettes depenses
@@ -90,6 +90,8 @@ G1_API int g1_routes_count(void);      G1_API const float* g1_routes(void);
 G1_API int g1_factions_count(void);    G1_API const float* g1_factions(void);
 G1_API const char* g1_faction_nom(int i);
 G1_API const char* g1_faction_id(int i);
+/* visée du joueur : hausse (m, 0 : aucune) ajoutée à son tir ; angle de chute (rad) d'une arme à une distance, frottement de l'air compris ; dispersion du moment (rad, écart type) */
+G1_API void g1_hausse(float metres); G1_API float g1_chute(int arme, float metres); G1_API float g1_dispersion(void); G1_API float g1_impulsion(int arme);   /* kg·m/s à la bouche */
 G1_API int g1_armes_count(void); G1_API const char* g1_arme_id(int i);
 G1_API const float* g1_relations(void);        /* nf × nf : relation (−100..100) ; puis nf × nf : guerre (0/1) */
 /* couche stratégique (secteurs, contacts, frappes, coalitions) */

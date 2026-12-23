@@ -22,11 +22,11 @@ inline constexpr std::array<std::array<Clip, NB_ACTS>, NB_FAMILIES> CLIPS = {{
 
 [[nodiscard]] constexpr Family family_of(std::string_view id) noexcept {      // DÉCLARÉ. Les fusils à verrou n'ont pas d'équivalent dans GRAW 2 : geste du M14, faute de mieux
   const auto est = [&](std::string_view s) { return id.find(s) != std::string_view::npos; };
-  if (est("tt33") || est("m1911") || est("beretta") || est("p38") || est("makarov")) return Family::Pistol;
-  if (est("rpg") || est("panzerfaust") || est("bazooka")) return Family::Launcher;
-  if (est("m60") || est("pkm") || est("mg42") || est("dp28")) return Family::MachineGun;
-  if (est("mp40") || est("thompson") || est("ppsh")) return Family::Smg;
-  return est("m16") ? Family::Rifle : Family::RockIn;
+  if (est("tt33") || est("m1911") || est("beretta") || est("p38") || est("makarov") || est("browning_hp") || est("star_bm") || est("webley")) return Family::Pistol;
+  if (est("rpg") || est("panzerfaust") || est("bazooka") || est("m72") || est("gustaf") || est("sa7")) return Family::Launcher;
+  if (est("m60") || est("pkm") || est("mg42") || est("dp28") || est("rpd") || est("ss77") || est("bren")) return Family::MachineGun;
+  if (est("mp40") || est("thompson") || est("ppsh") || est("uzi") || est("sten") || est("mat_49") || est("fbp") || est("skorpion")) return Family::Smg;
+  return est("m16") || est("g3a3") || est("fal") ? Family::Rifle : Family::RockIn;
 }
 inline constexpr float DRAW_S = 0.55f;                     // DÉCLARÉ : durée affichée du geste « sortir » ; un tir l'abrège
 }  // namespace wr::handling

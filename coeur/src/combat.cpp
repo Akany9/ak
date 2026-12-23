@@ -145,24 +145,43 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
 }
 
 // --------------------------------------------------------------------------------------------- tir et projectiles
+float Monde::dispersion(const Unite& u) const {
+  const Arme& a = D.armes[size_t(u.arme) % D.armes.size()]; const float v2 = u.vx * u.vx + u.vz * u.vz;
+  return a.dispersionMoa * MOA * (1 + 1.5f * u.bras + 2.f * u.suppression + std::min(2.f, v2 * 0.2f) + (u.humain && entree.visee ? -0.5f : 0.f) + (meteo == 1 || meteo == 3 ? 0.5f * meteoIntensite : 0.f));
+}
+float Monde::chute(const Arme& a, float m) const {   // même équation que les projectiles, tir à plat : de combien il faut lever le canon
+  if (m <= 0 || a.v0 <= 0) return 0; double x = 0, y = 0, vx = a.v0, vy = 0; const double h = 1.0 / 400; for (int k = 0; k < 4000 && x < m && vx > 1; ++k) { const double v = std::sqrt(vx * vx + vy * vy); vx -= a.traineeK * v * vx * h; vy -= (a.traineeK * v * vy + D.reglages.gravite) * h; x += vx * h; y += vy * h; } return float(-y / std::max(1.0, x));
+}
 void Monde::tirer(Unite& u, float lacet, float tangage) {
   const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
   if (u.recharge > 0 || u.cadence > 0 || mainsPrises(u)) return;
   if (u.enraye) return;
+  if (a.antiaerien) { if (u.humain && ticks % 40 == 0) emettre("{\"type\":\"inventaire\",\"nature\":\"refus\",\"raison\":\"aucune cible aérienne : l'autodirecteur n'accroche rien\"}"); return; }
   if (u.munitions <= 0) { if (u.reserve > 0) u.recharge = a.rechargement * (1 + u.bras); return; }
   u.cadence = 60.f / a.cadenceRpm; u.munitions--; u.usure = std::min(1.f, u.usure + a.usureParTir);
   if (rng.unif() < a.enrayementBase + u.usure * u.usure * 0.05f) {   // dégradation mécanique : enrayement
     u.enraye = true; if (u.humain) emettre("{\"type\":\"enrayement\",\"usure\":" + std::to_string(u.usure) + "}"); return;
   }
-  float v2 = u.vx * u.vx + u.vz * u.vz;
-  float disp = a.dispersionMoa * MOA * (1 + 1.5f * u.bras + 2.f * u.suppression + std::min(2.f, v2 * 0.2f) + (u.humain && entree.visee ? -0.5f : 0.f) + (meteo == 1 || meteo == 3 ? 0.5f * meteoIntensite : 0.f));
+  const float disp = dispersion(u);
   u.chaleur = std::min(1.f, u.chaleur + 0.03f);   // canon chaud
   lacet += rng.gauss() * disp; tangage += rng.gauss() * disp;
+  if (a.unique) u.reserve = 0; if (a.souffle > 0) jetArriere(u, a, lacet);
+  const auto partir = [&](const Projectile& p) { for (auto& q : projectiles) if (!q.actif) { q = p; return; } if (projectiles.size() < 1024) projectiles.push_back(p); };
   Projectile p{}; p.x = u.x + dsin(u.lacet) * 0.3; p.y = u.y + (u.couvert ? 1.05 : 1.45); p.z = u.z + dcos(u.lacet) * 0.3;
   double c = dcos(tangage); p.vx = a.v0 * dsin(lacet) * c; p.vy = a.v0 * dsin(tangage); p.vz = a.v0 * dcos(lacet) * c;
   p.penetration = a.penetrationMm; p.degats = a.degats; p.vie = 4; p.tireur = u.id; p.faction = u.faction; p.arme = u.arme; p.actif = true; if (ia) ia->tir(u);
-  for (auto& q : projectiles) if (!q.actif) { q = p; return; }
-  if (projectiles.size() < 1024) projectiles.push_back(p);
+  partir(p);
+  for (int k = 1; k < a.plombs; ++k) { const double l2 = lacet + rng.gauss() * a.dispersionMoa * MOA, t2 = tangage + rng.gauss() * a.dispersionMoa * MOA; const double c2 = dcos(t2); p.vx = a.v0 * dsin(l2) * c2; p.vy = a.v0 * dsin(t2); p.vz = a.v0 * dcos(l2) * c2; partir(p); }   // chevrotine
+}
+// Lance-roquettes : le jet part derrière le tireur en cône de 30° ; dans une pièce fermée, il revient sur lui. DÉCLARÉ : 60 points à la tuyère, rien au bout.
+bool Monde::amiDerriere(const Unite& u, float souffle, double lacet) const {
+  for (const Unite& o : unites) { if (o.id == u.id || o.faction != u.faction || !vivant(o)) continue; const double dx = o.x - u.x, dz = o.z - u.z, d = dhypot(dx, dz); if (d < souffle && std::fabs(o.y - u.y) < 2 && -(dsin(lacet) * dx + dcos(lacet) * dz) > d * 0.8) return true; } return false;
+}
+void Monde::jetArriere(Unite& u, const Arme& a, float lacet) {
+  const float ax = float(-dsin(lacet)), az = float(-dcos(lacet)); float r = a.souffle; int b; const bool mur = physique && physique->raycast(float(u.x), float(u.y + 1.4), float(u.z), ax, 0, az, a.souffle, r, b);
+  const auto frapper = [&](Unite& o, float k) { const float avant = o.pv; o.pv -= 60 * k; o.suppression = std::min(1.f, o.suppression + 0.5f + 0.5f * k); if (o.pv <= 0 && vivant(o)) { o.etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(o.id) + ",\"par\":" + std::to_string(u.id) + "}"); } if (ia) { ia->souffle(o); ia->blesse(o, avant, u.id); } };
+  for (Unite& o : unites) { if (o.id == u.id || !vivant(o) || std::fabs(o.y - u.y) > 2) continue; const double dx = o.x - u.x, dz = o.z - u.z, d = dhypot(dx, dz); if (d < 0.1 || d > a.souffle || (mur && d > r) || ax * dx + az * dz < d * 0.866) continue; frapper(o, float(1 - d / a.souffle)); }
+  if (mur && r < 3) { frapper(u, 0.5f * (1 - r / 3)); if (u.humain) emettre("{\"type\":\"jet_arriere\",\"distance\":" + std::to_string(r) + "}"); }   // mur trop proche derrière lui
 }
 
 // --------------------------------------------------------------------------------------------- grenades
@@ -354,7 +373,7 @@ void Monde::tickJoueur(Unite& u, double dt) {
     double px = e.camX + dx * portee, py = e.camY + dy * portee, pz = e.camZ + dz * portee;
     if (lancer(e.camX, e.camY, e.camZ, dx, dy, dz, portee, u.id, T)) { px = T.x; py = T.y; pz = T.z; }
     double ox = u.x, oy = u.y + (u.couvert ? 1.05 : 1.45), oz = u.z, vx = px - ox, vy = py - oy, vz = pz - oz;
-    tirer(u, float(datan2(vx, vz)), float(datan2(vy, dhypot(vx, vz))));
+    tirer(u, float(datan2(vx, vz)), float(datan2(vy, dhypot(vx, vz))) + (hausse > 0 ? chute(D.armes[size_t(u.arme) % D.armes.size()], hausse) : 0.f));
     if (statut != Statut::Commandant) suspicion = std::min(1.f, suspicion + 0.5f);   // un coup de feu attire l'attention
   }
   if (statut != Statut::Commandant && suspicion < 1) {   // jauge de suspicion de l'Agent / du Voyageur

@@ -148,10 +148,20 @@ def sur_cote(E, S, c, t):
 def poser(E, S, c):
     m = MARQUES.get(c['id'])
     if not m:
+        t = TRACES.get('mercedes')
+        if t and getattr(E, 'volant_', '') == 'mb' and hasattr(E, 'emb_volant'):
+            o_, M_ = E.emb_volant
+            blason(E, t, .024, lambda a, b, h: o_ + M_ @ V(-a, b, -h), 'logo_v', .4)
+            E.pivot('logo_v', E.pivots['volant'], E.axes['volant'])
         return
     nom, repli, y = m
     t = TRACES.get(nom)
-    if t and hasattr(E, 'emb_volant'):                                 # rappel au moyeu du volant, pièce à part elle aussi
+    if t and hasattr(E, 'emb_volant') and nom == 'toyota':              # les trois ellipses datent de 1989 : au moyeu, la plaque d'aluminium d'époque
+        o_, M_ = E.emb_volant
+        E.p('logo_v', 'jante', 0).boite(o_, (.040, .024, .003), .001, tourne=M_)
+        E.m('chassis', 0).boite(o_ + M_ @ V(0, 0, -.0014), (.035, .019, .001), .0003, tourne=M_)
+        E.pivot('logo_v', E.pivots['volant'], E.axes['volant'])
+    elif t and hasattr(E, 'emb_volant'):                                 # rappel au moyeu du volant, pièce à part elle aussi
         o_, M_ = E.emb_volant
         n_ = M_ @ V(0, 0, -1)
         blason(E, t, min(.015, .021 / t['l']), lambda a, b, h: o_ + M_ @ V(-a, b, 0) + n_ * h, 'logo_v', .4)

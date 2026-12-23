@@ -257,6 +257,37 @@ def simplifier(S, T, m, U, part):
     return S2, np.array(T2), np.array(m2), np.full((len(T2), 3, 2), np.nan)
 
 
+def rotule(axe, a):
+    """Rotation de l'angle a autour d'un axe (Rodrigues)."""
+    x, y, z = np.asarray(axe, float) / np.linalg.norm(axe)
+    K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
+
+
+INSTRUMENTS = {'a_vit': 'vitesse', 'a_tr': 'tours', 'a_ess': 'essence', 'a_temp': 'eau'}
+
+
+def cadrans(E):
+    """Pour le moteur du jeu : repos, course (rad, sens horaire) et valeur en bout de course de chaque aiguille."""
+    C = getattr(E, 'courses', {})
+    return {n: [round(float(v), 4) for v in C.get(p, (-.9, 1.8, 1) if p in ('a_ess', 'a_temp') else (-2.2, 4.4, 180 if p == 'a_vit' else 60))] for p, n in INSTRUMENTS.items() if p in E.pivots}
+
+
+def noter_cadrans(chemin, D):
+    """--cadrans : inscrit les courses d'aiguilles dans vehicules_1987.json, une ligne par engin."""
+    import json
+    import re
+    L = open(chemin, encoding='utf-8').read().split('\n')
+    for i, l in enumerate(L):
+        m = re.match(r'\s*\{"id": "([^"]+)"', l)
+        if m and D.get(m[1]):
+            l = re.sub(r', "cadrans": \{[^}]*\}', '', l)
+            k = l.rindex('}')
+            L[i] = l[:k] + ', "cadrans": ' + json.dumps(D[m[1]], ensure_ascii=False) + l[k:]
+    json.loads('\n'.join(L))
+    open(chemin, 'w', encoding='utf-8').write('\n'.join(L))
+
+
 def pose(E, c, nom):
     """Où la pièce mobile se trouve au repos, pour l'occlusion et les images (décalage)."""
     if nom.startswith('roue') and c['z']:
@@ -498,6 +529,7 @@ def planche(E, c, P, dossier):
     for nom, (S, T, m, U) in triangles(E, int(option('--niveau', '0'))).items():
         W[nom], N[nom] = sommets(S, T, m, U)
     accorder(W)
+    conduite = [float(v) for v in option('--conduite', '').split(',') if v]
     for nom, T in N.items():
         S, m = W[nom], W[nom][T[:, 0], 9]
         if nom.startswith('roue') and c['z']:
@@ -524,6 +556,16 @@ def planche(E, c, P, dossier):
                 M = np.array([[1, 0, 0], [0, q[0], q[1]], [0, -q[1], q[0]]])
                 for sg in (0, 1):
                     mettre(S, T, m, (x, p[1], p[0]), sg, M)
+        elif conduite and (nom in INSTRUMENTS and nom in E.pivots or nom in ('volant', 'logo_v') and 'volant' in E.pivots):     # --conduite km/h,tr÷100,essence,eau,degrés au volant
+            if nom in ('volant', 'logo_v'):                            # l'emblème du moyeu tourne avec lui
+                a = math.radians(conduite[4])
+            else:
+                _, course, fin = cadrans(E)[INSTRUMENTS[nom]]
+                a = course * min(1, conduite[list(INSTRUMENTS).index(nom)] / fin)
+            p = 'volant' if nom == 'logo_v' else nom
+            o, n = np.array(E.pivots[p]), np.array(E.axes[p])
+            R = rotule(n if n[2] < 0 else -n, -a)                      # horaire vu du conducteur
+            mettre(S, T, m, o - R @ o, tourne=R, nom=nom)
         else:
             mettre(S, T, m, (0, 0, 0), nom=nom)
     L, l, h = c['dim']
@@ -565,9 +607,10 @@ def planche(E, c, P, dossier):
                 ob.hide_render = v == 'k' and ob.name.startswith(('porte_avg', 'v_g'))
             if not lampe:                                              # lampe d'appoint d'atelier, au plafonnier
                 q_ = bpy.data.lights.new('atelier', 'AREA')
-                q_.energy, q_.size = 14, .7
+                q_.energy, q_.size = 34, .8
                 ob = bpy.data.objects.new('atelier', q_)
-                ob.location = (s[2] + .05, 0, s[1] + .88)
+                ob.location = (s[2] - .06, s[0] * .3, s[1] + .84)
+                ob.rotation_euler = (0, -.75, 0)                      # tournée vers la planche
                 sc.collection.objects.link(ob)
                 lampe.append(ob)
         elif v in 'fgr':                                                # à hauteur d'homme, tout près : face avant, face arrière, flanc et roue arrière
@@ -635,13 +678,15 @@ def principal():
     R = recettes()
     L = [c for c in catalogue() if not seules or c['id'] in seules.split(',')]
     manque = [c['id'] for c in L if c['id'] not in R]
+    if option('--cadrans'):
+        return noter_cadrans(option('--cadrans'), {c['id']: cadrans(R[c['id']][0](c)) for c in L if c['id'] in R})
     if manque:
         sys.exit('sans recette : ' + ' '.join(manque))
     n = min(n, len(L))
     if n > 1:
         d = tempfile.mkdtemp()
         base = [sys.executable, os.path.abspath(__file__)] if 'python' in os.path.basename(sys.executable) else [bpy.app.binary_path, '-b', '-P', os.path.abspath(__file__)]
-        reste = [a for a in sys.argv if a in ('--trous', '--sans-logos')] + [a for k in ('--rayons', '--planche', '--vues', '--large', '--niveau', '--age', '--sale', '--tourne') if option(k) for a in (k, option(k))]
+        reste = [a for a in sys.argv if a in ('--trous', '--sans-logos')] + [a for k in ('--rayons', '--planche', '--vues', '--large', '--niveau', '--age', '--sale', '--tourne', '--conduite') if option(k) for a in (k, option(k))]
         Q = [subprocess.Popen(base + ['--', '--seules', ','.join(c['id'] for c in L[i::n]), '--blocs', '%s/%d' % (d, i)] + reste) for i in range(n)]
         if any([q.wait() for q in Q]):
             sys.exit('un processus de fabrication a échoué')

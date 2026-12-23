@@ -66,6 +66,227 @@ def cadran():
     return np.asarray(im.resize((N, N), Image.LANCZOS), float)[::-1] / 255
 
 
+def cadran2():
+    """Seconde planche : demi-lunes 2CV et Land Cruiser, jauges jumelées, cadrans blancs Mercedes, grilles de voyants, échelle de l'autoradio, jauge verticale."""
+    from PIL import Image, ImageDraw, ImageFont
+    k = 4
+    t = N * k
+    q = t // 4
+    im = Image.new('RGB', (t, t), (13, 13, 14))
+    d = ImageDraw.Draw(im)
+    blanc, noir, rouge, vert, orange, creme = (232, 230, 214), (22, 22, 22), (205, 52, 30), (70, 160, 80), (226, 130, 40), (214, 190, 120)
+    pol = lambda h: ImageFont.load_default(size=max(6, int(h)))
+    pt = lambda cx, cy, a, r, e=1.0: (cx + np.sin(np.radians(a)) * r * e, cy - np.cos(np.radians(a)) * r)
+    def arc(cx, cy, R, a0, a1, n, gros, textes, col, h, e=1.0, rt=.72, trait=(.84, .90, .97)):
+        for i in range(n + 1):
+            a, g = a0 + (a1 - a0) * i / n, i % gros == 0
+            d.line([pt(cx, cy, a, R * trait[0 if g else 1], e), pt(cx, cy, a, R * trait[2], e)], fill=col, width=int(R * (.026 if g else .013)))
+            if g and textes and textes[i // gros]:
+                d.text(pt(cx, cy, a, R * rt, e), textes[i // gros], fill=col, anchor='mm', font=pol(R * h))
+    d.rectangle([0, 0, 2 * q - 1, q - 1], fill=creme)                                 # 2CV : fond crème, chiffres noirs, ±58°
+    arc(q, q * 1.02, q * .98, -58.4, 58.4, 24, 4, ['', '20', '40', '60', '80', '100', '120'], noir, .15, 1.05, .70)
+    d.text((q, q * .62), 'km/h', fill=noir, anchor='mm', font=pol(q * .10))
+    d.rectangle([q * .72, q * .74, q * 1.28, q * .90], fill=(40, 36, 28))
+    d.text((q, q * .82), '6 4 8 1 7', fill=blanc, anchor='mm', font=pol(q * .12))
+    for x, s in ((.29, 'reserve'), (1.71, 'batterie')):                               # essence à gauche, charge à droite
+        for a in (-54, 0, 54):
+            d.line([pt(q * x, q * .97, a, q * .19), pt(q * x, q * .97, a, q * .24)], fill=noir, width=8)
+        picto(d, s, q * x + (q * .27 if x < 1 else -q * .27), q * .88, q * .055, noir)
+    d.line([(q * 1.71, q * .97), pt(q * 1.71, q * .97, 20, q * .20)], fill=rouge, width=7)
+    for x in (-1, 0, 1):
+        d.line([(q + x * q * .05, q * .92), (q + x * q * .05, q * .99)], fill=noir, width=5)
+    d.line([(q * .95, q * .955), (q * 1.05, q * .955)], fill=noir, width=5)
+    arc(3 * q, q * .93, q * .90, -75, 75, 28, 4, ['0', '20', '40', '60', '80', '100', '120', '140'], blanc, .13, 1.0, .70)      # Land Cruiser : ±75°
+    d.text((3 * q, q * .52), 'km/h', fill=blanc, anchor='mm', font=pol(q * .09))
+    d.text((3 * q, q * .70), '06481 7', fill=blanc, anchor='mm', font=pol(q * .11))
+    cx, cy, R = q * .5, q * 1.5, q * .48                                              # essence à droite, eau à gauche
+    for s, tx, z in ((1, ('0', '1/2', '1'), 0), (-1, ('C', '', 'H'), 1)):
+        arc(cx, cy, R, s * 117, s * 63, 4, 2, tx, blanc, .20, 1.0, .64)
+        d.arc([cx - R * .95, cy - R * .95, cx + R * .95, cy + R * .95], *((14, 27) if s > 0 else (207, 220)), fill=rouge, width=int(R * .09))
+    d.text((cx, cy - R * .62), 'FUEL', fill=blanc, anchor='mm', font=pol(R * .17))
+    d.text((cx, cy + R * .66), 'TEMP', fill=blanc, anchor='mm', font=pol(R * .17))
+    cx = q * 1.5                                                                      # air ou régime, fond blanc
+    d.rectangle([q, q, 2 * q - 1, 2 * q - 1], fill=(222, 222, 214))
+    d.arc([cx - R * .97, cy - R * .97, cx + R * .97, cy + R * .97], -115, -14, fill=vert, width=int(R * .10))
+    d.arc([cx - R * .97, cy - R * .97, cx + R * .97, cy + R * .97], 6, 36, fill=rouge, width=int(R * .10))
+    arc(cx, cy, R, -126, 126, 25, 5, ['0', '5', '10', '15', '20', '25'], noir, .19, 1.0, .62)
+    d.text((cx, cy + R * .45), 'x100', fill=noir, anchor='mm', font=pol(R * .17))
+    d.rectangle([0, 2 * q, 2 * q - 1, 4 * q - 1], fill=(224, 224, 216))               # vitesse Mercedes, fond blanc, 0 à 120
+    cx, cy, R = q, 3 * q, q * .97
+    arc(cx, cy, R, -126, 126, 24, 4, [str(v) for v in range(0, 121, 20)], noir, .16, 1.0, .64)
+    d.text((cx, cy + R * .34), 'km/h', fill=noir, anchor='mm', font=pol(R * .11))
+    d.rectangle([cx - R * .30, cy + R * .50, cx + R * .30, cy + R * .66], fill=noir)
+    d.text((cx, cy + R * .58), '0 6 4 8 1 7', fill=blanc, anchor='mm', font=pol(R * .12))
+    d.rectangle([2 * q, 2 * q, 3 * q - 1, 3 * q - 1], fill=(222, 222, 214))           # composé : essence, eau, huile, air
+    cx, cy, R = 2.5 * q, 2.5 * q, q * .48
+    for c0, d0, tx, mot in ((270, 30, ('0', '3', '6'), 'OIL'), (90, -30, ('40', '80', '120'), '°C'), (180, -28, ('0', '1/2', '1'), 'DIESEL')):
+        arc(cx, cy, R, c0 - d0, c0 + d0, 4, 2, tx, noir, .15, 1.0, .72)
+        d.text(pt(cx, cy, c0, R * .44), mot, fill=noir, anchor='mm', font=pol(R * .12))
+    d.ellipse([cx - R * .26, cy - R * .26 - R * .12, cx + R * .26, cy + R * .26 - R * .12], outline=noir, width=5)
+    d.text((cx, cy - R * .52), 'AIR', fill=noir, anchor='mm', font=pol(R * .13))
+    d.line([(cx, cy), pt(cx, cy, 283, R * .78)], fill=orange, width=int(R * .035))      # huile : aiguille peinte, à 4 bars
+    for i, (tx, c) in enumerate((('BRAKE', rouge), ('CHG', rouge), ('OIL', rouge), ('BEAM', (50, 80, 200)))):                      # colonne de voyants
+        y = 2 * q + i * q / 4
+        d.rounded_rectangle([3 * q + 10, y + 8, 4 * q - 10, y + q / 4 - 8], 8, fill=tuple(int(v * .75) for v in c))
+        d.text((3.5 * q, y + q / 8), tx, fill=(240, 240, 235), anchor='mm', font=pol(q * .15))
+    d.rectangle([2 * q, 3 * q, 3 * q - 1, 3.5 * q - 1], fill=(196, 150, 70))          # échelle de l'autoradio, de 87 à 108 MHz
+    for i, f in enumerate((88, 93, 98, 103, 108)):
+        x = 2 * q + q * (.5 + .7826 * ((f - 87) / 21 - .5))
+        d.text((x, 3.17 * q), str(f), fill=noir, anchor='mm', font=pol(q * .10))
+        d.line([(x, 3.30 * q), (x, 3.46 * q)], fill=noir, width=6)
+    for i in range(43):
+        x = 2 * q + q * (.5 + .7826 * (i / 42 - .5))
+        d.line([(x, 3.38 * q), (x, 3.46 * q)], fill=noir, width=3)
+    for i, c in enumerate((vert, rouge, rouge, orange, (50, 80, 200), rouge, vert)):  # rampe de témoins
+        x = 2 * q + i * q / 7
+        d.rounded_rectangle([x + 5, 3.62 * q, x + q / 7 - 5, 3.88 * q], 6, fill=tuple(int(v * .7) for v in c))
+    for i in range(5):                                                                # jauge verticale de la 120Y
+        y = 3.12 * q + i * q * .19
+        d.line([(3.62 * q, y), (3.62 * q + q * (.20 if i % 2 == 0 else .12), y)], fill=blanc if i < 4 else rouge, width=9)
+    d.text((3.5 * q, 3.05 * q), 'FUEL', fill=blanc, anchor='mm', font=pol(q * .12))
+    d.text((3.90 * q, 3.13 * q), 'F', fill=blanc, anchor='mm', font=pol(q * .14))
+    d.text((3.90 * q, 3.86 * q), 'E', fill=blanc, anchor='mm', font=pol(q * .14))
+    return np.asarray(im.resize((N, N), Image.LANCZOS), float)[::-1] / 255
+
+
+def picto(d, nom, x, y, u, c):
+    """Pictogrammes usuels (forme des symboles ISO 2575 de l'époque), dans un carré de demi-côté u."""
+    w = max(3, int(u * .16))
+    L = lambda *P, e=w: d.line([(x + a * u, y + b * u) for a, b in P], fill=c, width=e, joint='curve')
+    B = lambda a0, b0, a1, b1, plein=False: d.rectangle([x + a0 * u, y + b0 * u, x + a1 * u, y + b1 * u], outline=c, width=w, fill=c if plein else None)
+    O = lambda a, b, r, plein=False: d.ellipse([x + (a - r) * u, y + (b - r) * u, x + (a + r) * u, y + (b + r) * u], outline=c, width=w, fill=c if plein else None)
+    A = lambda a, b, r, g0, g1: d.arc([x + (a - r) * u, y + (b - r) * u, x + (a + r) * u, y + (b + r) * u], g0, g1, fill=c, width=w)
+    P = lambda *Q: d.polygon([(x + a * u, y + b * u) for a, b in Q], fill=c)
+    if nom == 'huile':
+        L((-.95, -.25), (-.55, .45), (.35, .45), (.75, -.15), (.15, -.15), (-.55, -.15), (-.55, .45)); L((-.25, -.15), (-.25, -.42)); L((-.45, -.42), (-.05, -.42)); O(.88, .30, .12, True)
+    elif nom == 'batterie':
+        B(-.85, -.35, .85, .6); B(-.65, -.55, -.35, -.35, True); B(.35, -.55, .65, -.35, True); L((-.65, .12), (-.25, .12)); L((.25, .12), (.65, .12)); L((.45, -.08), (.45, .32))
+    elif nom == 'eau':
+        L((0, -.85), (0, .1)); L((0, -.65), (.3, -.65)); L((0, -.35), (.3, -.35)); O(0, .28, .2, True)
+        for b in (.45, .75):
+            L((-.85, b), (-.55, b - .12), (-.3, b)); L((.3, b), (.55, b - .12), (.85, b))
+    elif nom == 'frein':
+        O(0, 0, .55); A(0, 0, .9, 130, 230); A(0, 0, .9, -50, 50); L((0, -.32), (0, .10), e=w + 2); O(0, .28, .07, True)
+    elif nom in ('route', 'feux'):
+        d.pieslice([x - u * .1, y - u * .6, x + u * 1.0, y + u * .6], -90, 90, outline=c, width=w); L((.45, -.6), (.2, -.5), (.2, .5), (.45, .6))
+        for k in range(4):
+            L((-.05, -.42 + .28 * k), (-.9, -.42 + .28 * k + (.18 if nom == 'feux' else 0)))
+    elif nom in ('clignotant', 'remorque'):
+        P((-.95, 0), (-.4, -.5), (-.4, -.2), (-.1, -.2), (-.1, .2), (-.4, .2), (-.4, .5)); P((.95, 0), (.4, -.5), (.4, -.2), (.1, -.2), (.1, .2), (.4, .2), (.4, .5))
+        if nom == 'remorque':
+            d.text((x, y + u * .78), 'II', fill=c, anchor='mm')
+            L((-.10, .55), (-.10, .92)); L((.10, .55), (.10, .92))
+    elif nom == 'detresse':
+        L((0, -.75), (.8, .6), (-.8, .6), (0, -.75), (.8, .6)); L((0, -.28), (.38, .36), (-.38, .36), (0, -.28), (.38, .36))
+    elif nom == 'reserve':
+        B(-.6, -.75, .15, .75); B(-.42, -.55, -.03, -.15, True); L((-.75, .78), (.3, .78)); L((.15, 0), (.4, 0), (.4, .45), (.65, .45), (.65, -.35), (.35, -.65))
+    elif nom in ('essuie', 'lave', 'pare_brise'):
+        L((-.9, .45), (-.65, -.45), (-.3, -.62), (.3, -.62), (.65, -.45), (.9, .45), (.4, .30), (-.4, .30), (-.9, .45))
+        if nom == 'essuie':
+            L((0, .75), (-.35, -.35)); O(0, .72, .08, True)
+        elif nom == 'lave':
+            L((0, .8), (0, -.05)); L((0, -.05), (-.3, -.35)); L((0, -.05), (.3, -.35)); L((0, -.05), (0, -.42))
+        else:
+            for k in (-1, 0, 1):
+                L((k * .3, .85), (k * .3 + .12, .55), (k * .3 - .12, .2), (k * .3, -.15), (k * .3, -.35))
+    elif nom == 'lunette':
+        B(-.85, -.55, .85, .4)
+        for k in (-1, 0, 1):
+            L((k * .4, .85), (k * .4 + .12, .5), (k * .4 - .12, .15), (k * .4, -.3))
+    elif nom == 'ventilateur':
+        for g in (0, 120, 240):
+            a, b = np.cos(np.radians(g)), np.sin(np.radians(g)); O(.45 * a, .45 * b, .36)
+        O(0, 0, .12, True)
+    elif nom == 'brouillard':
+        d.pieslice([x - u * 1.0, y - u * .6, x + u * .1, y + u * .6], 90, 270, outline=c, width=w); L((-.45, -.6), (-.45, .6))
+        for k in range(3):
+            L((-.2, -.35 + .35 * k), (.85, -.35 + .35 * k))
+        L((.35, -.75), (.5, -.35), (.25, 0), (.5, .35), (.35, .75))
+    elif nom == 'starter':
+        O(0, 0, .5); L((-.5, .5), (.5, -.5)); L((-.85, -.7), (-.85, .7)); L((.85, -.7), (.85, .7))
+    elif nom == 'allume':
+        L((-.75, .55), (.35, .55), (.35, .25), (-.75, .25), (-.75, .55)); B(.42, .25, .62, .55, True); L((.55, .05), (.4, -.2), (.65, -.45), (.45, -.8)); L((.85, .05), (.7, -.2), (.95, -.45), (.75, -.8))
+    elif nom == 'eclairage':
+        O(0, 0, .36)
+        for g in range(0, 360, 45):
+            a, b = np.cos(np.radians(g)), np.sin(np.radians(g)); L((.55 * a, .55 * b), (.88 * a, .88 * b))
+    elif nom == 'benne':
+        L((-.85, .5), (.85, .5)); O(-.5, .68, .16, True); O(.5, .68, .16, True); L((-.8, .3), (.65, -.55), (.8, -.2), (-.6, .38)); L((.2, .5), (.3, -.1))
+    elif nom == 'air':
+        O(0, 0, .8); L((0, .25), (.38, -.35)); O(0, .25, .1, True); L((-.5, .45), (.5, .45))
+    elif nom == 'differentiel':
+        O(0, 0, .32); L((-.9, -.12), (-.32, -.12)); L((-.9, .12), (-.32, .12)); L((.32, 0), (.9, 0)); L((-.9, -.6), (-.9, .6)); L((.9, -.6), (.9, .6)); L((-.25, -.25), (.25, .25)); L((-.25, .25), (.25, -.25))
+    elif nom == 'prechauffage':
+        A(-.4, 0, .28, 180, 540); A(0, 0, .28, 180, 360); A(.4, 0, .28, 180, 540); L((-.9, .4), (-.6, .1)); L((.9, .4), (.6, .1))
+    elif nom == 'klaxon':
+        L((-.85, -.12), (.2, -.12), (.75, -.5), (.75, .5), (.2, .12), (-.85, .12), (-.85, -.12))
+    elif nom == 'chauffage':
+        d.pieslice([x - u * .85, y - u * .85, x + u * .85, y + u * .85], 90, 270, fill=(60, 100, 210)); d.pieslice([x - u * .85, y - u * .85, x + u * .85, y + u * .85], -90, 90, fill=(210, 50, 34))
+    elif nom == 'contact':
+        O(-.5, 0, .32); L((-.18, 0), (.85, 0)); L((.55, 0), (.55, .3)); L((.8, 0), (.8, .3))
+    elif nom == 'vitre':
+        L((-.8, .7), (-.8, -.1), (-.3, -.7), (.8, -.7), (.8, .7), (-.8, .7)); L((-.8, .1), (.8, .1)); L((0, -.05), (0, -.55)); L((-.18, -.35), (0, -.55), (.18, -.35))
+    elif nom == 'crabot':
+        for a in (-.6, .6):
+            for b in (-.6, .6):
+                B(a - .16, b - .26, a + .16, b + .26, True)
+            L((0, a), (0, 0))
+        L((-.6, -.6), (.6, -.6)); L((-.6, .6), (.6, .6)); L((0, -.6), (0, .6))
+
+
+def symboles():
+    """Voyants et commandes : fond coloré pour un voyant, noir pour une commande ; cadran composé de la W123, montre à affichage de la 505, inclinomètre du Pajero."""
+    from PIL import Image, ImageDraw, ImageFont
+    from planches import SYMBOLES
+    k = 4
+    t = N * k
+    im = Image.new('RGB', (t, t), (13, 13, 14))
+    d = ImageDraw.Draw(im)
+    blanc, rouge = (236, 234, 222), (205, 52, 30)
+    pol = lambda h: ImageFont.load_default(size=int(h))
+    FOND = dict(huile=(128, 24, 18), batterie=(128, 24, 18), eau=(128, 24, 18), frein=(128, 24, 18), benne=(128, 24, 18), air=(128, 24, 18), route=(30, 52, 130), clignotant=(22, 100, 52), remorque=(22, 100, 52), reserve=(176, 92, 16), prechauffage=(176, 92, 16), crabot=(22, 100, 52), differentiel=(222, 220, 208), detresse=(112, 22, 18))
+    c = t // 8
+    for i, n in enumerate(SYMBOLES):
+        x, y, f = (i % 8) * c, (i // 8) * c, FOND.get(n)
+        if f:
+            d.rectangle([x, y, x + c - 1, y + c - 1], fill=f)
+        picto(d, n, x + c / 2, y + c / 2, c * .36, (24, 24, 24) if n == 'differentiel' else blanc)
+    q = t // 4                                                                        # troisième rangée de grandes cases (v de .25 à .5)
+    cx, cy, R = q * .5, q * 2.5, q * .48
+    pt = lambda a, r: (cx + np.sin(np.radians(a)) * r, cy - np.cos(np.radians(a)) * r)
+    for c0, d0, tx, s in ((0, 35.5, ('0', '1/2', '1'), 'reserve'), (240, 30, ('40', '80', '120'), 'eau'), (120, -30, ('0', '1.5', '3'), 'huile')):
+        for j in range(5):
+            a = c0 + d0 * (j / 2 - 1)
+            d.line([pt(a, R * .82), pt(a, R * .95)], fill=blanc, width=10 if j % 2 == 0 else 6)
+            if j % 2 == 0:
+                d.text(pt(a, R * .68), tx[j // 2], fill=blanc, anchor='mm', font=pol(R * .13))
+        picto(d, s, *pt(c0, R * .40), R * .12, blanc)
+    d.line([(cx, cy), pt(105, R * .78)], fill=(226, 130, 40), width=9)
+    d.ellipse([cx - R * .1, cy - R * .1, cx + R * .1, cy + R * .1], fill=(30, 30, 30))
+    d.rectangle([q, 2 * q, 2 * q - 1, 2.5 * q - 1], fill=(26, 5, 5))                  # montre : quatre chiffres à sept segments
+    SEG = {'1': 'bc', '2': 'abged', '4': 'fgbc', '5': 'afgcd'}
+    for ch, x in zip('1245', (.10, .30, .56, .76)):
+        X, Y, l, h = q * (1 + x), q * 2.10, q * .13, q * .15
+        S = dict(a=(X, Y, X + l, Y), b=(X + l, Y, X + l, Y + h), c=(X + l, Y + h, X + l, Y + 2 * h), d=(X, Y + 2 * h, X + l, Y + 2 * h), e=(X, Y + h, X, Y + 2 * h), f=(X, Y, X, Y + h), g=(X, Y + h, X + l, Y + h))
+        for z in SEG[ch]:
+            d.line(S[z], fill=(255, 60, 40), width=14)
+    for y in (2.20, 2.32):
+        d.ellipse([q * 1.485, q * y, q * 1.515, q * (y + .03)], fill=(255, 60, 40))
+    cx = q * 2.5                                                                      # inclinomètre : ciel, terre, silhouette
+    d.pieslice([cx - R, cy - R, cx + R, cy + R], 180, 360, fill=(70, 120, 180))
+    d.pieslice([cx - R, cy - R, cx + R, cy + R], 0, 180, fill=(96, 66, 40))
+    d.line([(cx - R, cy), (cx + R, cy)], fill=blanc, width=6)
+    for a in (-90, -60, -30, 0, 30, 60, 90):
+        d.line([pt(a, R * .82), pt(a, R * .96)], fill=blanc, width=8)
+        if abs(a) in (30, 60):
+            d.text(pt(a, R * .66), str(abs(a)), fill=blanc, anchor='mm', font=pol(R * .16))
+    d.rectangle([cx - R * .30, cy - R * .22, cx + R * .30, cy + R * .10], fill=(20, 20, 20))
+    d.rectangle([cx - R * .20, cy - R * .40, cx + R * .20, cy - R * .22], outline=(20, 20, 20), width=10)
+    for a in (-1, 1):
+        d.rectangle([cx + a * R * .24 - R * .06, cy + R * .10, cx + a * R * .24 + R * .06, cy + R * .24], fill=(20, 20, 20))
+    return np.asarray(im.resize((N, N), Image.LANCZOS), float)[::-1] / 255
+
+
 def plaque():
     """Plaque minéralogique sans valeur réelle : fond clair, caractères noirs."""
     from PIL import Image, ImageDraw, ImageFont
@@ -115,7 +336,7 @@ def jante_volant(cousue):
     faience = np.maximum(np.exp(-(a / .035) ** 2) * (bruit(7208, 1, 6) > -.3), np.exp(-(b / .030) ** 2) * .6 * (bruit(7209, 1, 6) > .5))
     faience = faience * (1 - .5 * paume)
     joint = autour(0.0, .006) + autour(.5, .006)                      # plan de joint du moule
-    doigts = (.5 + .5 * np.cos(2 * math.pi * 7 * u)) * autour(.5, .17)
+    doigts = (.5 + .5 * np.cos(2 * math.pi * 7 * u)) * autour(.5, .11) * .35
     oxyde = np.clip((1 - paume) * (.45 + .22 * bruit(7210, 1, 10)), 0, 1)
     c = teinte(.42 + gr * .5 + bruit(7211, 1, 8) * .06, 0x0B0B0C, 0x151516, 0x242323)
     c = c * (1 - .42 * oxyde[..., None]) + np.array([0x3D, 0x3A, 0x33]) / 255 * .42 * oxyde[..., None]                # ébonite grise de soleil
@@ -237,6 +458,10 @@ def matiere(nom):
         return jante_volant(nom == 'gaine')
     if nom == 'cadran':
         return cadran(), plat, np.full((N, N), 0.35), 0.0
+    if nom == 'symboles':
+        return symboles(), plat, np.full((N, N), 0.35), 0.0
+    if nom == 'cadran2':
+        return cadran2(), plat, np.full((N, N), 0.35), 0.0
     if nom == 'plaque':
         return plaque(), plat, np.full((N, N), 0.4), 0.0
     if nom in SCANS:

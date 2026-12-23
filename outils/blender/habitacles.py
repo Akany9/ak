@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 
+import planches
 from tole import V
 
 FAMILLES = {  # identifiant → famille de poste ; à défaut, d'après le style de la recette
@@ -151,6 +152,10 @@ def volant(E, centre, r=0.20, incl=0.55, n=44, branches=2, mat='plastique', colo
     fin_ = f in ('classique', 'camion', 'sovietique')
     ej = .0105 if fin_ else .0145
     peau = 'ebonite' if fin_ or f == 'tout_terrain' else 'gaine'
+    genre = getattr(E, 'volant_', None)
+    if genre:
+        peau, ej = planches.JANTE[genre]
+        fin_ = peau == 'ebonite'
     if mat == 'plastique' and f in ('moderne', ''):
         mat = 'mousse'
     N_, K = 96, 14                                                    # jante : tore dont l'image se déroule, huit fois sur le tour
@@ -173,7 +178,9 @@ def volant(E, centre, r=0.20, incl=0.55, n=44, branches=2, mat='plastique', colo
         E.m(m, nv).nappe(G, ref=c - ax, fin=False)
         E.nappe([[q[0] - ax * .002, q[-1] - ax * .002] for q in G], ref=c + ax, fin=False)
     rb = r - ej * .6
-    if f in ('moderne', ''):                                          # moyeu trapézoïdal nervuré, deux larges branches tombantes
+    if genre:
+        E.emb_volant = (planches.branches(E, genre, g, c, ax, r, rb, M), M)
+    elif f in ('moderne', ''):                                          # moyeu trapézoïdal nervuré, deux larges branches tombantes
         for s in (1, -1):
             large_((s * .05, -.012), (s * rb * .975, -rb * .16), .040, .030, .012, .0, mat)
             for k in range(5):
@@ -215,7 +222,8 @@ def volant(E, centre, r=0.20, incl=0.55, n=44, branches=2, mat='plastique', colo
         E.tour(c - ax * .025, c - ax, [(0, .030), (.010, .038), (.100, .040), (.125, .034), (.130, .024)], 24)       # coquille de colonne
         for s, h, m in ((1, .0, 'plastique'), (-1, .0, 'plastique')):                                               # commodos coudés, bout strié
             o = c - ax * .055
-            L_ = [o + M @ V(s * .035, 0, 0), o + M @ V(s * .10, .010, 0) + ax * .008, o + M @ V(s * .150, .014, 0) + ax * .012]
+            lc = min(1, (r / .20) ** 2)
+            L_ = [o + M @ V(s * .035, 0, 0), o + M @ V(s * .10 * lc, .010, 0) + ax * .008, o + M @ V(s * .150 * lc, .014, 0) + ax * .012]
             E.m(m, 0).tube(L_, [.0055, .0048, .0052], 7)
             E.tour(L_[-1], L_[-1] + (L_[-1] - L_[-2]), [(-.030, .006), (-.028, .0085), (.004, .0085), (.008, .005), (.009, 0)], 10)
         k = c - ax * .085 + M @ V(-.046, -.020, 0)                    # antivol et clé
@@ -238,10 +246,10 @@ def cadran(E, c, r, incl, piece, a0=-2.2, long=0.82, couleur='marquage', face=No
         face += '_ru'
     E.p('interieur', 'plastique', 0).tour(c, c + n, [(0.0, r), (0.014, r * 1.02)], 40)
     E.m(jonc, 0).tour(c, c + n, [(0.012, r * 1.02), (0.0165, r * 1.05), (0.0165, r * 1.10), (0.012, r * 1.14), (0.0, r * 1.15)], 40)
-    x0, y0, x1, y1 = CASES[face]
+    x0, y0, x1, y1 = CASES.get(face) or planches.CASES2.get(face) or planches.CASES3[face]
     T = np.linspace(0, 2 * math.pi, 24, endpoint=False)               # disque : une seule face, image dans sa case
     P = [c + n * .0015 + M @ V(-r * math.cos(t), r * math.sin(t), 0) for t in T]
-    E.m('cadran', 0).poser(P, [tuple(range(24))], ref=c - n, uv=[[((x0 + x1) / 2 + (x1 - x0) * .5 * math.cos(t), (y0 + y1) / 2 + (y1 - y0) * .5 * math.sin(t)) for t in T]])
+    E.m('cadran' if face in CASES else 'cadran2' if face in planches.CASES2 else 'symboles', 0).poser(P, [tuple(range(24))], ref=c - n, uv=[[((x0 + x1) / 2 + (x1 - x0) * .5 * math.cos(t), (y0 + y1) / 2 + (y1 - y0) * .5 * math.sin(t)) for t in T]])
     if piece:
         u = M @ V(-math.sin(a0), math.cos(a0), 0)
         w = np.cross(n, u)
@@ -339,23 +347,37 @@ def aerateur(E, p, l, h, n=5, M=None, droit=False):
             E.boite(p + M @ V(0, q * (h - .012), .001), (l - .012, .0022, .016), .0006, tourne=M @ rx(.35))
 
 
-def autoradio(E, p, M=None):
-    """Lecteur de cassettes de 1987 : façade, trappe, cadran de fréquences, cinq touches, deux boutons crantés."""
+def autoradio(E, p, M=None, face='chrome'):
+    """Lecteur de cassettes de 1987. Pièces que le jeu anime : radio_ecran (éclairé en marche), radio_aig (glisse de 72 mm, de 87 à 108 MHz), radio_1 à radio_5 (la touche du canal s'enfonce de 3 mm), radio_vol (marche et volume, tourne)."""
     p = V(*p)
     M = M if M is not None else np.eye(3)
-    B = lambda x, y, d, m, h=.0, b=.001: E.p('interieur', m, 0).boite(p + M @ V(x, y, -h), d, b, tourne=M)
-    B(0, 0, (.182, .052, .020), 'chrome', -.004)
-    B(0, 0, (.176, .047, .020), 'plastique', .0)
-    B(.0, .011, (.094, .014, .004), 'chassis', .0105)                 # trappe
-    B(.0, .011, (.088, .0015, .005), 'chrome', .0115)
-    B(.0, -.004, (.094, .007, .003), 'feu_orange', .0105)             # cadran éclairé
-    B(.018, -.004, (.0012, .007, .004), 'feu_rouge', .0112)
+    n = M @ V(0, 0, -1)
+    def B(x, y, d, m, h=.0, b=.001, piece='interieur'):               # x vers la droite du conducteur
+        E.p(piece, m, 0).boite(p + M @ V(-x, y, 0) + n * h, d, b, tourne=M)
+    B(0, 0, (.184, .054, .020), face, -.004)
+    B(0, 0, (.178, .048, .020), 'plastique', .0)
+    B(0, .0135, (.096, .0125, .004), 'chassis', .0105)                # trappe à cassette
+    B(0, .0135, (.090, .0012, .005), 'chrome', .0115)
+    B(0, -.0015, (.098, .0125, .004), 'chassis', .0100)
+    x0, y0, x1, y1 = planches.CASES2['radio']                         # cadran de fréquences
+    q = [p + M @ V(-a * .046, -.0015 + b * .0050, 0) + n * .0124 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    E.p('radio_ecran', 'cadran2', 0).poser(q, [(0, 1, 2, 3)], ref=p - n, uv=[[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]])
+    E.pivot('radio_ecran', p + n * .0124, n)
+    with uni(E):
+        B(-.036, -.0015, (.0014, .0100, .0012), 'feu_rouge', .0132, .0002, 'radio_aig')
+    E.pivot('radio_aig', p + M @ V(.036, -.0015, 0) + n * .0132, M @ V(-1, 0, 0))
     for k in range(5):
-        B(-.038 + .019 * k, -.016, (.016, .008, .007), 'chrome', .012)
+        B(-.038 + .019 * k, -.0165, (.0165, .0095, .010), 'chrome', .012, .0014, 'radio_%d' % (k + 1))
+        B(-.038 + .019 * k, -.0165, (.0075, .0012, .0008), 'chassis', .0172, .0001, 'radio_%d' % (k + 1))
+        E.pivot('radio_%d' % (k + 1), p + M @ V(.038 - .019 * k, -.0165, 0) + n * .012, n)
     for s in (1, -1):
-        o, d = p + M @ V(s * .068, 0, -.010), M @ V(0, 0, -1)
-        E.m('chrome', 0).tour(o, o + d, [(0, .015), (.003, .015), (.004, .011), (.016, .010), (.018, .008), (.018, 0)], 18)
-        E.m('plastique', 0).tour(o, o + d, [(.003, .013), (.010, .0125), (.011, .010)], 18)
+        o = p + M @ V(s * .070, 0, 0) + n * .010                      # à gauche marche et volume, à droite recherche
+        E.p('interieur', 'chrome', 0).tour(o, o + n, [(0, .0155), (.003, .015), (.004, .0125)], 20)
+        nom = 'radio_vol' if s > 0 else 'interieur'
+        E.p(nom, 'plastique', 0).tour(o, o + n, [(.003, .0128), (.012, .0122), (.013, .0105), (.016, .010), (.018, .008), (.0182, 0)], 24)
+        E.m('marquage', 0).boite(o + n * .0184 + M @ V(0, .0045, 0), (.0014, .006, .0006), .0001, tourne=M)
+        if s > 0:
+            E.pivot('radio_vol', o, n)
 
 
 def bouton(E, p, r=.009, mat='plastique', h=.016):
@@ -407,13 +429,23 @@ def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, 
     """Planche de bord : z de sa face tournée vers les sièges, y de son dessus ; hanche : point d'assise du conducteur."""
     f = getattr(E, 'famille', '') or 'classique'
     x = hanche[0]
+    radio = E.radio_ = bool(getattr(E, 'autoradio', radio))
     E.planche_ = (z, y, large, prof)
     # le regard du conducteur vers le centre du combiné traverse le volant entre le moyeu et le haut de la jante ; au besoin le combiné monte (lv) plutôt que le volant ne descende sur les cuisses
     dy, dz = {'moderne': (-.052, -.030), 'classique': (-.060, -.025), 'tout_terrain': (-.056, -.072)}.get(f, (-.080, -.010))
+    mod = planches.MODELES.get(E.id) or (planches.SOV if f in ('camion', 'sovietique') else None)
+    E.inventaire, E.preuve = [], planches.PREUVES.get(mod['f'].__name__) if mod else None
+    if mod:
+        dy, dz = mod['c']
+        E.volant_ = mod['volant']
+    E.courses = {'a_vit': (-2.2, 4.4, 180), 'a_tr': (-2.2, 4.4, 60), 'a_ess': (-.9, 1.8, 1), 'a_temp': (-.9, 1.8, 1)}
     oy, oz = hanche[1] + .64, hanche[2] - .03
-    b_, zv = .56 * rv, z - .17
+    if E.id in ('citroen_2cv_van', 'chaimite', 'vw_beetle'):                       # cabines étroites : volant plus petit, un peu vers le milieu
+        rv -= .022
+        x -= math.copysign(.048 if E.id != 'chaimite' else .050, x)
+    b_, zv = .56 * rv, min(z - .17, z - (.080 if E.id != 'citroen_2cv_van' else .110) - math.sin(incl) * (rv + .015))     # le haut de la jante reste à une main du combiné
     t_ = min(.92, (zv + math.sin(incl) * b_ - oz) / (z + dz - oz))
-    yv, bas_ = oy + (y + dy - oy) * t_ - math.cos(incl) * b_, hanche[1] + .13 + (rv - .02) * math.cos(incl) * .35
+    yv, bas_ = oy + (y + dy - oy) * t_ - math.cos(incl) * b_, hanche[1] + max(.13 + (rv - .02) * math.cos(incl) * .35, .050 + rv * math.cos(incl))     # et le bas, au-dessus des cuisses
     lv = min(.15, max(0, (bas_ - yv) / t_))
     E.vise = (yv - hanche[1], lv)
     yv = max(yv + lv * t_, bas_ - .02)
@@ -422,7 +454,15 @@ def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, 
     bout = large / 2
     pas_ = -gauche * bout * .52                                       # milieu de la partie passager
     E.p('interieur')
-    if f == 'moderne':
+    if mod:
+        zf = planches.corps(E, mod, large, z, y, prof)
+        P = planches.Poste(E, x, y, z, zf, gauche, bout, lv, pente, dy, dz)
+        P.id, P.radio_ = E.id, E.radio_
+        P.sol = min(hanche[1] - .22, y - .30)
+        if hanche[1] - getattr(E, 'sol_', -9) < .80:
+            P.sol = min(P.sol, E.sol_ - .02)
+        mod['f'](P)
+    elif f == 'moderne':
         dessus = [(prof, -.030), (prof * .55, -.002), (.05, .006), (.012, .004), (-.010, -.006), (-.018, -.020), (-.014, -.034), (.004, -.040)]
         zf = _balai(E, dessus, large, z, y, 'mousse')
         _balai(E, [(.004, -.040), (.008, -.046), (.010, -.098), (-.004, -.104), (-.008, -.116), (-.004, -.134), (.030, -.160), (.055, -haut)], large, z, y, 'plastique')
@@ -494,10 +534,18 @@ def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, 
         _balai(E, [(.05, -.040), (.052, -.115), (.0, -.120), (-.055, -.121), (-.062, -.113), (-.066, -.118), (-.060, -.130), (.05, -.134), (.09, -haut)], large, z, y, 'plastique', plan=.0, chute=0)
         _balai(E, [(-.050, -.106), (-.064, -.100), (-.076, -.108), (-.076, -.128), (-.062, -.138), (-.050, -.134)], large * .985, z, y, 'mousse', plan=.0, chute=0)
         E.p('interieur', 'plastique', 1).boite((x, y + lv / 2 - .058, z + .005), (.36, .125 + lv, .135), .016)
-        instruments(E, x, y + lv - .056, z - .066, .10, .98, 'plastique', tr=False)
-        for k in range(5):
-            (bouton if k % 2 else bascule)(E, (x + .12 - .06 * k, y - .138, z - .052))
-        plaquette(E, (-gauche * .10, y - .075, z + .049), .11, .055, 4)
+        P = planches.Poste(E, x, y, z, lambda q, dz=0.0: z + dz, gauche, bout, lv, pente, dy, dz)     # Series III : deux grands cadrans, jauges et témoins à gauche, vitesse à droite
+        P.combine(.10, -.004)
+        P.fond(.330, .112)
+        P.ess_temp(-.078, 0, .050)
+        P.cadran(.078, 0, .050, 'a_vit')
+        P.temoin(0, .034, 'huile', .013)
+        P.temoin(0, .012, 'route', .013)
+        P.temoin(0, -.012, 'batterie', .013)
+        P.reserve(0, -.034, .013)
+        P.bouton(-.10, -.138, 'feux', h=.052)
+        P.bouton(.10, -.138, 'essuie', h=.052)
+        P.note('chauffage, poignée du passager')
         o = V(pas_, y - .062, z + .045)                                # poignée du passager
         E.m('chassis', 1).tube([o + (.13, 0, 0), o + (.12, .004, -.050), (o[0] + .10, o[1] + .006, o[2] - .062), (o[0] - .10, o[1] + .006, o[2] - .062), o + (-.12, .004, -.050), o + (-.13, 0, 0)], .009, 9)
         for s in (.13, -.13):
@@ -507,51 +555,6 @@ def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, 
         E.m('chassis', 0).tube([(pas_ + gauche * .13, y - haut, z + .12), (0, y - haut + .02, z + .14), (x - gauche * .16, y - haut + .01, z + .13)], .020, 9)
         if radio:
             autoradio(E, (0, y - .165, z - .035))
-    else:                                                             # tôle d'acier : engins militaires, camions
-        m = 'peinture'
-        zf = _balai(E, [(prof, -.010), (prof * .5, .0), (.02, .0), (.004, -.004), (.0, -.014), (.012, -.050), (.030, -.150), (.026, -.162), (.055, -haut)], large, z, y, m, plan=.02, chute=0)
-        if f == 'camion':
-            E.p('interieur')
-            _balai(E, [(.05, .004), (.02, .014), (-.010, .010), (-.018, -.008), (-.006, -.020)], large * .99, z, y, 'mousse', plan=.02, chute=0)
-        M = rx(-.0)
-        if lv > .01:
-            E.p('interieur', m, 1).boite((x, y - .02 + lv / 2, z + .06), (.44, lv + .05, .11), .012)
-        o = V(x, y + lv - .080, zf(x, -.006))
-        E.p('interieur', 'chassis', 1).boite(o + (0, 0, .012), (.42, .150, .030), .006)
-        for a in (-1, 1):
-            for b in (-1, 1):
-                q = o + (a * .198, b * .063, -.003)
-                E.m('acier', 0).tour(q, q + (0, 0, -1), [(0, .006), (.003, .0055), (.004, 0)], 8)
-        cadran(E, o + (.125, .018, -.004), .050, .0, 'a_vit', jonc='chassis' if f == 'sovietique' else 'chrome')
-        j = 'chassis' if f == 'sovietique' else 'chrome'
-        cadran(E, o + (.030, .034, -.004), .0265, .0, 'a_ess', -.9, jonc=j)
-        cadran(E, o + (-.036, .034, -.004), .0265, .0, 'a_temp', -.9, jonc=j)
-        cadran(E, o + (.030, -.032, -.004), .0265, .0, None, face='huile', jonc=j)
-        cadran(E, o + (-.036, -.032, -.004), .0265, .0, None, face='charge', jonc=j)
-        cadran(E, o + (-.125, .018, -.004), .046, .0, 'a_tr', jonc=j)
-        q = o + (.066, .066, -.004)
-        E.p('t_res', 'feu_orange', 0).tour(q, q + (0, 0, -1), [(0, .006), (.003, .0055), (.006, .003), (.0065, 0)], 12)
-        E.pivot('t_res', q)
-        for k, mm in enumerate(('feu_rouge', 'phare', 'feu_rouge')):
-            q = o + (.105 - .105 * k if k != 1 else -.066, -.056 if k != 1 else .066, -.004)
-            E.p('interieur', mm, 0).tour(q, q + (0, 0, -1), [(0, .006), (.003, .0055), (.006, .003), (.0065, 0)], 12)
-        dx = -gauche
-        for k in range(6):
-            q = V(x + dx * (.245 + .036 * k), y - .055, zf(x + dx * (.245 + .036 * k), .012))
-            if abs(q[0]) < bout - .06:
-                bascule(E, q)
-                E.p('interieur', 'jante', 0).boite(q + (0, -.024, -.002), (.026, .009, .002), .0005)
-        for k in range(4):
-            q = V(x + dx * (.25 + .045 * k), y - .118, zf(x + dx * (.25 + .045 * k), .022))
-            if abs(q[0]) < bout - .06:
-                bouton(E, q, .010, 'feu_rouge' if k == 3 else 'plastique')
-        plaquette(E, (pas_, y - .050, zf(pas_, .008)), .12, .055, 4)
-        plaquette(E, (pas_ + gauche * .14, y - .052, zf(pas_, .009)), .07, .050, 3)
-        E.p('interieur', m, 1).boite((pas_, y - .118, zf(pas_, .020)), (.28, .070, .012), .005)
-        E.m('acier', 0).boite((pas_, y - .096, zf(pas_, .008)), (.05, .012, .014), .003)
-        q = V(pas_, y + .002, z + .01)
-        E.m('chassis', 1).tube([q + (.15, -.01, .02), q + (.14, .035, -.015), q + (-.14, .035, -.015), q + (-.15, -.01, .02)], .010, 9)
-        aerateur(E, (0, y - .205, z + .035), .16, .05, 5)
     if volant_:
         volant(E, (x, yv, zv), rv, incl, branches=branches, fin=(x, min(yv - .06, y - haut * 0.8), z + 0.12))
     pedalier(E, x, hanche[1] - .17, z + min(.17, max(prof, .14) - .06), y - haut + .02, f in ('camion', 'sovietique'))

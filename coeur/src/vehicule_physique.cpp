@@ -16,7 +16,6 @@ static V3 unit(const V3& a) { const double l = std::sqrt(pt(a, a)); return l > 1
 void deduire(VehiculeCfg& c) {
   const std::string& k = c.categorie; if (c.genre == Genre::DeuxRoues) c.masse += 75;   // avec son pilote
   c.demult = c.genre == Genre::DeuxRoues ? 1 : c.genre == Genre::Chenilles ? 1.2 : c.genre == Genre::Bateau ? 9 : c.L > 7.5 ? 24 : c.masse > 3500 ? 21 : c.motrices == '4' ? 20 : 18;   // directions de l'époque, sans assistance ou peu : 3,3 à 5 tours de butée à butée (DÉCLARÉ)
-  c.autoradio = c.genre == Genre::Roues && c.kw > 0 && c.blindage[1] <= 0 && (k == "Taxi" || k == "Police" || k == "Ambulance" || (c.id != "land_rover_s3" && c.id != "uaz_469" && k != "TroopTruck" && k != "MLRS" && k != "MilitaryUtility" && k != "Buggy" && k != "Construction"));
   const bool roues = c.genre == Genre::Roues, lourd = c.masse > 3500; c.diesel = c.carburant == "diesel"; c.tole = c.blindage[1] <= 0; c.moteurArriere = c.id == "vw_combi_t2" || c.id == "vw_beetle" || c.id == "buggy_vw_sand" || k == "Tank" || k == "ArmoredCar" || c.id == "btr60pb" || c.id == "ratel_20" || c.id == "ratel_90" || (k == "CivilianBus" && c.id != "bus_mb_of1113");
   double z = 0; for (double e : c.essieux) z += e; if (!c.essieux.empty()) z /= double(c.essieux.size()); c.zAvant = c.essieux.empty() ? c.L * 0.5 : z + c.avant; c.zArriere = c.zAvant - c.L; for (double& e : c.essieux) e = z - e;   // désormais : z de chaque essieu
   c.hcg = c.h * (c.genre == Genre::Chenilles ? 0.40 : c.genre == Genre::DeuxRoues ? 0.52 : k == "CivilianBus" ? 0.33 : lourd ? 0.40 : 0.37); if (c.genre == Genre::Avion || c.genre == Genre::Helico) c.hcg = std::min(2.2, c.h * 0.42); if (c.genre == Genre::Bateau) c.hcg = c.h * (c.L > 30 ? 0.22 : 0.35);
@@ -90,7 +89,18 @@ void Parc::vol(Vehicule& v, double h, V3& F, V3& T) {   // pilotage simple : on 
   const V3 e = vx(A.h, haut) * 3.0 + vx(A.a, avant) * 2.2, l = A.versLocal(e), wl = A.versLocal(v.w); T += A.versMonde({I.x * (l.x * 2.2 - wl.x * 3.2), I.y * (l.y * 2.2 - wl.y * 3.2), I.z * (l.z * 2.2 - wl.z * 3.2)});
 }
 
+// Compteur entraîné par câble depuis la sortie de boîte : il lit les roues motrices, pas la route (il s'affole si elles patinent, tombe si elles se bloquent). Essence et eau : jauges électriques, au repos sans contact.
+void Parc::instruments(Vehicule& v, double h) {
+  const VehiculeCfg& c = cfg(v); double w = 0; int n = 0; const int ne = int(c.essieux.size()), parEssieu = c.genre == Genre::DeuxRoues ? 1 : 2;
+  if (c.genre == Genre::Roues || c.genre == Genre::DeuxRoues) for (size_t i = 0; i < v.roues.size(); ++i) { const int e = int(i) / parEssieu; if (v.roues[i].perdue || (c.motrices == 'V' ? e != 0 : c.motrices == 'A' ? (ne > 2 ? e == 0 : e != ne - 1) : false)) continue; w += std::fabs(v.roues[i].omega); ++n; }
+  const double kmh = 3.6 * (n ? w / n * c.rayon : std::sqrt(pt(v.v, v.v))), fouet = n && kmh > 3 ? borne(1 - kmh / 60, 0, 1) * 1.6 * dsin(double(v.roues.back().angle) * 1.3) : 0;   // fouet du câble à basse vitesse
+  const bool contact = v.marche && !v.epave; const double plein = c.reservoir > 0 ? v.essence / c.reservoir : 0;
+  const double val[4] = {kmh + fouet, v.tr / 100, contact ? plein : 0, contact ? (v.temperature - 40) / 85 : 0}, retard[4] = {0.12, 0.08, 1.4, 1.8};
+  for (size_t k = 0; k < 4; ++k) { const double but = c.cadrans[k][1] * borne(val[k] / c.cadrans[k][2], 0, k < 2 ? 1.04 : 1.0); v.aiguilles[k] = float(v.aiguilles[k] + (but - v.aiguilles[k]) * std::min(1.0, h / retard[k])); }
+  v.reserve = contact && plein < 0.12;
+}
 void Parc::pas(Vehicule& v, double h) {
+  instruments(v, h);
   const VehiculeCfg& c = cfg(v); const Axes A = axesDe(v); V3 F{0, -c.masse * G, 0}, T; const bool deux = c.genre == Genre::DeuxRoues, chen = c.genre == Genre::Chenilles; const double av = pt(v.v, A.a), rapide = std::fabs(av);
   // direction : 33° à l'arrêt, 4° de moins par 10 km/h, jamais sous 6° ; les roues ne tournent pas instantanément
   const double maxi = deux ? std::min(0.62, datan2((c.essieux[0] - c.essieux.back()) * 6.5, std::max(1.0, av * av))) : borne((c.L > 5.8 ? 0.68 : 0.58) - rapide * 0.02, 0.09, 0.68), but = v.volant * (chen || c.genre == Genre::Bateau ? 1 : maxi); 

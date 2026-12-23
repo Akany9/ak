@@ -150,13 +150,20 @@ def dedans(C, style='berline', tr=0.62, **k):
                     E.boite((xx, yy - .12, z), (.30, .22, .04), .005)
     h = S[0]
     E.sol_, E.hanche_ = C.sol, h
+    E.autoradio = c.get('autoradio', False)
     zp = min(h[2] + tr, float(C.z(C.r['vert'][0][0])) - 0.20 if C.r.get('vert') else 9)
     dd = float(C.dz(zp))
     y = float(C.epaule(dd)) - 0.01
     cote = float(C.demi(dd)) * 0.93
     camion = style in ('camion', 'bus')
     q.planche(E, zp, y, 2 * cote, h, prof=min(.45, max(.10, float(C.z(C.r['vert'][0][0])) - zp - .05)), simple=style in ('4x4', 'utilitaire'), haut=0.24 if not camion else 0.3, rv=0.20 if not camion else 0.25, incl=0.5 if not camion else 0.95, branches=k.get('branches', 3 if style == '4x4' else 2), radio=style != '4x4')
-    q.levier(E, 0.0 if abs(h[0]) > 0.2 else 0.25, C.sol, h[2] + 0.30)
+    if getattr(E, 'levier_volant', False):                            # 404 : vitesses au volant, sous la jante à droite
+        o = np.array(E.pivots['volant']) + (0, -.065, .10)
+        t = o + (-.24, .0, -.06)
+        E.p('interieur', 'chrome', 1).tube([o, (o + t) / 2 + (0, .004, 0), t], [.0070, .0062, .0056], 9)
+        E.m('plastique', 0).tour(t, t + (t - o), [(-.012, .006), (.0, .012), (.030, .017), (.052, .015), (.058, .008), (.059, 0)], 16)
+    elif not getattr(E, 'levier_bord', False):                          # Renault 4 et 2CV : levier au tableau de bord
+        q.levier(E, 0.0 if abs(h[0]) > 0.2 else 0.25, C.sol, h[2] + 0.30)
     # sièges : devant séparés, derrière banquettes
     rangs = {}
     S = [s if s[2] > C.zav - C.fin + .52 else (s[0], s[1], C.zav - C.fin + .52) for s in S]
@@ -1432,7 +1439,7 @@ def blinde_roues(c, t):
         S = [(zav, [(.62, .88), (.70, 1.05), (.55, 1.20)]), (zav - .8, [(.72, .55), (1.02, 1.05), (.74, 1.50)]), (zav - 1.35, [(.72, .45), (X - .02, 1.05), (.80, 1.82)]), (zar + 1.2, [(.72, .45), (X - .02, 1.05), (.80, 1.84)]), (zar, [(.66, .85), (.88, 1.08), (.66, 1.55)])]
         E.p('caisse', 'peinture', 2).coque(S)
         for z in zs:
-            puits(z, 1.3, .60)
+            puits(z, 1.3, .70)
             aile(E.p('caisse'), X, z, R * 1.12, R, .07, a0=.05, a1=math.pi - .05, bombe=.0)
         for sg in (.36, -.36):
             pare(sg, 1.66, zav - 1.06, 0, .9, 1, .20, .10)
@@ -1793,21 +1800,22 @@ def buggy(c, t):
     R = c['rayon']
     roues(E, c, 'tracteur' if t == 'sable' else 'terrain', 'tole', R * .72, False, .5)
     x = l * .30
+    zt = min(za - .25, c['sieges'][0][2] + .55)                       # traverse du tableau, devant les genoux
     E.p('caisse', 'peinture', 2)
     y0 = R + .02
     for sg in (1, -1):
         E.tube([(sg * .22, y0 + .05, zav - .05), (sg * x, y0, za - .25), (sg * x, y0, zr + .25), (sg * .25, y0 + .10, zar + .08)], .024, 8)
-        E.tube([(sg * .22, y0 + .05, zav - .05), (sg * .30, y0 + .30, za - .02), (sg * x, y0 + .42, .15), (sg * x, y0 + .42, zr + .35), (sg * .25, y0 + .32, zar + .10)], .022, 8)
-        E.tube([(sg * x, y0, .15), (sg * x, y0 + .42, .15), (sg * x * .85, h - .02, -.10), (sg * x * .85, h, -.55), (sg * x, y0 + .42, zr + .30)], .024, 8)
+        E.tube([(sg * .22, y0 + .05, zav - .05), (sg * .30, y0 + .30, za - .02), (sg * x, y0 + .42, zt), (sg * x, y0 + .42, zr + .35), (sg * .25, y0 + .32, zar + .10)], .022, 8)
+        E.tube([(sg * x, y0, zt), (sg * x, y0 + .42, zt), (sg * x * .85, h - .02, -.10), (sg * x * .85, h, -.55), (sg * x, y0 + .42, zr + .30)], .024, 8)
         E.tube([(sg * x * .85, h, -.55), (sg * x, y0, -.55)], .022, 7)
         for z in (za, zr):
             E.m('chassis', 1).tube([(sg * .18, y0, z + .12), (sg * c['voie'] / 2 * .92, R, z)], .02, 6)
             E.tube([(sg * .18, y0, z - .12), (sg * c['voie'] / 2 * .92, R, z)], .02, 6)
             E.m('jante', 1).cyl((sg * c['voie'] / 2 * .75, R + .02, z), (sg * x * .8, y0 + .36, z - .02), .032, n=8)
             E.m('peinture', 2)
-    for z, y, xx in ((-.10, h - .02, x * .85), (-.55, h, x * .85), (.15, y0 + .42, x), (zr + .3, y0 + .42, x), (za - .25, y0, x), (zr + .25, y0, x), (zav - .05, y0 + .05, .22)):
+    for z, y, xx in ((-.10, h - .02, x * .85), (-.55, h, x * .85), (zt, y0 + .42, x), (zr + .3, y0 + .42, x), (za - .25, y0, x), (zr + .25, y0, x), (zav - .05, y0 + .05, .22)):
         E.cyl((-xx, y, z), (xx, y, z), .022, n=8)
-    E.m('peinture', 2).nappe([[(-.24, y0 + .08, zav - .06), (0, y0 + .10, zav + .0), (.24, y0 + .08, zav - .06)], [(-.36, y0 + .34, za - .05), (0, y0 + .40, za - .05), (.36, y0 + .34, za - .05)], [(-x, y0 + .44, .15), (0, y0 + .48, .15), (x, y0 + .44, .15)]], ref=(0, 0, 0))
+    E.m('peinture', 2).nappe([[(-.24, y0 + .08, zav - .06), (0, y0 + .10, zav + .0), (.24, y0 + .08, zav - .06)], [(-.36, y0 + .34, za - .05), (0, y0 + .40, za - .05), (.36, y0 + .34, za - .05)], [(-x, y0 + .44, zt), (0, y0 + .48, zt), (x, y0 + .44, zt)]], ref=(0, 0, 0))
     E.m('chassis', 2).boite((0, y0 - .02, (za + zr) / 2), (2 * x, .02, za - zr - .4), .004)
     q.moteur(E, (0, y0 + .22, zr - .02), (.42 if t == 'sable' else .32, .34, .42), 4)
     for s in c['sieges'][:2]:
@@ -1815,9 +1823,10 @@ def buggy(c, t):
     if len(c['sieges']) > 2:
         q.siege(E, c['sieges'][2], .42, .3, pied=.05)
     s = c['sieges'][0]
-    q.volant(E, (s[0], s[1] + .28, s[2] + .40), .20, .6, branches=3)
-    q.cadran(E, (s[0] + .06, s[1] + .34, s[2] + .55), .04, .2, 'a_vit')
-    q.cadran(E, (s[0] - .05, s[1] + .34, s[2] + .55), .036, .2, 'a_tr')
+    s = (min(s[0], x - .225), *s[1:])                                 # la jante passe à une main du montant
+    q.volant(E, (s[0], max(y0 + .44, s[1] + .195), zt - .16), .16, .6, branches=3)
+    q.cadran(E, (s[0] + .05, y0 + .53, zt - .02), .04, .2, 'a_vit')
+    q.cadran(E, (s[0] - .05, y0 + .53, zt - .02), .036, .2, 'a_tr')
     for sg, cg in ((1, 'g'), (-1, 'd')):
         p = V(sg * .30, y0 + .38, za + .02)
         E.p('caisse', 'chrome', 1).tour(p, p + (0, 0, 1), [(-.07, .02), (0, .08), (.01, .075)], 14)

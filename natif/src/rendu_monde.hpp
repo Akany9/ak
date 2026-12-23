@@ -18,7 +18,7 @@
 struct Eclairage { float soleil[4], couleurSoleil[4], ciel[4], sol[4], brouillard[4], params[4]; };
 struct OptionsRendu {
   float view[16], proj[16], eye[3]; int largeur = 1, hauteur = 1; float echelleUnites = 1, temps = 0, dt = 0; int escouade = -1;   // escouade : celle que le joueur a choisie
-  bool toutesTuiles = false, flir = false, contours = true, vitrine = false, armurerie = false, premiere = false, lunette = false;   // premiere : par les yeux du joueur ; lunette : l'œil est dans l'oculaire, son corps ne se voit plus
+  bool toutesTuiles = false, flir = false, contours = true, vitrine = false, armurerie = false, premiere = false, lunette = false; int nappe = 0;   // premiere : par les yeux du joueur ; lunette : l'œil est dans l'oculaire, son corps ne se voit plus
   float visee[28] = {};                                      // fs_visee.sc // vitrine : un exemplaire de chaque personnage devant le joueur
 };
 

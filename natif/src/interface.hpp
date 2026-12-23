@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-void dessinerCroix(const wr::ui::QuickCrossState& s, float x, float y); void dessinerSac(bool* ouvert);
+void dessinerCroix(const wr::ui::QuickCrossState& s, float x, float y); void dessinerSac(bool* ouvert); extern bool ongletAtelier;   // contrôle : ouvre le sac sur l'atelier
 extern const char* const ORDRES[10];                          // même numérotation que g1_ordre
 // Phrase du journal pour un événement du cœur (JSON déjà lu : voir evenements). `grave` : à montrer en rouge. Vide : rien à dire au joueur.
 struct Evenement { std::string type, texte; bool grave = false; int de = -1, vers = -1, joueur = 0; float x = 0, y = 0, z = 0, r = 0, utilite = 0; };

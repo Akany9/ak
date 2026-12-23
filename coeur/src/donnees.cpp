@@ -69,7 +69,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
     L.num(a, "v0", x.v0); L.num(a, "masse_g", x.masseG); L.num(a, "trainee_k", x.traineeK); L.num(a, "cadence_rpm", x.cadenceRpm);
     L.num(a, "dispersion_moa", x.dispersionMoa); L.num(a, "degats", x.degats); L.num(a, "penetration_mm", x.penetrationMm); L.num(a, "portee", x.portee);
     L.num(a, "chargeur", x.chargeur); L.num(a, "rechargement", x.rechargement); L.num(a, "usure_par_tir", x.usureParTir); L.num(a, "enrayement_base", x.enrayementBase);
-    L.boolean(a, "explosif", x.explosif); L.boolean(a, "poing", x.poing); L.opt(a, "rayon_explosion", x.rayonExplosion); L.opt(a, "impulsion", x.impulsion); L.opt(a, "delai", x.delai); L.opt(a, "souffle", x.souffle); L.opt(a, "poids_kg", x.poidsKg); L.boolean(a, "unique", x.unique); L.boolean(a, "antiaerien", x.antiaerien); L.opt(a, "plombs", x.plombs);
+    L.boolean(a, "explosif", x.explosif); L.boolean(a, "poing", x.poing); L.opt(a, "rayon_explosion", x.rayonExplosion); L.opt(a, "impulsion", x.impulsion); L.opt(a, "delai", x.delai); L.opt(a, "souffle", x.souffle); L.opt(a, "poids_kg", x.poidsKg); L.boolean(a, "unique", x.unique); L.boolean(a, "antiaerien", x.antiaerien); L.opt(a, "plombs", x.plombs); L.str(a, "calibre", x.calibre); L.opt(a, "bruit", x.bruit); L.opt(a, "feu", x.feu); L.opt(a, "fumee", x.fumee); L.opt(a, "nappe", x.nappe);
     d.armes.push_back(x);
   }
   if (d.armes.empty()) { erreur = "armes.json : aucune arme"; return false; }

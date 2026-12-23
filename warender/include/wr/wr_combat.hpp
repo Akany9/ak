@@ -70,7 +70,7 @@ enum class Role : uint8_t { Appui, Manoeuvre };
 
 struct Soldat {
   int camp = 0, escouade = -1; bool joueur = false, actif = true;                         // inactif : mis en sommeil par le jeu (loin de la caméra), ne perçoit rien et n'est pas perçu ; à décider par escouade entière. joueur : perçu et prévenu comme les autres, jamais commandé
-  Point pos, regard{0, 0, 1}; float vitesse = 0, sante = 1, munitions = 1; bool accroupi = false, cache = false;   // écrits par le jeu ; cache : corps dissimulé, que personne ne peut voir
+  Point pos, regard{0, 0, 1}; float vitesse = 0, sante = 1, munitions = 1; bool accroupi = false, couche = false, cache = false;   // écrits par le jeu ; cache : corps dissimulé, que personne ne peut voir
   float portee = 1e9f;                                                                    // m : portée utile de son arme ; la plus petite des deux avec Reglages::portee
   int grenades = 0;                                                                       // écrit par le jeu ; intention.grenade demande d'en lancer une sur tirSur
   Intention intention; Alerte alerte = Alerte::Calme; float stress = 0, moral = 1;
@@ -130,7 +130,7 @@ class Combat {
   void nettoyer(int escouade, const std::vector<int>& pieces, Point commandant);
   void pas(float dt);
   // faits signalés par le jeu
-  void tirEntendu(int tireur);
+  void tirEntendu(int tireur, float portee = 0);                 // portee : m où l'arme s'entend ; 0 : ouieTir
   void pasEntendu(int marcheur);
   void balleProche(int id, float distance, Point origine);
   void blesse(int id, float degats, Point origine, bool silencieux = false);              // silencieux : la chute ne s'entend pas
@@ -173,7 +173,7 @@ class Foule {
  public:
   Foule(const Terrain& t, const ReglagesFoule& r, uint32_t graine = 1) : T(t), R(r), alea_(brasser(graine)) {}
   void pas(float dt);                                 // le jeu déplace les civils selon vitesse et but, et écrit pos
-  void bruit(Point p, bool tir);
+  void bruit(Point p, bool tir, float portee = 0);
   std::vector<Civil> C; std::vector<PointInteret> P; Point camera; float temps = 0;
  private:
   const Terrain& T; ReglagesFoule R; uint32_t alea_; float hasard(); void suite(int id);

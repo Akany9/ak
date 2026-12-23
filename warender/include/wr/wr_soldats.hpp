@@ -95,6 +95,7 @@ struct EntreeSoldat {
   // franchissement : avancement (0 : aucun), cap, distance du départ à l'obstacle
   uint8_t cac = 0; bool cacVictime = false; float cacT = 0, cacX = 0, cacZ = 0, cacCap = 0;   // corps à corps : wr::melee::Move, temps, scène commune ; un mort garde la sienne
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
+  float couche = 0; bool atelier = false;                                     // 0 à 1 : à plat ventre ; atelier : il travaille des deux mains, accroupi
   int tirs = 0; uint8_t verrou = 0; float course = 0; Point puits, levier;    // coups partis depuis l'image précédente ; 1 : verrou, 2 : pompe, 3 : arme qu'on casse ; recul de la culasse, m ; puits du chargeur (nul : inconnu) et levier d'armement, repère de l'arme
   int dosId = -1; bool dosPoing = false; float dosRaideur = 65;               // arme portée au dos ou à l'étui ; raideur de sa bretelle (tubes lourds : moins)
   int armeId = -1; handling::Family famille = handling::Family::Rifle; bool vide = false; float change = 0;   // quelle arme, et de quelle sorte ; vide : chargeur vide ou arme enrayée ; change : s avant d'en tenir une autre
@@ -121,7 +122,7 @@ class Soldat {
   void vivant(float dt, const EntreeSoldat& e, const Mouvements& mv, const Reglages& r, PoseOs& p);
   void procedural(float dt, const EntreeSoldat& e, const Modele& m, const Reglages& r, PoseOs& p);
   bool sauter(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, PoseOs& p); void calerSaut(float dt, const EntreeSoldat& e, const Mouvements* M);
-  bool luttant(float dt, const EntreeSoldat& e, const Mouvements* M, PoseOs& p); int cacClip_ = -1; float cacT_ = 0, cacErrCap_ = 0, dos_ = 0; Point cacErr_; Fade fCac_; PoseOs cacPose_, cacAvant_;
+  bool luttant(float dt, const EntreeSoldat& e, const Mouvements* M, PoseOs& p); float rampe_ = 0; int cacClip_ = -1; float cacT_ = 0, cacErrCap_ = 0, dos_ = 0; Point cacErr_; Fade fCac_; PoseOs cacPose_, cacAvant_;
   float saut_ = 0, sautDerniere_ = 0, sautCap_ = 0, sautDist_ = 0; Point sautPoint_; Fade fSaut_; HandPair mains_;
   uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
   int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;

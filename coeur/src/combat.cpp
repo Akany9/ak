@@ -64,10 +64,14 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
       best = d; touche = true; res = Touche{}; if (bt >= 0) { res.structure = structureDe(bt); res.boite = bt; } else res.terrain = true; } }
   for (size_t i = 0; i < unites.size(); ++i) {   // capsule verticale ≈ cylindre (rayon 0,35 m)
     const Unite& u = unites[i]; if (int(i) == ignorer || !vivant(u)) continue;
+    if (u.couche && u.pose > 0.5f) {   // à plat ventre : trois rondelles basses, de la tête aux pieds
+      for (int q = 0; q < 3; ++q) { const double ux = u.x - dsin(u.lacet) * (0.6 * q - 0.3) - ox, uz = u.z - dcos(u.lacet) * (0.6 * q - 0.3) - oz, a = dx * dx + dz * dz; if (a < 1e-12) break; const double b = -2 * (ux * dx + uz * dz), c = ux * ux + uz * uz - 0.3 * 0.3, disc = b * b - 4 * a * c; if (disc < 0) continue;
+        const double t = (-b - std::sqrt(disc)) / (2 * a), y = oy + dy * t - u.y; if (t < 0 || t >= best || y < 0 || y > 0.45) continue; best = t; touche = true; res = Touche{}; res.unite = int(i); res.partie = q == 0 ? (y > 0.2 ? 1 : 3) : q == 1 ? 2 : 4; }
+      continue; }
     double ux = u.x - ox, uz = u.z - oz, a = dx * dx + dz * dz; if (a < 1e-12) continue;
     double b = -2 * (ux * dx + uz * dz), c = ux * ux + uz * uz - RAYON_CORPS * RAYON_CORPS, disc = b * b - 4 * a * c; if (disc < 0) continue;
     double t = (-b - std::sqrt(disc)) / (2 * a); if (t < 0 || t >= best) continue;
-    double y = oy + dy * t - u.y, haut = u.couvert ? TAILLE_ACCROUPI : TAILLE_DEBOUT; if (y < 0 || y > haut) continue;
+    double y = oy + dy * t - u.y, haut = hauteurCorps(u); if (y < 0 || y > haut) continue;
     best = t; touche = true; res = Touche{}; res.unite = int(i);
     double lat = std::fabs((ox + dx * t - u.x) * dcos(u.lacet) - (oz + dz * t - u.z) * dsin(u.lacet));
     res.partie = y > haut * 0.86 ? 1 : y > haut * 0.53 ? (lat > 0.22 ? 3 : 2) : 4;
@@ -147,7 +151,7 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
 // --------------------------------------------------------------------------------------------- tir et projectiles
 float Monde::dispersion(const Unite& u) const {
   const Arme& a = D.armes[size_t(u.arme) % D.armes.size()]; const float v2 = u.vx * u.vx + u.vz * u.vz;
-  return a.dispersionMoa * MOA * (1 + 1.5f * u.bras + 2.f * u.suppression + std::min(2.f, v2 * 0.2f) + (u.humain && entree.visee ? -0.5f : 0.f) + (meteo == 1 || meteo == 3 ? 0.5f * meteoIntensite : 0.f));
+  return a.dispersionMoa * MOA * (1 + 1.5f * u.bras + 2.f * u.suppression + std::min(2.f, v2 * 0.2f) + (u.humain && entree.visee ? -0.5f : 0.f) + (meteo == 1 || meteo == 3 ? 0.5f * meteoIntensite : 0.f)) * (u.couche && u.pose > 0.9f && v2 < 0.04f ? 0.6f : 1.f);   // couché, immobile : les coudes au sol
 }
 float Monde::chute(const Arme& a, float m) const {   // même équation que les projectiles, tir à plat : de combien il faut lever le canon
   if (m <= 0 || a.v0 <= 0) return 0; double x = 0, y = 0, vx = a.v0, vy = 0; const double h = 1.0 / 400; for (int k = 0; k < 4000 && x < m && vx > 1; ++k) { const double v = std::sqrt(vx * vx + vy * vy); vx -= a.traineeK * v * vx * h; vy -= (a.traineeK * v * vy + D.reglages.gravite) * h; x += vx * h; y += vy * h; } return float(-y / std::max(1.0, x));
@@ -157,7 +161,7 @@ void Monde::tirer(Unite& u, float lacet, float tangage) {
   if (u.recharge > 0 || u.cadence > 0 || mainsPrises(u)) return;
   if (u.enraye) return;
   if (a.antiaerien) { if (u.humain && ticks % 40 == 0) emettre("{\"type\":\"inventaire\",\"nature\":\"refus\",\"raison\":\"aucune cible aérienne : l'autodirecteur n'accroche rien\"}"); return; }
-  if (u.munitions <= 0) { if (u.reserve > 0) u.recharge = a.rechargement * (1 + u.bras); return; }
+  if (u.munitions <= 0) { if (u.reserve > 0) u.recharge = rechargeDe(u); return; }
   u.cadence = 60.f / a.cadenceRpm; u.munitions--; u.usure = std::min(1.f, u.usure + a.usureParTir);
   if (rng.unif() < a.enrayementBase + u.usure * u.usure * 0.05f) {   // dégradation mécanique : enrayement
     u.enraye = true; if (u.humain) emettre("{\"type\":\"enrayement\",\"usure\":" + std::to_string(u.usure) + "}"); return;
@@ -167,9 +171,9 @@ void Monde::tirer(Unite& u, float lacet, float tangage) {
   lacet += rng.gauss() * disp; tangage += rng.gauss() * disp;
   if (a.unique) u.reserve = 0; if (a.souffle > 0) jetArriere(u, a, lacet);
   const auto partir = [&](const Projectile& p) { for (auto& q : projectiles) if (!q.actif) { q = p; return; } if (projectiles.size() < 1024) projectiles.push_back(p); };
-  Projectile p{}; p.x = u.x + dsin(u.lacet) * 0.3; p.y = u.y + (u.couvert ? 1.05 : 1.45); p.z = u.z + dcos(u.lacet) * 0.3;
+  Projectile p{}; p.x = u.x + dsin(u.lacet) * 0.3; p.y = u.y + hauteurCanon(u); p.z = u.z + dcos(u.lacet) * 0.3;
   double c = dcos(tangage); p.vx = a.v0 * dsin(lacet) * c; p.vy = a.v0 * dsin(tangage); p.vz = a.v0 * dcos(lacet) * c;
-  p.penetration = a.penetrationMm; p.degats = a.degats; p.vie = 4; p.tireur = u.id; p.faction = u.faction; p.arme = u.arme; p.actif = true; if (ia) ia->tir(u);
+  p.penetration = a.penetrationMm; p.degats = a.degats * (1 + 0.05f * u.amel.damage_lvl); p.vie = 4; p.tireur = u.id; p.faction = u.faction; p.arme = u.arme; p.actif = true; if (ia) ia->tir(u);
   partir(p);
   for (int k = 1; k < a.plombs; ++k) { const double l2 = lacet + rng.gauss() * a.dispersionMoa * MOA, t2 = tangage + rng.gauss() * a.dispersionMoa * MOA; const double c2 = dcos(t2); p.vx = a.v0 * dsin(l2) * c2; p.vy = a.v0 * dsin(t2); p.vz = a.v0 * dcos(l2) * c2; partir(p); }   // chevrotine
 }
@@ -187,19 +191,19 @@ void Monde::jetArriere(Unite& u, const Arme& a, float lacet) {
 // --------------------------------------------------------------------------------------------- grenades
 int Monde::armeGrenade(const Unite& u) const { if (size_t(u.faction) >= D.factions.size() || D.factions[size_t(u.faction)].grenade.empty()) return -1; return D.arme(D.factions[size_t(u.faction)].grenade); }
 bool Monde::armerGrenade(Unite& u, double x, double z) {
-  if (mainsPrises(u) || u.grenades <= 0 || u.lancer != 0 || u.recharge > 0 || armeGrenade(u) < 0) return false; u.lancer = D.reglages.grenadeGeste; u.lancerX = x; u.lancerZ = z; return true;
+  if (mainsPrises(u) || u.lancer != 0 || u.recharge > 0) return false; u.engin = -1; if (u.humain && sac.engin) { u.engin = D.arme(sac.engin == 1 ? "molotov" : "fumigene"); if (!wr::inv::count(sac.l, sac.engin == 1 ? wr::inv::ItemKind::Molotov : wr::inv::ItemKind::SmokeGrenade)) return refuserSac("vous n'en avez plus"); } else if (u.grenades <= 0 || armeGrenade(u) < 0) return false; u.lancer = D.reglages.grenadeGeste; u.lancerX = x; u.lancerZ = z; return true;
 }
 void Monde::lancerGrenade(Unite& u) {   // cloche à 45°, à la vitesse qu'il faut pour tomber sur le point, bornée par ce que le bras peut donner
-  const int arme = armeGrenade(u); if (arme < 0 || u.grenades <= 0) return; const Arme& a = D.armes[size_t(arme)]; --u.grenades;
+  const int arme = u.engin >= 0 ? u.engin : armeGrenade(u); if (arme < 0 || (u.engin < 0 && u.grenades <= 0)) return; const Arme& a = D.armes[size_t(arme)]; if (u.engin < 0) --u.grenades; else if (!wr::inv::take(sac.l, a.feu > 0 ? wr::inv::ItemKind::Molotov : wr::inv::ItemKind::SmokeGrenade)) return;
   const double dx = u.lancerX - u.x, dz = u.lancerZ - u.z, d = std::max(1.0, dhypot(dx, dz)), haut = u.y + (u.couvert ? 1.2 : 1.8), dy = hauteur(u.lancerX, u.lancerZ) - haut, g = D.reglages.gravite, eL = rng.gauss() * 0.03, eV = 1 + rng.gauss() * 0.04;
   const double v = std::min(double(a.v0), std::sqrt(g * d * d / std::max(1.0, d - dy)) * eV) * 0.70710678118655, c = datan2(dx, dz) + eL;
-  Projectile p{}; p.x = u.x + dsin(c) * 0.4; p.y = haut; p.z = u.z + dcos(c) * 0.4; p.vx = v * dsin(c); p.vy = v; p.vz = v * dcos(c); p.vie = a.delai; p.tireur = u.id; p.faction = u.faction; p.arme = arme; p.actif = true;
+  Projectile p{}; p.x = u.x + dsin(c) * 0.4; p.y = haut; p.z = u.z + dcos(c) * 0.4; p.vx = v * dsin(c); p.vy = v; p.vz = v * dcos(c); p.vie = a.delai > 0 ? a.delai : 6; p.tireur = u.id; p.faction = u.faction; p.arme = arme; p.actif = true;
   emettre("{\"type\":\"grenade\",\"unite\":" + std::to_string(u.id) + "}");
   for (auto& q : projectiles) if (!q.actif) { q = p; return; }
   if (projectiles.size() < 1024) projectiles.push_back(p);
 }
 void Monde::tickGrenade(Projectile& p, double h) {   // rebonds amortis, puis arrêt ; éclate au bout du délai, où qu'elle soit
-  const Arme& a = D.armes[size_t(p.arme) % D.armes.size()]; p.vie -= float(h); if (p.vie <= 0) { p.actif = false; explosion(p.x, p.y, p.z, a, p.faction, p.tireur); return; }
+  const Arme& a = D.armes[size_t(p.arme) % D.armes.size()]; p.vie -= float(h); if (p.vie <= 0) { p.actif = false; if (a.fumee > 0) poserNappe(p.x, p.y, p.z, a, p.faction, p.tireur); else explosion(p.x, p.y, p.z, a, p.faction, p.tireur); return; }
   double v = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz); if (p.signale == 2) return;                                          // à l'arrêt
   p.vx -= p.vx * a.traineeK * v * h; p.vz -= p.vz * a.traineeK * v * h; p.vy -= (D.reglages.gravite + p.vy * a.traineeK * v) * h; const double dx = p.vx * h, dy = p.vy * h, dz = p.vz * h, L = std::sqrt(dx * dx + dy * dy + dz * dz); if (L < 1e-9) return;
   Touche T; if (!lancer(p.x, p.y, p.z, dx, dy, dz, L, p.tireur, T)) { p.x += dx; p.y += dy; p.z += dz; return; }
@@ -234,6 +238,7 @@ void Monde::tickProjectiles(double dt) {
         p.x += dx; p.y += dy; p.z += dz; continue;
       }
       double ratio = std::min(1.0, v / a.v0);
+      if (a.feu > 0) { poserNappe(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }
       if (a.explosif) { explosion(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }
       if (T.unite >= 0) {
         Unite& u = unites[T.unite]; float mult[5] = {1, 3.f, 1.f, 0.55f, 0.6f}; float dmg = p.degats * float(ratio * ratio) * mult[T.partie];
@@ -338,7 +343,7 @@ static wr::anim::ActiveClipState enCours(const Unite& u) {
 bool Monde::mainsPrises(const Unite& u) const { wr::anim::AnimRequest r; r.priority = wr::anim::AnimPriority::UpperLayer; return u.cac.geste || (u.saut.t > 0 && !wr::anim::can_preempt(enCours(u), r)); }
 bool Monde::franchir(Unite& u, double dx, double dz) {
   using namespace wr::anim; AnimRequest demande; demande.state = Stance::Vault; demande.source = ClipSource::WD2; demande.priority = AnimPriority::Contextual;
-  if (u.jambe > 0.5f || u.saut.t > 0 || u.cac.geste || !can_preempt(enCours(u), demande)) return false; const double L = dhypot(dx, dz); if (L < 1e-6) return false; dx /= L; dz /= L;
+  if (u.jambe > 0.5f || u.couche || u.pose > 0.1f || u.saut.t > 0 || u.cac.geste || !can_preempt(enCours(u), demande)) return false; const double L = dhypot(dx, dz); if (L < 1e-6) return false; dx /= L; dz /= L;
   for (const Interieur& r : interieurs) { const Structure& s = structures[size_t(r.structure)]; const double q = (s.c.l + s.c.p) * 0.5 + 2; if (s.etat == 2 || std::fabs(u.x - s.c.x) > q || std::fabs(u.z - s.c.z) > q) continue;
     double lx, lz, ox, oz; versLocal(s, u.x, u.z, lx, lz); versLocal(s, s.c.x + dx, s.c.z + dz, ox, oz);
     for (const Passage& f : r.fenetres) { const double d = (lx - f.x) * f.dx + (lz - f.z) * f.dz, c = std::fabs((lx - f.x) * f.dz - (lz - f.z) * f.dx), sens = d > 0 ? -1 : 1, a = std::fabs(d);   // d : à l'intérieur si positif
@@ -355,16 +360,16 @@ void Monde::avancerSaut(Unite& u, double dt) {
 // --------------------------------------------------------------------------------------------- joueur
 void Monde::tickJoueur(Unite& u, double dt) {
   const Reglages& R = D.reglages; const Entree& e = entree;
-  float vit = e.sprint && !e.visee ? R.sprint : e.visee || e.accroupi ? R.marche : R.course;
-  if (e.accroupi) vit *= 0.6f; vit *= (1 - 0.6f * u.jambe) * allure();   // boiterie, poids, faim, geste en cours
+  u.couche = e.couche && u.saut.t <= 0 && !u.cac.geste; float vit = u.couche || u.pose > 0.3f ? 0.7f : e.sprint && !e.visee ? R.sprint : e.visee || e.accroupi ? R.marche : R.course;
+  if (e.accroupi && !u.couche) vit *= 0.6f; vit *= (1 - 0.6f * u.jambe) * allure();   // boiterie, poids, faim, geste en cours
   double s = dsin(e.lacetCam), c = dcos(e.lacetCam);
   double mx = s * e.avant - c * e.cote, mz = c * e.avant + s * e.cote, L = dhypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
   if (e.franchir) franchir(u, L > 0.1 ? mx : s, L > 0.1 ? mz : c);
-  deplacer(*this, u, float(mx * vit), float(mz * vit), dt); u.couvert = e.accroupi;
+  deplacer(*this, u, float(mx * vit), float(mz * vit), dt); u.couvert = e.accroupi || u.couche;
   if (e.visee || e.tir) u.lacet = e.lacetCam;
   else if (L > 0.1) u.lacet = float(u.lacet + ang(datan2(mx, mz) - u.lacet) * std::min(1.0, dt * 10));
   u.tangage = e.tangageCam;
-  if (e.recharger && sac.t <= 0 && !mainsPrises(u) && u.recharge <= 0 && (u.munitions < D.armes[size_t(u.arme) % D.armes.size()].chargeur || u.enraye) && u.reserve > 0) u.recharge = D.armes[size_t(u.arme) % D.armes.size()].rechargement * (1 + u.bras);
+  if (e.recharger && sac.t <= 0 && !mainsPrises(u) && u.recharge <= 0 && (u.munitions < chargeurDe(u) || u.enraye) && u.reserve > 0) u.recharge = rechargeDe(u);
   if (e.grenade && u.lancer == 0 && sac.t <= 0) {   // là où regarde la caméra, à portée de bras
     double x = 0, z = 0; if (!pointVise(x, z)) { x = u.x + dsin(e.lacetCam) * 40; z = u.z + dcos(e.lacetCam) * 40; } if (armerGrenade(u, x, z) && statut != Statut::Commandant) suspicion = 1; }
   if (e.tir && u.lancer <= 0 && sac.t <= 0) {   // visée TPS : le rayon de la caméra donne le point visé, l'arme tire de l'épaule vers ce point
@@ -372,7 +377,7 @@ void Monde::tickJoueur(Unite& u, double dt) {
     Touche T; double portee = D.armes[size_t(u.arme) % D.armes.size()].portee;
     double px = e.camX + dx * portee, py = e.camY + dy * portee, pz = e.camZ + dz * portee;
     if (lancer(e.camX, e.camY, e.camZ, dx, dy, dz, portee, u.id, T)) { px = T.x; py = T.y; pz = T.z; }
-    double ox = u.x, oy = u.y + (u.couvert ? 1.05 : 1.45), oz = u.z, vx = px - ox, vy = py - oy, vz = pz - oz;
+    double ox = u.x, oy = u.y + hauteurCanon(u), oz = u.z, vx = px - ox, vy = py - oy, vz = pz - oz;
     tirer(u, float(datan2(vx, vz)), float(datan2(vy, dhypot(vx, vz))) + (hausse > 0 ? chute(D.armes[size_t(u.arme) % D.armes.size()], hausse) : 0.f));
     if (statut != Statut::Commandant) suspicion = std::min(1.f, suspicion + 0.5f);   // un coup de feu attire l'attention
   }
@@ -539,10 +544,10 @@ void Monde::tickCombat(double dt) {
     }
     if (u.macro) { u.macro = false; u.routeX = 1e30; }   // entrée dans la bulle : réinstanciation 3D complète
     ++nbDetaillees;
-    const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
+    tickPose(u, dt);
     u.cadence = std::max(0.f, u.cadence - float(dt));
     if (u.lancer > 0) { u.lancer -= float(dt); if (u.lancer <= 0) { lancerGrenade(u); u.lancer = -1; } } else if (u.lancer < 0) u.lancer = std::min(0.f, u.lancer + float(dt));
-    if (u.recharge > 0) { u.recharge -= float(dt); if (u.recharge <= 0) { int pris = std::min(u.reserve, a.chargeur - u.munitions); u.munitions += pris; u.reserve -= pris; u.enraye = false; u.recharge = 0; } }
+    if (u.recharge > 0) { u.recharge -= float(dt); if (u.recharge <= 0) { int pris = std::max(0, std::min(u.reserve, chargeurDe(u) - u.munitions)); u.munitions += pris; u.reserve -= pris; u.enraye = false; u.recharge = 0; } }
     u.cacRepos = std::max(0.f, u.cacRepos - float(dt));
     if (u.humain) { const bool appui = entree.cac && !cacTenu; cacTenu = entree.cac; if (appui && !(u.cac.geste ? parerCac(u) : attaquerCac(u)) && !u.cac.geste) emettre("{\"type\":\"cac\",\"nature\":\"rien\"}");
       const auto& T = wr::melee::timing(wr::melee::Move(u.cac.geste)); if (u.cac.geste && !u.cac.victime && u.cac.t >= T.seconds(T.cancel) && (entree.avant != 0 || entree.cote != 0 || entree.tir)) u.cac = {}; }   // le geste fini, bouger ou tirer le coupe
@@ -552,7 +557,7 @@ void Monde::tickCombat(double dt) {
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent
-  tickProjectiles(dt);
+  tickProjectiles(dt); tickNappes(dt);
 }
 
 }  // namespace g1

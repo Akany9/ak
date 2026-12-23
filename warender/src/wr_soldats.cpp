@@ -330,6 +330,18 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
     PoseOs t2 = p; if (m.aDoigts()) { if (soinQuoi_ == 2) poserMain(m, t2, 0, but, w.p[CRANE] - but + Point{0, -0.05f, 0}, tourner(w.q[POITRINE] * inverse(m.repos.q[POITRINE]), Point{-0.8f, 0.6f, 0}), 0.3f); else poserMain(m, t2, 0, but - dessus * 0.05f, dessus * -1.f, os, 0.6f); } else ikDeuxOs(m.a, t2, BRAS_G_, AVANT_BRAS_G, MAIN_G, but);
     p = melanger(p, t2, soin_); w = deployer(m.a, p); arme(); }
   if (!e.mort || scene) { poignet_[0] = ajusterPoignet(m, p, 0, poignet_[0], pasPoignet); w = deployer(m.a, p); arme(); } else for (int g = 0; g < 2; ++g) poignet_[g] = borner(poignet(m, w, g));
+  if (e.couche > 0 && !e.mort && !scene) {   // à plat ventre (DÉCLARÉ : aucun clip local) : bassin, jambes et dos basculent ; épaules, bras, tête et arme gardent leur visée, posés sur les coudes
+    const float c = ease(BlendCurve::Smooth, std::clamp(e.couche, 0.f, 1.f)); const Quat B = autour({1, 0, 0}, 1.57f * c); const Point bas{w.p[BASSIN_].x * (1 - c), vers(w.p[BASSIN_].y, 0.15f, c), vers(w.p[BASSIN_].z, -0.35f, c)}; rampe_ = std::fmod(rampe_ + v * dt * 5.5f, 2 * PI); const float amp = std::min(1.f, v * 2.5f) * c;
+    const auto milieu = [&](const Monde& z) { return (z.p[BRAS_G_] + z.p[BRAS_D_]) * 0.5f; }; const Point s0 = milieu(w); Monde n = w;
+    const auto os = [&](size_t b, size_t par, Quat tour) { const Quat Q = tour * B; n.q[b] = normer(slerp(w.q[b], Q * m.repos.q[b], c)); n.p[b] = par == NB_OS ? bas : n.p[par] + tourner(n.q[par] * inverse(m.repos.q[par]), m.repos.p[b] - m.repos.p[par]); };
+    os(BASSIN_, NB_OS, {}); os(HANCHE, BASSIN_, {}); os(VENTRE, BASSIN_, autour({1, 0, 0}, -0.16f * c)); os(POITRINE, VENTRE, autour({1, 0, 0}, -0.42f * c));
+    for (int g = 0; g < 2; ++g) { const float cote = g ? -1.f : 1.f, pli = amp * std::max(0.f, std::sin(rampe_ + (g ? PI : 0.f))), ouvre = 0.16f * c + 0.85f * pli; const size_t h = g ? CUISSE_D : CUISSE_G;   // il rampe : un genou monte sur le côté, puis l'autre
+      const Quat cuisse = autour({0, 1, 0}, -cote * ouvre), tibia = autour({0, 1, 0}, -cote * (0.16f * c - 0.75f * pli)); os(h, BASSIN_, cuisse); os(h + 1, h, tibia); os(h + 2, h + 1, tibia * autour({1, 0, 0}, 1.05f * c)); }
+    for (size_t b : {EPAULE_G, EPAULE_D, COU}) { n.p[b] = n.p[POITRINE] + tourner(n.q[POITRINE] * inverse(m.repos.q[POITRINE]), m.repos.p[b] - m.repos.p[POITRINE]); }
+    const Quat Q = n.q[POITRINE] * inverse(m.repos.q[POITRINE]); const Point s1 = n.p[POITRINE] + tourner(Q, milieu(m.repos) - m.repos.p[POITRINE]), dep = (s1 - s0) * c; const auto monter = [&](Point q) { return q + dep; };
+    for (size_t b : {BRAS_G_, AVANT_BRAS_G, MAIN_G, BRAS_D_, AVANT_BRAS_D, MAIN_D}) n.p[b] = monter(w.p[b]); for (int g = 0; g < 2; ++g) { const size_t e0 = g ? EPAULE_D : EPAULE_G; n.q[e0] = normer(slerp(w.q[e0], Q * m.repos.q[e0], c)); }
+    n.q[COU] = normer(slerp(w.q[COU], w.q[COU] * inverse(m.repos.q[COU]) * autour({1, 0, 0}, 0.5f * c) * m.repos.q[COU], c)); n.p[CRANE] = n.p[COU] + tourner(n.q[COU] * inverse(m.repos.q[COU]), m.repos.p[CRANE] - m.repos.p[COU]);
+    pa = monter(pa); chP = monter(chP); w = n; }
   monde_ = w;
   // T(ou) · Ry(lacet) · échelle · T(racine) · os · inverse(repos)
   const Quat Y = lacetQ(lacet_ + angle(mur_ - lacet_) * adosse_), Z = lacetQ(racine.cap); const Point dec{racine.x * m.echelle, 0, racine.z * m.echelle};

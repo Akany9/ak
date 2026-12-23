@@ -51,7 +51,7 @@ coeur/build/g1_sim coeur/data cuba_1958.json 720 2 --evenements    # 30 jours en
 ```
 
 Commandes : `ZQSD`/`WASD` (touches physiques), souris, clic gauche tirer, clic droit épauler, `Maj` sprint, `C`
-accroupi, `R` recharger, `G` grenade, `Espace` enjamber l'appui de fenêtre devant soi, `X` corps à corps (et parer, juste avant le coup), **flèches : menu en croix** (une pression choisit, tenir équipe ou utilise), `E` ramasser l'arme d'un mort, `I` équipement, **molette : zoom continu** de la vue TPS jusqu'à la carte stratégique, `M` carte,
+accroupi, `R` recharger, `G` grenade, `Espace` enjamber l'appui de fenêtre devant soi, `Z` (`W` en AZERTY) à plat ventre, `H` choisir grenade, Molotov ou fumigène, `I` sac, atelier et améliorations, `X` corps à corps (et parer, juste avant le coup), **flèches : menu en croix** (une pression choisit, tenir équipe ou utilise), `E` ramasser l'arme d'un mort, `I` équipement, **molette : zoom continu** de la vue TPS jusqu'à la carte stratégique, `M` carte,
 `Échap` libérer la souris.
 
 Escouades : `Tab` choisir, `1` tenir, `2` avancer, `3` / `4` déborder par la gauche / la droite, `5` fixer par le feu, `6` se replier,
@@ -65,6 +65,8 @@ autonomes, à copier dans le dépôt du moteur Warender. `wr_combat`, l'IA de co
 ## Armes, visée et image
 
 73 modèles faits sous Blender, visée en première et troisième personne avec six lunettes, effets d'écran : sources, touches et limites dans [`docs/ARMES_ET_VISEE.md`](docs/ARMES_ET_VISEE.md).
+
+Fabriquer, améliorer son arme, feu, fumée, bruit des tirs, position couchée : [`docs/ATELIER_ET_POSTURES.md`](docs/ATELIER_ET_POSTURES.md).
 
 ## Assets 3D (Cities: Skylines → glTF)
 

@@ -14,10 +14,10 @@ extern "C" {
 #define G1_API __attribute__((visibility("default")))
 #endif
 
-#define G1_STRIDE_UNITE 40      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
+#define G1_STRIDE_UNITE 44      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
                                    stress(0..1) alerte(0 calme, 1 doute ou recherche, 2 combat) adosse(1 : debout, dos à un mur) mur(cap qui tourne le dos au mur)
                                    saut(0 : aucun, sinon avancement jusqu'à 1) saut_cap saut_avant(m du départ à l'obstacle) saut_course(1 : lancé) radio(1 : combiné en main) ; 29 arme de poing en main ; 30 geste : 1 se panse, 2 mange, 3 change d'arme, 4 fouille un mort ; corps à corps : 31 geste (wr::melee::Move, + 8 pour la victime ; un mort garde le sien)
-                                   32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée ; 38 usure de l'arme en main (0 à 1) ; 39 arme portée au dos ou à l'étui (−1 : aucune) */
+                                   32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée ; 38 usure de l'arme en main (0 à 1) ; 39 arme portée au dos ou à l'étui (−1 : aucune) ; 40 couché (0 à 1, transition comprise) ; 41 véhicule (−1 : à pied) 42 place dans ce véhicule 43 geste d'atelier en cours (1) */
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
 #define G1_STRIDE_MUR 9         /* x y z (centre) l h p lacet materiau structure : murs des rez-de-chaussée ouverts */
 #define G1_STRIDE_PROJECTILE 8  /* x y z vx vy vz explosif (2 : grenade) arme */
@@ -42,7 +42,7 @@ G1_API const char* g1_narratif(void);          /* état courant de la machine à
 G1_API void g1_step(float dtReel);             /* accumulateur → ticks fixes de 1/20 s */
 G1_API void g1_tick(void);                     /* un tick exactement (tests, serveur sans rendu) */
 /* entrée TPS : axes (−1..1) relatifs à la caméra, angles de la caméra (rad), position de la caméra (repère local),
-   boutons : bit0 sprint, bit1 accroupi, bit2 tir, bit3 visée, bit4 recharger, bit5 lancer une grenade */
+   boutons : bit0 sprint, bit1 accroupi, bit2 tir, bit3 visée, bit4 recharger, bit5 lancer une grenade, bit6 franchir, bit7 corps à corps, bit8 à plat ventre */
 G1_API void g1_input(float avant, float cote, float lacetCam, float tangageCam, float camX, float camY, float camZ, unsigned boutons);
 G1_API void g1_mode(int mode);                 /* 0 tactique (1:1), 1 exploration (×10), 2 stratégique (1 s = 1 h) */
 G1_API int g1_decret(int faction, int decret, int actif);
@@ -57,12 +57,19 @@ G1_API int g1_heightmap16(const void* pixels, int cote, float altMin, float altM
    vers l'avant-poste le plus proche, fixer ou déborder l'ennemi signalé. Le Commandant joint toutes ses escouades (radio, 0,3 à 0,8 s ; de vive
    voix à moins de 15 m), l'Agent celles à portée de voix. Renvoie 0 si l'ordre est refusé (événement « refus »). */
 G1_API int g1_escouades_count(void); G1_API const float* g1_escouades(void);
-#define G1_INVENTAIRE 32         /* 4 emplacements (longue A, longue B, poing, libre) × 5 : arme (-1 : vide) chargeur réserve état (0 à 1) sangle rapide ; puis 20 emplacement en main, 21 caisses de cartouches,
-                                    22 bandages, 23 trousses, 24 rations, 25 faim (1 : rassasié), 26 poids (kg), 27 objet en cours (0 : aucun), 28 arme qu'on sort (-1), 29 avancement (0 à 1), 30 allure (0 à 1), 31 réservé */
+#define G1_INVENTAIRE 64         /* 4 emplacements (longue A, longue B, poing, libre) × 5 : arme (-1 : vide) chargeur réserve état (0 à 1) sangle rapide ; puis 20 emplacement en main, 21 caisses de cartouches,
+                                    22 bandages, 23 trousses, 24 rations, 25 faim (1 : rassasié), 26 poids (kg), 27 objet en cours (0 : aucun), 28 arme qu'on sort (-1), 29 avancement (0 à 1), 30 allure (0 à 1), 31 ce que lance G (0 grenade, 1 Molotov, 2 fumigène) ;
+                                    32 à 40 tissu, alcool, mélange fumigène, poudre, vivres, Molotov, fumigènes, cartouches 7,62 x 39, cartouches 9 x 19 ; 41 pièces d'arme ; 42 atelier (0 rien, 1 fabrique, 2 améliore) 43 recette ou amélioration en cours ;
+                                    44 à 47 paliers de l'arme en main (chargeur, recul, recharge, dégâts) ; 48 atelier à portée ; 49 recettes possibles (bits) ; 50 contenance du chargeur ; 51 couché */
 G1_API const float* g1_inventaire(void);
-G1_API int g1_utiliser(int objet);               /* 1 caisse de cartouches, 2 bandage, 3 trousse (accroupi), 4 ration ; 0 : refusé, raison dans les événements */
+G1_API int g1_utiliser(int objet);               /* 1 caisse de cartouches, 2 bandage, 3 trousse (accroupi), 4 ration, 14 et 15 cartouches fabriquées ; 0 : refusé, raison dans les événements */
 G1_API int g1_changer_arme(int emplacement);     /* 0 à 2 */
 G1_API int g1_corps_a_corps(void);               /* ce que ferait la touche (g1_input, bit 128) : 0 rien, 1 et 2 de face, 3 par derrière, 4 étranglement, 6 parer */
+G1_API int g1_fabriquer(int recette);            /* 0 à 6, wr/crafting.hpp ; accroupi ; 0 : refusé, raison dans les événements */
+G1_API int g1_ameliorer(int quoi);               /* 0 chargeur, 1 recul, 2 recharge, 3 dégâts ; près d'un QG, avant-poste, dépôt ou caserne ami */
+G1_API int g1_engin(int e);                      /* ce que lance G : 0 grenade, 1 Molotov, 2 fumigène */
+#define G1_STRIDE_NAPPE 7        /* x y z rayon feu(1)/fumée(0) âge(s) reste(s) */
+G1_API int g1_nappes_count(void); G1_API const float* g1_nappes(void);
 G1_API int g1_ramasser(void);                    /* l'arme d'un mort à moins de 2 m */
 G1_API const char* g1_arme_nom(int i);
 G1_API int g1_ordre(int escouade, int ordre, int discret, int avecPoint, float x, float z);

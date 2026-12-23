@@ -46,6 +46,18 @@ void Effets::tir(const RenduArmes& A, int arme, const float* m, bool lanceur, bo
     d.v = direction(m, {cote * (1.6f + 1.2f * hasard()), 1.3f + 0.9f * hasard(), -0.7f + 0.9f * hasard()}); const float a = std::atan2(z.x, z.z) * 0.5f; d.q[1] = std::sin(a); d.q[3] = std::cos(a); for (float& w : d.w) w = (hasard() - 0.5f) * 50; d.chaleur = 1; d_.push_back(d); }
 }
 
+void Effets::nappe(Vec c, float R, bool feu, float age, float reste, float dt, const std::function<float(float, float)>& sol) {   // feu : particules EXTRAITES de Crysis (vehicle_fx, fire : durée 1,2 s, taille 1,5 m ; fumée noire : 3 s, 5 m), réduites à une flaque
+  const auto n = [&](float parSeconde) { const float v = parSeconde * std::min(dt, 0.05f); return int(v) + (hasard() < v - std::floor(v)); }; const auto teinte = [](Particule& p, float r, float g, float b, float a) { p.c[0] = r; p.c[1] = g; p.c[2] = b; p.c[3] = a; };
+  const auto lieu = [&](float r) { const float a = 6.2831853f * hasard(), d = r * std::sqrt(hasard()); Vec p{c.x + d * std::cos(a), 0, c.z + d * std::sin(a)}; p.y = sol(p.x, p.z); if (std::fabs(p.y - c.y) > 1.2f) p.y = c.y; return p; };
+  if (feu) { const float f = std::min(1.f, std::min(age * 4 + 0.3f, reste / 4)); if (f <= 0) return; const float aire = R * R;
+    for (int i = n(14 * aire * f); i > 0; --i) { Particule& p = naitre(FLAMME, lieu(R * 0.95f) + Vec{0, 0.10f, 0}, {(hasard() - 0.5f) * 0.3f, 1.2f + 1.3f * hasard(), (hasard() - 0.5f) * 0.3f}, (0.26f + 0.30f * hasard()) * (0.5f + 0.5f * f), 0.35f + 0.45f * hasard()); p.croit = -0.30f; p.etire = 0.16f; p.tourne = hasard() * 2 - 1; }
+    for (int i = n(2.2f * R * f); i > 0; --i) { Particule& p = naitre(FUMEE, lieu(R * 0.6f) + Vec{0, 0.7f, 0}, {0.3f * hasard(), 1.6f + hasard(), 0.2f * hasard()}, 0.5f, 3 + hasard()); p.croit = 0.55f; p.tourne = hasard() - 0.5f; teinte(p, 0.08f, 0.075f, 0.07f, 0.45f); }
+    for (int i = n(5 * f); i > 0; --i) { Particule& p = naitre(ETINCELLE, lieu(R) + Vec{0, 0.3f, 0}, {hasard() - 0.5f, 2 + 2 * hasard(), hasard() - 0.5f}, 0.012f, 1); p.etire = 0.02f; p.air = 0.8f; teinte(p, 1, 0.6f, 0.25f, 0.9f); }
+    const float v = 0.75f + 0.25f * hasard(); l_.push_back({c + Vec{0, 0.8f, 0}, 5 + 3 * R, 0, 0.02f, {0.9f * f * v, 0.42f * f * v, 0.14f * f * v}, false}); return; }
+  if (reste < 5) return;   // le fumigène est vide : ce qui est dans l'air se dissipe
+  for (int i = n(age < 4 ? 40.f : 22.f); i > 0; --i) { const float g = std::min(1.f, 0.25f + age / 4), k = 0.72f + 0.12f * hasard(); Particule& p = naitre(FUMEE, lieu(R * 0.65f * g) + Vec{0, 0.4f + hasard() * R * 0.35f * g, 0}, {(hasard() - 0.5f) * 0.7f, 0.25f * hasard(), (hasard() - 0.5f) * 0.7f}, 1.2f + 0.9f * hasard(), 6 + 2 * hasard()); p.croit = 0.28f; p.air = 0.5f; p.tourne = (hasard() - 0.5f) * 0.4f; teinte(p, k, k, k * 0.98f, 0.95f); }
+  for (int i = n(age < 12 ? 20.f : 0.f); i > 0; --i) { Particule& p = naitre(FUMEE, c + Vec{0, 0.08f, 0}, cone({0, 1, 0}, 35) * (2.5f + 2 * hasard()), 0.12f, 1.4f); p.croit = 1.1f; p.air = 1.5f; teinte(p, 0.82f, 0.82f, 0.8f, 0.8f); }
+}
 void Effets::reflet(Vec q, float f) { Particule& p = naitre(BOUCHE, q, {}, 0.10f + 0.22f * f, 0.034f); p.angle = 0.4f; p.graine = 0.3f; p.c[0] = 0.85f; p.c[1] = 0.95f; p.c[2] = 1; p.c[3] = std::min(1.f, f); }
 void Effets::pas(float dt, const std::function<float(float, float)>& sol, RenduArmes& A, const float* oeil) {
   dt = std::min(dt, 0.05f); for (Lueur& l : l_) l.t += dt; std::erase_if(l_, [](const Lueur& l) { return l.t >= l.vie; }); std::fill(lueur_, lueur_ + 16, 0.f); float f0 = 0, f1 = 0;

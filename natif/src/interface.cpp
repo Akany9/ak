@@ -1,5 +1,7 @@
 #include "interface.hpp"
 #include <g1/api.h>
+#include <wr/crafting.hpp>
+#include <wr/weapon_upgrades.hpp>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -16,13 +18,26 @@ static std::string escouade(int id) {   // même numéro que dans le panneau « 
   return "";
 }
 
+static const char* const AMELIORATIONS[4] = {"chargeur", "recul", "rechargement", "dégâts"};
+static const char* nomObjet(wr::inv::ItemKind k) { using K = wr::inv::ItemKind; switch (k) { case K::MedBandage: return "bandage"; case K::WeaponPart: return "pièce d'arme"; case K::Cloth: return "tissu"; case K::Alcohol: return "alcool"; case K::SmokeMix: return "mélange fumigène"; case K::Powder: return "poudre et étuis"; case K::Food: return "vivres"; default: return "?"; } }
+// Atelier : un panneau à onglets, en temps réel ; ce qui manque est en rouge
+static int quantite(const float* I, wr::inv::ItemKind k) { using K = wr::inv::ItemKind; return k == K::MedBandage ? int(I[22]) : k == K::WeaponPart ? int(I[41]) : k >= K::Cloth && k <= K::AmmoBox9x19 ? int(I[32 + int(k) - int(K::Cloth)]) : 0; }
+bool ongletAtelier = false;
+static void onglets(const float* I) {
+  const ImVec4 rouge{0.93f, 0.32f, 0.26f, 1}, gris{0.72f, 0.74f, 0.76f, 1};
+  if (ImGui::BeginTabItem("Atelier", nullptr, ongletAtelier ? ImGuiTabItemFlags_SetSelected : 0)) { for (int r = 0; r < int(wr::inv::RECIPES.size()); ++r) { const auto& q = wr::inv::RECIPES[size_t(r)]; ImGui::PushID(r); const bool possible = int(I[49]) >> r & 1; ImGui::BeginDisabled(!possible || I[42] > 0 || I[51] > 0); if (ImGui::SmallButton("fabriquer")) g1_fabriquer(r); ImGui::EndDisabled(); ImGui::SameLine(); ImGui::Text("%s x%d", q.name.data(), quantite(I, q.out)); ImGui::SameLine(270);
+      bool un = false; for (const auto& i : q.needs) if (i.n) { if (un) ImGui::SameLine(); un = true; const int a = quantite(I, i.kind); ImGui::TextColored(a < i.n ? rouge : gris, "%d/%d %s", a, int(i.n), nomObjet(i.kind)); } ImGui::PopID(); }
+    if (I[42] == 1) { char t[64]; std::snprintf(t, sizeof t, "%s...", wr::inv::RECIPES[size_t(std::clamp(int(I[43]), 0, 6))].name.data()); ImGui::ProgressBar(I[29], {-1, 0}, t); } else ImGui::TextDisabled("accroupi (C), en temps réel : tirer, se lever ou être touché interrompt"); ImGui::EndTabItem(); }
+  if (ImGui::BeginTabItem("Améliorations")) { ImGui::Text("%s : %d pièces d'arme", g1_arme_nom(int(I[int(I[20]) * 5])), int(I[41])); for (int q = 0; q < 4; ++q) { ImGui::PushID(q); const int n = int(I[44 + q]), prix = wr::inv::upgrade_part_cost(n); ImGui::Text("%s", AMELIORATIONS[q]); ImGui::SameLine(110); ImGui::Text("%s", n == 0 ? "- - -" : n == 1 ? "# - -" : n == 2 ? "# # -" : "# # #"); ImGui::SameLine(170); if (n < 3) { ImGui::BeginDisabled(I[48] <= 0 || I[41] < float(prix) || I[42] > 0); if (ImGui::SmallButton("améliorer")) g1_ameliorer(q); ImGui::EndDisabled(); ImGui::SameLine(); ImGui::TextColored(I[41] < float(prix) ? rouge : gris, "%d pièces", prix); } else ImGui::TextDisabled("au maximum"); ImGui::PopID(); }
+    if (I[42] == 2) ImGui::ProgressBar(I[29], {-1, 0}, "au travail..."); else ImGui::TextDisabled("%s", I[48] > 0 ? "atelier à portée" : "il faut un QG, un avant-poste, un dépôt ou une caserne ami"); ImGui::EndTabItem(); }
+}
 // Menu en croix (wr/quick_cross_menu.hpp) : discret en bas à droite au-dessus des munitions, plein quand il est ouvert. Et le sac, à la demande.
 void dessinerCroix(const wr::ui::QuickCrossState& s, float x, float y) {
   const float* I = g1_inventaire(); ImDrawList* L = ImGui::GetForegroundDrawList(); const bool o = s.is_open; const float c = o ? 34.f : 15.f, pas = c * 2 + 4; const auto teinte = [&](int a) { return IM_COL32(235, 235, 225, o ? a : a / 3); };
   const auto cartouche = [&](float cx, float cy, const char* t, const char* sous, bool choisi, bool tenu, bool vide) { L->AddRectFilled({cx - c, cy - c}, {cx + c, cy + c}, choisi && o ? IM_COL32(120, 105, 50, 215) : IM_COL32(16, 18, 20, o ? 190 : 90), 4); L->AddRect({cx - c, cy - c}, {cx + c, cy + c}, tenu ? IM_COL32(255, 225, 120, o ? 255 : 120) : teinte(120), 4, 0, choisi && o ? 2.5f : 1.f);
     if (!o) return; const ImVec2 d = ImGui::CalcTextSize(t); L->PushClipRect({cx - c + 2, cy - c}, {cx + c - 2, cy + c}, true); L->AddText({std::max(cx - c + 3, cx - d.x / 2), cy - 14}, teinte(vide ? 110 : 255), t); const ImVec2 e = ImGui::CalcTextSize(sous); L->AddText({cx - e.x / 2, cy + 4}, teinte(vide ? 110 : 210), sous); L->PopClipRect(); };
   char a[32], b[32]; for (int k = 0; k < 3; ++k) { const float* q = I + k * 5; const bool vide = q[0] < 0; std::snprintf(a, sizeof a, "%s", vide ? "vide" : g1_arme_nom(int(q[0]))); std::snprintf(b, sizeof b, vide ? "" : "%d/%d", int(q[1]), int(q[2])); static const float DX[3] = {-1, 1, 2}; cartouche(x + DX[k] * pas, y, a, b, s.active_axis == wr::ui::CrossAxis::HorizontalWeapons && s.selected_weapon == k, int(I[20]) == k, vide); }
-  const int soins = int(I[22] + I[23]); const char* N[4] = {"soin", "ration", "grenade", "radio"}; const int Q[4] = {soins, int(I[24]), int(g1_etat()[38]), -1}; static const float DY[4] = {-2, -1, 1, 2};
+  const int soins = int(I[22] + I[23]); const int eng = std::clamp(int(I[31]), 0, 2); static const char* ENG[3] = {"grenade", "Molotov", "fumigène"}; const char* N[4] = {"soin", "ration", ENG[eng], "radio"}; const int Q[4] = {soins, int(I[24]), eng == 1 ? int(I[37]) : eng == 2 ? int(I[38]) : int(g1_etat()[38]), -1}; static const float DY[4] = {-2, -1, 1, 2};
   for (int k = 0; k < 4; ++k) { std::snprintf(b, sizeof b, Q[k] < 0 ? "" : "x%d", Q[k]); cartouche(x, y + DY[k] * pas, N[k], b, s.active_axis == wr::ui::CrossAxis::VerticalItems && s.selected_item == k, false, Q[k] == 0); }
   if (I[29] > 0) { L->PathArcTo({x, y}, c * 0.8f, -1.5708f, -1.5708f + 6.2832f * I[29], 32); L->PathStroke(IM_COL32(255, 225, 120, 255), 0, 4); }
 }
@@ -30,9 +45,9 @@ void dessinerSac(bool* ouvert) {
   const float* I = g1_inventaire(); ImGui::SetNextWindowPos({12, 140}, ImGuiCond_FirstUseEver); if (!ImGui::Begin("Équipement (I)", ouvert, ImGuiWindowFlags_AlwaysAutoResize)) { ImGui::End(); return; }
   if (ImGui::BeginTabBar("sac")) {
     if (ImGui::BeginTabItem("Armes et sangles")) { static const char* OU[3] = {"longue A", "longue B", "poing"}; for (int k = 0; k < 3; ++k) { const float* q = I + k * 5; ImGui::PushID(k); if (q[0] < 0) ImGui::TextDisabled("%s : vide", OU[k]); else { ImGui::Text("%s : %s, %d / %d, état %.0f %%", OU[k], g1_arme_nom(int(q[0])), int(q[1]), int(q[2]), q[3] * 100); ImGui::SameLine(); if (int(I[20]) == k) ImGui::TextDisabled("en main"); else if (ImGui::SmallButton("sortir")) g1_changer_arme(k); } ImGui::PopID(); } ImGui::TextDisabled("E : ramasser l'arme d'un mort"); ImGui::EndTabItem(); }
-    if (ImGui::BeginTabItem("Sac")) { static const struct { int k; const char *nom, *ou; } O[4] = {{2, "Bandage", "poche, en marchant"}, {3, "Trousse de soins", "sac à dos, accroupi"}, {4, "Ration", "sacoche, ralentit"}, {1, "Caisse de cartouches", "sacoche, ralentit"}}; for (auto& q : O) { ImGui::PushID(q.k); const int n = int(I[20 + q.k]); ImGui::Text("%s x%d", q.nom, n); ImGui::SameLine(190); ImGui::TextDisabled("%s", q.ou); ImGui::SameLine(360); ImGui::BeginDisabled(n == 0); if (ImGui::SmallButton("utiliser")) g1_utiliser(q.k); ImGui::EndDisabled(); ImGui::PopID(); }
+    if (ImGui::BeginTabItem("Sac")) { static const struct { int k; const char *nom, *ou; } O[6] = {{14, "Cartouches 7,62 x 39", "sacoche, ralentit"}, {15, "Cartouches 9 x 19", "sacoche, ralentit"}, {2, "Bandage", "poche, en marchant"}, {3, "Trousse de soins", "sac à dos, accroupi"}, {4, "Ration", "sacoche, ralentit"}, {1, "Caisse de cartouches", "sacoche, ralentit"}}; for (auto& q : O) { ImGui::PushID(q.k); const int n = int(q.k == 14 ? I[39] : q.k == 15 ? I[40] : I[20 + q.k]); ImGui::Text("%s x%d", q.nom, n); ImGui::SameLine(190); ImGui::TextDisabled("%s", q.ou); ImGui::SameLine(360); ImGui::BeginDisabled(n == 0); if (ImGui::SmallButton("utiliser")) g1_utiliser(q.k); ImGui::EndDisabled(); ImGui::PopID(); }
       char t[64]; std::snprintf(t, sizeof t, "faim : rassasié à %.0f %%", I[25] * 100); ImGui::ProgressBar(I[25], {-1, 0}, t); ImGui::Text("poids %.1f kg, allure %.0f %%", I[26], I[30] * 100); ImGui::EndTabItem(); }
-    ImGui::EndTabBar(); }
+    onglets(I); ImGui::EndTabBar(); }
   ImGui::End();
 }
 
@@ -61,10 +76,11 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   if (t == "pont_repare") return "Pont rouvert par " + faction(e, "par");
   if (t == "etat_major") { const std::string n = texteDe(e, "nature"), qui = "État-major (" + faction(e, "de") + ") : ", ou = "secteur " + nomSecteur(int(nombre(e, "secteur"))), nb = std::to_string(int(nombre(e, "nb"))) + " hommes";
     return qui + (n == "attaque" ? "ordre général d'attaque" : n == "defense" ? "ordre général de défense" : n == "offensive" ? "offensive vers le " + ou + ", " + nb : n == "assaut" ? "assaut sur le " + ou + ", " + nb : n == "renfort" ? "renfort envoyé au " + ou + ", " + nb : "repli, " + nb + " restants"); }
+  if (t == "feu") return "Nappe de feu"; if (t == "fumee") return "Fumigène : la vue est coupée";
   if (t == "cac") { const std::string n = texteDe(e, "nature"); grave = n == "subi"; return n == "subi" ? "Corps à corps ! X juste avant le coup pour repousser" : n == "pare" ? "Attaque repoussée" : n == "repousse" ? "Il vous a repoussé" : ""; }
   if (t == "jet_arriere") return "Jet arrière renvoyé par le mur : blessé";
   if (t == "inventaire") { const std::string n = texteDe(e, "nature"), a = nombre(e, "arme", -1) >= 0 ? g1_arme_nom(int(nombre(e, "arme"))) : "";
-    return n == "refus" ? "Impossible : " + texteDe(e, "raison") : n == "interrompu" ? "Geste interrompu" : n == "ramasse" ? "Arme ramassée : " + a : n == "cartouches" ? "Cartouches récupérées : " + a : n == "bandage" ? "Bandage posé" : n == "trousse" ? "Blessures soignées" : n == "ration" ? "Ration mangée" : n == "munitions" ? "Caisse de cartouches ouverte" : "Dépôt : sac complété"; }
+    return n == "refus" ? "Impossible : " + texteDe(e, "raison") : n == "interrompu" ? "Geste interrompu" : n == "ramasse" ? "Arme ramassée : " + a : n == "cartouches" ? "Cartouches récupérées : " + a : n == "bandage" ? "Bandage posé" : n == "trousse" ? "Blessures soignées" : n == "ration" ? "Ration mangée" : n == "munitions" ? "Caisse de cartouches ouverte" : n == "fabrique" ? "Fabriqué : " + std::string(wr::inv::RECIPES[size_t(std::clamp(int(nombre(e, "recette")), 0, 6))].name) : n == "poches" ? "Poches fouillées : " + std::to_string(int(nombre(e, "nb"))) + " objet(s)" : n == "amelioration" ? std::string("Arme améliorée : ") + AMELIORATIONS[std::clamp(int(nombre(e, "quoi")), 0, 3)] + ", palier " + std::to_string(int(nombre(e, "palier"))) : "Dépôt : sac complété"; }
   if (t == "clan") { const std::string q = faction(e, "faction"); return texteDe(e, "nature") == "bascule" ? "Clan au bord de la rupture : " + q : "QG perdu par " + q + " : ses troupes voisines vacillent"; }
   if (t == "division") { const std::string s = texteDe(e, "etat"); if (s == "prive") return "Ravitaillement perdu : " + texteDe(e, "nb") + " division(s) privée(s)"; const std::string q = int(nombre(e, "branche")) == 0 ? "Infanterie " + std::to_string(int(nombre(e, "escouade")) + 1) : "Division";
     return q + " : " + (s == "arrivee" ? "arrivée à destination" : s == "contact" ? "ennemi au contact" : s == "bloque" ? "plus de passage, en attente" : "reprend sa marche"); }

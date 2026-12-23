@@ -36,7 +36,7 @@ class Monde {
   void avancer(double dtReel);   // accumulateur : appelle tick() à 20 Hz, borne la spirale de la mort à 8 ticks
   void tick();
   // --- entrées du joueur (TPS)
-  struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false, grenade = false, franchir = false, cac = false; } entree; bool cacTenu = false;
+  struct Entree { float avant = 0, cote = 0, lacetCam = 0, tangageCam = 0; double camX = 0, camY = 0, camZ = 0; bool sprint = false, accroupi = false, tir = false, visee = false, recharger = false, grenade = false, franchir = false, cac = false, couche = false; } entree; bool cacTenu = false;
   bool decreter(int faction, int decret, bool actif);         // refusé au Voyageur (§ 7 module 4.7)
   bool terraformer(int outil, double x, double z, float rayon, float force, bool dev);
   bool ordonner(int escouade, int type, bool discret, bool avecPoint, double x, double z);   // ordre du joueur ; refus : événement « refus »
@@ -93,8 +93,14 @@ class Monde {
   float hausse = 0; float chute(const Arme& a, float metres) const; float dispersion(const Unite& u) const;   // visée du joueur
   void tirer(Unite& u, float lacet, float tangage); void jetArriere(Unite& u, const Arme& a, float lacet); bool amiDerriere(const Unite& u, float souffle, double lacet) const;
   // équipement du joueur (inventaire.cpp) ; objet : wr::inv::ItemKind en cours d'emploi, arme : emplacement qu'on sort, t : s restantes, main : emplacement tenu
-  struct Sac { wr::inv::SoldierLoadout l; std::array<int, 4> reserve{}; std::array<bool, 4> enraye{}; int main = 0, objet = 0, arme = -1; float t = 0, duree = 0, pv = 100; } sac;
+  struct Sac { wr::inv::SoldierLoadout l; std::array<int, 4> reserve{}; std::array<bool, 4> enraye{}; std::array<wr::inv::WeaponUpgradeLevels, 4> amel{}; int main = 0, objet = 0, arme = -1, tache = 0, quoi = 0, engin = 0; float t = 0, duree = 0, pv = 100; } sac;
   void equiper(); bool utiliser(int objet); bool changerArme(int emplacement); bool ramasser(); void tickSac(double dt); void vivre(double heures); float allure() const; bool mainsLibres(const Unite& u) const;
+  // atelier (atelier.cpp) ; sac.tache : 1 fabrique la recette `quoi`, 2 améliore l'arme en main (`quoi` : wr::inv::UpgradeKind) ; sac.engin : 0 grenade réglementaire, 1 Molotov, 2 fumigène
+  bool fabriquer(int recette); bool ameliorer(int quoi); bool presAtelier(const Unite& u) const; void finirTache(); bool choisirEngin(int e); bool fouillerPoches(Unite& mort); bool commencerTache(int tache, int quoi, float duree);
+  int chargeurDe(const Unite& u) const; float rechargeDe(const Unite& u) const;
+  std::vector<Nappe> nappes; void poserNappe(double x, double y, double z, const Arme& a, int faction, int tireur); void tickNappes(double dt); bool enfume(double ax, double ay, double az, double bx, double by, double bz) const;   // vrai : plus d'un mètre et demi de fumée entre les deux points
+  void bruler(Unite& u, float degats, int tireur);
+  static double hauteurCorps(const Unite& u); static double hauteurCanon(const Unite& u); void tickPose(Unite& u, double dt);
   void appliquer(wr::inv::ItemKind k); void ranger(); void sortir(int emplacement); void peser(); bool refuserSac(const char* raison); static bool vivantU(const Unite& u) { return u.etat != EtatUnite::Mort; }
   void doter(int u, bool chef);   // arme de poing réglementaire : chefs, mitrailleurs, tireurs de roquettes
   void echangerArme(Unite& u); void fouiller(Unite& u, Unite& mort); struct { long pansements = 0, degaines = 0, fouilles = 0; } gestes;

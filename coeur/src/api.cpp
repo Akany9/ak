@@ -1,6 +1,7 @@
 // Interface C : recopie l'état du Monde dans des tableaux plats de float (relatifs à l'origine flottante) que l'hôte lit
 // par pointeur — lecture directe côté bgfx.
 #include "g1/api.h"
+#include <wr/crafting.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -41,7 +42,7 @@ void g1_input(float avant, float cote, float lacet, float tangage, float cx, flo
   if (!pret()) return; auto& e = g_m->entree;
   e.avant = std::clamp(avant, -1.f, 1.f); e.cote = std::clamp(cote, -1.f, 1.f); e.lacetCam = lacet; e.tangageCam = std::clamp(tangage, -1.4f, 1.4f);
   e.camX = cx + g_m->origineX; e.camY = cy; e.camZ = cz + g_m->origineZ;
-  e.sprint = b & 1; e.accroupi = b & 2; e.tir = b & 4; e.visee = b & 8; e.recharger = b & 16; e.grenade = b & 32; e.franchir = b & 64; e.cac = b & 128;
+  e.sprint = b & 1; e.accroupi = b & 2; e.tir = b & 4; e.visee = b & 8; e.recharger = b & 16; e.grenade = b & 32; e.franchir = b & 64; e.cac = b & 128; e.couche = b & 256;
 }
 void g1_mode(int m) { if (pret()) g_m->definirEchelle(Mode(std::clamp(m, 0, 2))); }
 int g1_decret(int f, int d, int a) { return pret() && g_m->decreter(f, d, a != 0); }
@@ -113,8 +114,8 @@ const float* g1_unites(void) {
     o[6] = u.pv; o[7] = float(u.faction); o[8] = float(u.etat); o[9] = float(u.arme); o[10] = float(u.munitions); o[11] = u.jambe; o[12] = u.bras; o[13] = u.humain; o[14] = u.couvert; o[15] = float(u.id); o[16] = u.macro; o[17] = u.chaleur; o[18] = u.recharge; o[19] = std::max(0.f, u.lancer); o[20] = std::max(u.stress, std::min(1.f, u.suppression)); o[21] = u.alerte; o[22] = u.adosse && !u.macro; o[23] = u.mur;
     o[24] = u.saut.t; o[25] = float(datan2(u.saut.bx - u.saut.ax, u.saut.bz - u.saut.az)); o[26] = u.saut.avant; o[27] = u.saut.course; o[28] = u.radio > 0;
     o[31] = u.cac.geste + (u.cac.victime ? 8 : 0); o[32] = u.cac.t; o[33] = float(u.cac.x - g_m->origineX); o[34] = float(u.cac.z - g_m->origineZ); o[35] = u.cac.cap;
-    o[36] = u.macro ? 0.f : u.humain ? (g_m->sac.t > 0 && !g_m->sac.objet ? g_m->sac.t : 0.f) : u.poche.geste == 2 ? std::max(0.f, u.poche.t) : 0.f; o[37] = u.enraye || u.munitions <= 0; o[38] = u.usure; o[39] = float(u.humain ? portee(g_m->sac) : u.poche.arme);
-    const auto& S = g_m->sac; const int obj = u.humain && S.t > 0 ? S.objet : 0; o[29] = g_m->D.armes[size_t(u.arme) % g_m->D.armes.size()].poing; o[30] = u.humain ? (obj == 2 || obj == 3 ? 1.f : obj == 4 ? 2.f : S.t > 0 ? 3.f : 0.f) : u.poche.t > 0 && !u.macro ? (u.poche.geste == 1 ? 1.f : float(u.poche.geste + 1)) : 0.f;
+    o[36] = u.macro ? 0.f : u.humain ? (g_m->sac.t > 0 && !g_m->sac.objet && !g_m->sac.tache ? g_m->sac.t : 0.f) : u.poche.geste == 2 ? std::max(0.f, u.poche.t) : 0.f; o[37] = u.enraye || u.munitions <= 0; o[38] = u.usure; o[39] = float(u.humain ? portee(g_m->sac) : u.poche.arme); o[40] = u.pose; o[41] = -1; o[42] = 0; o[43] = u.humain && g_m->sac.t > 0 && g_m->sac.tache;
+    const auto& S = g_m->sac; const int obj = u.humain && S.t > 0 ? S.objet : 0; o[29] = g_m->D.armes[size_t(u.arme) % g_m->D.armes.size()].poing; o[30] = u.humain ? (obj == 2 || obj == 3 ? 1.f : obj == 4 ? 2.f : S.t > 0 && S.tache ? 1.f : S.t > 0 ? 3.f : 0.f) : u.poche.t > 0 && !u.macro ? (u.poche.geste == 1 ? 1.f : float(u.poche.geste + 1)) : 0.f;
   }
   return b_unites.data();
 }
@@ -166,8 +167,16 @@ const char* g1_arme_nom(int i) { return pret() && i >= 0 && i < int(g_m->D.armes
 const float* g1_inventaire(void) {
   static float o[G1_INVENTAIRE]; if (!pret()) return o; const Monde& m = *g_m; const auto& S = m.sac; const Unite& u = m.unites[size_t(m.joueur)]; using wr::inv::ItemKind; using wr::inv::count;
   for (int k = 0; k < 4; ++k) { const auto& w = S.l.weapons[size_t(k)]; const bool main = k == S.main; float* q = o + k * 5; q[0] = float(main ? u.arme : w.weapon_id); q[1] = float(main ? u.munitions : int(w.ammo_in_mag)); q[2] = float(main ? u.reserve : S.reserve[size_t(k)]); q[3] = main ? 1 - u.usure : w.condition; q[4] = (w.attachments.flags & 8) ? 1.f : 0.f; }
-  o[20] = float(S.main); o[21] = float(count(S.l, ItemKind::AmmoBox)); o[22] = float(count(S.l, ItemKind::MedBandage)); o[23] = float(count(S.l, ItemKind::MedKit)); o[24] = float(count(S.l, ItemKind::RationPack)); o[25] = S.l.hunger_ration; o[26] = S.l.total_weight; o[27] = S.t > 0 ? float(S.objet) : 0.f; o[28] = S.t > 0 ? float(S.arme) : -1.f; o[29] = S.t > 0 && S.duree > 0 ? 1 - S.t / S.duree : 0.f; o[30] = m.allure(); o[31] = 0; return o;
+  o[20] = float(S.main); o[21] = float(count(S.l, ItemKind::AmmoBox)); o[22] = float(count(S.l, ItemKind::MedBandage)); o[23] = float(count(S.l, ItemKind::MedKit)); o[24] = float(count(S.l, ItemKind::RationPack)); o[25] = S.l.hunger_ration; o[26] = S.l.total_weight; o[27] = S.t > 0 ? float(S.objet) : 0.f; o[28] = S.t > 0 ? float(S.arme) : -1.f; o[29] = S.t > 0 && S.duree > 0 ? 1 - S.t / S.duree : 0.f; o[30] = m.allure(); o[31] = float(S.engin);
+  for (int k = 0; k < 9; ++k) o[32 + k] = float(count(S.l, ItemKind(int(ItemKind::Cloth) + k))); o[41] = float(count(S.l, ItemKind::WeaponPart)); o[42] = S.t > 0 ? float(S.tache) : 0.f; o[43] = float(S.quoi); o[44] = u.amel.capacity_lvl; o[45] = u.amel.recoil_lvl; o[46] = u.amel.reload_lvl; o[47] = u.amel.damage_lvl; o[48] = m.presAtelier(u);
+  int bits = 0; for (int r = 0; r < int(wr::inv::RECIPES.size()); ++r) bits |= int(wr::inv::can_craft(S.l, r) == wr::inv::CraftRefusal::None) << r; o[49] = float(bits); o[50] = float(m.chargeurDe(u)); o[51] = u.couche; return o;
 }
+int g1_fabriquer(int r) { return pret() && g_m->fabriquer(r) ? 1 : 0; }
+int g1_ameliorer(int q) { return pret() && g_m->ameliorer(q) ? 1 : 0; }
+int g1_engin(int e) { return pret() && g_m->choisirEngin(e) ? 1 : 0; }
+static std::vector<float> b_nappes;
+int g1_nappes_count(void) { return pret() ? int(g_m->nappes.size()) : 0; }
+const float* g1_nappes(void) { b_nappes.clear(); if (pret()) for (const Nappe& q : g_m->nappes) { const float o[G1_STRIDE_NAPPE] = {float(q.x - g_m->origineX), float(q.y), float(q.z - g_m->origineZ), q.rayon, float(q.feu), q.t, q.duree - q.t}; b_nappes.insert(b_nappes.end(), o, o + G1_STRIDE_NAPPE); } return b_nappes.data(); }
 int g1_utiliser(int k) { return pret() && g_m->utiliser(k) ? 1 : 0; }
 int g1_changer_arme(int s) { return pret() && g_m->changerArme(s) ? 1 : 0; }
 int g1_corps_a_corps(void) { if (!pret()) return 0; const Unite& u = g_m->unites[size_t(g_m->joueur)]; if (u.cac.geste) return u.cac.victime && u.cac.geste <= 2 ? 6 : 0; int g = 0; g_m->cacCible(u, g); return g; }
@@ -262,7 +271,8 @@ int g1_deplacer(int id, float x, float z, int ajouter, int attaque) { if (!pret(
 void g1_annuler_itineraire(int id) { if (pret() && id > 0) g_m->divisions->annuler(uint32_t(id)); }
 unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au mm / centime pour rester portable)
   if (!pret()) return 0; uint32_t h = 2166136261u; auto mix = [&](int64_t v) { for (int k = 0; k < 8; ++k) { h ^= uint8_t(v >> (8 * k)); h *= 16777619u; } };
-  for (auto& u : g_m->unites) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); mix(int(u.etat)); mix(u.cac.geste * 4096 + std::llround(u.cac.t * 100)); mix(u.arme * 64 + u.poche.pansements * 8 + u.poche.geste); }
+  for (auto& u : g_m->unites) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); mix(int(u.etat)); mix(u.cac.geste * 4096 + std::llround(u.cac.t * 100)); mix(u.arme * 64 + u.poche.pansements * 8 + u.poche.geste); mix(std::llround(u.pose * 100) * 1024 + u.amel.packed()); }
+  for (auto& q : g_m->nappes) { mix(std::llround(q.x * 1000)); mix(std::llround(q.t * 1000)); }
   for (auto& d : g_m->divisions->liste) { mix(int(d.etat)); mix(std::llround(d.d.supply_ratio * 1000)); mix(int64_t(d.trace.size())); }
   for (auto& u : g_m->civils) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); }
   for (auto& f : g_m->factions) { mix(std::llround(f.tresor)); mix(std::llround(f.stabilite * 1e4)); }

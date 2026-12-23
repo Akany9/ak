@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <wr/weapon_upgrades.hpp>
 
 namespace g1 {
 
@@ -41,7 +42,7 @@ struct Arme {
   float cadenceRpm = 500, dispersionMoa = 4, degats = 40, penetrationMm = 8, portee = 400;
   int chargeur = 30; float rechargement = 2.5f, usureParTir = 0.0004f, enrayementBase = 0.0005f;
   bool poing = false, explosif = false; float rayonExplosion = 0, impulsion = 0, delai = 0, souffle = 0, poidsKg = 0;   // souffle : portée du jet arrière, m ; poidsKg : arme chargée (0 : poids ordinaire)
-  bool unique = false, antiaerien = false; int plombs = 1;   // tube jeté après un coup ; autodirecteur : rien à viser au sol ; projectiles par cartouche
+  bool unique = false, antiaerien = false; int plombs = 1; std::string calibre; float bruit = 0, feu = 0, fumee = 0, nappe = 0;   // bruit : m où le coup s'entend (0 : repli) ; feu, fumee : rayon de la nappe laissée ; nappe : durée, s ; tube jeté après un coup ; autodirecteur : rien à viser au sol ; projectiles par cartouche
   // rayonExplosion : anti-structure (ex. lance-roquettes) ; delai > 0 : grenade, éclate après ce temps (s) et non au choc
 };
 struct FactionCfg {
@@ -103,13 +104,16 @@ struct Unite {
   struct Saut { float t = 0, avant = 0; bool course = false; double ax = 0, az = 0, x = 0, z = 0, bx = 0, bz = 0; } saut;   // franchissement : t de 0 (aucun) à 1 ; départ, aplomb de l'obstacle, arrivée ; avant : m du départ à l'obstacle
   // corps à corps (corps_a_corps.cpp) : geste wr::melee::Move, 0 : aucun ; t : s ; x, z, cap : la scène, commune aux deux hommes ; ax, az, lacet : d'où il part ; porte : le dernier coup est parti
   struct Cac { uint8_t geste = 0; bool victime = false, porte = false; int autre = -1; float t = 0, cap = 0, lacet = 0; double x = 0, z = 0, ax = 0, az = 0; } cac; float cacRepos = 0;
-  bool depouille = false;                   // mort dont l'arme a été ramassée
+  bool depouille = false, fouille = false;  // mort dont l'arme a été ramassée ; dont les poches ont été vidées
+  bool couche = false; float pose = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)
+  wr::inv::WeaponUpgradeLevels amel; int engin = -1;   // améliorations de l'arme en main ; engin : ce qu'il lance à la place de sa grenade (−1 : rien)
   // équipement d'un soldat de l'IA : l'arme qu'il n'a pas en main, ses pansements, le geste en cours (1 se panse, 2 change d'arme, 3 fouille un mort)
-  struct Poche { int arme = -1, munitions = 0, reserve = 0; float usure = 0; bool enraye = false, enPoing = false; uint8_t pansements = 2, geste = 0; float t = 0, pv = 0; int corps = -1; } poche;
+  struct Poche { int arme = -1, munitions = 0, reserve = 0; float usure = 0; bool enraye = false, enPoing = false; uint8_t pansements = 2, geste = 0; wr::inv::WeaponUpgradeLevels amel; float t = 0, pv = 0; int corps = -1; } poche;
   float radio = 0;                          // s : le chef d'escouade parle dans son combiné (affichage)
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };
 struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; };   // signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt
+struct Nappe { double x = 0, y = 0, z = 0; float rayon = 3, t = 0, duree = 10, degats = 0; bool feu = false; int faction = -1, tireur = -1; };   // flaque en feu ou nuage de fumée, posé au sol
 struct Convoi { int id = 0, faction = 0, origine = -1, destination = -1; std::vector<int> chemin; int etape = 0; double x = 0, z = 0; float lacet = 0, pv = 300; int bien = Munitions; float quantite = 0; uint8_t etat = 0; };
 struct Groupe { float pop = 0, satisfaction = 0.5f, radicalisation = 0.1f; };   // strate sociale (classe × orientation)
 struct Faction {

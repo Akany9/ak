@@ -57,9 +57,9 @@ void Combat::livrer(const Message& m) {
   for (int k : e.membres) if (k != m.de && S[size_t(k)].vivant() && (!m.cri || dist(S[size_t(k)].pos, S[size_t(m.de)].pos) < R.cri)) recevoir(k, m.contact, Origine::Transmis, m.cri ? 1.5f : 3.f);
 }
 
-void Combat::tirEntendu(int tireur) {
+void Combat::tirEntendu(int tireur, float portee) {
   const Point p = S[size_t(tireur)].pos; const int camp = S[size_t(tireur)].camp;
-  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.present() || !ennemis(s.camp, camp)) continue; const float d = dist(s.pos, p); if (d > R.ouieTir) continue;
+  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.present() || !ennemis(s.camp, camp)) continue; const float d = dist(s.pos, p); if (d > (portee > 0 ? portee : R.ouieTir)) continue;
     bool sait = false; for (const Contact& c : s.contacts) sait |= temps - c.vuA < 1.5f && dist(c.pos, p) < 30; if (sait) continue;     // rien de neuf
     Contact c; c.vuA = temps; c.rayon0 = 2 + d * R.ouieErreur; c.pos = p + Point{tirage(s.alea) - 0.5f, 0, tirage(s.alea) - 0.5f} * (2 * d * R.ouieErreur); recevoir(int(i), c, Origine::Son, 0); }
 }
@@ -101,7 +101,7 @@ void Combat::percevoir(int id, float dt) {
   for (int i = 0; i < n; ++i) { const auto [d, q] = pr[size_t(i)]; const Soldat& a = S[size_t(q)]; if (!vue(o, oeil(a.pos, a.accroupi))) continue;
     Contact* c = place(s, q, a.pos); if (!c) continue; const size_t ic = size_t(c - s.contacts.data()); vus[ic] = true;
     const bool dos = dot(plat(a.pos - s.pos), s.regard) < -0.3f * d && a.vitesse < 3;                                                              // tout près mais dans le dos, au pas : il le sent venir, en deux secondes debout, cinq accroupi ; au contact, à la course, tout de suite
-    const float gain = dos ? (a.accroupi ? 0.2f : 0.5f) : (eveille ? 4.f : 1.6f) * (1.2f - d / portee) * (a.accroupi ? 0.5f : 1.f) * (a.vitesse > 0.5f ? 1.5f : 1.f) * (dot(plat(a.pos - s.pos), s.regard) > R.vueNette * d ? 1.f : R.vuePeriph) + (d < R.vuePres * 2 ? 5.f : 0.f);
+    const float gain = dos ? (a.couche ? 0.1f : a.accroupi ? 0.2f : 0.5f) : (eveille ? 4.f : 1.6f) * (1.2f - d / portee) * (a.couche ? 0.25f : a.accroupi ? 0.5f : 1.f) * (a.vitesse > 0.5f ? 1.5f : 1.f) * (dot(plat(a.pos - s.pos), s.regard) > R.vueNette * d ? 1.f : R.vuePeriph) + (d < R.vuePres * 2 ? 5.f : 0.f);
     if (c->eveil < 1) { c->eveil += gain * dt; if (c->eveil >= 1) c->connuA = temps + (eveille ? R.reactionMin : R.reactionMax) * (0.8f + 0.4f * tirage(s.alea)); }
     if (c->vuA > -1e8f && c->visible && dt > 0) c->vitesse = plat(a.pos - c->pos) * (1 / dt);
     c->visible = true; c->vuA = temps; c->pos = a.pos; c->rayon0 = R.incertVue; c->origine = Origine::Vue; }
@@ -318,8 +318,8 @@ bool chargerReglages(Reglages& out, const std::string& txt, std::string& err) {
 
 // ---------------------------------------------------------------- civils
 float Foule::hasard() { return tirage(alea_); }
-void Foule::bruit(Point p, bool tir) {
-  for (Civil& c : C) { const float d = dist(c.pos, p); if (d > (tir ? R.ouieTir : R.ouieBruit) || (c.etat == EtatCivil::Fuite && !tir)) continue; c.danger = p; c.grave = c.grave || tir;
+void Foule::bruit(Point p, bool tir, float portee) {
+  for (Civil& c : C) { const float d = dist(c.pos, p); if (d > (portee > 0 ? portee : tir ? R.ouieTir : R.ouieBruit) || (c.etat == EtatCivil::Fuite && !tir)) continue; c.danger = p; c.grave = c.grave || tir;
     if (c.reagitA > 1e8f) c.reagitA = temps + R.reactionMin + (R.reactionMax - R.reactionMin) * hasard(); }
 }
 void Foule::suite(int id) {                                       // libère sa place, puis en choisit une autre parmi les plus proches

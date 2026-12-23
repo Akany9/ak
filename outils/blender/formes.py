@@ -5,6 +5,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 MATIERES = ['bruni', 'phosphate', 'noyer', 'stratifie', 'bakelite', 'polymere', 'olive', 'toile', 'cuir', 'acier_nu', 'laiton', 'noir', 'verre', 'marquage', 'noyer_quad', 'poly_quad', 'bakelite_quad', 'jaune', 'caoutchouc', 'rouille', 'usure']
 GENRE = {'bruni': 0, 'phosphate': 0, 'acier_nu': 1, 'laiton': 1, 'noyer': 2, 'stratifie': 2, 'noyer_quad': 2, 'olive': 3, 'bakelite': 4, 'polymere': 4, 'poly_quad': 4, 'bakelite_quad': 4, 'verre': 6}   # 0 métal traité, 1 métal nu, 2 bois, 3 peinture sur acier, 4 plastique, 5 sans usure, 6 verre traité : lu par fs_arme.sc
@@ -51,6 +52,7 @@ class Arme:
         self.mat = 'bruni'
         self.points = {'bouche': (0, 60, 500), 'ejection': (-10, 60, 60), 'chargeur': (0, 0, 120), 'levier': (0, 0, 0), 'lunette': (0, 0, 0), 'anneau_av': (0, 0, 0), 'anneau_ar': (0, 0, 0)}
         self.details = {}                                            # rempli par details.py : visibles au premier niveau seulement
+        self.apres = []
         self.course = 0.0                                            # recul de la culasse, mm
         self.verrou = 0                                              # 1 : fusil à verrou, 2 : pompe, 3 : arme qu'on casse
         self.points.update(points)
@@ -126,6 +128,7 @@ class Arme:
                 obs.append(o)
             md = obs[0].modifiers.new('b', 'BOOLEAN')
             md.operation, md.solver, md.object = 'DIFFERENCE', 'EXACT', obs[1]
+            source = self.bm[p].copy()
             avant = [[f(v.co[k] for v in self.bm[p].verts) for k in range(3)] for f in (min, max)]
             for soi in (True, False):
                 md.use_self = soi
@@ -136,11 +139,111 @@ class Arme:
                     self.bm[p].clear()
                     self.bm[p].from_mesh(me)
                     break
-            if not ok:
-                print('   !', self.id, p, ': creux non retirés')
+            if not ok or self._reintegrer(p, source) > 3:            # union refusée ou trop trouée : chaque volume est percé seul
+                self._percer_par_ilot(p, source, obs[1])
+                ok = True
+            if ok:
+                self._nettoyer(p)
+            source.free()
             for o in obs:
                 bpy.data.objects.remove(o)
+        for g in self.apres:                                         # pièces logées dans un évidement : posées une fois les creux retirés
+            g(self.dans('corps', 'bruni'))
         return self
+
+    def _nettoyer(self, p):
+        """Éclats du booléen : sommets confondus, arêtes nulles, facettes coplanaires. La surface doit rester la même à 0,5 % près, sinon une fente a été rebouchée : on nettoie moins fort."""
+        b = self.bm[p]
+        aire = lambda m: sum(f.calc_area() for f in m.faces)
+        ouvert = lambda m: sum(len(e.link_faces) == 1 for e in m.edges)
+        garde, a0, o0 = b.copy(), aire(b), ouvert(b)
+        for soude, plan in ((0.12, 1.0), (0.05, 0.4), (0.12, 0), (0.03, 0)):
+            bmesh.ops.remove_doubles(b, verts=b.verts, dist=soude)
+            bmesh.ops.dissolve_degenerate(b, dist=soude * 0.4, edges=b.edges)
+            if plan:
+                bmesh.ops.dissolve_limit(b, angle_limit=math.radians(plan), verts=b.verts, edges=b.edges, delimit={'MATERIAL'})
+            bmesh.ops.triangulate(b, faces=[f for f in b.faces if len(f.verts) > 4])          # la surface se juge sur les triangles réellement dessinés
+            if abs(aire(b) - a0) < 0.005 * a0 and ouvert(b) <= o0 + 8:
+                garde.free()
+                return
+            b.free()
+            b = self.bm[p] = garde.copy()
+        print('   !', self.id, p, ': nettoyage abandonné')
+        garde.free()
+
+    def _percer_par_ilot(self, p, source, outil):
+        """Repli : booléen volume par volume, sans union ; un volume dont le perçage échoue reste plein et il est signalé."""
+        sortie, vus = self.bm[p], set()
+        sortie.clear()
+        C = [[f(v.co[k] for v in outil.data.vertices) for k in range(3)] for f in (min, max)]
+        for f0 in source.faces:
+            if f0 in vus:
+                continue
+            pile, F = [f0], []
+            vus.add(f0)
+            while pile:
+                f = pile.pop()
+                F.append(f)
+                for g in {g for e in f.edges for g in e.link_faces} - vus:
+                    vus.add(g)
+                    pile.append(g)
+            b, c = bmesh.new(), {}
+            for f in F:
+                g = b.faces.new([c.setdefault(v, None) or c.__setitem__(v, b.verts.new(v.co)) or c[v] for v in f.verts])
+                g.material_index, g.smooth = f.material_index, True
+            me = bpy.data.meshes.new('i')
+            b.to_mesh(me)
+            b.free()
+            V = [v.co for v in me.vertices]
+            if all(min(v[k] for v in V) < C[1][k] and max(v[k] for v in V) > C[0][k] for k in range(3)):
+                for x in outil.data.materials:
+                    me.materials.append(x)
+                o = bpy.data.objects.new('i', me)
+                bpy.context.scene.collection.objects.link(o)
+                md = o.modifiers.new('b', 'BOOLEAN')
+                md.operation, md.solver, md.object, md.use_self = 'DIFFERENCE', 'EXACT', outil, True
+                n = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+                bpy.data.objects.remove(o)
+                if len(n.polygons) > 0.35 * len(F):
+                    me = n
+                else:
+                    print('   !', self.id, p, ': volume non percé,', len(F), 'faces')
+            sortie.from_mesh(me)
+
+    def _reintegrer(self, p, source):
+        """Le booléen avale parfois un volume entier : tout îlot visible de la source sans un seul sommet dans le résultat est remis tel quel."""
+        bm = self.bm[p]
+        ici = KDTree(len(bm.verts))
+        for i, v in enumerate(bm.verts):
+            ici.insert(v.co, i)
+        ici.balance()
+        T, creux = BVHTree.FromBMesh(source), BVHTree.FromBMesh(self.coupes[p])
+        D = [Vector((x, y, z)).normalized() for x in (-1, 0.1, 1) for y in (-1, 0.2, 1) for z in (-1, 0.15, 1)]
+        vus, remis = set(), 0
+        for v0 in source.verts:
+            if v0 in vus:
+                continue
+            ilot, pile = [], [v0]
+            vus.add(v0)
+            while pile:
+                v = pile.pop()
+                ilot.append(v)
+                for e in v.link_edges:
+                    w = e.other_vert(v)
+                    if w not in vus:
+                        vus.add(w)
+                        pile.append(w)
+            if any(ici.find(v.co)[2] < 0.01 for v in ilot):
+                continue
+            libre = sum(any(d.dot(v.normal) > 0.1 and T.ray_cast(v.co + v.normal * 0.05, d)[0] is None for d in D) and sum(creux.ray_cast(v.co, d)[0] is None for d in D) > 3 for v in ilot[::max(1, len(ilot) // 40)])
+            if libre < 0.3 * len(ilot[::max(1, len(ilot) // 40)]):
+                continue
+            c = {v: bm.verts.new(v.co) for v in ilot}
+            for f in {f for v in ilot for f in v.link_faces}:
+                g = bm.faces.new([c[v] for v in f.verts])
+                g.material_index, g.smooth = f.material_index, True
+            remis += 1
+        return remis
 
     def boite(self, z0, z1, y0, y1, large, x=0.0, biseau=1.2):
         if self.mat == 'noir' and large <= 1.5 and abs(x) > 5:       # fenêtre dans un flanc
@@ -248,7 +351,9 @@ class Arme:
             u = ((P[min(i + 1, n - 1)] - P[i]).normalized() if i < n - 1 else Vector((0, 0))) + ((P[i] - P[i - 1]).normalized() if i else Vector((0, 0)))
             u.normalize()
             q = Vector((-u.y, u.x)) * (ep / 2)
-            R.append([B(x + s * large / 2, P[i].y + k * q.y, P[i].x + k * q.x) for s, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+            c = min(0.45 * ep, large * 0.2, 1.0) / (ep / 2)                                        # arêtes rabattues
+            g = large / 2 - min(0.45 * ep, large * 0.2, 1.0)
+            R.append([B(x + u, P[i].y + k * q.y, P[i].x + k * q.x) for u, k in ((-g, -1), (g, -1), (large / 2, c - 1), (large / 2, 1 - c), (g, 1), (-g, 1), (-large / 2, 1 - c), (-large / 2, c - 1))])
         return self._anneaux(R)
 
     def fuseau(self, sections, cotes=18, carre=2.5):
@@ -264,6 +369,41 @@ class Arme:
             R.append(r)
         return self._anneaux(R)
 
+    def section(self, P, z0, z1, ch=0.8, av=(1.0, 1.0), pente0=0.0, pente1=0.0, milieu=()):
+        """Contour [(x, y), …] tiré le long du canon, chanfreiné aux deux bouts. av : resserrement (x, y) à l'avant ; pente : recul du bout par mm de hauteur ; milieu : [(z, kx, ky), …]."""
+        cx, cy = sum(p[0] for p in P) / len(P), sum(p[1] for p in P) / len(P)
+        w, h = max(abs(p[0] - cx) for p in P), max(abs(p[1] - cy) for p in P)
+        r = lambda z, kx, ky, p: [B(cx + (x - cx) * kx, cy + (y - cy) * ky, z + p * (y - cy)) for x, y in P]
+        a, b = 1 - ch / w, 1 - ch / h
+        R = [r(z0, a, b, pente0), r(z0 + ch, 1, 1, pente0)] + [r(z, kx, ky, 0) for z, kx, ky in milieu] + [r(z1 - ch, av[0], av[1], pente1), r(z1, av[0] * a, av[1] * b, pente1)]
+        return self._anneaux(R)
+
+    def coupe(self, f):
+        """Exécute f(self) dans les creux de la partie courante : la forme sera retirée."""
+        b, m, c = self.bm[self.partie], self.mat, self.conge
+        self.bm[self.partie], self.mat = self.coupes[self.partie], 'bruni'
+        f(self)
+        self.bm[self.partie], self.mat, self.conge = b, m, c
+        return self
+
+    def trou(self, a, b, r, cotes=14):
+        return self.coupe(lambda s: s.barre(a, b, r, cotes=cotes))
+
+    def fentes(self, z0, z1, y, r, n, large=3.0, fond=3.0, x=0.0, phase=0.0):
+        """n fentes en long à bouts ronds autour d'un tube d'axe (x, y) et de rayon r."""
+        def f(s):
+            for i in range(n):
+                o = phase + 2 * math.pi * i / n
+                c, d = math.cos(o), math.sin(o)
+                L = [(z0 + large / 2 - large / 2 * math.cos(t), large / 2 * math.sin(t)) for t in (0, 0.79, 1.57)] + [(z1 - large / 2 + large / 2 * math.cos(t), large / 2 * math.sin(t)) for t in (1.57, 0.79, 0)]
+                L += [(z, -v) for z, v in L[::-1][1:-1]]
+                s._anneaux([[B(x + q * c - v * d, y + q * d + v * c, z) for z, v in L] for q in (r - fond, r + 2)])
+        return self.coupe(f)
+
+    def ressort(self, z0, z1, y, r, fil, tours, x=0.0):
+        n = int(tours * 10)
+        return self.tige([(x + r * math.cos(i * 0.628), y + r * math.sin(i * 0.628), z0 + (z1 - z0) * i / n) for i in range(n + 1)], fil, 5)
+
     def objet(self, partie, matieres, details=False):
         bm = (self.details if details else self.bm)[partie]
         if not bm.faces:
@@ -278,13 +418,38 @@ class Arme:
         return ob
 
 
-def alleger(ob, part):
+def dome(w, y0, ys, y1, e=2.0, n=7, pied=0.8):
+    """Contour (x, y) à flancs droits et dessus bombé : demi-largeur w, bas y0, fin des flancs ys, sommet y1 ; e > 2 : dessus plus plat."""
+    A = [(w * abs(math.cos(t)) ** (2 / e), ys + (y1 - ys) * abs(math.sin(t)) ** (2 / e)) for t in [math.pi / 2 * i / n for i in range(n + 1)]]
+    D = [(w - pied, y0), (w, y0 + pied)] + A
+    return D + [(-x, y) for x, y in A[::-1][1:]] + [(-w, y0 + pied), (-w + pied, y0)]
+
+
+def alleger(ob, part, marge=1.15):
     """Copie décimée (réduction par contraction d'arêtes de Blender) ; part : fraction des faces gardées."""
-    md = ob.modifiers.new('d', 'DECIMATE')
-    md.ratio = part
-    dg = bpy.context.evaluated_depsgraph_get()
-    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
-    ob.modifiers.remove(md)
+    voulu = max(24, part * sum(len(p.vertices) - 2 for p in ob.data.polygons))
+    src, me = ob.data, ob.data
+    for essai in range(5):                                           # si une passe bute encore : on ressoude plus large et on recommence
+        t = sum(len(p.vertices) - 2 for p in me.polygons)
+        if t <= voulu * marge:
+            break
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=(0.0, 0.05, 0.3, 0.8, 1.6)[essai])
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len(e.link_faces) > 2])      # une arête à trois faces bloque la contraction
+        t = max(1, len(bm.faces))
+        n = bpy.data.meshes.new(src.name + '_l')
+        for x in src.materials:
+            n.materials.append(x)
+        bm.to_mesh(n)
+        bm.free()
+        ob.data = n
+        md = ob.modifiers.new('d', 'DECIMATE')
+        md.ratio = min(1.0, voulu / t)
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        ob.modifiers.remove(md)
+        ob.data = src
     return me
 
 

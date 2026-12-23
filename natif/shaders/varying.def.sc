@@ -18,3 +18,5 @@ vec2 v_texcoord0 : TEXCOORD2 = vec2(0.0, 0.0);
 vec4 v_splat     : TEXCOORD3 = vec4(1.0, 0.0, 0.0, 0.0);
 vec3 v_normale   : TEXCOORD4 = vec3(0.0, 1.0, 0.0);
 vec4 v_perso     : TEXCOORD5 = vec4(1.0, 0.0, 0.0, 0.0);
+vec3 v_local     : TEXCOORD6 = vec3(0.0, 0.0, 0.0);
+vec3 v_nlocal    : TEXCOORD7 = vec3(0.0, 1.0, 0.0);

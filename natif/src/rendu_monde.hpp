@@ -42,7 +42,7 @@ class RenduMonde {
   int n_ = 0, revision_ = -1; float cell_ = 8, taille_ = 2048, eau_ = -1;
   bgfx::VertexLayout lTerrain_, lPos_, lPosNormale_, lCouleur_, lEcran_;
   bgfx::ProgramHandle pTerrain_ = BGFX_INVALID_HANDLE, pInstance_ = BGFX_INVALID_HANDLE, pCouleur_ = BGFX_INVALID_HANDLE,
-                      pThermique_ = BGFX_INVALID_HANDLE, pCopie_ = BGFX_INVALID_HANDLE, pVisee_ = BGFX_INVALID_HANDLE; bgfx::UniformHandle uVisee_ = BGFX_INVALID_HANDLE, uLueur_ = BGFX_INVALID_HANDLE;
+                      pThermique_ = BGFX_INVALID_HANDLE, pCopie_ = BGFX_INVALID_HANDLE, pVisee_ = BGFX_INVALID_HANDLE; bgfx::UniformHandle uVisee_ = BGFX_INVALID_HANDLE, uLueur_, uPhares_ = BGFX_INVALID_HANDLE;
   bgfx::VertexBufferHandle vbBoite_ = BGFX_INVALID_HANDLE, vbBoule_ = BGFX_INVALID_HANDLE, vbAnneau_ = BGFX_INVALID_HANDLE;
   bgfx::TextureHandle tChaleur_ = BGFX_INVALID_HANDLE, tInc_ = BGFX_INVALID_HANDLE, tCouches_[4] = {}, tBruit_ = BGFX_INVALID_HANDLE;
   bgfx::FrameBufferHandle fb_ = BGFX_INVALID_HANDLE; bgfx::TextureHandle fbCouleur_ = BGFX_INVALID_HANDLE; int fbW_ = 0, fbH_ = 0;

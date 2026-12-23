@@ -58,7 +58,7 @@ void RenduMonde::init(const std::string& assets) {
   lEcran_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float).end();
   pTerrain_ = g1shaders::programme("vs_terrain", "fs_terrain"); pInstance_ = g1shaders::programme("vs_instance", "fs_instance");
   pCouleur_ = g1shaders::programme("vs_couleur", "fs_couleur");  
-  pThermique_ = g1shaders::programme("vs_ecran", "fs_thermal"); pCopie_ = g1shaders::programme("vs_ecran", "fs_copie"); pVisee_ = g1shaders::programme("vs_ecran", "fs_visee"); uVisee_ = bgfx::createUniform("u_visee", bgfx::UniformType::Vec4, 7); uLueur_ = bgfx::createUniform("u_lueur", bgfx::UniformType::Vec4, 4);
+  pThermique_ = g1shaders::programme("vs_ecran", "fs_thermal"); pCopie_ = g1shaders::programme("vs_ecran", "fs_copie"); pVisee_ = g1shaders::programme("vs_ecran", "fs_visee"); uVisee_ = bgfx::createUniform("u_visee", bgfx::UniformType::Vec4, 7); uLueur_ = bgfx::createUniform("u_lueur", bgfx::UniformType::Vec4, 4); uPhares_ = bgfx::createUniform("u_phares", bgfx::UniformType::Vec4, 8);
   std::vector<PN> b; boite(b, 1, 1, 1, 0, 0.5f, 0);
   vbBoite_ = bgfx::createVertexBuffer(bgfx::copy(b.data(), uint32_t(b.size() * sizeof(PN))), lPos_);
   { std::vector<PN> v; boule(v, 8); vbBoule_ = bgfx::createVertexBuffer(bgfx::copy(v.data(), uint32_t(v.size() * sizeof(PN))), lPos_); v.clear(); anneau(v, 1.2f, 1.6f); vbAnneau_ = bgfx::createVertexBuffer(bgfx::copy(v.data(), uint32_t(v.size() * sizeof(PN))), lPos_); }
@@ -82,7 +82,7 @@ void RenduMonde::shutdown() {
   for (auto h : {uMonde_, uSoleil_, uCouleurSoleil_, uCiel_, uSol_, uBrouillard_, uOeil_, uParams_, uMode_, uContour_, uThermique_, sChaleur_, sInc_, sCouches_[0], sCouches_[1], sCouches_[2], sCouches_[3], sGBuffer_, sBruit_}) bgfx::destroy(h);
   for (auto t : tCouches_) bgfx::destroy(t);
   bgfx::destroy(tBruit_); bgfx::destroy(vbBoite_); bgfx::destroy(vbBoule_); bgfx::destroy(vbAnneau_);
-  for (auto p : {pTerrain_, pInstance_, pCouleur_, pThermique_, pCopie_, pVisee_}) bgfx::destroy(p); bgfx::destroy(uVisee_); bgfx::destroy(uLueur_);
+  for (auto p : {pTerrain_, pInstance_, pCouleur_, pThermique_, pCopie_, pVisee_}) bgfx::destroy(p); bgfx::destroy(uVisee_); bgfx::destroy(uLueur_, uPhares_); bgfx::destroy(uPhares_);
   if (bgfx::isValid(tChaleur_)) { bgfx::destroy(tChaleur_); bgfx::destroy(tInc_); }
   if (bgfx::isValid(fb_)) bgfx::destroy(fb_);
 }
@@ -149,7 +149,7 @@ float RenduMonde::hauteur(float x, float z) const {
 }
 
 void RenduMonde::uniformes(const float eye[3], const Eclairage& E, float mode) {
-  bgfx::setUniform(uLueur_, effets.lueurs(), 4);
+  bgfx::setUniform(uLueur_, effets.lueurs(), 4); { static const float eteints[32] = {}; bgfx::setUniform(uPhares_, eteints, 8); }
   const float* S = g1_etat(); float monde[4] = {taille_, S[8], S[9], 0}, oeil[4] = {eye[0], eye[1], eye[2], 0}, m[4] = {mode, 0, 0, 0};
   bgfx::setUniform(uMonde_, monde); bgfx::setUniform(uOeil_, oeil); bgfx::setUniform(uSoleil_, E.soleil); bgfx::setUniform(uCouleurSoleil_, E.couleurSoleil);
   bgfx::setUniform(uCiel_, E.ciel); bgfx::setUniform(uSol_, E.sol); bgfx::setUniform(uBrouillard_, E.brouillard); bgfx::setUniform(uParams_, E.params); bgfx::setUniform(uMode_, m);

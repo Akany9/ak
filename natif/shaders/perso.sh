@@ -1,4 +1,4 @@
-// Peau : 20 os et l'arme, trois texels par matrice 3 × 4 ; i_data0.xy : première matrice du personnage.
+// Peau : 20 os, l'arme et 20 phalanges, trois texels par matrice 3 × 4 ; i_data0.xy : première matrice du personnage.
 SAMPLER2D(s_os, 0);
 void perso(vec4 debut, vec4 os, vec4 poids, vec3 p, vec3 n, out vec3 monde, out vec3 normale) {
   ivec4 j = ivec4(os * 255.0 + 0.5) * 3 + int(debut.x + 0.5); int y = int(debut.y + 0.5);

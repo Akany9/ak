@@ -1,9 +1,10 @@
-// wr_soldats : des personnages articulés à partir de l'état du jeu. Un pas prend position, cap, visée, état ; il rend 21 matrices par personnage
-// (20 os et l'arme), prêtes pour un rendu par instances. LECTURE SEULE de la simulation : rien ne revient au cœur.
+// wr_soldats : des personnages articulés à partir de l'état du jeu. Un pas prend position, cap, visée, état ; il rend 45 matrices par personnage
+// (20 os, l'arme, 20 phalanges, 4 relais de torsion des avant-bras), prêtes pour un rendu par instances. LECTURE SEULE de la simulation : rien ne revient au cœur.
 //
 // Mouvements : mouvements.wrmv (écrit par g1_cuire_soldats) : clips Watch Dogs 2 ; en option, jambes de PES 2019 et mur de MGS2. Sans ce fichier, une allure procédurale DÉCLARÉE.
 // Corps : <modele>.wrpm (Warender Studio, même outil). Sans fichier, un mannequin articulé construit ici.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -16,7 +17,10 @@
 #include <wr/wr_pose.hpp>
 
 namespace wr::anim {
-constexpr int OS_ARME = NB_OS, NB_MATRICES = NB_OS + 1, NB_LOD = 3;
+constexpr int OS_ARME = NB_OS, NB_PHALANGES = 20, OS_DOIGTS = NB_OS + 1, OS_TORSION = OS_DOIGTS + NB_PHALANGES, NB_MATRICES = OS_TORSION + 4, NB_LOD = 3;
+constexpr int osDoigt(int main, int doigt, int bout) { return OS_DOIGTS + main * 10 + doigt * 2 + bout; }   // main : 0 gauche ; doigt : 0 pouce à 4 auriculaire ; bout : 0 base
+constexpr int osTorsion(int main, int relais) { return OS_TORSION + main * 2 + relais; }   // relais 0 : la moitié de la torsion du poignet ; 1 : toute
+struct Phalange { Point pivot, plier, opposer; };                             // dans la pose de repos du modèle ; axes nuls : le corps n'a pas ce doigt, il suit la main
 
 struct SommetPerso {                                                          // 36 octets
   float p[3]; int8_t n[4]; float uv[2];
@@ -38,6 +42,7 @@ struct Forme {
 struct Modele {
   std::string nom; Armature a; Monde repos;                                   // sommets donnés dans cette pose
   float echelle = 1, cheville = 0, chevilleRef = 0;                           // hauteur du bassin : cheville + echelle × (cuisses du clip − chevilleRef)
+  std::array<Phalange, NB_PHALANGES> doigts{}; bool aDoigts() const { return norme(doigts[2].plier) > 0.5f; }
   std::array<Maillage, NB_LOD> lod;
   int taille = 0; std::vector<uint8_t> couleur, normale;                      // atlas carré avec ses niveaux : BC1 et BC5 ; vide : couleurs des sommets seules
 };
@@ -46,6 +51,18 @@ Maillage maillageArme(const std::string& idArme);                             //
 bool lireModele(Modele& m, const std::vector<uint8_t>& o, std::string& erreur);
 std::vector<uint8_t> ecrireModele(const Modele& m);
 
+// Poignet : écart à la pose neutre (main dans l'axe de l'avant-bras), en radians. flexion > 0 vers la paume ; deviation > 0 vers l'auriculaire ; torsion autour de l'avant-bras.
+struct Poignet { float flexion = 0, deviation = 0, torsion = 0; };
+struct LimitesPoignet { float flexion = 1.31f, extension = 1.13f, radiale = 0.35f, ulnaire = 0.55f, torsion = 1.40f; };   // 75, 65, 20, 31 et 80° : amplitudes articulaires courantes chez l'adulte
+Poignet poignet(const Modele& m, const Monde& w, int main);                  // main : 0 gauche, 1 droite
+float roulis(const Modele& m, const Monde& w, int main, int haut, float* pli = nullptr);   // écart au plan du coude, rad ; haut : 1 pour le bras ; pli : sinus de la flexion du coude
+Quat mainPour(const Modele& m, const Monde& w, int main, Poignet a);         // rotation de la main, repère du personnage
+Poignet borner(Poignet a, const LimitesPoignet& l = {});
+// Peau : le poids d'un sommet sur l'avant-bras passe aux relais selon sa place entre coude (aucune torsion) et poignet (toute).
+inline void torsader(std::array<float, NB_MATRICES>& poids, Point p, const Monde& repos, int main) {
+  const size_t a = main ? AVANT_BRAS_D : AVANT_BRAS_G; const float w = poids[a]; if (w <= 0) return; const Point d = repos.p[a + 1] - repos.p[a]; const float t = std::clamp(dot(p - repos.p[a], d) / dot(d, d), 0.f, 1.f) * 2, f = t < 1 ? t : t - 1;
+  poids[a] = t < 1 ? w * (1 - f) : 0; poids[size_t(osTorsion(main, 0))] += t < 1 ? w * f : w * (1 - f); if (t >= 1) poids[size_t(osTorsion(main, 1))] += w * f;
+}
 struct Tenue { Quat q; Point p, mainGauche; };                                // arme dans la main droite ; poignet gauche dans le repère de l'arme
 struct Mouvement { std::string nom; int images = 1; float fps = 30, vitesse = 0; int cycles = 1; float phase = 0; std::vector<int16_t> d; };   // d : 20 quaternions, bassin, racine (x, z, lacet) par image
 struct Mouvements {
@@ -65,7 +82,8 @@ struct EntreeSoldat {
   float x = 0, y = 0, z = 0, lacet = 0, tangage = 0, pv = 100;
   float recharge = 0, lancer = 0;                                             // s restantes ; lancer > 0 : bras armé
   float stress = 0, mur = 0; Alertness alerte = Alertness::Calm; bool adosse = false;   // mur : cap qui tourne le dos au mur, quand adosse
-  float saut = 0, sautCap = 0, sautAvant = VAULT_BEFORE_M; bool sautCourse = false, radio = false;   // franchissement : avancement (0 : aucun), cap, distance du départ à l'obstacle
+  float saut = 0, sautCap = 0, sautAvant = VAULT_BEFORE_M; bool sautCourse = false, radio = false, poing = false; uint8_t soin = 0;   // poing : arme de poing en main ; soin : 1 se panse, 2 mange
+  // franchissement : avancement (0 : aucun), cap, distance du départ à l'obstacle
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
 };
 struct Reglages {                                                             // DÉCLARÉS
@@ -81,7 +99,7 @@ class Soldat {
   void pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* mv, float echelle, float* matrices, const Reglages& r = {});
   Point position() const { return ou_; }
   float lacet() const { return lacet_; }
-  HandPair mains() const { return mains_; }
+  HandPair mains() const { return mains_; } Poignet poignetDe(int main) const { return poignet_[main]; }
   const Monde& monde() const { return monde_; }                               // repère du personnage, au sol
  private:
   void verrouiller(float dt, const Modele& m, float cap, PoseOs& p); void fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r); float jambesPes(const Mouvements& M, float vm, PoseOs& p);
@@ -89,7 +107,7 @@ class Soldat {
   void procedural(float dt, const EntreeSoldat& e, const Modele& m, const Reglages& r, PoseOs& p);
   bool sauter(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, PoseOs& p); void calerSaut(float dt, const EntreeSoldat& e, const Mouvements* M);
   float saut_ = 0, sautDerniere_ = 0, sautCap_ = 0, sautDist_ = 0; Point sautPoint_; Fade fSaut_; HandPair mains_;
-  uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1;
+  uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
   int gesteClip_ = -1, mortClip_ = -1; float gesteT_ = 0; bool recule_ = false; PoseOs derniere_; Monde monde_;
   Stance posture_ = Stance::Calm; Fade fVise_, fAccroupi_, fMur_, fGeste_, fMain_; float sens_ = 0, sensDe_ = 0, sensT_ = 1, sensDuree_ = 0.12f, mur_ = 0, mortDuree_ = 0.15f, vAvant_ = 0, accel_ = 0; BlendCurve sensCourbe_ = BlendCurve::Linear, mortCourbe_ = BlendCurve::Linear; Buste buste_;
   int pole_ = 0, poleAvant_ = 0; float poleT_ = 1; struct Pied { bool tenu = false; float poids = 0; Point monde, brut; } pied_[2];   // allure du moment et celle qu'on quitte ; pieds verrouillés

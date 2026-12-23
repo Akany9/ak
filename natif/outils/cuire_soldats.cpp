@@ -2,7 +2,7 @@
 //   g1_cuire_soldats --commandes <recettes.json> <donnees>                                  options du Studio, une ligne par modèle
 //   g1_cuire_soldats <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>]
 // Pour chaque modèle : 174 os ramenés à 20 (os_fc_pes.csv, plus proche ancêtre), corps remis dans la pose de repos du squelette des clips,
-// doigts repliés, visage composé (peau, carnation calée au cou, sourcils, barbe, implantation), habits teints, casque et équipement construits, 3 niveaux de détail.
+// doigts articulés (deux phalanges, pliés à l'affichage selon la situation), visage composé (peau, carnation calée au cou, sourcils, barbe, implantation), habits teints, casque et équipement construits, 3 niveaux de détail.
 #include <bimg/bimg.h>
 #include <bimg/decode.h>
 #include <bimg/encode.h>
@@ -73,7 +73,7 @@ static Corps lireGlb(const fs::path& f) {
 static bool debut(const std::string& s, const char* p) { return s.rfind(p, 0) == 0; }
 
 // ------------------------------------------------------------------------------------------------ de 174 os à 20
-struct Recalage { std::array<Quat, NB_OS> C; std::array<Point, NB_OS> fc; std::vector<int> vers; Modele m; std::vector<Quat> doigtQ; std::vector<Point> doigtT; };
+struct Recalage { std::array<Quat, NB_OS> C; std::array<Point, NB_OS> fc; std::vector<int> vers; Modele m; std::vector<int> phal; };   // phal : phalange de chaque os du Studio, −1 sinon
 static Recalage recaler(const Corps& c, const Armature& A, const fs::path& csv) {
   static const char* const FC[NB_OS] = {"Hips", "Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot", "Spine", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"};
   static const char* const PES[NB_OS] = {"sk_root_hip", "dsk_hip", "sk_thigh_l", "sk_leg_l", "sk_foot_l", "sk_thigh_r", "sk_leg_r", "sk_foot_r", "sk_belly", "sk_chest", "sk_neck", "sk_head", "sk_shoulder_l", "sk_upperarm_l", "sk_forearm_l", "sk_hand_l", "sk_shoulder_r", "sk_upperarm_r", "sk_forearm_r", "sk_hand_r"};
@@ -85,19 +85,20 @@ static Recalage recaler(const Corps& c, const Armature& A, const fs::path& csv) 
   r.C[MAIN_G] = r.C[AVANT_BRAS_G]; r.C[MAIN_D] = r.C[AVANT_BRAS_D];
   Modele& m = r.m; m.a = A; Monde P; P.q = R.q; P.p[0] = r.fc[0]; m.a.t[0] = r.fc[0]; for (size_t b = 1; b < NB_OS; ++b) { const size_t p = size_t(A.parent[b]); const Point d = tourner(r.C[p], r.fc[b] - r.fc[p]); P.p[b] = P.p[p] + d; m.a.t[b] = tourner(inverse(R.q[p]), d); }
   m.repos = P; const auto jambe = [](const Monde& w) { return norme(w.p[TIBIA_G] - w.p[CUISSE_G]) + norme(w.p[PIED_G] - w.p[TIBIA_G]); }; m.echelle = jambe(P) / jambe(R); m.cheville = r.fc[PIED_G].y; m.chevilleRef = R.p[PIED_G].y;
-  // doigts : repliés vers la paume (angles DÉCLARÉS), l'index droit reste plus ouvert, sur la détente
-  r.doigtQ.assign(c.os.size(), Quat{}); r.doigtT.assign(c.os.size(), Point{});
-  for (size_t j = 0; j < c.os.size(); ++j) { const std::string& n = c.os[j]; const int pa = c.parent[j]; if (pa < 0) continue; const Quat Qp = r.doigtQ[size_t(pa)]; const Point Tp = r.doigtT[size_t(pa)]; Quat q{}; const Point o = c.pos[j];
-    const bool g = debut(n, "Left"); const size_t main = n.find("Hand"); float deg = 0; if ((g || debut(n, "Right")) && main != std::string::npos && n.size() > main + 4 && n.find("InHand") == std::string::npos) { const char ph = n.back(); if (n.find("Thumb") == std::string::npos) { deg = ph == '1' ? 38.f : 55.f; if (!g && n.find("Index") != std::string::npos) deg *= 0.45f; } }
-    if (deg > 0) { const std::string s = g ? "Left" : "Right"; const Point u = unite(c.pos[size_t(c.rang(s + "HandPinky1"))] - c.pos[size_t(c.rang(s + "HandIndex1"))]), av = unite(c.pos[size_t(c.rang(s + "HandMiddle1"))] - c.pos[size_t(c.rang(s + "Hand"))]), do_ = unite(c.pos[size_t(c.rang(s + "HandMiddle2"))] - c.pos[size_t(c.rang(s + "HandMiddle1"))]);
-      const float sens = dot(croix(av, do_), u) >= 0 ? 1.f : -1.f; q = autour(u * sens, deg * 0.0174533f); }   // le doigt au repos est déjà un peu plié : il donne le sens
-    r.doigtQ[j] = Qp * q; r.doigtT[j] = Tp + tourner(Qp, o - tourner(q, o)); }
+  // doigts : pivots et axes de flexion MESURÉS sur le squelette du corps ; le doigt au repos est déjà un peu plié, il donne le sens
+  r.phal.assign(c.os.size(), -1); static const char* const DOIGTS[5] = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
+  for (int g = 0; g < 2; ++g) { const std::string s = g ? "RightHand" : "LeftHand"; const size_t b = g ? MAIN_D : MAIN_G; const auto P_ = [&](const std::string& n) { return c.pos[size_t(c.rang(s + n))]; }; const auto auRepos = [&](Point o) { return P.p[b] + tourner(r.C[b], o - r.fc[b]); };
+    const Point petit = unite(P_("Pinky1") - P_("Index1")), av = unite(P_("Middle1") - P_("")), bout = unite(P_("Middle2") - P_("Middle1")); const Point axe = petit * (dot(croix(av, bout), petit) >= 0 ? 1.f : -1.f), paume = unite(croix(axe, av));
+    const Point po = unite(P_("Thumb2") - P_("Thumb1")), poPlie = unite(croix(po, unite(petit + paume * 0.35f))), poOpp = unite(croix(po, paume));
+    for (int d = 0; d < 5; ++d) for (int k = 0; k < 2; ++k) { const std::string n = std::string(DOIGTS[d]) + char('1' + k); const Point dir = unite(P_(std::string(DOIGTS[d]) + "2") - P_(std::string(DOIGTS[d]) + "1")), propre = unite(axe - dir * dot(axe, dir));   // chaque doigt plie dans son plan : l'index écarté ne part pas de travers
+      m.doigts[size_t(g * 10 + d * 2 + k)] = {auRepos(P_(n)), tourner(r.C[b], d ? propre : poPlie), d || k ? Point{} : tourner(r.C[b], poOpp)}; r.phal[size_t(c.rang(s + n))] = osDoigt(g, d, k); } }
   return r;
 }
 struct Zone { float x, y, l, h; uint32_t rgb = 0xffffff; };                    // rectangle d'atlas, en texels
 static SommetPerso sommet(const Recalage& r, Point p, Point n, const std::array<uint16_t, 4>& os, const std::array<float, 4>& w) {
-  Point q{}, m{}; std::array<float, NB_OS> pb{};
-  for (size_t k = 0; k < 4; ++k) { if (w[k] <= 0) continue; const size_t j = os[k], b = size_t(r.vers[j]); const Point d = r.doigtT[j] + tourner(r.doigtQ[j], p), e = tourner(r.doigtQ[j], n); q = q + (r.m.repos.p[b] + tourner(r.C[b], d - r.fc[b])) * w[k]; m = m + tourner(r.C[b], e) * w[k]; pb[b] += w[k]; }
+  Point q{}, m{}; std::array<float, NB_MATRICES> pb{};
+  for (size_t k = 0; k < 4; ++k) { if (w[k] <= 0) continue; const size_t j = os[k], b = size_t(r.vers[j]); q = q + (r.m.repos.p[b] + tourner(r.C[b], p - r.fc[b])) * w[k]; m = m + tourner(r.C[b], n) * w[k]; pb[r.phal[j] < 0 ? b : size_t(r.phal[j])] += w[k]; }
+  for (int g = 0; g < 2; ++g) torsader(pb, q, r.m.repos, g);
   SommetPerso s{}; s.p[0] = q.x; s.p[1] = q.y; s.p[2] = q.z; m = unite(m); for (int k = 0; k < 3; ++k) s.n[k] = int8_t(std::lround((k == 0 ? m.x : k == 1 ? m.y : m.z) * 127));
   float tot = 0; std::array<int, 4> qui{}; std::array<float, 4> pw{}; for (size_t k = 0; k < 4; ++k) { const size_t b = size_t(std::max_element(pb.begin(), pb.end()) - pb.begin()); qui[k] = int(b); pw[k] = pb[b]; tot += pb[b]; pb[b] = 0; }
   int reste = 255; for (size_t k = 3; k > 0; --k) { s.poids[k] = uint8_t(std::lround(pw[k] / std::max(1e-6f, tot) * 255)); s.os[k] = uint8_t(qui[k]); reste -= s.poids[k]; } s.poids[0] = uint8_t(reste); s.os[0] = uint8_t(qui[0]); s.c[0] = s.c[1] = s.c[2] = 255; return s;
@@ -106,7 +107,7 @@ static SommetPerso sommet(const Recalage& r, Point p, Point n, const std::array<
 // Regroupement de sommets par cellules : dernier niveau de détail.
 static Maillage simplifier(const Maillage& m, float pas) {
   std::map<std::array<int, 4>, uint32_t> g; std::vector<uint32_t> v(m.s.size()); std::vector<std::array<float, 4>> som; Maillage r;
-  for (size_t i = 0; i < m.s.size(); ++i) { const SommetPerso& s = m.s[i]; const float p = s.os[0] == CRANE || s.os[0] == MAIN_G || s.os[0] == MAIN_D ? pas * 0.75f : pas; const std::array<int, 4> k = {int(std::floor(s.p[0] / p)), int(std::floor(s.p[1] / p)), int(std::floor(s.p[2] / p)), int(s.os[0]) * 64 + int(s.uv[0] * 4) + 8 * int(s.uv[1] * 4)};
+  for (size_t i = 0; i < m.s.size(); ++i) { const SommetPerso& s = m.s[i]; const float p = s.os[0] >= OS_DOIGTS ? pas * 0.5f : s.os[0] == CRANE || s.os[0] == MAIN_G || s.os[0] == MAIN_D ? pas * 0.75f : pas; const std::array<int, 4> k = {int(std::floor(s.p[0] / p)), int(std::floor(s.p[1] / p)), int(std::floor(s.p[2] / p)), int(s.os[0]) * 64 + int(s.uv[0] * 4) + 8 * int(s.uv[1] * 4)};
     const auto [it, neuf] = g.emplace(k, uint32_t(r.s.size())); if (neuf) { r.s.push_back(s); som.push_back({}); } v[i] = it->second; auto& a = som[it->second]; for (size_t c = 0; c < 3; ++c) a[c] += s.p[c]; a[3] += 1; }
   for (size_t i = 0; i < r.s.size(); ++i) for (size_t c = 0; c < 3; ++c) r.s[i].p[c] = som[i][c] / som[i][3];
   for (size_t t = 0; t + 2 < m.i.size(); t += 3) { const uint32_t a = v[m.i[t]], b = v[m.i[t + 1]], c = v[m.i[t + 2]]; if (a != b && b != c && a != c) { r.i.insert(r.i.end(), {a, b, c}); } } return r;

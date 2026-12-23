@@ -60,12 +60,12 @@ bool lireMouvements(Mouvements& m, const std::vector<uint8_t>& o, std::string& e
   r.ranger(); m = std::move(r); return true;
 }
 std::vector<uint8_t> ecrireModele(const Modele& m) {
-  Ecrit e; e.val(uint32_t(0x4d505257)); e.val(uint32_t(1)); e.nom(m.nom); e.val(m.a); e.val(m.repos); e.val(m.echelle); e.val(m.cheville); e.val(m.chevilleRef);
+  Ecrit e; e.val(uint32_t(0x4d505257)); e.val(uint32_t(2)); e.nom(m.nom); e.val(m.a); e.val(m.repos); e.val(m.echelle); e.val(m.cheville); e.val(m.chevilleRef); e.val(m.doigts);
   for (const Maillage& l : m.lod) { e.tab(l.s); e.tab(l.i); } e.val(m.taille); e.tab(m.couleur); e.tab(m.normale); return e.o;
 }
 bool lireModele(Modele& m, const std::vector<uint8_t>& o, std::string& err) {
-  Lit l{o}; uint32_t magie = 0, ver = 0; Modele r; l.val(magie); l.val(ver); if (!l.ok || magie != 0x4d505257 || ver != 1) { err = "personnage : « WRPM » version 1 attendu"; return false; }
-  l.nom(r.nom); l.val(r.a); l.val(r.repos); l.val(r.echelle); l.val(r.cheville); l.val(r.chevilleRef); for (Maillage& x : r.lod) { l.tab(x.s); l.tab(x.i); } l.val(r.taille); l.tab(r.couleur); l.tab(r.normale);
+  Lit l{o}; uint32_t magie = 0, ver = 0; Modele r; l.val(magie); l.val(ver); if (!l.ok || magie != 0x4d505257 || ver < 1 || ver > 2) { err = "personnage : « WRPM » version 1 ou 2 attendu"; return false; }
+  l.nom(r.nom); l.val(r.a); l.val(r.repos); l.val(r.echelle); l.val(r.cheville); l.val(r.chevilleRef); if (ver > 1) l.val(r.doigts); for (Maillage& x : r.lod) { l.tab(x.s); l.tab(x.i); } l.val(r.taille); l.tab(r.couleur); l.tab(r.normale);
   bool bon = l.ok && armatureValide(r.a) && r.taille >= 0 && r.taille <= 8192;
   if (bon) for (const Maillage& x : r.lod) { bon = bon && !x.s.empty() && x.i.size() % 3 == 0; for (uint32_t i : x.i) bon = bon && i < x.s.size(); for (const SommetPerso& s : x.s) for (uint8_t b : s.os) bon = bon && b < NB_MATRICES; }
   if (!bon) { err = "personnage : fichier illisible"; return false; } m = std::move(r); return true;
@@ -190,6 +190,41 @@ void Soldat::procedural(float dt, const EntreeSoldat& e, const Modele& m, const 
   else for (int d = 0; d < 2; ++d) { const float s = std::cos(2 * PI * (phase_ + 0.5f * float(1 - d))) * 0.3f * w; bras(d == 1, q.p[d ? BRAS_D_ : BRAS_G_] + tourner(T, Point{d ? -0.09f : 0.09f, -0.52f, 0.04f + s}), T); }
 }
 
+// Poignets : la rotation de la main par rapport à l'avant-bras, séparée en torsion (autour de l'avant-bras) et en bascule (flexion, déviation).
+struct AxesPoignet { Point bras, flexion, deviation; };
+static AxesPoignet axesPoignet(const Modele& m, int g) {                     // dans la pose de repos
+  const size_t b = g ? MAIN_D : MAIN_G; AxesPoignet r; r.bras = unite(m.repos.p[b] - m.repos.p[b - 1]); Point f = m.doigts[size_t(g * 10 + 4)].plier; if (norme(f) < 0.5f) f = {0, 0, g ? 1.f : -1.f};
+  r.flexion = unite(f - r.bras * dot(f, r.bras)); r.deviation = croix(r.bras, r.flexion); const Point petit = m.doigts[size_t(g * 10 + 8)].pivot - m.doigts[size_t(g * 10 + 2)].pivot; if (dot(croix(r.deviation, r.bras), petit) < 0) r.deviation = r.deviation * -1.f; return r;
+}
+Poignet poignet(const Modele& m, const Monde& w, int g) {
+  const size_t b = g ? MAIN_D : MAIN_G; const AxesPoignet A = axesPoignet(m, g); Quat d = normer(inverse(w.q[b - 1] * inverse(m.repos.q[b - 1])) * w.q[b] * inverse(m.repos.q[b])); if (d.w < 0) d = {-d.x, -d.y, -d.z, -d.w};
+  const float s = d.x * A.bras.x + d.y * A.bras.y + d.z * A.bras.z; Poignet r; r.torsion = 2 * std::atan2(s, d.w); const Quat t = autour(A.bras, r.torsion); Quat q = normer(inverse(t) * d); if (q.w < 0) q = {-q.x, -q.y, -q.z, -q.w};
+  const Point v{q.x, q.y, q.z}; const float n = norme(v), k = n > 1e-6f ? 2 * std::atan2(n, q.w) / n : 0; r.flexion = dot(v, A.flexion) * k; r.deviation = dot(v, A.deviation) * k; r.torsion = angle(r.torsion); return r;
+}
+// Roulis de l'avant-bras (main − 1) ou du bras (main − 2) par rapport à la charnière du coude. Main au repos, pouce en avant, le coude plie vers le pouce : la charnière est l'axe de déviation du poignet.
+float roulis(const Modele& m, const Monde& w, int g, int haut, float* pli) {
+  const size_t b = g ? MAIN_D : MAIN_G, o = b - 1 - size_t(haut); const Point bras = unite(w.p[b - 1] - w.p[b - 2]), avant = unite(w.p[b] - w.p[b - 1]), n = croix(bras, avant), axe = haut ? bras : avant; const float s = norme(n); if (pli) *pli = s; if (s < 1e-3f) return 0;
+  const Point h = tourner(w.q[o] * inverse(m.repos.q[o]), axesPoignet(m, g).deviation * -1.f), a = unite(h - axe * dot(h, axe)), c = n * (1 / s); return std::atan2(dot(croix(a, c), axe), dot(a, c));
+}
+Quat mainPour(const Modele& m, const Monde& w, int g, Poignet a) {
+  const size_t b = g ? MAIN_D : MAIN_G; const AxesPoignet A = axesPoignet(m, g); const Point v = A.flexion * a.flexion + A.deviation * a.deviation; const float n = norme(v);
+  return w.q[b - 1] * inverse(m.repos.q[b - 1]) * autour(A.bras, a.torsion) * (n > 1e-6f ? autour(v, n) : Quat{}) * m.repos.q[b];
+}
+// Pose une main par sa paume : centre, normale (vers ce qu'elle touche) et sens des doigts souhaité ; libre : part laissée à l'avant-bras, pour que le poignet reste droit.
+static void poserMain(const Modele& m, PoseOs& p, int g, Point centre, Point N, Point doigts, float libre) {
+  const int b = g ? MAIN_D : MAIN_G; const Phalange& maj = m.doigts[size_t(g * 10 + 4)]; const Point base = maj.pivot - m.repos.p[size_t(b)], a0 = unite(base), n0 = unite(croix(maj.plier, a0)); N = unite(N);
+  const Monde w = deployer(m.a, p); Point av = unite(centre - w.p[size_t(b - 1)]) * libre + doigts * (1 - libre); av = unite(av - N * dot(av, N)); ikDeuxOs(m.a, p, b - 2, b - 1, b, centre - av * (norme(base) * 0.8f) - N * 0.03f);
+  const Quat q1 = arc(a0, av); const Point n1 = tourner(q1, n0); const Quat q = autour(av, std::atan2(dot(croix(n1, N), av), dot(n1, N))) * q1; const Monde z = deployer(m.a, p); p.q[size_t(b)] = normer(inverse(z.q[size_t(b - 1)]) * q * m.repos.q[size_t(b)]);
+}
+// L'avant-bras suit la charnière du coude, la main garde son orientation, puis le poignet est ramené dans ce qu'un poignet peut faire.
+// avant : poignet de l'image précédente ; pas : rotation permise dans l'image. Au-delà de la butée, la main reste du côté où elle était.
+static Poignet ajusterPoignet(const Modele& m, PoseOs& p, int g, const Poignet& avant, float pas) {
+  const size_t b = g ? MAIN_D : MAIN_G; Monde w = deployer(m.a, p); float pli = 0; const float ro = roulis(m, w, g, 0, &pli), k = std::clamp((pli - 0.15f) / 0.25f, 0.f, 1.f); const Quat main = w.q[b];
+  w.q[b - 1] = autour(w.p[b] - w.p[b - 1], ro * k * k * (3 - 2 * k)) * w.q[b - 1]; w.q[b] = main; Poignet a = poignet(m, w, g); if (std::fabs(a.torsion) > 2.2f && a.torsion * avant.torsion < 0) a.torsion = -a.torsion; a = borner(a);
+  const auto suivre = [&](float x, float y) { return y + std::clamp(x - y, -pas, pas); }; a = {suivre(a.flexion, avant.flexion), suivre(a.deviation, avant.deviation), suivre(a.torsion, avant.torsion)}; p.q[b - 1] = normer(inverse(w.q[b - 2]) * w.q[b - 1]); p.q[b] = normer(inverse(w.q[b - 1]) * mainPour(m, w, g, a)); return a;
+}
+Poignet borner(Poignet a, const LimitesPoignet& l) { return {std::clamp(a.flexion, -l.extension, l.flexion), std::clamp(a.deviation, -l.radiale, l.ulnaire), std::clamp(a.torsion, -l.torsion, l.torsion)}; }
+
 void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float echelle, float* o, const Reglages& r) {
   dt = dt > 0 ? std::min(dt, 0.1f) : 0; const float k = 1 - std::exp(-dt * r.lissage);
   const bool vu0 = vu_; bool dejaMort = false;   // vu mort dès la première fois : au sol, sans rejouer la chute
@@ -211,8 +246,11 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
     gesteT_ = lance || radio ? gesteT_ + dt * 30 : float(M->clips[size_t(c)].images - 1) * (1 - e.recharge / rechargeMax_); }
   else if (gesteClip_ >= 0) gesteT_ += dt * 30;
   const float dg = r.circonstances ? compute_circumstantial_duration({}, v, e.stress, e.alerte == Alertness::Combat) : r.fondu; fGeste_.to(recharge || lance || radio ? 1.f : 0.f, dg, r.circonstances ? BlendCurve::Smooth : BlendCurve::Linear); fGeste_.tick(dt); geste_ = fGeste_.value; if (geste_ <= 0 && !recharge && !lance && !radio) gesteClip_ = -1;
-  if (!vu0) { fMain_.value = fMain_.target = main_; } HandContext hc; hc.armed = e.arme && !e.mort; hc.reloading = recharge; hc.throwing = lance; hc.radio = radio; hc.vaulting = saut_ > 0 && saut_ < V.cancel_from; hc.running = v > 3; mains_ = resolve_hands(hc);
+  if (!vu0) { fMain_.value = fMain_.target = main_; } HandContext hc; hc.armed = e.arme && !e.mort; hc.reloading = recharge; hc.throwing = lance; hc.radio = radio; hc.vaulting = saut_ > 0 && saut_ < V.cancel_from; hc.running = v > 3; hc.sidearm = e.poing; hc.tending = e.soin && permis && !recharge && !lance; mains_ = resolve_hands(hc);
   fMain_.to(mains_.left == HandPose::RifleForegrip && !lance ? 1.f : 0.f, mains_.left == HandPose::OpenBrace ? HAND_BLEND_S : dg, BlendCurve::Smooth); fMain_.tick(dt); main_ = fMain_.value;
+
+  { const FingerAngles but[2] = {finger_angles(mains_.left), finger_angles(mains_.right)}; const float kd = vu0 ? 1 - std::exp(-dt * 3 / HAND_BLEND_S) : 1.f; for (size_t g = 0; g < 2; ++g) for (size_t j = 0; j < but[g].size(); ++j) doigts_[g][j] = vers(doigts_[g][j], but[g][j], kd);
+    const float ks = vu0 ? 1 - std::exp(-dt * 7) : 1.f; poing_ = vers(poing_, e.poing ? 1.f : 0.f, ks); soin_ = vers(soin_, hc.tending ? 1.f : 0.f, ks); if (e.soin) soinQuoi_ = e.soin; }
 
   if (M) {
     if (mortClip_ >= 0) { const Mouvement& c = M->clips[size_t(mortClip_)]; M->lire(mortClip_, mort_ * c.fps, false, p, &racine); if (mort_ < mortDuree_) p = melanger(derniere_, p, ease(mortCourbe_, mort_ / mortDuree_)); }
@@ -226,7 +264,19 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
 
   // arme dans la main droite, main gauche sur le fût
   Monde w = deployer(m.a, p); Quat qa; Point pa; const auto arme = [&] { if (M) { qa = w.q[MAIN_D] * M->tenue.q; pa = w.p[MAIN_D] + tourner(w.q[MAIN_D], M->tenue.p); } else { qa = w.q[MAIN_D]; pa = w.p[MAIN_D] + tourner(qa, {0, -0.02f, 0.07f}); } }; arme();
-  if (M && e.arme && main_ > 0.02f) { PoseOs t = p; const Quat main = w.q[MAIN_G]; ikDeuxOs(m.a, t, BRAS_G_, AVANT_BRAS_G, MAIN_G, pa + tourner(qa, M->tenue.mainGauche)); (void)main; p = melanger(p, t, main_); w = deployer(m.a, p); arme(); }
+  const float pasPoignet = vu0 ? 12 * dt : 10.f;   // 12 rad/s DÉCLARÉ
+  if (!e.mort) { poignet_[1] = ajusterPoignet(m, p, 1, poignet_[1], pasPoignet); w = deployer(m.a, p); arme(); }
+  if (M && e.arme && main_ > 0.02f) { PoseOs t = p; const Point fut = M->tenue.mainGauche + (Point{0.035f, -0.075f, -0.045f} - M->tenue.mainGauche) * poing_;
+    if (m.aDoigts()) { const auto mel = [&](Point a, Point b) { return a + (b - a) * poing_; };   // fusil : paume sous le fût ; pistolet : paume contre la main droite, doigts par-dessus les siens. Points DÉCLARÉS, dans le repère de l'arme
+      poserMain(m, t, 0, pa + tourner(qa, mel({0.016f, -0.008f, M->tenue.mainGauche.z + 0.05f}, {0.028f, -0.045f, 0.03f})), tourner(qa, mel({-0.55f, 0.83f, 0}, {-0.95f, 0.1f, -0.2f})), tourner(qa, mel({-0.2f, -0.1f, 0.95f}, {-0.1f, -0.25f, 0.95f})), 0.6f); }
+    else ikDeuxOs(m.a, t, BRAS_G_, AVANT_BRAS_G, MAIN_G, pa + tourner(qa, fut)); p = melanger(p, t, main_); w = deployer(m.a, p); arme(); }
+  if (soin_ > 0.02f && !e.mort) {   // geste DÉCLARÉ : aucun clip local ne le montre. La main gauche travaille sur la cuisse blessée, ou va à la bouche
+    const float t = temps_ * 5, va = 0.5f + 0.5f * std::sin(temps_ * 2.2f); const Point os = unite(w.p[TIBIA_G] - w.p[CUISSE_G]), haut = tourner(w.q[BASSIN_], Point{0.25f, 1, 0.8f}), dessus = unite(haut - os * dot(haut, os));   // au-dessus de la cuisse, quelle que soit sa pente
+    Point but = (w.p[CUISSE_G] + w.p[TIBIA_G]) * 0.5f + dessus * (0.155f + 0.012f * std::sin(t)) + os * (0.03f * std::cos(t));
+    if (soinQuoi_ == 2) but = w.p[CRANE] + tourner(w.q[CRANE] * inverse(m.repos.q[CRANE]), Point{0.05f, 0.0f, 0.17f}) + Point{0, -0.22f * (1 - va), 0.04f * (1 - va)};
+    PoseOs t2 = p; if (m.aDoigts()) { if (soinQuoi_ == 2) poserMain(m, t2, 0, but, w.p[CRANE] - but + Point{0, -0.05f, 0}, tourner(w.q[POITRINE] * inverse(m.repos.q[POITRINE]), Point{-0.8f, 0.6f, 0}), 0.3f); else poserMain(m, t2, 0, but - dessus * 0.05f, dessus * -1.f, os, 0.6f); } else ikDeuxOs(m.a, t2, BRAS_G_, AVANT_BRAS_G, MAIN_G, but);
+    p = melanger(p, t2, soin_); w = deployer(m.a, p); arme(); }
+  if (!e.mort) { poignet_[0] = ajusterPoignet(m, p, 0, poignet_[0], pasPoignet); w = deployer(m.a, p); arme(); } else for (int g = 0; g < 2; ++g) poignet_[g] = borner(poignet(m, w, g));
   monde_ = w;
   // T(ou) · Ry(lacet) · échelle · T(racine) · os · inverse(repos)
   const Quat Y = lacetQ(lacet_ + angle(mur_ - lacet_) * adosse_), Z = lacetQ(racine.cap); const Point dec{racine.x * m.echelle, 0, racine.z * m.echelle};
@@ -234,5 +284,10 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
     const float R[3][4] = {{X.x, U.x, V.x, O.x}, {X.y, U.y, V.y, O.y}, {X.z, U.z, V.z, O.z}}; const float P[3] = {ou_.x - std::sin(mur_) * r.contact * adosse_, ou_.y, ou_.z - std::cos(mur_) * r.contact * adosse_}; for (int a = 0; a < 3; ++a) { for (int b = 0; b < 4; ++b) *o++ = R[a][b] * echelle; o[-1] += P[a]; } };
   for (size_t b = 0; b < NB_OS; ++b) ecrire(Z * w.q[b] * inverse(m.repos.q[b]), dec + tourner(Z, w.p[b]), m.repos.p[b]);
   ecrire(Z * qa, dec + tourner(Z, pa), {});
+  for (int g = 0; g < 2; ++g) { const size_t b = g ? MAIN_D : MAIN_G; const Quat H = w.q[b] * inverse(m.repos.q[b]); const FingerAngles& A = doigts_[size_t(g)];   // repos → phalange pliée → main
+    for (int f = 0; f < 5; ++f) { Quat q; Point t; for (int k = 0; k < 2; ++k) { const Phalange& ph = m.doigts[size_t(g * 10 + f * 2 + k)]; Quat s; if (norme(ph.plier) > 0.5f) s = autour(ph.plier, A[size_t(f * 2 + k)] * PI / 180); if (!f && !k && norme(ph.opposer) > 0.5f) s = autour(ph.opposer, A[10] * PI / 180) * s;
+        t = t + tourner(q, ph.pivot - tourner(s, ph.pivot)); q = q * s; ecrire(Z * H * q, dec + tourner(Z, w.p[b] + tourner(H, t - m.repos.p[b])), {}); } } }
+  for (int g = 0; g < 2; ++g) { const size_t a = g ? AVANT_BRAS_D : AVANT_BRAS_G; const Point axe = unite(m.repos.p[a + 1] - m.repos.p[a]);   // la torsion du poignet se répartit le long de l'avant-bras
+    for (int k = 0; k < 2; ++k) ecrire(Z * w.q[a] * inverse(m.repos.q[a]) * autour(axe, poignet_[g].torsion * (k ? 1.f : 0.5f)), dec + tourner(Z, w.p[a]), m.repos.p[a]); }
 }
 }  // namespace wr::anim

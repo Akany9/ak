@@ -26,7 +26,7 @@ class RenduPersos {
   struct Inst { float a[4], c[4]; };                        // a : colonne et ligne de la première matrice, clarté, chaleur ; c : couleur du camp
   struct Lod { bgfx::VertexBufferHandle vb = BGFX_INVALID_HANDLE; bgfx::IndexBufferHandle ib = BGFX_INVALID_HANDLE; };
   struct Gpu { Lod lod[wr::anim::NB_LOD]; bgfx::TextureHandle couleur = BGFX_INVALID_HANDLE, normale = BGFX_INVALID_HANDLE; };
-  static constexpr int LARGEUR = 1008, PAR_LIGNE = LARGEUR / (wr::anim::NB_MATRICES * 3), LIGNES = 256, CAPACITE = PAR_LIGNE * LIGNES;
+  static constexpr int LARGEUR = 945, PAR_LIGNE = LARGEUR / (wr::anim::NB_MATRICES * 3), LIGNES = 512, CAPACITE = PAR_LIGNE * LIGNES;
   Lod charger(const wr::anim::Maillage& m); void lots(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& u, const std::map<int, std::vector<Inst>>& l, bgfx::ProgramHandle p);
   std::vector<wr::anim::Modele> modeles_; std::vector<Gpu> gpu_; std::map<std::string, std::vector<int>> factions_; std::vector<int> defaut_, civils_; wr::anim::Mouvements mouvements_; bool animes_ = false;
   std::vector<Lod> armes_; std::map<uint32_t, wr::anim::Soldat> soldats_; std::vector<float> matrices_; int n_ = 0; std::map<int, std::vector<Inst>> lots_, contours_;   // clé : modèle × 4 + niveau ; armes : après 1 << 20

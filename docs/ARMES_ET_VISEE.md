@@ -8,7 +8,7 @@ Prototype privé. Les profils viennent de manuels et de documents publics : ils 
 
 ## Modèles (`outils/blender/`)
 
-73 modèles : 58 armes et lanceurs, 6 lunettes, 4 grenades, 5 étuis. Chacun est écrit par une recette (`arsenal.py`), habillé de détails et d'inscriptions (`details_armes.py`), puis cuit en trois niveaux de détail dans `assets/armes/armes.wrar`.
+93 modèles : 58 armes et lanceurs, 6 lunettes, 4 grenades, 5 étuis, 17 cartouches, 3 lames-chargeurs. Chacun est écrit par une recette (`arsenal.py`), habillé de détails et d'inscriptions (`details_armes.py`), puis cuit en trois niveaux de détail dans `assets/armes/armes.wrar`.
 
 ```sh
 sh outils/blender/photos.sh photos                    # matières CC0
@@ -22,9 +22,9 @@ python outils/blender/armes.py -- --processus 4 --matieres ancien.wrar --matiere
 | | niveau 0 (moins de 12 m) | niveau 1 (12 à 40 m) | niveau 2 |
 |---|---|---|---|
 | armes longues, mitrailleuses, lanceurs | 20 000 | 3 000 | 1 000 |
-| armes de poing, lunettes, grenades, étuis | 12 000 | 2 000 | 600 |
+| armes de poing, lunettes, grenades, étuis, cartouches, lames | 12 000 | 2 000 | 600 |
 
-MESURÉ sur le fichier livré : 682 046 triangles au niveau 0 pour les 73 modèles, 118 913 au niveau 1, 33 250 au niveau 2 ; 20 948 sommets au plus par pièce (limite du format : 65 535).
+MESURÉ sur le fichier livré : 704 735 triangles au niveau 0 pour les 93 modèles, 122 841 au niveau 1, 35 061 au niveau 2 ; une cartouche de fusil ou de pistolet en fait 304, puis 60 ; 20 948 sommets au plus par pièce (limite du format : 65 535).
 
 **Sketchfab** a servi de référence visuelle (vignettes publiques) et d'ordre de grandeur, jamais de source de maillage : par exemple [AKM de kennethtzh](https://sketchfab.com/3d-models/none-8b6ce77441f8446786e0680d61d327db) (16 231 faces) et [Kar98k de dsamuta](https://sketchfab.com/3d-models/none-e88c90c8e203401fa28e8f4ef03e657f) (10 699 faces). Les pièces ajoutées d'après ces vues (`affiner`, `equiper` dans `arsenal.py`) sont DÉCLARÉES.
 
@@ -51,6 +51,23 @@ Dans le `.blend`, chaque arme a sa collection ; ses niveaux 1 et 2 sont dans des
 ## Pièces mobiles
 
 Culasse qui recule, verrou manœuvré après le coup, chargeur retiré et porté par la main, roquette absente quand le tube est vide, douilles éjectées qui rebondissent, arme au dos avec sangle simulée (14 points, moins de 25 m). La sangle suit l'épaule et la poitrine, avec un peu de retard.
+
+## Chargeurs et cartouches
+
+`chargeurs.py` : une cartouche modélisée par calibre, des chargeurs **creux** ouverts en haut, et pour chaque arme la liste des places, **du fond vers la bouche**. Le moteur garnit les places d'après les munitions : plein, les balles affleurent à la bouche ; presque vide, il n'en reste qu'au fond.
+
+- **Écart voulu avec le réel** : un vrai ressort pousse toujours les cartouches vers la bouche. Ici le niveau descend, pour se lire d'un coup d'œil.
+- Le chargeur se dessine à part (`RenduArmes::chargeur`). Pendant la recharge, l'ancien montre ce qui reste, le nouveau ce qu'il apportera (`g1_unites` 48 et 49). Vide, il est lâché et reste 30 s au sol ; entamé, il retourne à la poche.
+- Cartouches dessinées à moins de 12 m, les 12 du dessus au plus (DÉCLARÉ).
+- **Magasin fixe** (Kar98k, Gewehr 98, Mosin, Lee-Enfield, SKS, Garand, fusil de chasse, fusils à pompe et juxtaposés, M79, Webley) : rien ne se détache, la main apporte une lame-chargeur ou des cartouches.
+- PKM, SS77, M60 : boîte ouverte, cartouches visibles aussi sur l'arme ; le bout de bande qui monte vers l'arme reste garni, même boîte vide. PPSh : cinq cartouches dans le col du tambour.
+- **Pas de cartouches visibles** : RPD, MG 42, MG 42/59, DP-28 (tambours fermés).
+- Le nombre de places suit ce qui tient dans le modèle, souvent moins que la contenance (BAR 6 pour 20, SVD 6 pour 10) : l'affichage est alors proportionnel.
+- Cotes des cartouches PUBLIÉES (C.I.P., SAAMI, arrondies). Calibres par arme, rangement, lames et trous témoins : DÉCLARÉS.
+
+Dans le `.blend`, chaque cartouche est un objet attaché à son chargeur ; la propriété `balles` de l'objet `<arme>_chargeur` (ou `<arme>_recharge` pour un magasin fixe) règle combien il en reste.
+
+`armes.wrar` passe en **version 2** (cartouche, lame, places, après les points d'attache) ; le moteur lit encore la version 1. Contrôle visuel dans le jeu : `--premiere --chargeurs 1` (pages 1 à 4).
 
 ## Visée
 

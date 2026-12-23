@@ -27,12 +27,13 @@ void RenduArmes::init(const std::string& assets) {
   const fs::path f = fs::path(assets) / "armes" / "armes.wrar"; if (assets.empty() || !fs::exists(f)) { std::printf("armes : modèles simples (assets/armes/armes.wrar absent)\n"); return; }
   std::ifstream e(f, std::ios::binary); const std::vector<uint8_t> o(std::istreambuf_iterator<char>(e), {}); size_t c = 0; bool bon = true;
   const auto lire = [&](void* d, size_t n) { if (!bon || n > o.size() - c) { bon = false; std::memset(d, 0, n); return; } std::memcpy(d, o.data() + c, n); c += n; };
-  uint32_t t[7]; lire(t, sizeof t); const uint32_t cote = t[2], couches = t[3], bc1 = t[4], bc5 = t[5], armes = t[6]; if (!bon || std::memcmp(t, "WRAR", 4) || t[1] != 1 || couches < 3 || couches > 64 || cote > 4096 || armes > 4096) { std::fprintf(stderr, "armes.wrar illisible\n"); return; }
+  uint32_t t[7]; lire(t, sizeof t); const uint32_t cote = t[2], couches = t[3], bc1 = t[4], bc5 = t[5], armes = t[6]; if (!bon || std::memcmp(t, "WRAR", 4) || t[1] < 1 || t[1] > 2 || couches < 3 || couches > 64 || cote > 4096 || armes > 4096) { std::fprintf(stderr, "armes.wrar illisible\n"); return; }
   std::vector<float> g(couches); lire(g.data(), couches * 4); for (float x : g) { const int k = std::clamp(int(x * 0.5f), 0, 15); genres_.push_back(uint8_t(k * 16 + int(std::clamp(x - 2.f * float(k), 0.f, 1.f) * 15 + 0.5f))); }
   const size_t tex = c; if (size_t(bc1) + bc5 + bc5 / 2 > o.size() - c) { std::fprintf(stderr, "armes.wrar tronqué\n"); genres_.clear(); return; } c += size_t(bc1) + bc5 + bc5 / 2;
-  std::vector<Som> S; std::vector<uint32_t> I; std::vector<Modele> L;
+  std::vector<Som> S; std::vector<uint32_t> I; std::vector<Modele> L; std::vector<std::array<std::string, 2>> noms;
   for (uint32_t a = 0; a < armes && bon; ++a) {
-    Modele m; char id[25] = {}; float x[2]; uint32_t y[2]; lire(id, 24); lire(x, 8); lire(y, 8); m.id = id; m.taille = x[0]; m.course = x[1]; m.verrou = int(y[0]); lire(m.p, sizeof m.p);
+    Modele m; char id[25] = {}; float x[2]; uint32_t y[2]; lire(id, 24); lire(x, 8); lire(y, 8); m.id = id; m.taille = x[0]; m.course = x[1]; m.verrou = int(y[0]); lire(m.p, sizeof m.p); noms.push_back({});
+    if (t[1] >= 2) { char c0[25] = {}, c1[25] = {}; uint32_t z[2]; lire(c0, 24); lire(c1, 24); lire(z, 8); if (z[0] > 256) { bon = false; break; } noms.back() = {c0, c1}; m.fixe = z[1] & 1; m.ouvert = z[1] & 2; m.places.resize(z[0]); static_assert(sizeof(Place) == 16); lire(m.places.data(), z[0] * sizeof(Place)); }   // cartouche, lame-chargeur, puis les places, du fond vers la bouche
     for (int p = 0; p < 3; ++p) if (y[1] >> p & 1) for (int l = 0; l < 3 && bon; ++l) {
       uint32_t n[2]; lire(n, 8); if (n[0] > 65535 || n[1] > 1u << 22) { bon = false; break; } const uint32_t base = uint32_t(S.size()); m.lod[p][l] = {uint32_t(I.size()), n[1]};
       struct { int16_t p[3]; int8_t n[2]; uint16_t uv[2]; uint8_t a[4]; } b; static_assert(sizeof b == 16);
@@ -45,6 +46,7 @@ void RenduArmes::init(const std::string& assets) {
     L.push_back(std::move(m)); }
   if (!bon || S.empty()) { std::fprintf(stderr, "armes.wrar tronqué ou incohérent\n"); genres_.clear(); return; }
   modeles_ = std::move(L);
+  for (size_t i = 0; i < modeles_.size(); ++i) { modeles_[i].cartouche = trouver(noms[i][0]); modeles_[i].lame = trouver(noms[i][1]); }
   for (Modele& m : modeles_) { m.douille = trouver(douilleDe(m.id)); m.optique = trouver(m.id == "svd_dragunov" ? "opt_pso1" : m.id == "rpg7" ? "opt_pgo7" : m.id == "hunting_bolt_308" ? "opt_chasse4x" : ""); m.cuir = m.id == "kar98k" || m.id == "gewehr_98" || m.id == "mg42" || m.id == "mp40" || m.id == "hunting_bolt_308" || m.id == "smle_mk3"; }
   using A = bgfx::Attrib; using T = bgfx::AttribType; l_.begin().add(A::Position, 3, T::Float).add(A::Normal, 4, T::Int8, true).add(A::TexCoord0, 2, T::Half).add(A::Color0, 4, T::Uint8, true).end(); static_assert(sizeof(Som) == 24);
   vb_ = bgfx::createVertexBuffer(bgfx::copy(S.data(), uint32_t(S.size() * sizeof(Som))), l_); ib_ = bgfx::createIndexBuffer(bgfx::copy(I.data(), uint32_t(I.size() * 4)), BGFX_BUFFER_INDEX32);
@@ -64,9 +66,19 @@ void RenduArmes::piece(int arme, int partie, const float* m, const AspectArme& a
 }
 void RenduArmes::ajouter(int arme, const float* m, const AspectArme& a, float distance, const TenueArme& t) {
   if (arme < 0 || arme >= nombre()) return; const Modele& M = modeles_[size_t(arme)]; const int l = distance < 12 ? 0 : distance < 40 ? 1 : 2;   // paliers DÉCLARÉS, m
-  piece(arme, 0, m, a, l); if (t.chargeur != 1) piece(arme, 1, t.chargeur == 2 && t.chargeurM ? t.chargeurM : m, a, l);
+  const bool main = t.chargeur == 2 && t.chargeurM; piece(arme, 0, m, a, l); if (M.fixe || (t.chargeur != 1 && !main)) piece(arme, 1, m, a, l); if (main) chargeur(arme, t.chargeurM, a, distance, t.balles); else if (M.ouvert && t.chargeur != 1) garnir(arme, m, a, distance, t.balles);
   float c[12]; std::memcpy(c, m, sizeof c); const Vec r = direction(m, {0, 0, -M.course * t.culasse}); c[3] += r.x; c[7] += r.y; c[11] += r.z; piece(arme, 2, c, a, l);
   if (M.optique >= 0 && l < 2) { float o[12]; std::memcpy(o, m, sizeof o); const Vec p = point(m, M.p[LUNETTE]); o[3] = p.x; o[7] = p.y; o[11] = p.z; piece(M.optique, 0, o, a, l); }
+}
+
+void RenduArmes::chargeur(int arme, const float* m, const AspectArme& a, float distance, float balles) {
+  if (arme < 0 || arme >= nombre()) return; if (!modeles_[size_t(arme)].fixe) piece(arme, 1, m, a, distance < 12 ? 0 : distance < 40 ? 1 : 2); garnir(arme, m, a, distance, balles);
+}
+void RenduArmes::garnir(int arme, const float* m, const AspectArme& a, float distance, float balles) {   // plein : les balles affleurent à la bouche ; presque vide : il n'en reste qu'au fond
+  const Modele& M = modeles_[size_t(arme)]; if (distance > 12 || M.cartouche < 0) return; constexpr int VUES = 12;   // sous les douze du dessus, rien ne se voit (DÉCLARÉ)
+  const int l0 = M.lame >= 0 ? 1 : 0, n = int(M.places.size()) - l0, reste = balles <= 0 ? 0 : std::clamp(int(std::ceil(balles * float(n) - 1e-3f)), 1, n); const AspectArme A{a.clarte, a.chaleur, 0.1f};
+  const auto poser = [&](int modele, const Place& p) { const float c = std::cos(p.tangage), s = std::sin(p.tangage); const Vec x = direction(m, {1, 0, 0}), y = direction(m, {0, c, -s}), z = direction(m, {0, s, c}), o = point(m, p.p); const float R[12] = {x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z}; piece(modele, 0, R, A, distance < 3 ? 0 : 1); };
+  if (l0) poser(M.lame, M.places[0]); for (int i = std::max(0, reste - VUES); i < reste; ++i) poser(M.cartouche, M.places[size_t(i + l0)]);
 }
 
 void RenduArmes::sangle(uint32_t cle, int arme, const float* m, const float* torse, bool dos, float dt, const AspectArme& a) {

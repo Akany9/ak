@@ -252,7 +252,8 @@ class Caisse:
             j0 = r.get('j_hayon', 2)
             if 'y_hayon' in r:                                        # hayon court au-dessus d'un capot moteur
                 j0 = min(range(len(s.T)), key=lambda j: abs(B[j, 1] - r['y_hayon'] * s.ky))
-            dansh = lambda a, b: hayon and 1 <= a < len(U) - 2 and b >= j0
+            q_ = 2 if r.get('hayon_etroit') else 1                    # porte entre les feux
+            dansh = lambda a, b: hayon and q_ <= a < len(U) - 1 - q_ and b >= j0
             if ar and r.get('benne') and not hayon:                   # pick-up : la face arrière bascule entre les deux feux, à partir du plancher
                 yf = r['benne'][2] * s.ky
                 j0 = min((j for j in range(len(s.T) - 1) if B[j, 1] > yf + .02), default=len(s.T) - 2)
@@ -261,8 +262,8 @@ class Caisse:
                 s.ridelle_ = float(B[j0, 1]), H[3:8, -1].copy()
             E.p('caisse', 'peinture', 2).nappe(H, ref=ref, garder=lambda a, b: not dansh(a, b))
             if hayon:
-                E.p('coffre', 'peinture', 2).nappe(H[1:-1, j0:], ref=ref, jeu=0.003, retour=0.025)
-                E.m('garniture', 1).doublure(H[1:-1, j0:], 0.04, ref, 'garniture')
+                E.p('coffre', 'peinture', 2).nappe(H[q_:-q_, j0:], ref=ref, jeu=0.003, retour=0.025)
+                E.m('garniture', 1).doublure(H[q_:-q_, j0:], 0.04, ref, 'garniture')
                 E.pivot('coffre', H[len(U) // 2, j0] if hayon == 'bas' else H[len(U) // 2, -1] if hayon != 'battant' else H[1, 4], (1, 0, 0) if hayon != 'battant' else (0, 1, 0))
             if r.get('interieur', True) and ar and not r.get('vert_seul'):
                 E.p('caisse', 'garniture', 0).doublure(H, 0.05, ref, 'garniture', garder=lambda a, b: not dansh(a, b))
@@ -443,7 +444,7 @@ class Caisse:
                     a0 = min(0.45, r.get('mt', 0.014) / l)
                     s.fenetre(f, (a0, vb, 1 - a0, vh), r.get('rayon_vitre', 0.03), pn if g != 'vf' else 'caisse', 'v_' + cg, cadre, ref)
                 elif g != 'o':                                        # 'o' : ouvert
-                    G = np.array([[f(a, b) for b in np.linspace(0, 1, 9)] for a in (0, 1)])
+                    G = np.array([[f(a, b) for b in np.linspace(0, 1, 9)] for a in (np.linspace(0, 1, max(2, int(abs(vert[i + 1][1] - vert[i][1]) / .03) + 1)) if r.get('toit_releve') else (0, 1))])
                     E.nappe(G, ref=ref)
                     E.m('garniture', 1).doublure(G, 0.03, ref, 'garniture')
         # pare-brise et lunette
@@ -493,7 +494,7 @@ class Caisse:
         ouv = s.flun if r.get('lunette') != 'aucune' else (lambda u, b: V(0, 0, float(s.z(dt[-1]))))
         Zf, Zl = np.array([s.fpb(u, 1.0)[2] for u in U]), np.array([ouv(u, 1.0)[2] for u in U])
         R = []                                                        # les rangs passent en fondu de la courbe du pare-brise à celle de la lunette
-        for t in np.linspace(0, 1, max(6, int((dt[-1] - dt[0]) / 0.18) + 3)):
+        for t in np.linspace(0, 1, max(6, int((dt[-1] - dt[0]) / (.03 if r.get('toit_releve') else .18)) + 3)):
             rang = []
             for u, z in zip(U, Zf + (Zl - Zf) * t):
                 d = float(s.dz(z))

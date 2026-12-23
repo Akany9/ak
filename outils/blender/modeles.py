@@ -73,10 +73,13 @@ W123 = dict(FIN, **releve(388, 1423, 2.795, (594, 561), (386, 353), haut=[(105, 
 BEETLE = dict(roues=(.77, 3.17, 4.08), klarg=.80, haut=[(0, .40), (.10, .58), (.3, .76), (.6, .91), (1.0, .99), (1.3, 1.01), (2.9, 1.01), (3.24, .985), (3.46, .87), (3.72, .67), (3.92, .47), (4.08, .36)], bas=[(0, .30), (1.2, .22), (2.6, .22), (4.08, .30)],
               toit=[(1.56, 1.35), (1.75, 1.445), (2.0, 1.495), (2.3, 1.50), (2.6, 1.45), (2.86, 1.35), (3.0, 1.28)], vert=[(1.33, 1.58), (1.45, 1.67), (2.24, 2.24), (2.36, 2.35), (2.94, 2.70), (3.25, 2.87)], genres='mvmvm', portes=[(1.40, 2.30, 'av')], capot=(.16, 1.26), coffre=(3.34, 3.94),
               larg=[(0, .45), (.3, .66), (1.2, .97), (1.8, 1), (2.8, .98), (3.6, .70), (4.08, .4)], hab=(1.3, 3.2), galbe=ROND, chute=[(0, .02), (.3, .10), (1.0, .10), (1.3, .03), (2.9, .03), (3.3, .10), (4.1, .02)], sans_passages=True, gal=.88, bombe_capot=.9, bombe_pb=.10, bombe_lun=.10, marge_lun=.12, allege_lun=.24, haut_lun=.86, rayon_baie=.09, rayon_vitre=.05, rond_toit=3.2, jonc='chrome', conge=.02)
-CV2 = dict(roues=(.70, 3.06, 3.76), klarg=.80, haut=[(0, .50), (.12, .68), (.3, .83), (.6, .93), (1.0, 1.0), (1.3, 1.0), (3.76, 1.0)], bas=[(0, .34), (1.2, .30), (3.76, .32)], toit=[(1.78, 1.44), (1.95, 1.50), (2.1, 1.52)], vert=[(1.32, 1.78), (1.50, 1.86), (2.05, 2.05), (2.12, 2.12)], genres='mvm', portes=[(1.40, 2.08, 'av')], capot=(.14, 1.26),
-           larg=[(0, .55), (.3, .68), (1.2, .98), (3.8, 1)], caisson=True, hab=(1.25, 2.1), galbe=ROND, chute=[(0, .02), (.3, .12), (1.0, .10), (1.3, .03), (4, .03)], sans_passages=True, gal=.86, bombe_capot=.9, sur_toit=.32, lunette='aucune', nervure=.012, hayon='battant', arriere='aucun')
-R4F = dict(roues=(.54, 2.86, 3.66), haut=[(0, .80), (.08, .84), (.3, .89), (1.15, .95), (3.66, .97)], bas=[(0, .34), (1.1, .30), (3.66, .34)], toit=[(1.52, 1.40), (1.75, 1.47), (1.98, 1.49)], vert=[(1.2, 1.52), (1.42, 1.66), (1.90, 1.90), (1.98, 1.98)], genres='mvm', portes=[(1.18, 1.94, 'av')], capot=(.12, 1.10), caisson=True, hab=(1.1, 2.0), sur_toit=.21, lunette='aucune', arriere='aucun', gal=.84, bombe_pb=.05)
 VAN = dict(galbe=[(0, .955), (.15, .985), (.5, 1), (1, .985)], gal=.88, chute=[(0, .002)], base=.995, chute_toit=.09, bombe_pb=.14, rond_toit=2.6, plan_av=4.0, larg=[(0, .93), (.4, .985), (.9, 1), (3.8, 1), (4.6, .95)], hayon='haut', mat_cadre='plastique', gouttiere=True, mat_gouttiere='peinture', bombe_vitre=.015, haut_vitre=.88, allege=.04, bombe_lun=.05)
+# fourgonnettes tirées d'une berline : caisse d'un seul tenant, toit relevé derrière la cabine par un bourrelet (références : 2CV AK et R4 F4 de maxipub)
+CV2 = dict(VAN, roues=(.70, 3.06, 3.76), klarg=.90, haut=[(0, .50), (.12, .68), (.3, .83), (.6, .93), (1.0, 1.0), (1.3, 1.0), (3.76, 1.0)], bas=[(0, .34), (1.2, .30), (3.76, .32)], toit=[(1.78, 1.44), (1.95, 1.50), (2.06, 1.53), (2.13, 1.62), (2.22, 1.72), (2.36, 1.78), (2.7, 1.81), (3.4, 1.80), (3.72, 1.77)],
+           vert=[(1.32, 1.78), (1.50, 1.86), (2.05, 2.05), (2.20, 2.20), (2.55, 2.55), (2.63, 2.63), (3.70, 3.69), (3.75, 3.74)], genres='mvmmmmm', portes=[(1.40, 2.08, 'av')], capot=(.14, 1.26), larg=[(0, .55), (.3, .68), (1.2, .98), (3.8, 1)], hab=(1.25, 3.7), galbe=ROND, chute=[(0, .02), (.3, .12), (1.0, .10), (1.3, .03), (4, .03)],
+           gal=.90, bombe_capot=.9, nervure=.012, hayon='battant', toit_releve=True, hayon_etroit=True, y_hayon=.44, rondar=.05, poupe=[(0, .01), (1, 0)], allege_lun=.30, haut_lun=.84, plan_av=2.6, chute_toit=.06, rond_toit=2.8)
+R4F = dict(VAN, roues=(.54, 2.86, 3.66), haut=[(0, .80), (.08, .84), (.3, .89), (1.15, .95), (3.66, .97)], bas=[(0, .34), (1.1, .30), (3.66, .34)], toit=[(1.52, 1.40), (1.75, 1.47), (1.94, 1.50), (2.00, 1.58), (2.07, 1.655), (2.14, 1.69), (2.35, 1.715), (2.6, 1.73), (3.3, 1.72), (3.61, 1.69)],
+           vert=[(1.2, 1.52), (1.42, 1.66), (1.90, 1.90), (2.13, 2.13), (2.40, 2.40), (2.56, 2.56), (3.60, 3.58), (3.65, 3.64)], genres='mvmvmmm', portes=[(1.18, 1.94, 'av')], capot=(.12, 1.10), hab=(1.1, 3.6), toit_releve=True, hayon_etroit=True, y_hayon=.51, allege_lun=.30, haut_lun=.84, hayon='battant', plan_av=3.0, chute_toit=.06, rond_toit=2.8, larg=[(0, .93), (.4, .985), (.9, 1), (3.8, 1)])
 T3 = dict(VAN, roues=(1.13, 3.58, 4.57), haut=[(0, 1.24), (.3, 1.27), (4.57, 1.27)], bas=[(0, .42), (1.6, .36), (4.57, .42)], toit=[(.74, 1.86), (1.2, 1.92), (2.4, 1.93), (3.8, 1.91), (4.18, 1.86)], nez=[(0, .06), (.15, .0), (.6, .03), (1, .15)], poupe=[(0, .03), (.6, 0), (1, .12)],
           vert=[(.26, .74), (.46, .82), (1.50, 1.50), (1.66, 1.66), (2.75, 2.75), (2.88, 2.88), (4.02, 3.92), (4.42, 4.20)], genres='mvmvmvm', portes=[(.42, 1.58, 'av'), (1.62, 2.82, 'ar', 'd')], hab=(.4, 4.4), plancher=.52)
 T2 = dict(VAN, y_hayon=.98, roues=(1.05, 3.45, 4.51), haut=[(0, 1.20), (.25, 1.235), (4.51, 1.235)], bas=[(0, .40), (1.6, .34), (3.0, .34), (4.51, .44)], toit=[(.56, 1.80), (.9, 1.90), (1.6, 1.94), (3.4, 1.93), (4.1, 1.88), (4.36, 1.80)], nez=[(0, .07), (.25, .02), (.6, .0), (1, .05)], poupe=[(0, .05), (.6, 0), (1, 0)], plan_av=2.4, rond=.12, bombe_pb=.24, bombe_lun=.10,
@@ -494,25 +497,32 @@ def berline(c, s, face='504', roue_='route', enjo=True, mat='skai', fini=None, *
            'beetle': lambda: None}[face]() and {} or {})
     del A
     if face == 'beetle':
-        for z, sg in ((C.zess[0], 1), (C.zess[1], -1)):
+        van = c['id'] == 'citroen_2cv_van'                             # la fourgonnette n'a pas d'ailes arrière : passage découpé dans la caisse
+        for z, sg in ((C.zess[0], 1),) if van else ((C.zess[0], 1), (C.zess[1], -1)):
             aile(E.p('caisse'), c['voie'] / 2 + 0.115, z, c['rayon'] * 1.28, c['rayon'] * 0.96, 0.42, a0=0.14 if sg > 0 else -0.35, a1=math.pi + (0.35 if sg > 0 else -0.14), bombe=0.07)
         for sg, cg in ((1, 'g'), (-1, 'd')):
             p = V(sg * c['voie'] / 2 * 0.92, 0.66, C.zess[0] + c['rayon'] * 1.05)
             E.p('caisse', 'chrome', 1).tour(p, p + (0, 0.25, 1), [(-.12, .0), (-.1, .1), (.05, .11), (.062, .105), (.055, .095)], 18)
             E.p('ph_' + cg, 'phare', 2).tour(p, p + (0, 0.25, 1), [(.05, .098), (.065, .07), (.075, 0)], 16)
             E.pivot('ph_' + cg, p)
+            if van:
+                continue
             r = V(sg * c['voie'] / 2 * 0.94, 0.62, C.zess[1] - c['rayon'] * 1.18)
             E.p('fe_' + cg, 'feu_rouge', 2).tour(r, r + (0, 0.35, -1), [(-.03, .075), (.02, .07), (.045, .04), (.05, 0)], 14)
             E.pivot('fe_' + cg, r)
+        if van:
+            C.phare(.685, .60, 'rect', .042, .10, 'feu_rouge', ar=True, cercle='chrome', prof=.012)
+            C.phare(.685, .735, 'rect', .042, .03, 'feu_orange', 'caisse', ar=True, cercle='chrome', prof=.018)
         E.p('caisse', 'plastique', 1).boite((0, .28, (C.zess[0] + C.zess[1]) / 2), (0.1, .03, .1))
-        E.boite((C.w * 1.12, .27, (C.zess[0] + C.zess[1]) / 2), (.24, .03, 1.35), .01, sym=True)
+        if not van:
+          E.boite((C.w * 1.12, .27, (C.zess[0] + C.zess[1]) / 2), (.24, .03, 1.35), .01, sym=True)
         P_ = [V(0, float(C.yl(C.r['haut'], d_)), float(C.z(d_))) for d_ in (3.06, 3.12, 3.18)]
         E.percer([rect2((k_ - 4.5) * .05 - .010, (k_ - 4.5) * .05 + .010, -.055, .055, .008) for k_ in range(10)], P_[1], (-1, 0, 0), P_[0] - P_[2], prof=.012, ep=(-.06, .10), recul=.06)
         for ar in (False, True):
             zz = C.zav - C.L + .12 if ar else C.zav - .10
             y = .40
             X = np.linspace(-.72, .72, 9)
-            P = [V(x, y, zz + (-1 if ar else 1) * (.06 - .22 * abs(x / .72) ** 3)) for x in X]
+            P = [V(x, y, zz + (-1 if ar else 1) * (.06 - (.05 if ar and van else .22) * abs(x / .72) ** 3)) for x in X]
             E.p('pc_ar' if ar else 'pc_av', 'chrome', 2).tube(P, .045, 8)
             E.pivot('pc_ar' if ar else 'pc_av', P[4])
         C.plaque_min(.42, True)

@@ -169,14 +169,12 @@ def deuche(c):
         E.p('caisse', 'chrome', 1).tube([(a, y, f(a, y) - .012) for a in np.linspace(-l_, l_, 5)], .004, 5)
     E.m('chrome', 1).tube([(a, o[1] + b, z + .002) for (a, b), z in zip(P, b_)], .006, 6, ferme=True)
     E.cal = (0, o[1], o[2], (y1 - y0) / 2)
-    mo.caisson(E, C(2.02), C(c['dim'][0] - .02), c['dim'][1] / 2 * .92, .42, h - .03, 'peinture', True, .06, True, nv=3, cloison=(c['sieges'][0][2] - .40, float(E.arriere_[0].yl(mo.CV2['toit'], 2.02)) - .07))
     return E
 
 
 def r4(c):
     E = B(c, mo.R4F, 'r4')
     C = lambda d: E.zav - d
-    mo.caisson(E, C(1.94), C(c['dim'][0] - .02), c['dim'][1] / 2 * .95, .40, c['dim'][2] - .03, 'peinture', True, .08, True, nv=3, cloison=(c['sieges'][0][2] - .40, float(E.arriere_[0].yl(mo.R4F['toit'], 1.94)) - .07))
     return E
 
 

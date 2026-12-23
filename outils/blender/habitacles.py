@@ -519,6 +519,9 @@ def contre_portes(E, c, S):
             tole = f in ('sovietique', 'camion', 'tout_terrain')
             if not tole and c['id'] not in ('citroen_2cv_van',):
                 ys = [yy for yy in np.arange(h[1] - .30, h[1] + .50, .02) if mur(zm, yy) is not None]
+                if getattr(E, 'arriere_', None):                       # jamais au-dessus de la ceinture : la sonde peut remonter le long d'un montant oblique
+                    C_ = E.arriere_[0]
+                    ys = [yy for yy in ys if yy < float(C_.epaule(float(C_.dz(zm)))) + (.03 if c['id'] != 'renault_4_f6' else -.005)]
                 if len(ys) > 12 and garnissage.contre_porte(E, nom, sg, mur, z0, z1, max(ys[0], E.sol_ + .01), ys[-1] - .004, h[1] + .06, f == 'moderne', not ar):
                     continue
             else:

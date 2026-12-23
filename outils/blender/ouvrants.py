@@ -446,7 +446,7 @@ def solidariser(E, c):
     E.suit.update(getattr(E, 'suit_', {}))
 
 
-DEUX_BATTANTS = ('peugeot_j7', 'peugeot_j9', 'police_peugeot_j9', 'ambulance_uaz452', 'gbaka_mb508d')
+DEUX_BATTANTS = ('peugeot_j7', 'peugeot_j9', 'police_peugeot_j9', 'ambulance_uaz452', 'gbaka_mb508d', 'citroen_2cv_van')
 
 
 def deux_battants(E):

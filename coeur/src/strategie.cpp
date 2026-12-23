@@ -43,6 +43,8 @@ Strategie::Strategie(Monde& m) : nf(m.factions.size()), m_(m) {
     for (size_t k = 0; k < secteurs.size(); ++k) { const double d = (secteurs[k].x - x) * (secteurs[k].x - x) + (secteurs[k].z - z) * (secteurs[k].z - z); if (d < best) { best = d; b = int(k); } }
     carte[size_t(j) * n + i] = uint8_t(b); ++secteurs[size_t(b)].cellules; }
   for (auto& s : S) { const int k = secteurDe(s.c.x, s.c.z); if (k >= 0 && s.c.role != Role::Pont) secteurs[size_t(k)].pvDepart += s.pv; }
+  voisins.resize(secteurs.size()); const auto lier = [&](int a, int b) { if (a == b) return; for (auto [p, q] : {std::pair{a, b}, std::pair{b, a}}) { auto& v = voisins[size_t(p)]; if (std::find(v.begin(), v.end(), q) == v.end()) v.push_back(q); } };
+  for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) { const int a = carte[size_t(j) * n + i]; if (i + 1 < n) lier(a, carte[size_t(j) * n + i + 1]); if (j + 1 < n) lier(a, carte[size_t(j + 1) * n + i]); } for (auto& v : voisins) std::sort(v.begin(), v.end());
   for (size_t i = 0; i < S.size(); ++i) if (S[i].c.role == Role::Pont) { Chantier c; c.structure = int(i); for (auto& e : m.aretes) if (e.pont == int(i)) { c.rives.push_back(e.a); c.rives.push_back(e.b); } if (!c.rives.empty()) ponts.push_back(c); }
   for (auto& q : m.noeuds) noeudSecteur_.push_back(secteurDe(q.x, q.z));
   pistes.resize(nf); traites.assign(nf * nf, 0); violation_.assign(nf * nf, 0.f); avaitSource_.assign(nf, 0); effectif_.assign(secteurs.size() * nf, 0); tireA_.assign(nf, 0);

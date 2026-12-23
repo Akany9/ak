@@ -39,6 +39,8 @@
     "provisoire_minutes": 5, "provisoire_biens": 30, "provisoire_max": 130, "provisoire_nombre": 2,
     "_provisoire": "pont flottant posé par une escouade : minutes de jeu à quatre hommes ; biens ; m de longueur au plus ; ponts en service ou en chantier par camp",
     "_pont": "pour 100 m de pont : heures de jeu avant réouverture (à 60 % de sa solidité), biens pour le refaire en entier, achetés au prix du marché si le stock manque ; m : un ennemi plus proche du tablier arrête le chantier",
+    "etat_major_delai": 30, "etat_major_heures": 6,
+    "_etat_major": "IA : secondes réelles, ou heures de jeu si le temps est compressé, entre deux décisions d'attaque ou de défense d'un camp ; delai 0 : les escouades ne bougent plus que par le scénario",
     "doctrines": [
       { "id": "masse",     "production": 1.25, "radar": 0.8,  "resistance": 1.0, "dispersion": 1.5 },
       { "id": "precision", "production": 0.9,  "radar": 1.25, "resistance": 1.0, "dispersion": 0.5 },

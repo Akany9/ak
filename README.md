@@ -147,8 +147,22 @@ dépôt le mieux fourni. Sur la carte (`M`) : clic pour choisir, clic pour trace
   radar de moins de 30 s, ou bâtiment). À l'impact, stress immédiat des soldats proches et moral du secteur en baisse.
 
 Vitesses à travers champs, chocs et seuils sont DÉCLARÉS. Pas encore faits : blindés, mécanisés, aviation, marine (types et règles de passage
-présents, aucune unité en jeu). L'IA adverse ne trace pas d'itinéraires, et l'esquive des radars se fait à la main, par les étapes.
+présents, aucune unité en jeu). Pour le joueur, l'esquive des radars se fait à la main, par les étapes.
 Contrôles : `g1_natif --itineraire x z` (répétable) et `g1_sim … --itineraires`.
+
+**États-majors de l'IA** (`warender/include/wr/strategic_intent.hpp`, `coeur/src/etat_major.cpp`). Chaque camp choisit d'attaquer ou de se
+défendre, puis trace les itinéraires qui vont avec. Une décision toutes les 30 s réelles, ou toutes les 6 h de jeu si le temps est compressé
+(`etat_major_delai`, `etat_major_heures` ; `etat_major_delai` à 0 l'arrête).
+
+- Posture : hommes contre ennemis **connus** (pistes radar et éclaireurs, jamais la vérité), ravitaillement, cartouches, moral, agressivité et
+  prudence du camp, secteurs menacés. Une marge évite de changer d'avis pour un homme.
+- Attaque : le secteur ennemi voisin le plus intéressant, à 1,5 contre 1 au moins, un tiers des hommes restant en arrière. Les escouades se
+  rassemblent à 260 m, chacune de son côté, puis partent à l'assaut ensemble ; repli si la moitié tombe. Le tracé contourne de 200 m les ennemis connus.
+- Défense : renfort au secteur où l'ennemi est vu, garde des frontières vides, retour au dépôt sans cartouches, et reprise de ce qui a été perdu.
+- Jamais commandés : le joueur, les escouades à qui il a donné un ordre, les rondes, les patrouilles alliées, les sapeurs. Le camp du joueur
+  suit son état-major tant qu'il n'est pas Commandant. Le joueur n'entend que son camp et ses alliés.
+- Vue stratégique : elle suspendait tout combat. Désormais une division en marche au contact se bat par attrition, les points forts se prennent au
+  temps de jeu, et les renforts forment de vraies escouades. Un allié ne « prend » plus le poste de son allié.
 
 ## Document d'architecture r88 — mise en œuvre
 

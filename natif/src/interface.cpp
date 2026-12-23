@@ -39,6 +39,8 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   if (t == "convoi_repart") return "Convoi reparti (" + faction(e, "faction") + ")";
   if (t == "convoi_deroute") return "Convoi dérouté (" + faction(e, "faction") + ") : sa destination est perdue";
   if (t == "pont_repare") return "Pont rouvert par " + faction(e, "par");
+  if (t == "etat_major") { const std::string n = texteDe(e, "nature"), qui = "État-major (" + faction(e, "de") + ") : ", ou = "secteur " + std::to_string(int(nombre(e, "secteur")) + 1), nb = std::to_string(int(nombre(e, "nb"))) + " hommes";
+    return qui + (n == "attaque" ? "ordre général d'attaque" : n == "defense" ? "ordre général de défense" : n == "offensive" ? "offensive vers le " + ou + ", " + nb : n == "assaut" ? "assaut sur le " + ou + ", " + nb : n == "renfort" ? "renfort envoyé au " + ou + ", " + nb : "repli, " + nb + " restants"); }
   if (t == "division") { const std::string s = texteDe(e, "etat"); if (s == "prive") return "Ravitaillement perdu : " + texteDe(e, "nb") + " division(s) privée(s)"; const std::string q = int(nombre(e, "branche")) == 0 ? "Infanterie " + std::to_string(int(nombre(e, "escouade")) + 1) : "Division";
     return q + " : " + (s == "arrivee" ? "arrivée à destination" : s == "contact" ? "ennemi au contact" : s == "bloque" ? "plus de passage, en attente" : "reprend sa marche"); }
   if (t == "provisoire") { const std::string s = texteDe(e, "etat"); const int p = int(nombre(e, "par", -1)), j = int(g1_etat()[16]); const bool nous = p == j || (p >= 0 && (g1_traites()[j * g1_factions_count() + p] & 1));

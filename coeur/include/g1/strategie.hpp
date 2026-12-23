@@ -57,6 +57,8 @@ class Strategie {
   std::vector<Secteur> secteurs; std::vector<uint8_t> carte; std::vector<std::vector<Piste>> pistes;   // carte : secteur de chaque cellule ; pistes : par faction
   std::vector<Chantier> ponts; std::vector<Provisoire> provisoires; std::vector<uint8_t> traites; std::vector<Frappe> frappes; std::vector<Retombee> retombees; std::vector<std::array<int, 3>> arsenal; float tension = 0;
   size_t nf = 0; bool enFrappe = false; int civilesDetruites = -1; double coutUs = 0; int patrouilles() const { return int(patrouilles_.size()); }
+  bool occupee(int faction, int escouade) const { for (auto& p : patrouilles_) if (p.faction == faction && p.escouade == escouade) return true; for (auto& p : provisoires) if (p.faction == faction && p.escouade == escouade) return true; return false; }   // en patrouille alliée ou sur un pont
+  std::vector<std::vector<int>> voisins;                                           // secteurs qui se touchent
  private:
   struct Patrouille { int faction, escouade, secteur; double avX, avZ; };
   void presence(); void detecter(); void transmettre(); void patrouiller(); void neutralite(float dt);

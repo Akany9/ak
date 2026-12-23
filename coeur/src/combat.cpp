@@ -381,10 +381,10 @@ double Monde::porteeVue() const {
 void Monde::ravitailler(Unite& u) {   // aux avant-postes amis (stocks physiques, alimentés par les convois)
   const Reglages& R = D.reglages; const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
   const bool grenades = armeGrenade(u) >= 0 && u.grenades < factions[size_t(u.faction)].c.grenades && ticks % 20 == 0;
-  if (grenades) for (auto& s : structures) if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.etat != 2 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) { u.grenades = factions[size_t(u.faction)].c.grenades; break; }
+  if (grenades) for (auto& s : structures) if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.etat != 2 && dhypot(s.c.x - u.x, s.c.z - u.z) < std::max(double(R.ravitaillementRayon), std::max(s.c.l, s.c.p) * 0.5 + 10)) { u.grenades = factions[size_t(u.faction)].c.grenades; break; }
   if (u.reserve < a.chargeur * 2)
     for (auto& s : structures)
-      if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < R.ravitaillementRayon) {
+      if ((s.c.role == Role::AvantPoste || s.c.role == Role::QG || s.c.role == Role::Depot) && s.c.faction == u.faction && s.stock[Munitions] > 0 && dhypot(s.c.x - u.x, s.c.z - u.z) < std::max(double(R.ravitaillementRayon), std::max(s.c.l, s.c.p) * 0.5 + 10)) {
         const int plein = a.chargeur * std::max(1, int(std::lround(4 * (divisions ? std::min(1.f, 0.25f + 1.5f * divisions->ravitaillement(u)) : 1.f)))), pris = std::max(0, std::min(int(s.stock[Munitions]), plein - u.reserve)); u.reserve += pris; s.stock[Munitions] -= float(pris); break;
       }
 }
@@ -479,13 +479,15 @@ void Monde::tickMacro(Unite& u, double dt) {
   if (d > 1.5) { double v = R.course * 0.7 * (1 - 0.6 * u.jambe) * dt; u.x += dx / d * std::min(v, d); u.z += dz / d * std::min(v, d); u.lacet = float(datan2(dx, dz)); }
   u.vx = u.vz = 0; u.y = hauteur(u.x, u.z);
   if ((u.macroTir -= float(dt)) > 0) return;
-  u.macroTir = 1.f;   // une résolution par seconde
-  Unite* cible = nullptr; double best = std::min<double>(a.portee, 150);
+  u.macroTir = 1.f; feuMacro(u);   // une résolution par seconde
+}
+bool Monde::feuMacro(Unite& u) {   // une salve d'attrition contre l'ennemi le plus proche ; sert aussi aux divisions au contact en vue stratégique
+  const Arme& a = D.armes[size_t(u.arme) % D.armes.size()]; Unite* cible = nullptr; double best = std::min<double>(a.portee, 150);
   for (auto& o : unites) {
     if (o.faction == u.faction || !vivant(o) || o.humain || !guerre[size_t(u.faction) * factions.size() + o.faction]) continue;
     double k = dhypot(o.x - u.x, o.z - u.z); if (k < best) { best = k; cible = &o; }
   }
-  if (!cible || u.munitions <= 0) { if (u.munitions <= 0 && u.reserve > 0) { int p = std::min(u.reserve, a.chargeur); u.munitions += p; u.reserve -= p; } return; }
+  if (!cible || u.munitions <= 0) { if (u.munitions <= 0 && u.reserve > 0) { int p = std::min(u.reserve, a.chargeur); u.munitions += p; u.reserve -= p; } return cible && u.munitions > 0; }
   u.munitions = std::max(0, u.munitions - std::max(1, int(a.cadenceRpm / 120))); u.chaleur = std::min(1.f, u.chaleur + 0.05f);
   float p = 0.12f * float(1 - best / 200.0) * (1 - 0.5f * u.suppression) * (cible->couvert ? 0.5f : 1.f);
   cible->suppression = std::min(1.f, cible->suppression + 0.2f);
@@ -494,6 +496,7 @@ void Monde::tickMacro(Unite& u, double dt) {
     if (cible->pv <= 0) { cible->etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(cible->id) + ",\"par\":" + std::to_string(u.id) + ",\"simlod\":true}"); }
     if (ia) ia->blesse(*cible, avant, u.id);
   }
+  return true;
 }
 
 void Monde::tickCombat(double dt) {

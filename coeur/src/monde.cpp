@@ -100,7 +100,7 @@ void Monde::tick() {
   const double dtJeu = TICK * echelle; const double hAvant = temps / 3600.0;
   temps += dtJeu; heure += dtJeu / 3600.0; ++ticks;
   if (mode != Mode::Strategique) { tickCombat(TICK); tickCapture(TICK); }
-  else for (auto& p : projectiles) p.actif = false;   // en vue macro, le combat de détail est suspendu
+  else { for (auto& p : projectiles) p.actif = false; tickCapture(dtJeu); }   // en vue macro, le combat de détail est suspendu ; les divisions au contact sont résolues par attrition (divisions.cpp)
   tickLogistique(dtJeu); strat->tick(); divisions->tick();
   const double hApres = temps / 3600.0;
   for (int h = int(std::floor(hAvant)) + 1; h <= int(std::floor(hApres)); ++h) {   // une fois par heure de jeu

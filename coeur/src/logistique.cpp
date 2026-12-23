@@ -72,9 +72,10 @@ static void expedier(Monde& m) {   // horaire : production → QG ; QG → avant
       const Structure* D = &Q; double dm = 1e30;   // ils sortent de la caserne la plus proche de ce poste, à défaut du QG
       for (auto& s : m.structures) if (s.c.role == Role::Caserne && s.c.faction == int(fi) && s.etat < 2) { const double e = but < 0 ? 0 : dhypot(s.c.x - m.structures[but].c.x, s.c.z - m.structures[but].c.z); if (e < dm) { dm = e; D = &s; } }
       const int arme = f.c.arme.empty() ? 0 : m.D.arme(f.c.arme);
+      const int esc = 1000 + int(fi) + int(m.factions.size()) * int(m.renforts++);   // une escouade à elle, pas un numéro partagé par tous les renforts du camp
       for (int k = 0; k < 4; ++k) {
         int u = m.creerUnite(int(fi), D->c.x + m.rng.sym() * 6, D->c.z + D->c.p * 0.5 + 4 + k, arme, false);
-        m.unites[u].escouade = 1000 + int(fi); if (but >= 0) { m.unites[u].objX = m.structures[but].c.x; m.unites[u].objZ = m.structures[but].c.z + m.structures[but].c.p * 0.5 + 6; }
+        m.unites[u].escouade = esc; if (but >= 0) { m.unites[u].objX = m.structures[but].c.x; m.unites[u].objZ = m.structures[but].c.z + m.structures[but].c.p * 0.5 + 6; }
       }
       m.emettre("{\"type\":\"renforts\",\"faction\":" + std::to_string(fi) + "}");
     }
@@ -90,7 +91,8 @@ void Monde::tickCapture(double dt) {
     for (auto& u : unites) {
       if (u.etat == EtatUnite::Mort || dhypot(u.x - s.c.x, u.z - s.c.z) > R.captureRayon) continue;
       if (u.humain && statut != Statut::Commandant && suspicion < 1) continue;   // l'agent incognito ne capture rien
-      if (present < 0) present = u.faction; else if (present != u.faction) conteste = true;
+      const int camp = s.c.faction >= 0 && strat && strat->allies(u.faction, s.c.faction) ? s.c.faction : u.faction;   // un allié garde le poste, il ne le prend pas
+      if (present < 0) present = camp; else if (present != camp) conteste = true;
     }
     if (present < 0 || conteste || present == s.c.faction) { s.capture = std::max(0.f, s.capture - float(dt)); continue; }
     if (s.captureFaction != present) { s.captureFaction = present; s.capture = 0; }

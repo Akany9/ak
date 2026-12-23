@@ -72,7 +72,7 @@ struct ReglagesStrategie {   // DÉCLARÉS, justifiés dans data/reglages.json (
   float chocObus = 0.004f, chocLogement = 0.01f, chocInfra = 0.08f, moralCapture = 0.45f, stockPlein = 800;
   float radar = 2000, radio = 1500, signaturePieton = 1.2f, signatureConvoi = 4, vueConvoi = 1.5f, erreurRadar = 35, pisteDuree = 60, alerteAlliee = 150;
   float tensionGuerre = 5, tensionBaisse = 0.3f, tensionMissile = 20, tensionCbrn = 60, retombeeHeures = 48, retombeeRayon = 220, retombeeDegats = 3;
-  float violationDelai = 30, patrouilleRayon = 700, caserne = 0.15f, pontHeures = 12, pontBiens = 100, pontSecurite = 150, provisoireMinutes = 5, provisoireBiens = 30, provisoireMax = 130, provisoireNombre = 2; std::vector<DoctrineCfg> doctrines;
+  float violationDelai = 30, patrouilleRayon = 700, caserne = 0.15f, pontHeures = 12, pontBiens = 100, pontSecurite = 150, provisoireMinutes = 5, provisoireBiens = 30, provisoireMax = 130, provisoireNombre = 2, etatMajorDelai = 30, etatMajorHeures = 6; std::vector<DoctrineCfg> doctrines;
 };
 struct Reglages {   // valeurs DÉCLARÉES (absentes du document), chacune justifiée dans data/reglages.json
   float marche = 1.6f, course = 3.6f, sprint = 5.6f, accel = 9.f, gravite = 9.81f;

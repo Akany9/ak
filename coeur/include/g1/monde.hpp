@@ -90,6 +90,7 @@ class Monde {
   void tickJoueur(Unite& u, double dt);
   void tickMacro(Unite& u, double dt);   // SimLOD
   void tirer(Unite& u, float lacet, float tangage);
+  bool feuMacro(Unite& u); long renforts = 0;
   bool franchir(Unite& u, double dx, double dz);              // enjambe l'appui de fenêtre qu'il a juste devant lui, dans ce sens ; faux : rien à enjamber, ou pas maintenant
   void avancerSaut(Unite& u, double dt); bool mainsPrises(const Unite& u) const; long sauts = 0;
   std::vector<Unite> civils; int civilsTues = 0; void blesserCivil(int id, float degats, int tireur, int faction);   // civils.cpp ; hors de `unites` : ni camp, ni arme

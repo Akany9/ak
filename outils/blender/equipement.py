@@ -3,7 +3,8 @@ import math
 
 import numpy as np
 from tole import V
-from habitacles import cadran, levier, planche, siege, volant  # noqa: F401
+from garnissage import siege  # noqa: F401
+from habitacles import cadran, planche, volant  # noqa: F401
 
 IDENT = np.eye(3)
 
@@ -107,7 +108,7 @@ def essieu(E, z, voie, R, pont=True, lames=True, raideur=0.05, camion=False, yla
             l = L * (1 - 0.2 * q)
             E.m('chassis', 0 if q else 1).nappe([[(x + e, R + 0.06 + 0.10 * (abs(t) / L) ** 2 * k - 0.012 * q, z + t) for t in np.linspace(-l, l, 5)] for e in (-0.03 * k, 0.03 * k)], ref=(x, 9, z), sym=True)
         E.m('chassis', 0).boite((x, R + 0.05, z), (0.07 * k, 0.12 * k, 0.09 * k), 0.01, sym=True)
-    E.m('chassis', 0).cyl((voie / 2 - 0.30 * k, R + 0.02, z - 0.10), (voie / 2 - 0.34 * k, R + 0.36, z - 0.16), 0.025, n=8, sym=True)
+    E.m('chassis', 0).cyl((voie / 2 - 0.26 * k, R + 0.02, z - 0.10), (voie / 2 - 0.17 * k, R + (.34 if camion else .26), z - 0.15), 0.025, n=8, sym=True)     # amortisseur, dans le passage de roue
 
 
 def roue_secours(E, p, axe, R, large, jante=.60):

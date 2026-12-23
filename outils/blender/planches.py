@@ -210,10 +210,8 @@ def corps_tole(E, large, z, y, prof, coussin=True):                   # tôle pe
 
 
 def console(E, y, z, sol, hauteur=.12, l=.21, mat='plastique'):
-    """Console centrale entre planche et levier."""
-    E.p('interieur', mat, 1).nappe([[(s * w, yy, zz) for w, yy, zz in ((l / 2, y, z + .004), (l / 2 * .96, y - hauteur, z - .006), (l / 2 * .85, (y - hauteur + sol) / 2, z - .02), (l / 2 * .8, sol + .03, z - .10))] for s in (-1, -.95, 0, .95, 1)], ref=(0, y - .1, z + .4), fin=False)
-    for s in (1, -1):
-        E.nappe([[(s * l / 2 * k, yy, zz), (s * l / 2 * k, yy, z + .16)] for k, yy, zz in ((1, y, z + .004), (.96, y - hauteur, z - .006), (.85, (y - hauteur + sol) / 2, z - .02), (.8, sol + .03, z - .10))], ref=(0, y - .1, z + .05), fin=False)
+    import garnissage
+    garnissage.console(E, y, z, sol, hauteur, l, mat)
 
 
 # ---------------------------------------------------------------------------------------------- modèles
@@ -232,11 +230,11 @@ def p504(P):                                                          # brochure
     P.touche(.222, -.062, 'lunette')
     P.touche(.222, -.092, 'brouillard')
     d = P.x / P.g                                                     # u du milieu de la voiture
-    hb.aerateur(E, (0, P.y + .008, P.z + .080), .30, .045, 15, hb.rx(math.pi / 2 - .06), True)
+    hb.aerateur(E, (0, P.y + .001, P.z + .080), .30, .045, 15, hb.rx(math.pi / 2 - .06), True)
     P.note('aérateur')
     P.air(d, -.062, .200, .022, 1)
     P.curseurs(d - .030, -.128, .115, .042, 3)
-    P.pave(d - .030, -.098, .100, .008, .008, 'feu_orange', .005, .002)     # réglette éclairée du chauffage
+    P.pave(d - .030, -.098, .100, .008, .008, 'feu_orange', .003, .002)     # réglette éclairée du chauffage
     P.bouton(d + .055, -.128, 'allume')
     P.cendrier(d - .01, -.160, .085, .018)
     P.pave(d + .185, -.066, .062, .058, .012, 'plastique', .004, .004)

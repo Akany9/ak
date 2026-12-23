@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 import avants as av
+import garnissage
 import equipement as q
 import habitacles
 from carrosserie import DROIT, Caisse
@@ -151,19 +152,38 @@ def dedans(C, style='berline', tr=0.62, **k):
     h = S[0]
     E.sol_, E.hanche_ = C.sol, h
     E.autoradio = c.get('autoradio', False)
+    malle = style == 'berline' and len({round(s[2], 1) for s in S}) > 1 and bool(C.r.get('coffre')) and not C.r.get('hayon') and hasattr(C, 'flun')
+    if style in ('berline', '4x4', 'utilitaire') and not C.r.get('benne') and not C.r.get('cabine'):
+        E.arriere_ = (C, style, malle)
     zp = min(h[2] + tr, float(C.z(C.r['vert'][0][0])) - 0.20 if C.r.get('vert') else 9)
     dd = float(C.dz(zp))
     y = float(C.epaule(dd)) - 0.01
     cote = float(C.demi(dd)) * 0.93
     camion = style in ('camion', 'bus')
+    prof = min(.45, max(.10, float(C.z(C.r['vert'][0][0])) - zp - .05))
+    E.planche_ = (zp, y, 2 * cote, prof)
+    arriere = c['id'] in ('vw_beetle', 'vw_combi_t2', 'renault_estafette') or c['motrices'] == 'V'
+    zr = sorted({round(s[2], 1) for s in S}, reverse=True)            # le tunnel s'arrête sous la première banquette
+    fond = zr[1] + .26 if len(zr) > 1 else zr[0] - .30
+    garnissage.plancher(E, c, h, fond, None if camion or style == 'utilitaire' and arriere or abs(h[0]) < .2 else (.075, .20) if arriere else (min(.145, h[1] - .10 - C.sol), .26), 2 * cote)
     q.planche(E, zp, y, 2 * cote, h, prof=min(.45, max(.10, float(C.z(C.r['vert'][0][0])) - zp - .05)), simple=style in ('4x4', 'utilitaire'), haut=0.24 if not camion else 0.3, rv=0.20 if not camion else 0.25, incl=0.5 if not camion else 0.95, branches=k.get('branches', 3 if style == '4x4' else 2), radio=style != '4x4')
     if getattr(E, 'levier_volant', False):                            # 404 : vitesses au volant, sous la jante à droite
         o = np.array(E.pivots['volant']) + (0, -.065, .10)
-        t = o + (-.24, .0, -.06)
+        t = o + (-.185, .0, -.06)
         E.p('interieur', 'chrome', 1).tube([o, (o + t) / 2 + (0, .004, 0), t], [.0070, .0062, .0056], 9)
-        E.m('plastique', 0).tour(t, t + (t - o), [(-.012, .006), (.0, .012), (.030, .017), (.052, .015), (.058, .008), (.059, 0)], 16)
+        E.m('plastique', 0).tour(t, t + (t - o), [(-.012, .006), (.0, .010), (.020, .0125), (.036, .011), (.041, .006), (.042, 0)], 16)
     elif not getattr(E, 'levier_bord', False):                          # Renault 4 et 2CV : levier au tableau de bord
-        q.levier(E, 0.0 if abs(h[0]) > 0.2 else 0.25, C.sol, h[2] + 0.30)
+        zl = h[2] + .315
+        if style == 'camion' and len(C.zess) > 1:                     # derrière le capot moteur s'il entre dans la cabine
+            zm, P = bloc_camion(C)
+            zl = min(zl, zm - P / 2 - .17)
+        elif style == 'utilitaire' and not arriere:
+            zm, P, _, _ = bloc_avant(C)
+            zl = min(zl, zm - P / 2 - .22)
+        garnissage.levier(E, 0.0 if abs(h[0]) > 0.2 else 0.25, C.sol, zl, h)
+    garnissage.pedalier(E, *E.pedales_)
+    if style in ('berline', '4x4', 'utilitaire') and not getattr(E, 'levier_bord', False):
+        garnissage.frein_main(E, h)
     # sièges : devant séparés, derrière banquettes
     rangs = {}
     S = [s if s[2] > C.zav - C.fin + .52 else (s[0], s[1], C.zav - C.fin + .52) for s in S]
@@ -172,30 +192,68 @@ def dedans(C, style='berline', tr=0.62, **k):
     m = k.get('mat', 'skai')
     for i, z in enumerate(sorted(rangs, reverse=True)):
         R = sorted(rangs[z], key=lambda s: s[0])
-        if i and len(R) > 1 and style in ('berline', '4x4', 'camion', 'utilitaire') and max(b[0] - a[0] for a, b in zip(R, R[1:])) < 0.75:
+        if i and len(R) > 1 and style in ('berline', '4x4', 'camion', 'utilitaire') and max(b[0] - a[0] for a, b in zip(R, R[1:])) < (0.75 if style != 'berline' else 1.1):
             xs = [s[0] for s in R]
-            q.siege(E, ((xs[0] + xs[-1]) / 2, R[0][1], R[0][2]), xs[-1] - xs[0] + 0.46, 0.52, mat=m, pied=0.10)
+            l, xm = xs[-1] - xs[0] + 0.46, (xs[0] + xs[-1]) / 2
+            if malle and z == min(rangs):                             # banquette de berline : d'un flanc à l'autre
+                l, xm = 2 * (C.w - .155), 0.0
+            elif style != 'camion' and len(C.zess) > 1 and C.sol < 2 * c['rayon'] and R[0][2] - .30 < C.zess[1] + c['rayon'] + .10 and R[0][2] + .34 > C.zess[1] - c['rayon'] - .10:
+                l = min(l, 2 * (c['voie'] / 2 - .225))                 # entre les passages de roues
+            q.siege(E, (xm, R[0][1], R[0][2]), l, 0.52, mat=m, pied=min(.45, max(.10, R[0][1] - .155 - C.sol)))
         else:
             for s in R:
                 q.siege(E, s, 0.46 if len(R) < 5 else 0.42, 0.60 if style != 'bus' else 0.66, mat=m, tete=style == 'berline' and not i and k.get('tete', False), pied=min(0.4, max(0.05, s[1] - 0.17 - C.sol)))
-    E.p('interieur', 'plastique', 0).boite((0, min(y - 0.03 + 0.42 * C.ky, float(C.fpb(.5, .80)[1]) - .02) if hasattr(C, 'fpb') else y + .39, min(zp + 0.05, float(C.fpb(.5, .80)[2]) - .06) if hasattr(C, 'fpb') else zp + .05), (0.22, 0.05, 0.015), 0.01)   # rétroviseur intérieur
+    if hasattr(C, 'fpb'):                                             # rétroviseur intérieur : pied sur la traverse, rotule, coque et miroir
+        a, b = V(*C.fpb(.5, .96)), V(*C.fpb(.5, .80))
+        m_ = V(0, min(a[1] - .075, b[1] + .01), min(b[2] - .075, a[2] - .03))
+        E.retro_ = tuple(m_)
+        E.p('interieur', 'plastique', 0).tour(a + (0, .004, -.004), a + (0, -1, -.3), [(0, .022), (.006, .021), (.010, .009)], 14)
+        E.tube([a + (0, -.004, -.006), (0, (a[1] + m_[1]) / 2, m_[2] + .012), m_ + (0, 0, .010)], .0055, 8)
+        E.boite(m_, (.235, .060, .022), .010, tourne=habitacles.rx(-.12))
+        E.m('chrome', 0).boite(m_ + (0, .0015, -.0115), (.220, .046, .002), .0006, tourne=habitacles.rx(-.12))
     zt = float(C.z(C.r['vert'][0][1])) - 0.10 if C.r.get('vert') else 0
     if zt:
         yt = float(C.yl(C.r['toit'], C.r['vert'][0][1] + 0.1)) - 0.07
-        E.m('garniture', 0).boite((h[0], yt - 0.03, zt), (0.40, 0.015, 0.14), 0.005, sym=True)
+        if not hasattr(C, 'fpb'):
+            E.m('garniture', 0).boite((h[0], yt - 0.03, zt), (0.40, 0.015, 0.14), 0.005, sym=True)
+
+
+TRACTIONS = ('peugeot_j7', 'peugeot_j9', 'renault_estafette', 'renault_4_f6', 'renault_12', 'citroen_2cv_van')              # roues avant motrices : pas de pont à l'arrière
+
+
+def bloc_avant(C):
+    """Moteur avant : centre, longueur, bas et haut. Il reste devant le tablier, sa boîte passe sous le tunnel."""
+    a, b = C.r.get('capot', (0, 1))
+    z, P = float(C.z((a + b) / 2)) - .05, .52
+    y0, y1 = float(C.bas((a + b) / 2)) + 0.05, float(C.epaule((a + b) / 2)) - 0.03
+    if hasattr(C.E, 'planche_'):
+        t = C.E.planche_[0] + max(C.E.planche_[3], .14) + .02
+        P = min(.52, max(.36, float(C.z(a + .02)) - .14 - t))
+        z = max(z, t + P / 2)
+        if z + P / 2 > C.zav - .10:                                   # cabine avancée : il n'y a plus de nez, le bloc entre dans la cabine sous un capot
+            z = C.zav - .10 - P / 2
+            y1 = min(y1, C.sol + .46)
+    return z, P, y0, y1
 
 
 def mecanique(C, moteur_ar=False, pont=True, camion=False, ech=True):
     E, c = C.E, C.c
     R, voie = c['rayon'], c['voie']
     for i, z in enumerate(C.zess):
-        q.essieu(E, z, voie, R, pont=(i > 0 or c['motrices'] == '4') and c['motrices'] != 'V', lames=i > 0 or c['motrices'] == '4' or camion, camion=camion)
+        q.essieu(E, z, voie, R, pont=(i > 0 or c['motrices'] == '4') and c['motrices'] != 'V' and c['id'] not in TRACTIONS, lames=i > 0 or c['motrices'] == '4' or camion, camion=camion)
     r = C.r
     if 'capot' in r or moteur_ar:
         a, b = r.get('capot', (0, 1)) if not moteur_ar else r.get('coffre', (3, 4))
         z = float(C.z((a + b) / 2)) - (0.05 if not moteur_ar else 0)
         y0, y1 = float(C.bas((a + b) / 2)) + 0.05, float(C.epaule((a + b) / 2)) - 0.03
-        q.moteur(E, (0, (y0 + y1) / 2 - 0.04, z), (0.34, min(0.46, y1 - y0 - 0.12), 0.52), 4, trans=not moteur_ar)
+        P_ = .52
+        if moteur_ar and c['id'] == 'vw_combi_t2':
+            y1 = min(y1, C.sol + .02)
+        if not moteur_ar and hasattr(E, 'planche_'):                  # le bloc reste devant le tablier, sa boîte passe sous le tunnel
+            z, P_, y0, y1 = bloc_avant(C)
+        q.moteur(E, (0, (y0 + y1) / 2 - 0.04, z), (0.34, min(0.46, y1 - y0 - 0.12), P_), 4, trans=not moteur_ar and (bool(getattr(E, 'tunnel_', None)) or not hasattr(E, 'planche_') or (y0 + y1) / 2 + .02 < C.sol))
+        if not moteur_ar and hasattr(E, 'planche_'):
+            garnissage.capot_moteur(E, z - P_ / 2 - .10, y1 + .02, .52)
         x = float(C.demi((a + b) / 2)) - C.r.get('puits', 0.32) - 0.02
         E.p('caisse', 'chassis', 1)
         z0, z1 = float(C.z(a + 0.02)), float(C.z(b))      # avant rapporté : ses joues viennent d'avants.py
@@ -208,9 +266,9 @@ def mecanique(C, moteur_ar=False, pont=True, camion=False, ech=True):
             E.m('plastique').boite((x - 0.14, y1 - 0.14, z1 + 0.16), (0.18, 0.18, 0.25), 0.01)
             E.m('garniture').boite((-x + 0.12, y1 - 0.10, z1 + 0.14), (0.12, 0.15, 0.18), 0.02)
     if ech:
-        q.echappement(E, -0.32 * C.w, C.zess[0] - 0.6, C.zav - C.fin + 0.10, max(0.16, float(C.bas(2.0)) + 0.04))
+        q.echappement(E, -0.32 * C.w, C.zess[0] - 0.6, C.zav - C.fin + 0.10, min(max(0.16, float(C.bas(2.0)) + 0.04), C.sol - .12))
     if not camion:
-        E.p('caisse', 'chassis', 0).boite((0, max(0.22, float(C.bas(3.4)) + 0.06), C.zess[-1] - 0.55 if len(C.zess) > 1 else 0), (0.7, 0.16, 0.42), 0.05)
+        E.p('caisse', 'chassis', 0).boite((0, min(C.sol - .11, max(0.22, float(C.bas(3.4)) + 0.06)), C.zess[-1] - 0.55 if len(C.zess) > 1 else 0), (0.7, 0.16, 0.42), 0.05)
 
 
 def roues(E, c, sculpture='route', style='trous', large=None, enjo=True, jante=0.60, jumelees=False, **k):
@@ -283,7 +341,7 @@ def secours(E, c, z, y, x=0.0, r=None):
     q.roue_secours(E, (x, y, z), (0, 0, -1), R, R * .5)
 
 
-def caisson(E, z0, z1, x, y0, y1, mat='peinture', nerv=True, r=0.06, portes=True, fenetres=(), nv=5, toit=None):
+def caisson(E, z0, z1, x, y0, y1, mat='peinture', nerv=True, r=0.06, portes=True, fenetres=(), nv=5, toit=None, cloison=None):
     """Fourgon tôlé : panneaux nervurés, coins ronds, portes arrière battantes."""
     a = [math.pi / 2 * k / 3 for k in range(4)]
     C = [(x, y0), (x, y0 + 0.02), (x, y1 - r)] + [(x - r + r * math.cos(t), y1 - r + r * math.sin(t)) for t in a[1:]] + [(x * 0.5, y1 + 0.015), (0, y1 + 0.02)]
@@ -294,6 +352,16 @@ def caisson(E, z0, z1, x, y0, y1, mat='peinture', nerv=True, r=0.06, portes=True
     E.p('caisse', mat, 2).nappe(G, ref=ref)
     for z in (z0, z1):
         n = len(C)
+        if z == z0 and cloison:                                       # ouvert sur la cabine : les dossiers sont dans la caisse, la cloison passe derrière eux
+            zc, yc = cloison
+            I = [(min(x - .05, max(.05 - x, u)), min(yc, max(y0 + .03, v))) for u, v in C]
+            E.poser([(u, v, z) for u, v in C] + [(u, v, z) for u, v in I], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], ref=ref)
+            E.m('garniture', 1).nappe(np.array([[(u, v, zz) for u, v in I + I[:1]] for zz in np.linspace(z0, zc, 4)]), ref=ref + V(0, 0, 0), fin=False)
+            k = len(E.L['caisse'][1])
+            E.poser([(u, v, zc) for u, v in I], [tuple(range(n))], ref=(0, ref[1], zc - 1))
+            for a in (-.5, 0, .5):                                    # raidisseurs emboutis de la cloison
+                E.boite((a * x, (y0 + yc) / 2 + .04, zc + .004), (.035, (yc - y0) * .72, .012), .005)
+            continue
         E.poser([(u, v, z) for u, v in C], [tuple(range(n))], ref=ref)
     E.m('chassis', 1).boite((0, y0 - 0.02, (z0 + z1) / 2), (2 * x, 0.05, z0 - z1), 0.01)
     if nerv:
@@ -516,7 +584,9 @@ def fourgon(c, s, face='t3', style='utilitaire', fini=None, plus=None, terrain=F
     E = Engin(c['id'])
     C = Caisse(E, c, dict(s, **(plus or {})))
     dedans(C, style, tr=k.get('tr', .55), mat=k.get('mat', 'skai'))
-    mecanique(C, camion=c['rayon'] > .36 and not terrain)
+    if face == 't2':                                                  # Combi : moteur à plat derrière l'essieu arrière
+        C.r['coffre'] = (C.fin - .80, C.fin - .10)
+    mecanique(C, moteur_ar=face == 't2', camion=c['rayon'] > .36 and not terrain)
     grand = c['rayon'] > .36
     roues(E, c, 'camion' if grand and not terrain else 'terrain' if terrain else 'route', 'trous', enjo=not grand, large=.2 if grand and not terrain else None)
     F = {'t2': (0, 0), 't3': ((.62, .86, 'rond', .095, None), (.48, .76, .94, 6, 'plastique')), 'hiace': ((.60, .82, 'rect', .12, .085), (.44, .74, .88, 4, 'plastique')), 'urvan': ((.58, .82, 'rect', .15, .08), (.40, .73, .87, 5, 'plastique')), 'e2000': ((.60, .80, 'rond', .085, None), (.42, .70, .85, 4, 'plastique')),
@@ -753,7 +823,7 @@ def tout_terrain(c, s, face='lr', bache_=False, fini=None, plus=None, secours_=N
     C = Caisse(E, c, s)
     dedans(C, '4x4' if face not in ('pajero', 'niva') else 'berline', tr=.60, mat='skai')
     mecanique(C)
-    q.longerons(E, C.zav - .05, C.zav - C.fin + .05, .40, c['rayon'] + .14, .11, 2)
+    q.longerons(E, C.zav - .05, C.zav - C.fin + .05, .40, min(c['rayon'] + .14, C.sol - .085), .11, 2)
     R = c['rayon']
     roues(E, c, sculpture, 'trous', R * .55, enjo=face in ('pajero', 'niva'), jante=.54)
     yb = .56 if franc else .44
@@ -819,6 +889,16 @@ def cab_capot(cap, L, belt, top, bas, nez_y, incl=.28, **k):
                 vert=[(cap + .02, cap + incl), (cap + .20, cap + .16 + incl), (L - .30, L - .30), (L - .02, L - .02)], genres='mvm', portes=[(cap + .10, L - .22, 'av')], capot=(.08, cap - .03), hab=(cap - .05, L), chute_toit=.055, bombe_pb=.03, bombe_lun=.01, plan_av=3, plancher=bas + .18, mat_poignee='chrome', gouttiere=True, mat_gouttiere='peinture', rond=.10, rondar=.05, sans_passages=True, haut_vitre=.88, allege=.05), **k)
 
 
+def bloc_camion(C):
+    """Moteur du camion : centre et longueur ; devant le tablier autant que le nez le permet, sinon sous un capot intérieur."""
+    z, P = C.zess[0] - .05, .95
+    if hasattr(C.E, 'planche_'):
+        t = C.E.planche_[0] + max(C.E.planche_[3], .14) + .02
+        P = float(np.clip(C.zav - .22 - t, .78, .95))
+        z = min(max(z, t + P / 2), C.zav - .20 - P / 2)
+    return z, P
+
+
 def chassis_camion(E, C, c, z1=None, y=None, res=True, roue_sec=None, terrain=True, style='camion', ailes_ar=True, jumelees=False, large=None):
     R = c['rayon']
     y = y or R + .24
@@ -826,7 +906,10 @@ def chassis_camion(E, C, c, z1=None, y=None, res=True, roue_sec=None, terrain=Tr
     q.longerons(E, C.zav - .12, z1, .42, y, .22, 2, 6)
     for i, z in enumerate(C.zess):
         q.essieu(E, z, c['voie'], R, pont=i > 0 or c['motrices'] == '4', camion=True)
-    q.moteur(E, (0, y + .28, C.zess[0] - .05), (.55, .62, .95), 6)
+    zm, P = bloc_camion(C)
+    q.moteur(E, (0, y + .28, zm), (.55, .62, P), 6)
+    if hasattr(E, 'planche_'):
+        garnissage.capot_moteur(E, zm - P / 2 - .05, y + .70)
     E.p('caisse', 'chassis', 1).cyl((0, R + .05, C.zess[0] - .4), (0, R + .02, C.zess[1] + .3), .05, n=8)
     if res:
         q.reservoir(E, c['dim'][1] / 2 - .30, y - .04, C.zess[0] - 1.45, .26, .95)

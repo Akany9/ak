@@ -164,14 +164,14 @@ def deuche(c):
         E.p('caisse', 'chrome', 1).tube([(a, y, f(a, y) - .012) for a in np.linspace(-l_, l_, 5)], .004, 5)
     E.m('chrome', 1).tube([(a, o[1] + b, z + .002) for (a, b), z in zip(P, b_)], .006, 6, ferme=True)
     E.cal = (0, o[1], o[2], (y1 - y0) / 2)
-    mo.caisson(E, C(2.02), C(c['dim'][0] - .02), c['dim'][1] / 2 * .92, .42, h - .03, 'peinture', True, .06, True, nv=3)
+    mo.caisson(E, C(2.02), C(c['dim'][0] - .02), c['dim'][1] / 2 * .92, .42, h - .03, 'peinture', True, .06, True, nv=3, cloison=(c['sieges'][0][2] - .40, float(E.arriere_[0].yl(mo.CV2['toit'], 2.02)) - .07))
     return E
 
 
 def r4(c):
     E = B(c, mo.R4F, 'r4')
     C = lambda d: E.zav - d
-    mo.caisson(E, C(1.94), C(c['dim'][0] - .02), c['dim'][1] / 2 * .95, .40, c['dim'][2] - .03, 'peinture', True, .08, True, nv=3)
+    mo.caisson(E, C(1.94), C(c['dim'][0] - .02), c['dim'][1] / 2 * .95, .40, c['dim'][2] - .03, 'peinture', True, .08, True, nv=3, cloison=(c['sieges'][0][2] - .40, float(E.arriere_[0].yl(mo.R4F['toit'], 1.94)) - .07))
     return E
 
 
@@ -355,6 +355,8 @@ def finir(E, c):
         E.L.pop('logo', None)
         E.L.pop('logo_v', None)
     habitacles.contre_portes(E, c, details.Surface(E))
+    import garnissage
+    garnissage.arriere(E, c)
     details.detailler(E, c)
     if getattr(E, 'confiner', None) and 'interieur' in E.L:
         L = E.L['interieur'][0]
@@ -613,6 +615,52 @@ def planche(E, c, P, dossier):
                 ob.rotation_euler = (0, -.75, 0)                      # tournée vers la planche
                 sc.collection.objects.link(ob)
                 lampe.append(ob)
+        elif v == 'o':                                                # portières ouvertes de l'intérieur : garniture avant vue du siège passager
+            s = c['sieges'][0]
+            cam.data.type, cam.data.lens, cam.data.clip_start = 'PERSP', 20, .01
+            cam.location = (s[2] + .02, -.30, s[1] + .42)
+            D = Vector((.12, 1, -.32))
+            q_ = bpy.data.lights.new('coupe', 'AREA')
+            q_.energy, q_.size = 14, .5
+            ob = bpy.data.objects.new('coupe', q_)
+            ob.location, ob.rotation_euler = (s[2] + .1, -.25, s[1] + .62), (1.2, 0, 0)
+            sc.collection.objects.link(ob)
+        elif v in 'hsbd':                                               # coupes de l'habitacle : de dessus, de profil dans l'axe, d'ensemble depuis la banquette, pieds du conducteur
+            s = c['sieges'][0]
+            if 'volant' not in E.pivots:
+                continue
+            for k_, (x_, y_, z_, w_) in enumerate(((.0, .90, .25, 30), (.0, .55, .75, 12))):
+                q_ = bpy.data.lights.new('coupe', 'AREA')
+                q_.energy, q_.size = w_, .9 if not k_ else .4
+                ob = bpy.data.objects.new('coupe', q_)
+                ob.location = (s[2] + z_ - .3, x_, s[1] + y_ - .1)
+                sc.collection.objects.link(ob)
+            cam.data.clip_start = .01
+            if v in 'hs':
+                cam.data.type, cam.data.ortho_scale = 'ORTHO', 2.3
+                D = Vector((0, 0, -1)) if v == 'h' else Vector((0, 1, 0))
+                cam.location = (s[2] + .15, 0, s[1] + .62 + 9) if v == 'h' else (s[2] + .15, -9 - .02, s[1] + .15)
+                cam.data.clip_start = 9
+            else:
+                cam.data.type, cam.data.lens = 'PERSP', 15 if v == 'b' else 20
+                cam.location = (s[2] - .50, 0, s[1] + .62) if v == 'b' else (s[2] + .12, s[0] - .30, s[1] + .22)
+                D = Vector((1, .06, -.42)) if v == 'b' else Vector((1, .32, -.62))
+        elif v in 'xy':                                                # moitié arrière : coupe dans l'axe ; banquette et cloison du coffre vues des places avant
+            s = c['sieges'][0]
+            for x_ in (s[2] - .5, s[2] - 1.3, a[0] + .5):
+                q_ = bpy.data.lights.new('coupe', 'AREA')
+                q_.energy, q_.size = 14, .5
+                ob = bpy.data.objects.new('coupe', q_)
+                ob.location = (x_, -.10 if v == 'x' else 0, s[1] + .60)
+                sc.collection.objects.link(ob)
+            if v == 'x':
+                cam.data.type, cam.data.ortho_scale, cam.data.clip_start = 'ORTHO', s[2] + .5 - a[0], 9
+                cam.location = ((s[2] + .4 + a[0]) / 2, -9.02, s[1] + .20)
+                D = Vector((0, 1, 0))
+            else:
+                cam.data.type, cam.data.lens, cam.data.clip_start = 'PERSP', 15, .01
+                cam.location = (s[2] + .22, 0, s[1] + (.66 if s[1] < .7 else .50))
+                D = Vector((-1, 0, -.36))
         elif v in 'fgr':                                                # à hauteur d'homme, tout près : face avant, face arrière, flanc et roue arrière
             cam.data.type, cam.data.lens = 'PERSP', 34 if v != 'r' else 42
             cam.location = {'f': (b[0] + 2.1, 1.5, 1.45), 'g': (a[0] - 2.1, 1.5, 1.45), 'r': (-.3, b[1] + 2.3, 1.25)}[v]

@@ -214,10 +214,6 @@ class Caisse:
         for k in (-0.055, 0.055):
             E.boite((sg * (x + 0.008), yy, float(s.z(d)) + k), (0.03, 0.018, 0.018), 0.003)
         E.tour((sg * (x - 0.002), yy - 0.035, float(s.z(d)) - 0.03), (sg * (x + 0.006), yy - 0.035, float(s.z(d)) - 0.03), [(0, 0.009), (0.006, 0.009), (0.006, 0)], 10)
-        # contre-porte : manivelle, accoudoir, vide-poche
-        E.m('plastique', 0).boite((sg * (x - 0.075), yy - 0.05, float(s.z(d)) + 0.22), (0.05, 0.03, 0.24), 0.008)
-        E.m('chrome').cyl((sg * (x - 0.05), yy - 0.16, float(s.z(d)) + 0.35), (sg * (x - 0.085), yy - 0.16, float(s.z(d)) + 0.35), 0.012, n=8)
-        E.boite((sg * (x - 0.09), yy - 0.13, float(s.z(d)) + 0.33), (0.01, 0.07, 0.015), 0.003)
 
     def av(s, x, y, hors=0.0, arriere=False):
         """Point de la face avant (ou arrière) à x, y, décalé vers l'extérieur."""

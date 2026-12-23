@@ -4,6 +4,7 @@ import contextlib
 import math
 
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 import planches
 from tole import V
@@ -42,104 +43,6 @@ def rx(a):
 
 
 # --- sièges -----------------------------------------------------------------
-def coussin(E, M, c, w, L, H, mat, bord, pas=.036, centre=.66, creux=.006, niv=1, n_s=0, galbe=.018, joues=.012):
-    """Coussin rembourré : panneau central à cannelures cousues, boudins lisses, bords roulés, passepoil. Repère M : x largeur, y épaisseur (dessus), z longueur."""
-    R = min(.042, H * .48)
-    zone = centre * w / 2
-    nf = max(2, int(round(2 * zone / pas))) if creux else 0
-    X = list(np.linspace(-w / 2 + R, -zone, 3)[:-1])
-    if nf:
-        X += [-zone + 2 * zone * (i + f) / nf for i in range(nf) for f in (0, .12, .5, .88)]
-    else:
-        X += list(np.linspace(-zone, zone, 7)[:-1])
-    X += list(np.linspace(zone, w / 2 - R, 3))
-    X = np.array(X)
-    ang = np.linspace(0, math.pi / 2, 5)[1:]
-    S = L * np.r_[0, .018, .05, .10, np.linspace(.18, .82, 4 + n_s), .90, .95, .982, 1]
-    G, zon = [], None
-    for s in S:
-        d = min(s, L - s)
-        e = R - math.sqrt(max(0, R * R - max(0, R - d) ** 2))        # bord roulé
-        t = 2 * s / L - 1
-        a = np.clip(d / (.12 * L) - .35, 0, 1)
-        haut = []
-        for x in X:
-            h = H / 2 - e + galbe * (1 - (2 * x / w) ** 2) * (1 - t ** 4) * a
-            if abs(x) <= zone + 1e-6:
-                u = (x + zone) / (2 * zone) * nf if nf else .5
-                h += a * (creux * (abs(math.sin(math.pi * u)) ** .55 - 1) - joues * .5) - .012 * math.exp(-((x / (w * .22)) ** 2 + ((t + .15) / .5) ** 2))   # tassé par l'usage
-            else:
-                h += joues * a * math.sin(math.pi * min(1, (w / 2 - abs(x)) / (w / 2 - zone)))
-            haut.append((x, h, s))
-        x1, y1 = w / 2 - R, H / 2 - R
-        kx = max(0.0, x1 + R - e)
-        cote_d = [(min(kx, x1 + R * math.sin(b) - e * math.sin(b)), H / 2 - e - R * (1 - math.cos(b)), s) for b in ang]
-        cote_g = [(-x, y, z) for x, y, z in cote_d[::-1]]
-        bas = -H / 2 + e
-        G.append(haut + cote_d + [(kx * .985, bas + .004, s), (0, bas, s), (-kx * .985, bas + .004, s)] + cote_g)
-    G = np.array(G)
-    n, m = G.shape[:2]
-    P = np.asarray(c, float) + G.reshape(-1, 3) @ np.asarray(M).T
-    F, mt = [], []
-    nx = len(X)
-    for i in range(n - 1):
-        for j in range(m):
-            F.append((i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j))
-            mt.append(mat if j < nx - 1 and abs(X[j] + X[j + 1]) / 2 < zone and 2 <= i < n - 3 else bord)
-    F += [tuple(range(m)), tuple(range((n - 1) * m, n * m))[::-1]]
-    mt += [bord, bord]
-    E.m(bord, niv).poser(P, F, plein=True, mat=mt)
-    if creux:                                                         # passepoil cousu autour du panneau
-        jx = [int(np.argmin(abs(X - k * zone))) for k in (-1, 1)]
-        for j in jx:
-            E.m(bord, 0).tube(P.reshape(n, m, 3)[3:n - 3, j] + np.asarray(M)[:, 1] * .003, .0032, 4)
-
-
-def siege(E, p, large=0.48, dossier=0.58, incl=0.28, mat='skai', tete=False, pied=0.16, sens=1, ep=0.13, niv=1):
-    """Siège dont le point d'assise (hanche) est p : assise et dossier rembourrés, glissières, molette, passepoils ; toile sur tubes pour les engins militaires."""
-    x, y, z = p
-    mil = mat == 'bache' or getattr(E, 'famille', '') == 'sovietique'
-    noir = getattr(E, 'famille', '') == 'tout_terrain'
-    m = 'bache' if mat == 'bache' else 'mousse' if noir or mil and mat == 'skai' else mat
-    b = m
-    Q = np.diag([1.0, 1.0, float(sens)])
-    M = rx(-sens * 0.10) @ Q
-    D = rx(sens * -incl) @ Q
-    E.p('interieur', m, niv)
-    simple = niv == 0 or large < .40
-    k_ = max(1, round(large / .56)) if large > .62 else 1             # banquette : places cousues côte à côte
-    lp = large / k_
-    prof = min(.50, .95 * dossier)
-    for i in range(k_):
-        xi = x - large / 2 + lp * (i + .5)
-        coussin(E, M, V(xi, y - 0.10, z + sens * 0.13) + M @ V(0, 0, -prof / 2), lp - (.004 if k_ > 1 else 0), prof, ep, m, b, creux=0 if mil or simple else .007, niv=niv, pas=.030 if noir else .042, galbe=.020 if not mil else .008, joues=.016 if not mil else .004)
-        B = D @ np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], float)     # épaisseur vers l'avant, longueur vers le haut
-        coussin(E, B, V(xi, y - 0.06, z - sens * 0.10) + D @ V(0, .02, -ep / 2), lp - (.004 if k_ > 1 else 0), dossier - .02, ep * .85, m, b, creux=0 if mil or simple else .007, niv=niv, pas=.030 if noir else .042, galbe=.012, joues=.018 if not mil else .004)
-    if tete:
-        B = D @ np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], float)
-        o = V(x, y - 0.06, z - sens * 0.10)
-        coussin(E, B, o + D @ V(0, dossier + .055, -ep / 2), large * .55, .16, .075, m, b, creux=0, niv=1, galbe=.010, joues=0)
-        E.m('chrome', 0)
-        for k in (-.07, .07):
-            E.cyl(o + D @ V(k, dossier - .02, -ep / 2), o + D @ V(k, dossier + .08, -ep / 2), .006, n=8)
-    if mil or noir:                                                   # armature en tube derrière le dossier
-        o = V(x, y - 0.06, z - sens * 0.10)
-        h = large / 2 - .03
-        E.m('peinture' if mil else 'chassis', 1).tube([o + D @ V(a, b_, -ep - .004) for a, b_ in ((-h, -.10), (-h, dossier - .06), (-h + .05, dossier - .01), (h - .05, dossier - .01), (h, dossier - .06), (h, -.10))], .011, 7)
-    if pied:
-        E.m('chassis', 1).boite(V(x, y - .10 - ep / 2 - .018, z + sens * .13), (large * .90, .035, prof * .88), .006)
-        E.m('chassis', 0)
-        for k in (-0.36, 0.36):                                       # glissières : rail en U, patin, crans
-            E.boite((x + k * large, y - 0.165 - pied, z + sens * 0.12), (0.040, 0.014, 0.50), 0.003)
-            for f in (-.17, .17):
-                E.boite((x + k * large, y - 0.165 - pied / 2, z + sens * (0.12 + f)), (0.022, pied, 0.045), 0.004)
-        E.m('acier', 0).tube([(x - .12, y - .17, z + sens * .34), (x - .12, y - .185, z + sens * .40), (x + .12, y - .185, z + sens * .40), (x + .12, y - .17, z + sens * .34)], .005, 6)
-        if not mil and large < .62:                                   # articulation et molette d'inclinaison
-            for sg in (1, -1):
-                q = V(x + sg * (large / 2 + .002), y - .075, z - sens * .13)
-                E.m('plastique', 0).tour(q, q + (sg, 0, 0), [(0, .042), (.012, .040), (.016, .034), (.030, .030), (.034, .022), (.034, 0)], 16)
-
-
 # --- volants ----------------------------------------------------------------
 def volant(E, centre, r=0.20, incl=0.55, n=44, branches=2, mat='plastique', colonne=True, fin=None):
     """Volant : l'axe de rotation est celui de la colonne ; incl : angle du plan par rapport à la verticale."""
@@ -217,19 +120,8 @@ def volant(E, centre, r=0.20, incl=0.55, n=44, branches=2, mat='plastique', colo
         E.emb_volant = (g(0, 0, .0265), M)
     E.pivot('volant', c, ax)
     if colonne:
-        pied = V(*fin) if fin is not None else c - ax * 0.42
-        E.p('interieur', 'plastique', 1).cyl(c - ax * 0.03, pied, 0.022, 0.026, 12)
-        E.tour(c - ax * .025, c - ax, [(0, .030), (.010, .038), (.100, .040), (.125, .034), (.130, .024)], 24)       # coquille de colonne
-        for s, h, m in ((1, .0, 'plastique'), (-1, .0, 'plastique')):                                               # commodos coudés, bout strié
-            o = c - ax * .055
-            lc = min(1, (r / .20) ** 2)
-            L_ = [o + M @ V(s * .035, 0, 0), o + M @ V(s * .10 * lc, .010, 0) + ax * .008, o + M @ V(s * .150 * lc, .014, 0) + ax * .012]
-            E.m(m, 0).tube(L_, [.0055, .0048, .0052], 7)
-            E.tour(L_[-1], L_[-1] + (L_[-1] - L_[-2]), [(-.030, .006), (-.028, .0085), (.004, .0085), (.008, .005), (.009, 0)], 10)
-        k = c - ax * .085 + M @ V(-.046, -.020, 0)                    # antivol et clé
-        d = M @ V(-1, -.3, 0)
-        E.m('chrome', 0).tour(k, k + d, [(0, .015), (.016, .015), (.018, .011), (.018, 0)], 14)
-        E.m('acier', 0).boite(k + d * .034, (.026, .020, .0025), .001)
+        import garnissage
+        garnissage.colonne(E, c, ax, M, V(*fin) if fin is not None else c - ax * 0.42, r)
 
 
 # --- cadrans ----------------------------------------------------------------
@@ -287,36 +179,6 @@ def soufflet(E, p, axe, r0, r1, h, plis=5, mat='mousse'):
         t = math.pi / 4 + math.pi / 2 * k
         q = p + V(r0 * 1.09 * math.cos(t), .006, r0 * 1.09 * math.sin(t))
         E.m('acier', 0).tour(q, q + axe, [(0, .0045), (.0025, .004), (.003, 0)], 8)
-
-
-def levier(E, x, y, z, h=0.30):
-    """Levier de vitesses coudé, soufflet, pommeau gravé ; en tout-terrain, leviers de boîte de transfert à boules rouge et jaune."""
-    f = getattr(E, 'famille', '')
-    E.p('interieur', 'mousse' if f == 'moderne' else 'chassis', 1).boite((x, y + .020, z + .02), (.19, .055, .30), .022)      # capot de boîte
-    A = V(0, 1, -.16)
-    b = V(x, y + .045, z + .02)
-    soufflet(E, b, A, .052, .015, .075)
-    P = [b + (0, .05, -.008), b + (0, h * .45, -.050), b + (0, h * .80, -.085), b + (0, h * .95, -.095)]
-    E.m('chrome' if f != 'moderne' else 'plastique', 1).tube(P, [.0085, .0075, .0065, .006], 9)
-    pommeau(E, P[-1] + (0, .012, -.002), A, True)
-    if f in ('tout_terrain', 'sovietique', 'camion'):
-        for k, (dx, m, hh) in enumerate(((-.085, 'feu_rouge', .24), (-.135, 'feu_orange', .17)) if f != 'camion' else ((-.095, 'feu_rouge', .18),)):
-            q = V(x + dx, y + .02, z - .02 + .03 * k)
-            soufflet(E, q, V(0, 1, -.1), .026, .009, .035, 3)
-            E.m('chassis', 0).tube([q + (0, .03, 0), q + (0, hh * .8, -.02), q + (0, hh, -.026)], .006, 8)
-            with uni(E):
-                pommeau(E, q + (0, hh + .008, -.027), V(0, 1, -.1), False, .017, m)
-
-
-def pedalier(E, x, y, z, haut, camion=False):
-    """Trois pédales pendantes : bras coudé, patin de caoutchouc strié ; l'accélérateur long et étroit."""
-    for k, (dx, w, l) in enumerate(((.10, .055, .055), (0.0, .060, .055), (-.115, .042, .15))):
-        p = V(x + dx, y + (.03 if k < 2 else .0), z)
-        T = rx(-.55 if k < 2 else -.75)
-        E.p('interieur', 'mousse', 0).boite(p, (w, l, .014), .004, tourne=T)
-        for j in range(4 if k < 2 else 8):
-            E.boite(p + T @ V(0, (-.5 + (j + .5) / (4 if k < 2 else 8)) * l * .86, -.0085), (w * .84, .0045, .004), .0012, tourne=T)
-        E.m('chassis', 0).tube([p + T @ V(0, 0, .010), p + (0, .06, .055), (x + dx, haut, z + .10)], .0075, 7)
 
 
 # --- planches de bord ---------------------------------------------------------
@@ -557,7 +419,7 @@ def planche(E, z, y, large, hanche, prof=0.30, haut=0.20, style='bois', cote=1, 
             autoradio(E, (0, y - .165, z - .035))
     if volant_:
         volant(E, (x, yv, zv), rv, incl, branches=branches, fin=(x, min(yv - .06, y - haut * 0.8), z + 0.12))
-    pedalier(E, x, hanche[1] - .17, z + min(.17, max(prof, .14) - .06), y - haut + .02, f in ('camion', 'sovietique'))
+    E.pedales_ = (x, y - haut + .02, f in ('camion', 'sovietique'))
 
 
 # --- raccord au pare-brise ---
@@ -585,12 +447,31 @@ def tablette(E):
         E.p('interieur', 'moquette' if E.famille in ('moderne', 'classique') else 'plastique', 1).nappe([[(u * w, y - .05, zt), (u * w, so + .22, zt), (u * w, so + .06, zt - .05), (u * w, so, zt - .14), (u * w, so, E.hanche_[2] - .10)] for u in np.linspace(-1, 1, 7)], ref=(0, y - .2, zt + 9), fin=False)
         for sg in (1, -1):
             E.nappe([[(sg * w, y - .05, zt), (sg * w, y - .05, z + .02)], [(sg * w, so, zt), (sg * w, so, z + .02)]], ref=(sg * 9, y, z), fin=False)
+    for sg, cg in ((1, 'g'), (-1, 'd')):                              # coins de planche : la tôle du pied de montant et le bout de l'appui de portière sont garnis
+        for nom in ('caisse', 'porte_av' + cg):
+            if nom not in E.L:
+                continue
+            B_ = BVHTree.FromPolygons(np.concatenate(E.L[nom][0]).tolist(), [tuple(int(k) for k in t_) for t_ in E.L[nom][1]])
+            G_ = []
+            for zz in np.linspace(z - .22, z + max(prof, .10) + .12, 16):
+                g = B_.ray_cast((sg * large * .30, y + .10, float(zz)), (sg, 0, 0))
+                xw = abs(g[0][0]) if g[0] is not None else large / 2 * 1.10
+                L_ = []
+                for a_ in np.linspace(large * .42, max(large * .46, min(xw, large * .60)) - .004, 9):
+                    g = B_.ray_cast((sg * float(a_), y + .13, float(zz)), (0, -1, 0))
+                    L_.append((sg * a_, (g[0][1] if g[0] is not None else y - 9) + .004, zz))
+                G_.append(L_)
+            G_ = np.array(G_)
+            bon = lambda i, j: G_[i:i + 2, j:j + 2, 1].min() > y - .12 and np.ptp(G_[i:i + 2, j:j + 2, 1]) < .06
+            if any(bon(i, j) for i in range(15) for j in range(8)):
+                E.p('interieur' if nom == 'caisse' else nom, 'mousse' if E.famille != 'sovietique' else 'plastique', 1).nappe(G_, ref=(0, y - 3, z), fin=False, garder=bon)
     m = 'peinture' if E.famille in ('sovietique', 'camion') else 'mousse'
     E.p('interieur', m, 1).nappe(np.array(G), ref=(0, y - 3, z), fin=False)
 
 
 # --- contre-portes ------------------------------------------------------------
 def contre_portes(E, c, S):
+    import garnissage
     """Garniture des portières avant et arrière : accoudoir, poignée de tirage, manivelle de vitre, commande d'ouverture, vide-poches, haut-parleur."""
     f = getattr(E, 'famille', '')
     if not f or not c['sieges']:
@@ -603,17 +484,15 @@ def contre_portes(E, c, S):
             if nom not in E.L:
                 continue
             P = np.concatenate(E.L[nom][0])
-            z0, z1 = P[:, 2].min(), P[:, 2].max()
+            z0, z1 = (float(q_[2]) for q_ in garnissage.etendue(E, nom))
             zm = (z0 + z1) / 2
             if z1 - z0 > 1.6:
                 continue
+            B_ = BVHTree.FromPolygons(P.tolist(), [tuple(int(k) for k in t_) for t_ in E.L[nom][1]])      # la portière seule : le siège ne doit pas arrêter la mesure
+
             def mur(z, y):                                            # face intérieure de la portière
-                g = S.rayon((sg * .20, y, z), (sg, 0, 0))
-                k = 0
-                while g is not None and not g[2].startswith('porte') and k < 4:
-                    g = S.rayon(g[0] + V(sg * .004, 0, 0), (sg, 0, 0))
-                    k += 1
-                return g[0][0] if g is not None and g[2] == nom else None
+                g = B_.ray_cast((0, float(y), float(z)), (sg, 0, 0))
+                return g[0][0] if g[0] is not None else None
             y = h[1] + .02
             x0 = mur(zm, y)
             if x0 is None:
@@ -621,6 +500,10 @@ def contre_portes(E, c, S):
             px = lambda z, yy: (mur(z, yy) or x0)
             E.p(nom)
             tole = f in ('sovietique', 'camion', 'tout_terrain')
+            if not tole and c['id'] not in ('citroen_2cv_van',):
+                ys = [yy for yy in np.arange(h[1] - .30, h[1] + .50, .02) if mur(zm, yy) is not None]
+                if len(ys) > 12 and garnissage.contre_porte(E, nom, sg, mur, z0 + .045, z1 - .045, max(ys[0] + .03, E.sol_ + .05), ys[-1] - .02, h[1] + .06, f == 'moderne', not ar):
+                    continue
             lz = min(.36, (z1 - z0) * .42)
             if not tole:                                              # accoudoir moussé, relevé en poignée vers l'avant
                 C = [(zm - lz * .62, .0, .045), (zm - lz * .55, .002, .062), (zm, .004, .066), (zm + lz * .35, .030, .060), (zm + lz * .62, .085, .045), (zm + lz * .70, .105, .020)]

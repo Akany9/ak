@@ -508,30 +508,37 @@ def habitacle(E, c, S):
         E.m('garniture')
     E.p('interieur', 'plastique', 0).boite((0, y1 - .004, z1 - .46), (.12, .016, .07), .005)
     E.m('phare', 0).boite((0, y1 - .014, z1 - .46), (.09, .010, .045), .004)
-    sol = s[1] - .30
+    sol = getattr(E, "sol_", s[1] - .30)
     # frein à main, levier déjà posé par la recette ; pommeau de starter, contact, clé, commodos
-    if c['genre'] == 'roues' and c['dim'][2] < 2.3:
-        E.m('chrome', 0).tube([(.02, sol + .05, s[2] + .12), (.02, sol + .17, s[2] + .34)], .010, 7)
-        E.m('plastique', 0).cyl((.02, sol + .13, s[2] + .27), (.02, sol + .185, s[2] + .37), .016, n=9)
-        E.boite((.02, sol + .045, s[2] + .13), (.07, .04, .16), .015)
-    for x in {round(float(p[0]), 2) for p in c['sieges'][:2]}:
-        E.p('interieur', 'plastique', 0).boite((x, sol + .012, s[2] + .48), (.36, .012, .42), .005)
-        for j in range(7):
-            E.boite((x, sol + .020, s[2] + .34 + .045 * j), (.31, .006, .018), .002)
+    if 'porte_avg' in E.L and E.famille in ('moderne', 'classique'):
+        import garnissage
+        zb, mt = float(garnissage.etendue(E, 'porte_avg')[0][2]) - .035, None
+        C = E.arriere_[0] if hasattr(E, 'arriere_') else None
+        if C is not None and len(C.r.get('vert', ())) > 3 and C.r['genres'][2] == 'm':                     # la sangle court sur le montant central, incliné comme lui
+            (a0, b0), (a1, b1) = C.r['vert'][2:4]
+            ya = float(C.epaule((a0 + a1) / 2))
+            yh = float(C.yl(C.r['toit'], (b0 + b1) / 2))
+            mt = lambda yy: float(C.z((a0 + a1) / 2 + ((b0 + b1) - (a0 + a1)) / 2 * min(1, max(0, (yy - ya) / (yh - ya)))))
+        garnissage.ceinture(E, S, s, zb, montant=mt)
     # chapelet au rétroviseur, consignes au tableau
-    r = V(0, y1 - .10, z1 - .10)
-    if c['categorie'] in ('Taxi', 'Gbaka', 'CivilianBus', 'Van', 'CargoTruck', 'Sedan'):
+    if hasattr(E, 'retro_') and c['categorie'] in ('Taxi', 'Gbaka', 'CivilianBus', 'Van', 'CargoTruck', 'Sedan'):
+        r = V(*E.retro_) + (0, -.055, -.016)                          # pendu au rétroviseur par son cordon
+        T = np.linspace(0, math.pi, 13)
+        E.p('interieur', 'ebonite', 0).tube([r + (0, .030, .004)] + [r + (.030 * math.cos(t), -.10 * math.sin(t) - .01, 0) for t in T] + [r + (0, .030, .004)], .0012, 4)
+        E.tube([r + (0, -.108, 0), r + (0, -.116, 0)], .0015, 4)
         for j in range(9):
             t = j / 8 * math.pi
             E.p('interieur', 'bois', 0).tour(r + (.030 * math.cos(t), -.10 * math.sin(t) - .01, 0), r + (.030 * math.cos(t), 9, 0), [(-.006, 0), (0, .006), (.006, 0)], 6)
         E.m('bois', 0).boite(r + (0, -.135, 0), (.006, .045, .004), .001)
         E.boite(r + (0, -.126, 0), (.026, .006, .004), .001)
     if c['dim'][2] > 1.85:
-        e = V(-s[0] * 1.15, sol + .03, s[2] - .44)                     # derrière le siège du passager, sur son berceau
+        e = V(-s[0] * 1.15, sol - .008, s[2] - .44)                     # derrière le siège du passager, sur son berceau
         with habitacles.uni(E):
             E.p('interieur', 'feu_rouge', 0).tour(e, e + (0, 1, 0), [(0, 0), (.0, .040), (.006, .045), (.215, .045), (.235, .040), (.25, .026), (.26, .018), (.29, .018), (.29, 0)], 24)
-        E.m('chassis', 0).tube([e + (0, .30, .03), e + (0, .315, -.01), e + (0, .325, -.09)], .006, 8)
-        E.tube([e + (0, .285, -.03), e + (0, .27, -.085)], .005, 8)
+        E.m('chassis', 0).tube([e + (0, .285, 0), e + (0, .300, .012), e + (0, .318, -.02), e + (0, .322, -.09)], .006, 8)        # poignée et gâchette, du robinet
+        E.tube([e + (0, .285, 0), e + (0, .288, -.03), e + (0, .272, -.085)], .005, 8)
+        E.boite(e + (0, .070, .050), (.050, .150, .006), .001)         # berceau vissé au plancher
+        E.boite(e + (0, .003, .070), (.050, .006, .046), .001)
         E.tour(e + (0, .11, 0), e + (0, 1, 0), [(0, .046), (.018, .046)], 24)
 
 

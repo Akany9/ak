@@ -62,6 +62,13 @@ bool Conteneurs::rendre(int mort) {   // le joueur fouille un voleur abattu : il
 }
 
 // ---- une caisse dans les bras d'un soldat
+static float duree(float kg) { return 0.9f + kg * 0.02f; } constexpr float POSE_S = 0.7f;
+float Conteneurs::geste(const Unite& u, int& c) const {
+  c = -1; if (u.humain) { const auto& S = m_.sac; const int op = S.quoi & 15, i = S.quoi >> 7; if (S.t <= 0 || S.tache != 5 || S.duree <= 0 || (op != Soulever && op != Poser) || size_t(i) >= C.size()) return 0; c = i; return std::clamp(1 - S.t / S.duree, 0.01f, 1.f) * (op == Poser ? -1.f : 1.f); }
+  if (u.macro || size_t(u.id) >= affaires.size()) return 0; const Affaire& T = affaires[size_t(u.id)]; if (T.t <= 0) return 0;
+  if (T.quoi == Affaire::Emporter && T.c >= 0 && C[size_t(T.c)].ou == Lieu::Sol && u.charge < 0) { c = T.c; return std::clamp(T.t / duree(masse(C[size_t(c)])), 0.01f, 1.f); }
+  if (T.quoi == Affaire::Rapporter && T.vehicule < 0 && u.charge >= 0) { c = u.charge; return -std::clamp(T.t / POSE_S, 0.01f, 1.f); } return 0;
+}
 bool Conteneurs::emporter(Unite& u, int k) {
   Conteneur& c = C[size_t(k)]; if ((c.ou != Lieu::Sol && c.ou != Lieu::Coffre && c.ou != Lieu::Siege) || u.charge >= 0 || masse(c) > PORTABLE_KG || cfg(c).h >= 1) return false; const bool vol = c.faction != u.faction; const int fj = m_.D.scenario.factionJoueur;
   if (c.ou == Lieu::Coffre) { Vehicule& v = m_.parc->V[size_t(c.vehicule)]; v.rangement.current_cargo_kg = std::max(0.f, v.rangement.current_cargo_kg - masse(c)); v.ouvertes &= ~(1u << Coffre); }
@@ -133,12 +140,12 @@ bool IaEscouade::caisses(Unite& u, Suivi& v, const Soldat& s, double dt) {
     const double d = dhypot(T.x - u.x, T.z - u.z); if (d > (T.vehicule >= 0 ? 0.9 : 1.6)) { aller(T.x, T.z, C.reglages().course * f); if (T.bloque > 6) { if (d < 12 && T.vehicule < 0) T.x = u.x, T.z = u.z; else { K.tomber(u); return finir(10, true); } } return true; }
     if (T.quoi == Affaire::Livrer) { K.livrer(u); return finir(6); }
     deplacer(m_, u, 0, 0, dt); if (T.vehicule >= 0) { Vehicule& q = m_.parc->V[size_t(T.vehicule)]; q.ouvertes |= 1u << Coffre; q.porteT = 3; tourner(q.p.x, q.p.z); if ((T.t += float(dt)) < CHARGE_S) return true; if (!K.adopter(u, T.vehicule)) K.tomber(u); return finir(8); }
-    if ((T.t += float(dt)) < 0.7f) return true; if (!K.adopter(u, -1)) { u.lacet = float(u.lacet + 1.2); if (++T.essais > 5) { K.tomber(u); return finir(8); } T.t = 0; return true; } return finir(8); }
+    if ((T.t += float(dt)) < POSE_S) return true; if (!K.adopter(u, -1)) { u.lacet = float(u.lacet + 1.2); if (++T.essais > 5) { K.tomber(u); return finir(8); } T.t = 0; return true; } return finir(8); }
 
   Conteneur& c = K.C[size_t(T.c)]; double x, z; const bool roule = (c.ou == Lieu::Coffre || c.ou == Lieu::Siege) && !K.sansGarde(m_.parc->V[size_t(c.vehicule)]); if (roule || !K.acces(c, x, z)) return finir(3);   // quelqu'un l'a prise avant lui, ou le véhicule est reparti
   const bool la = c.ou == Lieu::Sol ? K.atteignable(c, u) && (dhypot(x - u.x, z - u.z) < 0.5 || T.bloque > 0.6f || T.t > 0 || T.ouvre) : dhypot(x - u.x, z - u.z) < 1; if (!la) { aller(x, z, T.quoi == Affaire::Servir && sec ? C.reglages().course : C.reglages().tactique); return T.bloque > 5 ? finir(4, true) : true; }
   deplacer(m_, u, 0, 0, dt); tourner(c.x, c.z); u.couvert = K.cfg(c).h < 0.8 && c.ou == Lieu::Sol; u.couche = false; u.cible = -1; u.etat = EtatUnite::Patrouille; T.t += float(dt);
-  if (T.quoi == Affaire::Emporter) { if (c.ou == Lieu::Coffre) { Vehicule& q = m_.parc->V[size_t(c.vehicule)]; q.ouvertes |= 1u << Coffre; q.porteT = 3; } if (T.t < (c.ou == Lieu::Sol ? 0.9f + K.masse(c) * 0.02f : CHARGE_S)) return true; const int k = T.c; if (!K.emporter(u, k)) return finir(5, true); finir(0); T.quoi = Affaire::Rapporter; T.c = k; return true; }
+  if (T.quoi == Affaire::Emporter) { if (c.ou == Lieu::Coffre) { Vehicule& q = m_.parc->V[size_t(c.vehicule)]; q.ouvertes |= 1u << Coffre; q.porteT = 3; } if (T.t < (c.ou == Lieu::Sol ? duree(K.masse(c)) : CHARGE_S)) return true; const int k = T.c; if (!K.emporter(u, k)) return finir(5, true); finir(0); T.quoi = Affaire::Rapporter; T.c = k; return true; }
   const Archetype a = K.cfg(c).archetype; if (a != Archetype::OpenShelfOrRack && c.ouverture < 0.6f) { if (a == Archetype::SafeVault && !c.force && c.faction != u.faction && T.t < FORCE_S) return true; c.force = c.force || a == Archetype::SafeVault; c.ouvert = T.ouvre = true; T.duree = T.t + 1; return true; }
   T.ouvre = true; if (T.t < T.duree + (a == Archetype::OpenShelfOrRack ? 0.7f : 1.2f)) return true; T.duree = T.t; int k = -1; const bool servir = T.quoi == Affaire::Servir; if (servir) { for (int q = 0; q < NB_CASES && k < 0; ++q) if (K.utile(u, c.cases[size_t(q)])) k = q; } else k = K.meilleure(c, u.id);
   if (k < 0 || T.essais++ >= 8) { c.ouvert = false; const bool sac = !servir && K.butinDe(u.id) >= 0; finir(sac ? 0.f : 4.f); if (sac) T.quoi = Affaire::Livrer; return sac; }

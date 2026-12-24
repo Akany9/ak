@@ -88,7 +88,7 @@ struct Camera {
     distance += (cible - distance) * (1 - std::exp(-dt * 6));
     float t = std::clamp((distance - 8) / (450.f - 8), 0.f, 1.f), lacet = this->lacet + dL * (1 - t), tang = (tangage + dT) * (1 - t) - 1.25f * t, d = distance * (1 - 0.45f * ads);
     float f[3] = {std::sin(lacet) * std::cos(tang), std::sin(tang), std::cos(lacet) * std::cos(tang)}, rx = -std::cos(lacet), rz = std::sin(lacet), ep = 0.55f * (1 - t);
-    yeux += (((accroupi ? 1.12f : 1.62f) * (1 - couche) + 0.42f * couche) - yeux) * (1 - std::exp(-dt * 9)); if (premiere && mode() == 0) { eye[0] = p[0] + f[0] * 0.10f; eye[1] = p[1] + yeux; eye[2] = p[2] + f[2] * 0.10f; std::memcpy(fwd, f, sizeof f); visee = tang; regard = lacet; return; }
+    yeux += (((accroupi ? 1.12f : 1.62f) * (1 - couche) + 0.42f * couche) - yeux) * (1 - std::exp(-dt * 9)); if (premiere && mode() == 0) { eye[0] = p[0] + f[0] * 0.10f; eye[1] = p[1] + yeux; eye[2] = p[2] + f[2] * 0.10f; for (int i = 0; i < 3; ++i) eye[i] += R.persos.penche[i]; std::memcpy(fwd, f, sizeof f); visee = tang; regard = lacet; return; }
     regard = lacet; float foc[3] = {p[0], p[1] + (1.55f - 0.95f * couche) * (1 - t), p[2]};
     eye[0] = foc[0] - f[0] * d + rx * ep; eye[1] = foc[1] - f[1] * d + 0.25f * (1 - t); eye[2] = foc[2] - f[2] * d + rz * ep;
     eye[1] = std::max(eye[1], R.hauteur(eye[0], eye[2]) + 0.6f); if (distance < 12) { const float k = g1_libre(foc[0], foc[1], foc[2], eye[0], eye[1], eye[2]); if (k < 1) for (int i = 0; i < 3; ++i) eye[i] = foc[i] + (eye[i] - foc[i]) * std::max(0.f, k * 0.9f - 0.02f); }   // un mur derrière : la caméra se rapproche

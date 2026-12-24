@@ -8,7 +8,6 @@ namespace g1 {
 using namespace wr::inv;
 namespace {
 constexpr double PORTEE = 1.25, ECART = 0.04; constexpr float PORTABLE_KG = 45, OUVRE_S = 0.8f, OUVRE_COFFRE_S = 1.6f, FORCE_S = 5, CHARGE_S = 2.2f, TREUIL_S = 8; constexpr size_t NB_MAX = 72, PLANQUES_MAX = 5; constexpr float PLANQUE = 0.12f, PLEINE = 0.85f;
-enum Op : int { Prendre, Deposer, Soulever, Poser, Charger, Asseoir, Decharger, Forcer };
 uint32_t hache(double x, double z, uint32_t k) { uint32_t v = uint32_t(int64_t(std::floor(x * 4))) * 73856093u ^ uint32_t(int64_t(std::floor(z * 4))) * 19349663u ^ (k + 101) * 83492791u; v ^= v >> 13; v *= 0x5bd1e995u; return v ^ v >> 15; }   // hors du tirage de la partie : les conteneurs ne changent pas le reste
 float part(uint32_t v) { return float(v & 0xffffu) / 65536.f; }
 ItemKind objetDe(const std::string& e) {

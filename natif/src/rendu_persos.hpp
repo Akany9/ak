@@ -25,6 +25,7 @@ class RenduPersos {
   const std::vector<int>& deFaction(const std::string& id) const; const std::vector<int>& civils() const { return civils_; } int nombre() const { return int(modeles_.size()); }
   wr::handling::Family famille(int arme) const { return arme >= 0 && size_t(arme) < familles_.size() ? familles_[size_t(arme)] : wr::handling::Family::Rifle; }
   RenduArmes armes; int modeleArme(int arme) const { return arme >= 0 && size_t(arme) < modeleArme_.size() ? modeleArme_[size_t(arme)] : -1; }   // rang dans armes.wrar
+  const wr::anim::Soldat* suivi = nullptr;                    // le joueur, pour le panneau « Animation » ; nul avant sa première image
   float penche[3] = {};                                       // première personne : de combien la tête descend quand il ramasse une caisse, à ajouter à l'œil
   float oeilBord[3] = {0, 0.72f, 0};                          // à bord, première personne : ses yeux depuis le point d'assise
   float armeM[12] = {}; bool armeVue = false;                 // arme du dernier personnage ajouté, 3 × 4 du monde

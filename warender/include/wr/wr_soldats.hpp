@@ -89,7 +89,8 @@ struct Mouvements {
   Armature a; Tenue tenue; std::vector<Mouvement> clips;
   int trouver(const std::string& nom) const;
   int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1, saut[2] = {-1, -1}, cac[melee::NB_MOVES][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
-  std::vector<float> capFin; bool tournants = false;                          // de combien chaque départ tourne (rad, EXTRAIT)
+  std::vector<float> capFin; bool tournants = false; std::vector<float> leve, appui;   // de combien relever chaque foulée pour que le pied en appui soit au sol, m ; à quelle vitesse ce pied recule vraiment, par rapport à celle du clip (MESURÉS)
+                           // de combien chaque départ tourne (rad, EXTRAIT)
   std::vector<int> voltes; std::vector<float> sommet;                         // demi-tours et virages lancés ; image à mi-virage (où il rebrousse), −1 pour les autres clips
   Position racine(int clip, float image) const; float devers(int clip, float image) const; float chemin(int clip, float image) const; std::vector<std::vector<float>> chemins;   // chemin : m parcourus depuis la mi-virage, négatifs avant
   std::vector<int> departs, arrets[2];                                       // clips qui avancent vraiment (racine), chacun avec son miroir ; arrêts : vers l'avant, à reculons
@@ -118,6 +119,7 @@ Saisie saisir(const Modele& m, int main, const MesuresMain& mesures, float r, fl
 
 struct EntreeSoldat {
   float x = 0, y = 0, z = 0, lacet = 0, tangage = 0, pv = 100;
+  Point pente;                                                                // montée du sol par mètre vers x et vers z ; nulle : plat
   float recharge = 0, lancer = 0;                                             // s restantes ; lancer > 0 : bras armé
   float stress = 0, mur = 0; Alertness alerte = Alertness::Calm; bool adosse = false;   // mur : cap qui tourne le dos au mur, quand adosse
   float saut = 0, sautCap = 0, sautAvant = VAULT_BEFORE_M; bool sautCourse = false, radio = false, poing = false; uint8_t soin = 0;   // poing : arme de poing en main ; soin : 1 se panse, 2 mange
@@ -142,6 +144,7 @@ struct EntreeSoldat {
 struct Reglages {                                                             // DÉCLARÉS
   float lissage = 18, reponse = 8, torsionMax = 1.2f, abaisse = 0.22f;        // 1/s ; 1/s ; rad ; m
   bool circonstances = true, pes = true, buste = true, pieds = true, passages = true; float fondu = 0.16f;   // circonstances fausses : tous les fondus linéaires et de cette durée (comparaison)
+  float etire = 0.28f, baisse = 0.35f, incline = 0.56f, prise = 0.6f;         // pieds : écart rattrapé avant de lâcher, m ; bassin en pente, m ; semelle, rad ; vitesse sous laquelle le pied accroche, m/s (panneau « Animation »)
   float contact = 0.12f;                                                      // m : au plus, vers le mur quand il s'adosse (affichage seul)
 };
 
@@ -161,7 +164,9 @@ class Soldat {
   std::array<float, 3> trajetChoisi(int k) const { return {trajet_[k].but.large, trajet_[k].but.haut, trajet_[k].but.dessus}; }   // contrôle : le chemin qu'il a choisi pour son arme
   const LiftBlend& geste() const { return porte_; }
   const SlingBlend& bretelle(int k) const { return sang_[k]; }                // 0 : l'arme en main, 1 : celle du dos
-  int passage() const { return pass_.clip; } float passImage() const { return pass_.image; }
+  int passage() const { return pass_.clip; } float passT() const { return passT_; }
+  float passImage() const { return pass_.image; }
+  struct Appui { bool tenu; float ecart, garde; }; Appui appui(int g) const { return {pied_[g].tenu, std::hypot(pied_[g].ecart.x, pied_[g].ecart.z), pied_[g].garde}; } float bassinPente() const { return bassinPente_; } Point pente() const { return pente_; } float phase() const { return phase_; } Point vitesse() const { return vitesse_; }   // contrôle, panneau « Animation »
   bool tournant() const { return tournant_; }
   bool volte() const { return volte_; }
   bool passageEtabli() const { return passT_ >= 1; } int nbPassages() const { return nPassages_; }   // contrôle : clip de départ ou d'arrêt en cours, −1 sinon
@@ -172,7 +177,7 @@ class Soldat {
   void serrer(int g, const Modele& m, std::span<const Bloc> objets, const FingerAngles& depart, float dt, float plat = 0); FingerAngles serre_[2]{}; bool serreVue_[2] = {}; float serreT_[2] = {}, serreEcart_[2] = {};   // doigts au contact de ce que la main porte
   void cervicales(const Modele& m, PoseOs& p, Point plus, float dt, bool suite); Quat tete_; Point teteVit_; bool teteVue_ = false;   // cou et tête, amortis
   void degager(const Modele& m, PoseOs& p, int g, float k, float dt); void epauler(const EntreeSoldat& e, const Modele& m, PoseOs& p, Quat& q, Point& o, float vise); float ecarteCoude_[2] = {}; Point coudeAvant_[2]; bool coudeSuivi_[2] = {}, epauleLibre_ = true; Point pousse_[3]; PlanCharge plan_; float planT_ = 0, planVa_ = 0, planVeut_ = 0, planMax_ = 0; Poignet poignetPlan_; Point coudeVoulu_[2]; float coudePoids_ = 0, basse_ = 0, basseK_ = 0; FingerAngles futDoigts_{}; float facon_ = 0; int faconBut_ = 0; int priseId_ = -1; Tenue voulue_, reste_; float glis_ = 0;   // mains et coudes tenus hors du torse ; arme amenée à l'épaule ; écart qui s'efface quand l'arme change
-  void verrouiller(float dt, const Modele& m, float cap, PoseOs& p); void fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r); float jambesPes(const Mouvements& M, float vm, PoseOs& p);
+  void verrouiller(float dt, const Modele& m, float cap, const Reglages& r, PoseOs& p); void fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r); float jambesPes(const Mouvements& M, float vm, PoseOs& p);
   void changerCorps(PoseOs& p, bool debut);
   void lancerCorps(const EntreeSoldat& e, const Mouvements& M); PoseOs corpsLance(const EntreeSoldat& e, const Mouvements& M, float& cap) const;   // vol, chute et relevé
   int projClip_ = -1; float projVu_ = 1e9f, projEcart_ = 0; bool projDebout_ = false, projVivant_ = false;
@@ -197,6 +202,6 @@ class Soldat {
   int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;
   Stance posture_ = Stance::Calm; Fade fVise_, fAccroupi_, fMur_, fGeste_, fMain_; float sens_ = 0, sensDe_ = 0, sensT_ = 1, sensDuree_ = 0.12f, mur_ = 0, mortDuree_ = 0.15f, vAvant_ = 0, accel_ = 0; BlendCurve sensCourbe_ = BlendCurve::Linear, mortCourbe_ = BlendCurve::Linear; Buste buste_;
   Pieces pieces_; float recul_ = 0, reculV_ = 0, cycle_ = 9, verrouT_ = 9, balance_[2] = {}, balanceV_[2] = {};   // recul ; s depuis le dernier coup ; geste du verrou ; ballant de l'arme au dos (rad)
-  int pole_ = 0, poleAvant_ = 0; float poleT_ = 1; struct Pied { bool tenu = false, leve = false; float poids = 0; Point monde, brut; } pied_[2];   // allure du moment et celle qu'on quitte ; pieds verrouillés
+  int pole_ = 0, poleAvant_ = 0; float poleT_ = 1; struct Pied { bool tenu = false, leve = false, vu = false, neuf = true, loin = false; float poids = 0, incline = 0, colle = 0, garde = 0; Point talon, avant, ecart, de; } pied_[2]; Point pente_; float bassinPente_ = 0;   // allure du moment et celle qu'on quitte ; pieds verrouillés
 };
 }  // namespace wr::anim

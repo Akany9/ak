@@ -89,6 +89,7 @@ struct Mouvements {
   Armature a; Tenue tenue; std::vector<Mouvement> clips;
   int trouver(const std::string& nom) const;
   int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1, saut[2] = {-1, -1}, cac[melee::NB_MOVES][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
+  std::vector<int> departs, arrets[2];                                       // clips qui avancent vraiment (racine), chacun avec son miroir ; arrêts : vers l'avant, à reculons
   int veh[size_t(veh::Move::Count)], assis[size_t(veh::Seat::Count)]; Point vehBassin[size_t(veh::Move::Count)], assisBassin[size_t(veh::Seat::Count)];   // autour des véhicules, −1 : absent ; milieu des hanches une fois assis
   int man[handling::NB_FAMILIES][handling::NB_ACTS] = {};                     // gestes de Ghost Recon, −1 : absent
   float prise[handling::NB_FAMILIES][handling::NB_ACTS] = {}, prisEcart[handling::NB_FAMILIES][handling::NB_ACTS] = {};   // rechargements : image où la main gauche passe au plus près du chargeur encore en place, et à quelle distance (MESURÉ)
@@ -137,7 +138,7 @@ struct EntreeSoldat {
 };
 struct Reglages {                                                             // DÉCLARÉS
   float lissage = 18, reponse = 8, torsionMax = 1.2f, abaisse = 0.22f;        // 1/s ; 1/s ; rad ; m
-  bool circonstances = true, pes = true, buste = true, pieds = true; float fondu = 0.16f;   // circonstances fausses : tous les fondus linéaires et de cette durée (comparaison)
+  bool circonstances = true, pes = true, buste = true, pieds = true, passages = true; float fondu = 0.16f;   // circonstances fausses : tous les fondus linéaires et de cette durée (comparaison)
   float contact = 0.12f;                                                      // m : au plus, vers le mur quand il s'adosse (affichage seul)
 };
 
@@ -157,6 +158,7 @@ class Soldat {
   std::array<float, 3> trajetChoisi(int k) const { return {trajet_[k].but.large, trajet_[k].but.haut, trajet_[k].but.dessus}; }   // contrôle : le chemin qu'il a choisi pour son arme
   const LiftBlend& geste() const { return porte_; }
   const SlingBlend& bretelle(int k) const { return sang_[k]; }                // 0 : l'arme en main, 1 : celle du dos
+  int passage() const { return pass_.clip; } bool passageEtabli() const { return passT_ >= 1; } int nbPassages() const { return nPassages_; }   // contrôle : clip de départ ou d'arrêt en cours, −1 sinon
   Point penche() const { return penche_; }                                    // de combien la tête a bougé parce qu'il se baisse, axes du monde
   float ecartTenu(int main) const { return serreVue_[main] ? serreEcart_[main] : -1.f; }   // contrôle : de l'objet au pouce ou à l'index, m ; négatif : rien en main
   const Monde& monde() const { return monde_; }                               // repère du personnage, au sol
@@ -168,7 +170,10 @@ class Soldat {
   void changerCorps(PoseOs& p, bool debut);
   void lancerCorps(const EntreeSoldat& e, const Mouvements& M); PoseOs corpsLance(const EntreeSoldat& e, const Mouvements& M, float& cap) const;   // vol, chute et relevé
   int projClip_ = -1; float projVu_ = 1e9f, projEcart_ = 0; bool projDebout_ = false, projVivant_ = false;
-  void vivant(float dt, const EntreeSoldat& e, const Mouvements& mv, const Reglages& r, PoseOs& p);
+  void vivant(float dt, const EntreeSoldat& e, const Mouvements& mv, const Reglages& r, PoseOs& p, float echelle);
+  // départs et arrêts : un clip calé sur la distance parcourue (départ) ou qui reste (arrêt), choisi parce que les pieds y sont déjà presque au même endroit
+  template <class B> void passer(float dt, const EntreeSoldat& e, const Mouvements& M, float echelle, const B& boucle, PoseOs& p);
+  struct Passage { int clip = -1; float image = 0, fait = 0; bool arret = false; } pass_, passDe_; float passT_ = 1, passDuree_ = 0.12f, vEntree_[2] = {}; bool immobile_ = true, passVu_ = false; Point passE_, passOu_, cheville_[2], chevilleV_[2]; int nPassages_ = 0; std::array<Quat, NB_OS> ecartHaut_{}; float hautT_ = 1;
   static void dresser(const Armature& a, PoseOs& p, float poids, float debout);   // courbure du dos
   void vivreBassin(float dt, const EntreeSoldat& e, const Modele& m, PoseOs& p, float tour, float pousse, float poids);
   float bassinK_ = 0, appui_ = 0, appuiDe_ = 0, appuiVers_ = 0, appuiT_ = 1, appuiS_ = 1, appuiAttend_ = 0.6f; uint32_t appuiN_ = 0;   // transfert de poids d'une jambe à l'autre
@@ -186,6 +191,6 @@ class Soldat {
   int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;
   Stance posture_ = Stance::Calm; Fade fVise_, fAccroupi_, fMur_, fGeste_, fMain_; float sens_ = 0, sensDe_ = 0, sensT_ = 1, sensDuree_ = 0.12f, mur_ = 0, mortDuree_ = 0.15f, vAvant_ = 0, accel_ = 0; BlendCurve sensCourbe_ = BlendCurve::Linear, mortCourbe_ = BlendCurve::Linear; Buste buste_;
   Pieces pieces_; float recul_ = 0, reculV_ = 0, cycle_ = 9, verrouT_ = 9, balance_[2] = {}, balanceV_[2] = {};   // recul ; s depuis le dernier coup ; geste du verrou ; ballant de l'arme au dos (rad)
-  int pole_ = 0, poleAvant_ = 0; float poleT_ = 1; struct Pied { bool tenu = false; float poids = 0; Point monde, brut; } pied_[2];   // allure du moment et celle qu'on quitte ; pieds verrouillés
+  int pole_ = 0, poleAvant_ = 0; float poleT_ = 1; struct Pied { bool tenu = false, leve = false; float poids = 0; Point monde, brut; } pied_[2];   // allure du moment et celle qu'on quitte ; pieds verrouillés
 };
 }  // namespace wr::anim

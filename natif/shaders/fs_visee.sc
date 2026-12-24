@@ -33,7 +33,7 @@ void main() {
 
     vec2 so = (u_visee[5].xy - p); float ds = length(so); c += vec3(1.0, 0.86, 0.62) * u_visee[5].z * (0.55 * exp(-ds * 2.2) + 0.7 * exp(-ds * 9.0)); if (film) c += vec3(1.0, 0.9, 0.8) * u_visee[5].z * step(abs(so.x + p.x), u_visee[0].z) * step(abs(so.y + p.y), 1.0) * exp(-abs(so.x) * 60.0) * 0.35;   // soleil ; tube de prise de vue : barre verticale
   }
-  float l = dot(c, vec3(0.30, 0.59, 0.11)); c *= 1.0 + u_visee[5].w * 0.9;
+  float l = dot(c, vec3(0.30, 0.59, 0.11)); c *= 1.0 + u_visee[5].w * 0.9; c += vec3(1.0, u_visee[6].w, u_visee[6].w * 0.3) * u_visee[6].z * (0.05 + 0.28 * l);   // éclat d'explosion : la scène prend sa teinte
   if (style > 0.5 && !film) { c = mix(vec3_splat(l), c, 0.80); c = mix(c * vec3(0.98, 0.99, 1.0), c * vec3(1.07, 1.01, 0.90), smoothstep(0.1, 0.7, l)); c = mix(c, c * c * (3.0 - 2.0 * clamp(c, 0.0, 1.0)), 0.45); c *= 1.14 - 0.18 * dot(uv - 0.5, uv - 0.5) * 2.0; c += (h2(uv * 900.0 + fract(temps) * 71.0) - 0.5) * 0.022; }   // ombres neutres, lumières chaudes et poussiéreuses, grain
   if (film) {
     float ligne = floor(uv.y * 576.0), trame = mod(ligne + floor(temps * 50.0), 2.0); vec2 b = vec2(floor(uv.x * 360.0), ligne); float g = h2(b + fract(temps * 25.0) * 311.0) - 0.5, g3 = h2(b.yx * 0.5 + fract(temps * 25.0) * 97.0) - 0.5, ombre = 1.0 - smoothstep(0.0, 0.5, l);
@@ -41,6 +41,5 @@ void main() {
     float bande = step(0.9965, h2(vec2(ligne, floor(temps * 12.0)))) * step(0.55, h2(vec2(floor(temps * 12.0), 4.0))); c = mix(c, vec3_splat(0.75), bande * 0.35 * step(0.4, bruit(vec2(uv.x * 30.0, ligne)))); c *= 1.0 - 0.42 * smoothstep(0.7, 2.0, length(p));                          // bande abîmée par endroits, coins sombres
   }
   l = dot(c, vec3(0.30, 0.59, 0.11)); c = mix(vec3_splat(l), c, u_visee[4].z) * u_visee[4].w; float rg = u_visee[3].w * (0.25 + 0.75 * smoothstep(0.35, 1.6, length(p))); c = vec3(c.x + rg * (0.25 + 0.5 * l), c.y * (1.0 - rg * 0.45), c.z * (1.0 - rg * 0.45));
-  float te = u_visee[3].z; if (te > 0.01) { vec2 q = p * 2.2 + u_visee[6].y; float m = bruit(q * 1.3) * 0.5 + bruit(q * 2.9 + 5.0) * 0.32 + bruit(q * 6.1 + 9.0) * 0.18; m = smoothstep(0.66 - 0.06 * te, 0.86, m + 0.13 * length(p) - 0.10); c = mix(c, vec3(0.286, 0.282, 0.188) * (0.35 + 0.75 * bruit(q * 4.0)) * (0.45 + 0.8 * l), m * te * 0.95); }   // terre projetée
   gl_FragColor = vec4(c * (1.0 - u_visee[3].y), 1.0);
 }

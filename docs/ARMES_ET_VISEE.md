@@ -161,7 +161,8 @@ Dans le `.blend`, chaque cartouche est un objet attaché à son chargeur ; la pr
 
 | Source | Ce qui en vient |
 |---|---|
-| **Crysis**, EXTRAIT (`Libs/MaterialEffects/Flowgraphs`, `Libs/Particles`) | explosion proche : flou 0,5 → 0 en 4 s, netteté 3 → 1 à 1,9 s, noir puis retour en 0,6 s, secousse de 3° à 10 Hz pendant 0,8 s ; terre sur l'objectif, couleur et durées ; blessure : flou radial 6 s, rouge 4 s ; mort : perte des couleurs 4 s ; tir de lanceur : flou 0,25 → 0 en 1,6 s ; particules des explosions et des bouches |
+| **Just Cause 4**, EXTRAIT (`*.effc`, `*.vfxc`, `*.wtunec`) | explosions, feux de bouche, flammes et fumées ; pour chaque effet : secousse de caméra (amplitude, fréquence, durée, portée), éclat plein écran, lumière ; pour chaque famille d'armes : secousse au tir (fusil 25 Hz 0,2 s, pompe 2,5 Hz 0,5 s, précision 6 Hz 0,5 s, lanceur 1 Hz 0,55 s). Une unité d'amplitude vaut 2,2° pour une explosion et 9° pour une arme : DÉCLARÉ, les fichiers ne donnent pas l'unité |
+| **Crysis**, EXTRAIT (`Libs/MaterialEffects/Flowgraphs`) | blessure : flou radial 6 s, rouge 4 s ; mort : perte des couleurs 4 s |
 | **Ghost Recon**, EXTRAIT (`e_explosion_high.xml`) | lumière d'explosion : couleur 255 188 155, portée 15 m, courbe d'une seconde ; elle éclaire sol, murs, hommes et armes |
 | **Ghost Recon**, DÉCLARÉ | étalonnage chaud et poussiéreux, halo des lumières : ses shaders d'image n'étaient pas dans les fichiers lus |
 | **Bodycam**, inspiration DÉCLARÉE | grand-angle en barillet, bords irisés, coups de caméra à chaque pas, arme qui traîne derrière le regard, bruit d'image |

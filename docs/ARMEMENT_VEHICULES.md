@@ -24,26 +24,31 @@ Touches à bord : clic gauche tirer, `P` arme suivante, `R` munition suivante.
 
 ## Effets (`natif/src/effets.cpp`)
 
-Il n'y a plus d'explosion générique. `outils/effets_crysis.py` lit 63 effets (908 émetteurs) et leurs images dans une copie locale de Crysis ; `effets.cpp` les joue avec les règles d'émission de CryEngine 2.
+Il n'y a plus d'explosion générique, et plus rien de Crysis ici. `outils/effets_jc4.py` lit 60 effets (772 émetteurs) et 52 planches dans une copie locale de Just Cause 4 ; `effets.cpp` les joue avec les règles de l'Avalanche Engine.
 
-| Cas | Effet d'origine |
+| Cas | Fichier d'origine |
 |---|---|
-| Grenade : terre, béton, tôle, eau | `Grenade_SCAR.*` |
-| Roquette, charge creuse : terre, béton, tôle, eau | `rocket.*` |
-| Canon de 20 à 30 mm | `tank30.*` |
-| Éclatement en l'air | `AA_flak.airburst` |
-| Mortier ; obus de char et d'artillerie | `mortar.soil` ; `mine.harbor_mortars` avec la terre de `mine.soil_explosion` |
-| Bombes | `airstrike_medium` et sa version lourde |
-| Char, camion, jeep, hélicoptère, avion, bateau, réservoir | un effet propre à chacun |
-| Départs de coup, sillages, tuyères, souffle de rotor | un effet propre à chaque famille |
+| Grenade : terre, béton, tôle, eau, air | `hand_grenade/hg_explosion_*` |
+| Roquette, charge creuse | `rpg_launcher/rpg_explosion_*` |
+| Obus de char et d'artillerie | `tank_explosive/tank_explosive_*` |
+| Mine, C4, Claymore | `planted_explosive/plant_explosion_*` |
+| Missile ; bombes | `missile_explosion_*` ; `explosion_base_missile`, `explosion_fuel_xl`, `bomber_explosion_water` |
+| Voiture, camion, char, hélicoptère, avion, bateau | `damage/exp_*` |
+| Feux de bouche | `muzzle_flash/rico_*`, `aa_gun`, `helicopter_minigun`, `defense_cannon_muzzle` pour le char |
+| Réacteur, turbine, sillages | `jet_exhaust_base_micro`, `helicopter_base`, `rpg_trail`, `missile_trail_sm` |
+| Incendies | `generic_fire_*`, `waw_wreck_fire_01`, `dmg_fire_engine`, `dmg_smoke_engine*` |
 
-Le cœur dit ce que la charge a touché (`surface` : 0 terre, 1 béton, 2 tôle, 3 eau, 4 air) et avec quelle arme ; la taille suit la racine cubique de la masse d'explosif.
+Le cœur dit ce que la charge a touché (`surface` : 0 terre, 1 béton, 2 tôle, 3 eau, 4 air) et avec quelle arme ; la taille suit la racine cubique de la masse d'explosif. La masse qui correspond à la taille d'origine de chaque effet est DÉCLARÉE : JC4 grossit ses explosions, et elles le restent.
 
 ```
-python3 -I outils/effets_crysis.py <dossier des XML> assets/effets/effets.wref GameData.pak Textures.pak
+python3 -I outils/effets_jc4.py <dossier des fichiers extraits> assets
 ```
 
-Sans `Textures.pak`, les flammes et fumées sont dessinées par `fs_particule.sc`. Sans `effets.wref`, il n'y a pas d'effet.
+Il faut numpy et Pillow. Sans `effets.wref`, il n'y a pas d'effet.
+
+Lu dans les données : débits, vies, tailles, couleurs, courbes, formes d'émission, étirement, réfraction, traînées, lumières, secousses. DÉDUIT : la taille est la largeur du carré ; une planche `_dea` porte diffus, émission et opacité dans rouge, vert et bleu ; la fréquence des secousses est en hertz.
+
+Caméra : la secousse s'éteint avec la distance selon la portée et la chute de l'effet ; l'éclat teinte et étire l'image si l'on regarde l'explosion. Elle agit à pied seulement et ne déplace pas la visée.
 
 ## Image
 
@@ -57,7 +62,6 @@ Contrôles : `--boum <m> --tnt <kg> --effet <n> --surface <n> --recette <nom> --
 
 ## Limites
 
-- Aucune animation de personnage de Crysis : les fichiers fournis n'ont pas de clip `.caf`, seulement les réglages.
 - Le souffle du réacteur est visuel, il ne pousse personne. Aucun cratère dans le terrain.
 - Absents : boîte à mitraille de 90 mm, Malioutka, P-15, bombes de l'An-26.
 - La rentrée du train est visuelle ; celui des hélicoptères est fixe. Un panier de roquettes entamé s'affiche plein.

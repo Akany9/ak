@@ -181,7 +181,7 @@ void RenduMonde::ombres(const OptionsRendu& o, const Eclairage& E) {   // le sol
 
 void RenduMonde::tirVehicule(int id, int genre, float cal, const float* l, const float* d) {
   for (int i = 0; i < vehicules.nombre(); ++i) if (const float* v = vehicules.ligne(i); int(v[46]) == id) { const float w = v[4], x = v[5], y = v[6], z = v[7], M[12] = {1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), v[1], 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), v[2], 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), v[3]};
-    const Vec p = point(M, {l[0], l[1], l[2]}), u{v[38], v[39], v[40]}, e{d[0], d[1], d[2]}; if (genre == 1) effets.depart(p, e, u, cal, false); else if (genre == 0) { const float* F = g1_vehicule_fiche(int(v[0])); effets.canon(p, e, u, cal, p.y - hauteur(p.x, p.z), F[0] == 4 || F[0] == 5); } return; }
+    const Vec p = point(M, {l[0], l[1], l[2]}), u{v[38], v[39], v[40]}, e{d[0], d[1], d[2]}; if (genre == 1) { const float* F = g1_vehicule_fiche(int(v[0])); effets.depart(p, e, u, cal, F[0] == 4 || F[0] == 5); } else if (genre == 0) { const float* F = g1_vehicule_fiche(int(v[0])); effets.canon(p, e, u, cal, p.y - hauteur(p.x, p.z), F[0] == 4 || F[0] == 5); } return; }
 }
 void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   const float* S = g1_etat(); const float ox = S[8], oz = S[9]; const float th = o.flir ? 1.f : 0.f;
@@ -295,8 +295,8 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   if (!o.toutesTuiles) { const auto vu = [&](float x, float y, float z, float r) { return culler_.test_aabb({{x - r, y - r, z - r}, {x + r, y + 2 * r, z + r}}); }; conteneurs.ajouter(persos, o.eye, o.dt, vu); conteneurs.coffres(persos, o.eye, vu); munitions.ajouter(vehicules, effets, o.eye, o.dt, o.munitions, o.view, vu); } else munitions.modeles.debut();
   // grenades en vol : le modèle, qui tourne sur lui-même
   { const float* P = g1_projectiles(); for (int i = 0; i < g1_projectiles_count(); ++i) { const float* p = P + i * G1_STRIDE_PROJECTILE; const int m = p[6] > 0 ? persos.modeleArme(int(p[7])) : -1; if (m < 0) continue; const bool main = p[6] > 1.5f; const float v = std::sqrt(p[3] * p[3] + p[4] * p[4] + p[5] * p[5]); if (!main) continue; const float t = v > 0.6f ? o.temps * 9 : 1.2f, c = std::cos(t), s = std::sin(t), l = std::atan2(p[3], p[5]), cl = std::cos(l), sl = std::sin(l), M[12] = {cl, sl * s, sl * c, p[0], 0, c, -s, p[1] + 0.03f, -sl, cl * s, cl * c, p[2]}; persos.armes.ajouter(m, M, {1, 0.3f, 0.3f}, std::hypot(p[0] - o.eye[0], p[1] - o.eye[1], p[2] - o.eye[2])); } }
-  if (o.nappe) { const float a = joueur[3], x = joueur[0] + std::sin(a) * 9 - std::cos(a) * 1.5f, z = joueur[2] + std::cos(a) * 9 + std::sin(a) * 1.5f; effets.nappe({x, hauteur(x, z), z}, o.nappe == 1 ? 3.f : 7.f, o.nappe == 1, 3 + o.temps, 20, o.dt, [&](float u, float v) { return hauteur(u, v); }); }   // contrôle visuel
-  { const float* Q = g1_nappes(); for (int i = 0; i < g1_nappes_count(); ++i) { const float* q = Q + i * G1_STRIDE_NAPPE; effets.nappe({q[0], q[1], q[2]}, q[3], q[4] > 0, q[5], q[6], o.dt, [&](float x, float z) { return hauteur(x, z); }); } }
+  if (o.nappe) { const float a = joueur[3], x = joueur[0] + std::sin(a) * 9 - std::cos(a) * 1.5f, z = joueur[2] + std::cos(a) * 9 + std::sin(a) * 1.5f; effets.nappe({x, hauteur(x, z), z}, o.nappe == 1 ? 3.f : 7.f, o.nappe == 1, 3 + o.temps, 20); }   // contrôle visuel
+  { const float* Q = g1_nappes(); for (int i = 0; i < g1_nappes_count(); ++i) { const float* q = Q + i * G1_STRIDE_NAPPE; effets.nappe({q[0], q[1], q[2]}, q[3], q[4] > 0, q[5], q[6]); } }
   for (const auto& c : persos.chutes) effets.chargeur(persos.armes, c.arme, c.m);
   effets.pas(o.dt, [&](float x, float z) { return hauteur(x, z); }, persos.armes, o.eye);
   persos.envoyer(); const auto u1 = [&] { uniformes(o.eye, E, th); float p[4] = {2.5f, 0, 0, 0}; bgfx::setUniform(uContour_, p); };
@@ -353,7 +353,7 @@ void RenduMonde::triangle(bgfx::ViewId vue, bgfx::ProgramHandle p, uint64_t etat
 }
 void RenduMonde::epave(Vec p, int id) {
   for (int i = 0; i < vehicules.nombre(); ++i) if (const float* v = vehicules.ligne(i); int(v[46]) == id) { const float* F = g1_vehicule_fiche(int(v[0])); effets.epave(p, F[0] == 1 && F[13] > 20000 ? "char" : g1_vehicule_modele_id(int(v[0])), int(F[0]), F[13]); return; }
-  effets.lancer("jeep", p, {0, 1, 0}, {}, 1);
+  effets.lancer("voiture", p, {0, 1, 0}, {}, 1);
 }
 void RenduMonde::image(const OptionsRendu& o, const Eclairage& E) {   // scène lissée → rotors et particules → réfractions → halo → assemblage avec flou de mouvement
   const int W = o.largeur, H = o.hauteur; const float th = o.flir ? 1.f : 0.f; const bool bas = bgfx::getCaps()->originBottomLeft; const auto vue = [&](bgfx::ViewId v, bgfx::FrameBufferHandle f, int k, const char* nom) { bgfx::setViewName(v, nom); bgfx::setViewFrameBuffer(v, f); bgfx::setViewRect(v, 0, 0, uint16_t(std::max(1, W >> k)), uint16_t(std::max(1, H >> k))); bgfx::setViewMode(v, bgfx::ViewMode::Sequential); };
@@ -361,7 +361,7 @@ void RenduMonde::image(const OptionsRendu& o, const Eclairage& E) {   // scène 
   bgfx::setTexture(0, sGBuffer_, fbCouleur_); triangle(VUE_FX, pCopie_, BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A);
   float u[16] = {0, o.halo, 0, o.temps, o.dt, 0, 0, bas ? 1.f : -1.f}; const auto commun = [&] { uniformes(o.eye, E, th); bgfx::setTexture(0, sScene_, fbCouleur_); bgfx::setUniform(uImage_, u, 4); };
   if (const uint32_t n = uint32_t(vehicules.disques.size()); n && bgfx::getAvailInstanceDataBuffer(n, sizeof(RenduVehicules::Disque)) >= n) { auto& D = vehicules.disques; std::sort(D.begin(), D.end(), [&](const auto& a, const auto& b) { return std::hypot(a.a[0] - o.eye[0], a.a[1] - o.eye[1], a.a[2] - o.eye[2]) > std::hypot(b.a[0] - o.eye[0], b.a[1] - o.eye[1], b.a[2] - o.eye[2]); }); bgfx::InstanceDataBuffer b; bgfx::allocInstanceDataBuffer(&b, n, sizeof(RenduVehicules::Disque)); std::memcpy(b.data, D.data(), n * sizeof(RenduVehicules::Disque)); commun(); bgfx::setVertexBuffer(0, vbQuad_); bgfx::setInstanceDataBuffer(&b); bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA)); bgfx::submit(VUE_FX, pRotor_); }
-  effets.dessiner(VUE_FX, VUE_ONDE, o.eye, commun); if (o.flir) return;
+  effets.dessiner(VUE_FX, VUE_ONDE, o.eye, o.view, commun); if (o.flir) return;
   // halo : seuil juste au-dessus du blanc, cinq réductions, quatre remontées ajoutées
   for (int k = 0; k < NIVEAUX; ++k) { const bgfx::ViewId v = bgfx::ViewId(VUE_HALO + k); vue(v, fbHalo_[k], k + 1, "halo"); bgfx::setViewClear(v, BGFX_CLEAR_NONE); bgfx::setViewTransform(v, nullptr, nullptr); const float q[4] = {k ? 1.f : 0.f, 1.f / float(std::max(1, W >> k)), 1.f / float(std::max(1, H >> k)), 1.0f}; bgfx::setUniform(uHalo_, q); bgfx::setTexture(0, sScene_, k ? tHalo_[k - 1] : tFx_); triangle(v, pHalo_, BGFX_STATE_WRITE_RGB); }
   for (int k = NIVEAUX - 2; k >= 0; --k) { const bgfx::ViewId v = bgfx::ViewId(VUE_HALO + NIVEAUX + NIVEAUX - 2 - k); vue(v, fbHalo_[k], k + 1, "halo"); bgfx::setViewClear(v, BGFX_CLEAR_NONE); bgfx::setViewTransform(v, nullptr, nullptr); const float q[4] = {2, 1.f / float(std::max(1, W >> (k + 2))), 1.f / float(std::max(1, H >> (k + 2))), 0}; bgfx::setUniform(uHalo_, q); bgfx::setTexture(0, sScene_, tHalo_[k + 1]); triangle(v, pHalo_, BGFX_STATE_WRITE_RGB | BGFX_STATE_BLEND_ADD); }

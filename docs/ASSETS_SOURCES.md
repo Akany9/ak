@@ -104,9 +104,9 @@ Formes et teintes regardées, **aucun maillage ni texture copiés** : les 49 mod
 - bomb pylon : [(War Thunder) F-16I Sufa](https://sketchfab.com/3d-models/39e546f16900444989286c36bd346c00), Mickel Rusenberg, None
 - bomb pylon : [Vought F-118O Raider with AGM-158](https://sketchfab.com/3d-models/b3810220529c4dffb54f891d2445fe5c), Rhine_Lab_Muelsyse, CC Attribution
 
-## Effets : données de Crysis
+## Effets : données de Just Cause 4
 
-Paramètres et images des effets lus dans une copie locale du jeu (Crytek, tous droits réservés) par `outils/effets_crysis.py`. Le résultat (`assets/effets/`) reste sur la machine : ni données ni images ne sont dans ce dépôt.
+Paramètres et images des effets lus dans une copie locale du jeu (Avalanche Studios / Square Enix, tous droits réservés) par `outils/effets_jc4.py`. Le résultat (`assets/effets/`) reste sur la machine : ni données ni images ne sont dans ce dépôt.
 
 ## Conteneurs militaires
 

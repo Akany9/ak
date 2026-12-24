@@ -12,6 +12,7 @@
 #include "render/frustum_culling.hpp"
 #include "rendu_persos.hpp"
 #include "rendu_conteneurs.hpp"
+#include "rendu_vehicules.hpp"
 #include "effets.hpp"
 #include <map>
 #include "scene/scene_graph.hpp"
@@ -25,7 +26,7 @@ struct OptionsRendu {
 
 class RenduMonde {
  public:
-  void init(const std::string& assets);
+  void init(const std::string& assets, const std::string& catalogueVehicules);
   void shutdown();
   void majTerrain();                                        // chunks dont le relief a changé seulement (tampons dynamiques)
   void majTextures(int heatmap, bool incertitude);          // cartes de chaleur et brouillard d'information (≈ 4 Hz)
@@ -35,8 +36,9 @@ class RenduMonde {
   float joueur[4] = {0, 0, 0, 0};                           // position lissée du joueur (x, y, z, lacet)
   int tirsJoueur = 0, armeJoueur = -1;                       // coups partis dans l'image, rang de son arme dans persos.armes
   int batimentsVisibles = 0, batimentsCulles = 0, chunksVisibles = 0, chunksMisAJour = 0;
-  RenduPersos persos; Effets effets; RenduConteneurs conteneurs;
-  static constexpr bgfx::ViewId VUE_SCENE = 0, VUE_CONTOUR = 1, VUE_POST = 2;
+  RenduPersos persos; Effets effets; RenduConteneurs conteneurs; RenduVehicules vehicules;
+  static constexpr bgfx::ViewId VUE_OMBRE = 0, VUE_SCENE = 2, VUE_CONTOUR = 3, VUE_POST = 4, OMBRE = 2048;   // 0 et 1 : le soleil, près puis loin
+  void ombres(const OptionsRendu& o, const Eclairage& E); bgfx::FrameBufferHandle fbOmbre_ = BGFX_INVALID_HANDLE; bgfx::TextureHandle tOmbre_ = BGFX_INVALID_HANDLE, tSansOmbre_ = BGFX_INVALID_HANDLE; bgfx::UniformHandle sOmbres_ = BGFX_INVALID_HANDLE, uOmbre_ = BGFX_INVALID_HANDLE, uOmbreP_ = BGFX_INVALID_HANDLE; float ombre_[32] = {}, ombreP_[4] = {}; bool passeOmbre_ = false;
  private:
   struct Chunk { bgfx::DynamicVertexBufferHandle vb = BGFX_INVALID_HANDLE; uint32_t n = 0; int i0, j0, i1, j1; float cx, cz, rayon; };
   std::vector<Chunk> chunks_; std::vector<float> h_; std::vector<uint8_t> splat_; std::vector<float> inc_;

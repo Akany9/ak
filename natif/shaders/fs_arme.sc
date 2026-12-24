@@ -23,7 +23,7 @@ void main() {
   if (genre < 1.5 || (genre > 2.5 && genre < 3.5)) { float ro = smoothstep(0.62, 0.95, (1.0 - occ) * 0.8 + u.y * 0.35 + age * 0.45 - 0.25) * age; c = mix(c, pow(texture2DArray(s_armeCouleur, vec3(v_uv, u_arme.x)).xyz, vec3_splat(2.2)), ro); metal *= 1.0 - ro; rug = mix(rug, 0.9, ro); }
   if (lisse < 0.5) { float crasse = clamp((1.0 - occ) * (0.35 + 0.65 * u.z) * (0.4 + 0.8 * age), 0.0, 1.0); c *= 1.0 - 0.6 * crasse; rug = clamp(rug + 0.18 * crasse - 0.08 * u.z * metal, 0.08, 1.0); }
   // lumière : diffuse dans l'espace de l'écran, comme le reste de la scène ; reflets de Cook-Torrance (GGX) ; ciel et sol réfléchis selon la rugosité
-  vec3 v = normalize(vue), s = normalize(u_soleil.xyz), h = normalize(s + v), l = reflect(-v, n); float nl = max(dot(n, s), 0.0), nv = max(dot(n, v), 0.02), nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
+  vec3 v = normalize(vue), s = normalize(u_soleil.xyz), h = normalize(s + v), l = reflect(-v, n); float nl = max(dot(n, s), 0.0) * ombre(v_monde, normalize(v_normale)), nv = max(dot(n, v), 0.02), nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
   float a = max(rug * rug, 0.004), a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0, D = a2 / (3.14159 * d * d), kv = a * 0.5, G = 0.25 / ((nl * (1.0 - kv) + kv) * (nv * (1.0 - kv) + kv)); vec3 f0 = mix(vec3_splat(0.04), c, metal), F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
   if (lisse > 0.5) f0 = mix(vec3(0.10, 0.05, 0.16), vec3(0.03, 0.10, 0.07), nv);                                                                          // couche antireflet : violette de biais, verte de face
   vec3 dif = pow(c * (1.0 - metal), vec3_splat(1.0 / 2.2)) * (u_couleurSoleil.xyz * nl + mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5) * occ + lueurs(v_monde, n));

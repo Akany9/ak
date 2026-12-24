@@ -86,9 +86,20 @@ python outils/blender/controle/fusionner.py        # reporte les mesures dans ve
 
 Tests : `coeur/tests/test_vehicules.cpp`, `warender/tests/wr_soldats_test.cpp`.
 
+## Affichage dans le jeu natif
+
+`natif/src/rendu_vehicules.cpp` lit `assets/vehicules/vehicules.wrvh` (107 véhicules, non versionné) : trois niveaux de détail, ouvrants, roues et fourche, volant, tôle pliée, impacts, verre, phares, incendie. Les poses sont interpolées entre deux pas de 20 Hz. Ombres du soleil à la forme du véhicule : deux cascades (`fs_ombre.sc`).
+
+**Mains du conducteur** (`warender/src/wr_soldats_vehicules.cpp`) :
+- MESURÉ sur le maillage du véhicule (`outils/blender/commandes.py`, clés `prise`) : centre, rayon et épaisseur de la jante, angle libre de branches, axe et rayon des deux poignées ; sur le maillage du soldat : épaisseur de la paume et des doigts.
+- DÉCLARÉ : la prise. Quatre doigts fermés d'un même mouvement, pouce opposé (vers le haut de la jante), poignet droit. Le maillage ne règle que la fermeture jusqu'au contact.
+- Les mains tournent avec le volant, puis le reprennent l'une après l'autre : jamais deux mains levées.
+
+Contrôle à l'image : `--vehicule id,avant,côté,lacet --monter --premiere --conduire gaz côté --images n --capture f.png`.
+
 ## Limites
 
-- **Le jeu natif ne dessine pas encore les carrosseries.** Les armes rangées, les gestes et les invites y sont, mais le véhicule lui-même est invisible, sa déformation et ses suspensions aussi.
+- Bâtiments sans ombre portée ; rétroviseurs : reflet approché (ciel, horizon, sol), pas l'image de ce qui est derrière ; pas encore d'image PNG à coller sur la carrosserie.
 - Ce n'est pas BeamNG entier : hors choc la caisse est rigide, et la transmission, les bras ou les pneus ne sont pas faits de nœuds.
 - Rien n'a été vérifié sur un vrai GPU, sous Windows, ni avec une vraie manette.
 - Coccinelle et boîtes à gants : armes de poing seulement. Sur trois camions, la deuxième arme du rangement fixe repose sur la première.

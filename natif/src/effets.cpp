@@ -62,6 +62,12 @@ void Effets::nappe(Vec c, float R, bool feu, float age, float reste, float dt, c
   for (int i = n(age < 4 ? 40.f : 22.f); i > 0; --i) { const float g = std::min(1.f, 0.25f + age / 4), k = 0.72f + 0.12f * hasard(); Particule& p = naitre(FUMEE, lieu(R * 0.65f * g) + Vec{0, 0.4f + hasard() * R * 0.35f * g, 0}, {(hasard() - 0.5f) * 0.7f, 0.25f * hasard(), (hasard() - 0.5f) * 0.7f}, 1.2f + 0.9f * hasard(), 6 + 2 * hasard()); p.croit = 0.28f; p.air = 0.5f; p.tourne = (hasard() - 0.5f) * 0.4f; teinte(p, k, k, k * 0.98f, 0.95f); }
   for (int i = n(age < 12 ? 20.f : 0.f); i > 0; --i) { Particule& p = naitre(FUMEE, c + Vec{0, 0.08f, 0}, cone({0, 1, 0}, 35) * (2.5f + 2 * hasard()), 0.12f, 1.4f); p.croit = 1.1f; p.air = 1.5f; teinte(p, 0.82f, 0.82f, 0.8f, 0.8f); }
 }
+void Effets::vehicule(Vec c, float fumee, float flammes, float R, float dt) {
+  const auto n = [&](float parSeconde) { const float v = parSeconde * std::min(dt, 0.05f); return int(v) + (hasard() < v - std::floor(v)); }; const auto lieu = [&] { return c + Vec{(hasard() - 0.5f) * 2 * R, (hasard() - 0.3f) * 0.3f, (hasard() - 0.5f) * 2 * R}; };
+  for (int i = n(30 * flammes); i > 0; --i) { Particule& p = naitre(FLAMME, lieu(), {(hasard() - 0.5f) * 0.4f, 1.3f + 1.6f * hasard(), (hasard() - 0.5f) * 0.4f}, (0.35f + 0.4f * hasard()) * (0.4f + 0.6f * flammes), 0.4f + 0.5f * hasard()); p.croit = -0.30f; p.etire = 0.16f; p.tourne = hasard() * 2 - 1; }
+  for (int i = n(flammes > 0 ? 7 * flammes : 9 * fumee); i > 0; --i) { const float g = flammes > 0 ? 0.08f : 0.62f - 0.45f * fumee; Particule& p = naitre(FUMEE, lieu() + Vec{0, 0.3f, 0}, {0.25f * hasard(), 1.1f + hasard(), 0.2f * hasard()}, 0.25f + 0.3f * flammes, 2.6f + 1.5f * hasard()); p.croit = 0.35f + 0.35f * flammes; p.tourne = hasard() - 0.5f; p.c[0] = p.c[1] = p.c[2] = g; p.c[3] = 0.18f + 0.35f * std::max(fumee, flammes); }
+  if (flammes > 0) { const float v = (0.75f + 0.25f * hasard()) * flammes; l_.push_back({c + Vec{0, 0.8f, 0}, 9, 0, 0.02f, {0.9f * v, 0.42f * v, 0.14f * v}, false}); }
+}
 void Effets::reflet(Vec q, float f) { Particule& p = naitre(BOUCHE, q, {}, 0.10f + 0.22f * f, 0.034f); p.angle = 0.4f; p.graine = 0.3f; p.c[0] = 0.85f; p.c[1] = 0.95f; p.c[2] = 1; p.c[3] = std::min(1.f, f); }
 void Effets::pas(float dt, const std::function<float(float, float)>& sol, RenduArmes& A, const float* oeil) {
   dt = std::min(dt, 0.05f); for (Lueur& l : l_) l.t += dt; std::erase_if(l_, [](const Lueur& l) { return l.t >= l.vie; }); std::fill(lueur_, lueur_ + 16, 0.f); float f0 = 0, f1 = 0;

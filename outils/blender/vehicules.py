@@ -462,13 +462,33 @@ def modele(c, rec):
     return E, P
 
 
+def morceler(q, maxi=60000):
+    """Une pièce de plus de 65 535 sommets (salon d'autobus) part en morceaux, que le jeu dessine sous le même numéro."""
+    X, I, occ = q
+    if len(X) <= maxi:
+        return [q]
+    R, d = [], 0
+    I = I.reshape(-1, 3)
+    while d < len(I):
+        f = min(len(I), d + maxi // 3)
+        while f < len(I) and len(np.unique(I[d:min(len(I), f + 4000)])) <= maxi:
+            f = min(len(I), f + 4000)
+        u, inv = np.unique(I[d:f], return_inverse=True)
+        R.append((X[u], inv.reshape(-1, 3), occ[u]))
+        d = f
+    return R
+
+
 def emballer(E, c, P):
     taille = max(float(np.abs(X[:, :3]).max()) for L in P.values() for q in L if q for X in (q[0],)) + 1e-3
-    b = struct.pack('<32sf4I', c['id'].encode(), taille, len(P), len(E.couleurs), E.second, E.motif) + struct.pack('<8I', *(E.couleurs + [0] * 8)[:8])
+    M = []
+    for nom, L in P.items():
+        T = [morceler(q) if q else [None] for q in L]
+        M += [(nom, [t[k] if k < len(t) else None for t in T], L[0][0]) for k in range(max(map(len, T)))]
+    b = struct.pack('<32sf4I', c['id'].encode(), taille, len(M), len(E.couleurs), E.second, E.motif) + struct.pack('<8I', *(E.couleurs + [0] * 8)[:8])
     ch = E.chenille or [0, 0, .1, np.zeros((0, 2))]
     b += struct.pack('<3fI', ch[0], ch[1], ch[2], len(ch[3])) + np.asarray(ch[3], '<f4').tobytes()
-    for nom, L in P.items():
-        X = L[0][0]
+    for nom, L, X in M:
         b += struct.pack('<I6f4f', PIECES[nom], *E.pivots.get(nom, (0, 0, 0)), *E.axes.get(nom, (1, 0, 0)), *((X[:, :3].min(0) + X[:, :3].max(0)) / 2), float(np.linalg.norm(X[:, :3].max(0) - X[:, :3].min(0)) / 2))
         for q in L:
             if q is None:

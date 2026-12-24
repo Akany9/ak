@@ -28,6 +28,9 @@
 #include "glsl/vs_perso_contour.sc.bin.h"
 #include "glsl/vs_arme.sc.bin.h"
 #include "glsl/fs_arme.sc.bin.h"
+#include "glsl/vs_vehicule.sc.bin.h"
+#include "glsl/fs_vehicule.sc.bin.h"
+#include "glsl/fs_ombre.sc.bin.h"
 #include "glsl/vs_particule.sc.bin.h"
 #include "glsl/fs_particule.sc.bin.h"
 #include "glsl/fs_visee.sc.bin.h"
@@ -50,6 +53,9 @@
 #include "essl/vs_perso_contour.sc.bin.h"
 #include "essl/vs_arme.sc.bin.h"
 #include "essl/fs_arme.sc.bin.h"
+#include "essl/vs_vehicule.sc.bin.h"
+#include "essl/fs_vehicule.sc.bin.h"
+#include "essl/fs_ombre.sc.bin.h"
 #include "essl/vs_particule.sc.bin.h"
 #include "essl/fs_particule.sc.bin.h"
 #include "essl/fs_visee.sc.bin.h"
@@ -72,6 +78,9 @@
 #include "spirv/vs_perso_contour.sc.bin.h"
 #include "spirv/vs_arme.sc.bin.h"
 #include "spirv/fs_arme.sc.bin.h"
+#include "spirv/vs_vehicule.sc.bin.h"
+#include "spirv/fs_vehicule.sc.bin.h"
+#include "spirv/fs_ombre.sc.bin.h"
 #include "spirv/vs_particule.sc.bin.h"
 #include "spirv/fs_particule.sc.bin.h"
 #include "spirv/fs_visee.sc.bin.h"
@@ -94,6 +103,9 @@
 #include "dxbc/vs_perso_contour.sc.bin.h"
 #include "dxbc/vs_arme.sc.bin.h"
 #include "dxbc/fs_arme.sc.bin.h"
+#include "dxbc/vs_vehicule.sc.bin.h"
+#include "dxbc/fs_vehicule.sc.bin.h"
+#include "dxbc/fs_ombre.sc.bin.h"
 #include "dxbc/vs_particule.sc.bin.h"
 #include "dxbc/fs_particule.sc.bin.h"
 #include "dxbc/fs_visee.sc.bin.h"
@@ -116,6 +128,9 @@
 #include "dxil/vs_perso_contour.sc.bin.h"
 #include "dxil/vs_arme.sc.bin.h"
 #include "dxil/fs_arme.sc.bin.h"
+#include "dxil/vs_vehicule.sc.bin.h"
+#include "dxil/fs_vehicule.sc.bin.h"
+#include "dxil/fs_ombre.sc.bin.h"
 #include "dxil/vs_particule.sc.bin.h"
 #include "dxil/fs_particule.sc.bin.h"
 #include "dxil/fs_visee.sc.bin.h"
@@ -138,6 +153,9 @@
 #include "metal/vs_perso_contour.sc.bin.h"
 #include "metal/vs_arme.sc.bin.h"
 #include "metal/fs_arme.sc.bin.h"
+#include "metal/vs_vehicule.sc.bin.h"
+#include "metal/fs_vehicule.sc.bin.h"
+#include "metal/fs_ombre.sc.bin.h"
 #include "metal/vs_particule.sc.bin.h"
 #include "metal/fs_particule.sc.bin.h"
 #include "metal/fs_visee.sc.bin.h"
@@ -149,7 +167,7 @@ static const bgfx::EmbeddedShader liste[] = {
   BGFX_EMBEDDED_SHADER(vs_couleur), BGFX_EMBEDDED_SHADER(fs_couleur), BGFX_EMBEDDED_SHADER(vs_imgui), BGFX_EMBEDDED_SHADER(fs_imgui),
   BGFX_EMBEDDED_SHADER(fs_outline), BGFX_EMBEDDED_SHADER(vs_ecran), BGFX_EMBEDDED_SHADER(fs_thermal), BGFX_EMBEDDED_SHADER(fs_copie),
   BGFX_EMBEDDED_SHADER(vs_perso), BGFX_EMBEDDED_SHADER(fs_perso), BGFX_EMBEDDED_SHADER(vs_perso_contour),
-  BGFX_EMBEDDED_SHADER(vs_arme), BGFX_EMBEDDED_SHADER(fs_arme), BGFX_EMBEDDED_SHADER(vs_particule), BGFX_EMBEDDED_SHADER(fs_particule), BGFX_EMBEDDED_SHADER(fs_visee),
+  BGFX_EMBEDDED_SHADER(vs_arme), BGFX_EMBEDDED_SHADER(fs_arme), BGFX_EMBEDDED_SHADER(vs_vehicule), BGFX_EMBEDDED_SHADER(fs_vehicule), BGFX_EMBEDDED_SHADER(fs_ombre), BGFX_EMBEDDED_SHADER(vs_particule), BGFX_EMBEDDED_SHADER(fs_particule), BGFX_EMBEDDED_SHADER(fs_visee),
   BGFX_EMBEDDED_SHADER_END()};
 inline bgfx::ProgramHandle programme(const char* vs, const char* fs) {
   bgfx::RendererType::Enum t = bgfx::getRendererType();

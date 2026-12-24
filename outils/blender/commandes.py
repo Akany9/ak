@@ -86,17 +86,63 @@ def fiche(E):
 
 
 def prise(L, piv, axes, deux_roues):
-    """Où le conducteur pose les mains, repère du véhicule : [centre, axe vers lui, rayon de la jante] ; guidon : axe nul, rayon = demi-écart des poignées. MESURÉ sur le maillage."""
+    """Où le conducteur pose les mains, repère du véhicule. MESURÉ sur le maillage.
+    Volant : [centre du boudin, axe vers lui, rayon à l'âme du boudin, rayon du boudin, angle de prise au-dessus de l'horizontale]. L'angle est le plus proche de 12° (mains à 9 h et quart) où aucune branche ne gêne les doigts.
+    Guidon : [milieu de la poignée gauche, axe nul, son x, rayon de la poignée, 0], puis {direction de la poignée vers le bout, pivot et axe de la fourche}."""
     import numpy as np
+    from tole import MATIERES
     f = lambda n: L[n][0][np.unique([i for q in L[n][1] for i in q])]
     if deux_roues:
-        G = [f(n) for n in ('fourche', 'guidon') if n in L]
-        if not G:
-            return None
-        P = np.concatenate(G); P = P[P[:, 1] > P[:, 1].max() - .30]; x = np.abs(P[:, 0]).max(); B = P[np.abs(P[:, 0]) > x - .09]
-        return [0.0] + [round(float(v), 3) for v in np.median(B, 0)[1:]] + [0.0, 0.0, 0.0, round(float(x - .06), 3)]
+        n = next((n for n in ('fourche', 'guidon') if n in L), None)
+        if not n:
+            return None, None
+        V, F, M = L[n][0], L[n][1], np.asarray(L[n][2])
+        c = np.array([V[list(q)].mean(0) for q in F])
+        haut = c[:, 1] > c[:, 1].max() - .45
+        bout = haut & (c[:, 0] > c[haut][:, 0].max() - .16)
+        for mat in ('ebonite', 'plastique'):                          # la gomme ; au vélo, du plastique
+            k = np.flatnonzero(bout & (M == MATIERES.index(mat)))
+            if len(k):
+                break
+        P = V[np.unique([i for q in k for i in F[q]])].astype(float)
+        P = P[P[:, 0] > P[:, 0].max() - .115]
+        for _ in range(3):                                            # axe de la poignée, câble et collerettes écartés
+            o = (P.min(0) + P.max(0)) / 2
+            d = np.linalg.svd(P - P.mean(0))[2][0]
+            d = d if d[0] > 0 else -d
+            o = P.mean(0) + d * ((o - P.mean(0)) @ d)
+            q = P - o
+            r = np.linalg.norm(q - (q @ d)[:, None] * d, axis=1)
+            P = P[np.abs(r - np.median(r)) < .012]
+        r4 = lambda v: [round(float(x), 4) for x in v]
+        a = np.asarray(axes[n], float)
+        return r4(o) + [0.0, 0.0, 0.0, round(float(o[0]), 4), round(float(np.median(r)), 4), 0.0], r4(d) + r4(piv[n]) + r4(a if a[1] > 0 else -a)
     if 'volant' not in L or 'volant' not in piv:
-        return None
-    c, a = np.asarray(piv['volant'], float), np.asarray(axes['volant'], float); a = a / np.linalg.norm(a); a = a if a[2] < 0 else -a
-    d = f('volant') - c; h = d @ a; r = np.linalg.norm(d - h[:, None] * a, axis=1); R = float(np.percentile(r, 99)); jante = r > R - .03; m = c + a * float(np.median(h[jante]))
-    return [round(float(v), 3) for v in (*m, *a, R - .012)]
+        return None, None
+    c, a = np.asarray(piv['volant'], float), np.asarray(axes['volant'], float)
+    a = a / np.linalg.norm(a)
+    a = a if a[2] < 0 else -a
+    d = f('volant') - c
+    h = d @ a
+    r = np.linalg.norm(d - h[:, None] * a, axis=1)
+    haut = np.array([0, 1, 0]) - a * a[1]
+    haut /= np.linalg.norm(haut)
+    cote = np.cross(haut, a)
+    cote = cote if cote[0] > 0 else -cote
+    ang = np.arctan2(d @ haut, d @ cote)
+    R = float(np.percentile(r, 99.5))
+    H, E = [], []
+    for k in range(72):                                               # section du boudin, tous les 5° : le reste est branche
+        s = (np.abs((ang - np.radians(k * 5) + np.pi) % (2 * np.pi) - np.pi) < np.radians(5)) & (r > R - .050)
+        if s.sum() > 5:
+            H.append((h[s].min(), h[s].max()))
+            E.append(r[s])
+    rt = float(np.median([(b - a_) / 2 for a_, b in H]))
+    m = c + a * float(np.median([(b + a_) / 2 for a_, b in H]))
+    ray = ang[(r > R * .5) & (r < R - 2 * rt - .012)]                 # branches
+    def libre(x):
+        y = np.radians(x)
+        return min((float(np.degrees(np.abs((ray - z + np.pi) % (2 * np.pi) - np.pi).min())) for z in (y, np.pi - y)), default=90.0) if len(ray) else 90.0
+    x = max(range(0, 56, 2), key=lambda x: min(libre(x), 16.0) - .12 * abs(x - 12))
+    return [round(float(v), 3) for v in (*m, *a, R - rt, rt, np.radians(x))], None
+

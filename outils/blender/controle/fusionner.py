@@ -22,9 +22,13 @@ for i,l in enumerate(L):
         j=l.rstrip(',');assert j.endswith('}');l=j[:-1]+', "coffres": '+json.dumps(q)+'}'+(',' if l.endswith(',') else '')
     if d.get('cmd'):
         j=l.rstrip(',');assert j.endswith('}');l=j[:-1]+', "commandes": '+json.dumps(d['cmd'])+'}'+(',' if l.endswith(',') else '')
-    l=re.sub(r', "volant": \[[^\]]*\]','',l);w=CO.prise(d['L'],d['piv'],d['axes'],'"genre": "deux-roues"' in l or '"genre": "deux_roues"' in l or d['c']['genre'].startswith('deux') or d['c']['id'].startswith('quad'))
+    l=re.sub(r', "(?:volant|guidon)": \[[^\]]*\]','',l);w,gu=CO.prise(d['L'],d['piv'],d['axes'],'"genre": "deux-roues"' in l or '"genre": "deux_roues"' in l or d['c']['genre'].startswith('deux') or d['c']['id'].startswith('quad'))
     if w:
-        j=l.rstrip(',');l=j[:-1]+', "volant": '+json.dumps(w)+'}'+(',' if l.endswith(',') else '');W[m[1]]=w
+        j=l.rstrip(',');l=j[:-1]+', "volant": '+json.dumps(w)+'}'+(',' if l.endswith(',') else '');W[m[1]]=(w,gu)
+        if gu:j=l.rstrip(',');l=j[:-1]+', "guidon": '+json.dumps(gu)+'}'+(',' if l.endswith(',') else '')
+    l=re.sub(r', "(suit|plis)": \{.*?\}(?=\}|, ")','',l)               # pour le rendu : ce qu'un ouvrant emporte (hors vitres de portière, toujours portées), articulation des portes pliantes
+    for k,q in (('suit',{a:b for a,b in d['suit'].items() if a[2:]!=b[6:]}),('plis',{a:[round(float(x),4) for x in b[1]] for a,b in d.get('plis',{}).items() if a.startswith('pli_')})):
+        if q:j=l.rstrip(',');l=j[:-1]+', "%s": '%k+json.dumps(q)+'}'+(',' if l.endswith(',') else '')
     L[i]=l
 print(W)
 s='\n'.join(L);json.loads(s);open(p,'w').write(s);print(len(vus),'engins',n,'avec ouvrants',v,'ouvrants')

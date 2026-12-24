@@ -23,6 +23,7 @@ void main() {
     float t = 0.12 + 0.18 * lambert * length(u_couleurSoleil.xyz) * (0.6 + 0.4 * (w.y + w.z)) - 0.08 * w.w;
     gl_FragColor = vec4(t, t, t, 1.0); return;
   }
+  lambert *= ombre(v_monde, n);
   vec3 ambiant = mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5);
   vec3 c = albedo * (u_couleurSoleil.xyz * lambert + ambiant + lueurs(v_monde, n));
   float h = texture2D(s_chaleur, v_uv).x;

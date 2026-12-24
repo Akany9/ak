@@ -91,6 +91,12 @@ bool lireMouvements(Mouvements& m, const std::vector<uint8_t>& o, std::string& e
 std::vector<uint8_t> ecrireMouvements(const Mouvements& m);
 void mesurerCycles(const Armature& a, Mouvement& m, Point sens = {0, 0, 1});                          // foulées d'une boucle et phase du pied gauche, MESURÉES sur les chevilles
 
+// Une main et sa prise sur un tube, calculées sur le maillage de ce corps-ci, dans la pose de repos.
+struct MesuresMain { bool fait = false; Point devant, normale, pouce; float creux = 0.09f, paume = 0.012f; std::array<float, 10> demi{}, bout{}; std::array<Point, 10> sens{}; };   // axes de la main ; creux : du poignet au tube ; paume : son épaisseur à cet endroit ; demi-épaisseur, longueur et sens des phalanges
+struct Saisie { Point creux, axe, devant; FingerAngles doigts{}; float ecart = 0; };   // où passe l'axe du tube (depuis le poignet) et son sens, vers le pouce ; du poignet vers les doigts, perpendiculaire au tube ; phalanges au contact ; ecart : pire distance d'un bout de doigt au tube, m
+MesuresMain mesurerMain(const Modele& m, int main);
+Saisie saisir(const Modele& m, int main, const MesuresMain& mesures, float r, float biais, bool jante = true);   // biais : le tube traverse la paume de travers, rad (> 0 : plus loin du poignet côté pouce) ; jante : pouce le long du volant, sinon autour de la poignée
+
 struct EntreeSoldat {
   float x = 0, y = 0, z = 0, lacet = 0, tangage = 0, pv = 100;
   float recharge = 0, lancer = 0;                                             // s restantes ; lancer > 0 : bras armé
@@ -100,6 +106,7 @@ struct EntreeSoldat {
   uint8_t cac = 0; bool cacVictime = false; float cacT = 0, cacX = 0, cacZ = 0, cacCap = 0;   // corps à corps : wr::melee::Move, temps, scène commune ; un mort garde la sienne
   // véhicule : wr::veh::Move et son temps (< 0 : il en fait le tour, à pied), wr::veh::Seat ; hanches sur le siège et cap du véhicule ; où vont les mains : volant (centre, axe vers lui, rayon ; axe nul : guidon) et son angle, ou coffre
   uint8_t vehGeste = 0, vehPosture = 0; float vehT = 0, vehCap = 0, volantAngle = 0, volantR = 0; Point siege, volant, volantAxe, vehMain;
+  float volantTube = 0.013f, volantPrise = 0.49f; Point poigneeD; std::array<Point, 2> poigneeSens{};   // rayon du boudin (ou de la poignée) et angle de prise ; guidon : volant est la poignée gauche, poigneeD la droite, sens de chacune vers son bout
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
   float couche = 0; bool atelier = false;                                     // 0 à 1 : à plat ventre ; atelier : il travaille des deux mains, accroupi
   int tirs = 0; uint8_t verrou = 0; float course = 0; Point puits, levier;    // coups partis depuis l'image précédente ; 1 : verrou, 2 : pompe, 3 : arme qu'on casse ; recul de la culasse, m ; puits du chargeur (nul : inconnu) et levier d'armement, repère de l'arme
@@ -137,7 +144,7 @@ class Soldat {
   bool sauter(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, PoseOs& p); void calerSaut(float dt, const EntreeSoldat& e, const Mouvements* M);
   bool luttant(float dt, const EntreeSoldat& e, const Mouvements* M, PoseOs& p); float rampe_ = 0; int cacClip_ = -1; float cacT_ = 0, cacErrCap_ = 0, dos_ = 0; Point cacErr_; Fade fCac_; PoseOs cacPose_, cacAvant_;
   bool embarquer(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float k, Point avant, float cap0, PoseOs& p); void mainsVehicule(float dt, const EntreeSoldat& e, const Modele& m, PoseOs& p);   // wr_soldats_vehicules.cpp
-  int vehCle_ = -1; float vehT_ = 0, vehBoucle_ = 0, vehErrCap_ = 0, vehSol_ = 0, vehMains_ = 0; Point vehErr_, vehSiege_, vehCible_; Fade fVeh_; PoseOs vehPose_, vehAvant_;
+  int vehCle_ = -1; float vehT_ = 0, vehBoucle_ = 0, vehErrCap_ = 0, vehSol_ = 0, vehMains_ = 0; std::array<MesuresMain, 2> saisie_{}; std::array<FingerAngles, 2> vehDoigts_{}, vehBut_{}; std::array<float, 2> vehBiaisPris_{}; std::array<float, 2> vehBiais_{0.2f, 0.2f}, vehCoude_{}; std::array<float, 2> vehTient_{}, vehReprend_{-1.f, -1.f}, vehDe_{}, vehVers_{}; bool vehSaisi_ = false; Point vehErr_, vehSiege_, vehCible_; Fade fVeh_; PoseOs vehPose_, vehAvant_;
   float saut_ = 0, sautDerniere_ = 0, sautCap_ = 0, sautDist_ = 0; Point sautPoint_; Fade fSaut_; HandPair mains_;
   uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0, loin_ = 0.5f, dosPris_ = 1; bool arme_ = true; std::array<Quat, 6> ecartBras_{}, finBras_{}, trajetBras_{}; Point caisse_, penche_, hisse_; LiftBlend porte_; SlingBlend sang_[2]; SlingStyle styleB_ = SLING_STAND; float echange_ = 0, presse_ = 0, tenueB_ = 1, gelB_ = 0; Quat tenueQ_, vueQ_; Point tenueP_, vueP_; std::array<Quat, 6> trajetB_[2]{}; Point bord_; float creux_ = 1, penchant_ = 1, tend_ = 0; bool auBord_ = false; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
   int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;

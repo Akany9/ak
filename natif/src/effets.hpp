@@ -12,6 +12,7 @@ class Effets {
   void tir(const RenduArmes& A, int arme, const float* m, bool lanceur, bool poing);          // flamme et fumée à la bouche ; lanceur : souffle à la tuyère ; douille éjectée
   void chargeur(const RenduArmes& A, int arme, const float* m);                                // chargeur vide lâché : il tombe et reste au sol
   void nappe(Vec p, float rayon, bool feu, float age, float reste, float dt, const std::function<float(float, float)>& sol);   // à chaque image : flammes et fumée noire d'un Molotov, ou nuage d'un fumigène
+  void vehicule(Vec p, float fumee, float flammes, float rayon, float dt);                     // à chaque image : moteur qui fume, véhicule ou chargement en feu
   void reflet(Vec p, float force);                                                             // éclat d'une lunette, une image
   void pas(float dt, const std::function<float(float, float)>& sol, RenduArmes& A, const float* oeil);
   void dessiner(bgfx::ViewId vue, const float* oeil, const std::function<void()>& uniformes);

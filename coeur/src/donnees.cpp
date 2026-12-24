@@ -165,7 +165,8 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
         Soute t; std::string a; L.str(q, "archetype", a); for (size_t k = 1; k < wr::inv::TRUNK_NAMES.size(); ++k) if (a == wr::inv::TRUNK_NAMES[k]) t.type = wr::inv::TrunkArchetype(k); L.boolean(q, "is_fixed", t.fixe); L.boolean(q, "exposed_to_gunfire", t.expose); L.num(q, "open_angle_deg", t.angle); float lg = 9; L.opt(q, "longueur_max", lg); t.petit = wr::inv::trunk_small(t.type) || lg < 0.85f; double p[3]; if (L.vec(q, "interact_trunk", p)) t.acces = {p[0], p[1], p[2]}; if (L.vec(q, "fx_cargo_fire", p)) t.feu = {p[0], p[1], p[2]};
         if (q.contains("anchors") && q["anchors"].is_object()) for (const auto& [n, w] : q["anchors"].items()) if (w.is_array() && w.size() == 4 && t.ancres.size() < 4) t.ancres.push_back({{w[0].get<double>(), w[1].get<double>(), w[2].get<double>()}, w[3].get<float>()});
         if (t.type == wr::inv::TrunkArchetype::None || t.ancres.empty() || t.fixe != wr::inv::trunk_fixed(t.type)) { d.avertissements.push_back(L.ctx + " : coffre illisible " + a); continue; } if (c.soutes.size() < 2) c.soutes.push_back(t); }
-      if (o.contains("volant") && o["volant"].is_array() && o["volant"].size() == 7) for (size_t k = 0; k < 7; ++k) c.prise[k] = o["volant"][k].get<float>();
+      if (o.contains("volant") && o["volant"].is_array() && o["volant"].size() == 9) for (size_t k = 0; k < 9; ++k) c.prise[k] = o["volant"][k].get<float>();
+      if (o.contains("guidon") && o["guidon"].is_array() && o["guidon"].size() == 9) for (size_t k = 0; k < 9; ++k) c.guidon[k] = o["guidon"][k].get<float>();
       deduire(c); d.vehicules.push_back(c);
     }
     L.opt(js, "trafic", s.trafic); L.opt(js, "stationnes", s.stationnes);

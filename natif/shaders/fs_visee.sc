@@ -30,7 +30,7 @@ void main() {
   float fl = u_visee[2].z; if (fl > 0.01) c = mix(c, flou(uv, 0.022 * fl), min(1.0, fl * 3.0));
   float net = u_visee[2].w + (film ? 0.6 : 0.0); if (net > 0.01) { vec2 t = vec2(1.0 / 900.0 / u_visee[0].z, 1.0 / 900.0) * (film ? 1.6 : 1.0); vec3 m = (lit(uv + vec2(t.x, 0.0)) + lit(uv - vec2(t.x, 0.0)) + lit(uv + vec2(0.0, t.y)) + lit(uv - vec2(0.0, t.y))) * 0.25; if (ouv <= 0.001) c = max(c + (c - m) * net, vec3_splat(0.0)); }   // renforcement des contours
   if (style > 0.5) {
-    vec3 halo = vec3_splat(0.0); for (int i = 0; i < 16; ++i) { float a = float(i) * 2.39996, k = sqrt((float(i) + 0.5) / 16.0) * 0.055; vec3 s = lit(uv + vec2(cos(a) / u_visee[0].z, sin(a)) * k); halo += s * smoothstep(0.62, 1.0, max(s.x, max(s.y, s.z))) * (1.0 - k * 9.0); } halo /= 16.0; c += halo * vec3(1.15, 0.95, 0.75) * 0.9;   // les lumières débordent
+    vec3 halo = vec3_splat(0.0); float phi = 6.28318 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))); for (int i = 0; i < 16; ++i) { float a = float(i) * 2.39996 + phi, k = sqrt((float(i) + 0.5) / 16.0) * 0.055; vec3 s = lit(uv + vec2(cos(a) / u_visee[0].z, sin(a)) * k); halo += s * smoothstep(0.80, 1.0, max(s.x, max(s.y, s.z))) * (1.0 - k * 9.0); } halo /= 16.0; c += halo * vec3(1.15, 0.95, 0.75) * 0.9;   // les lumières débordent
     vec2 so = (u_visee[5].xy - p); float ds = length(so); c += vec3(1.0, 0.86, 0.62) * u_visee[5].z * (0.55 * exp(-ds * 2.2) + 0.7 * exp(-ds * 9.0)); if (film) c += vec3(1.0, 0.9, 0.8) * u_visee[5].z * step(abs(so.x + p.x), u_visee[0].z) * step(abs(so.y + p.y), 1.0) * exp(-abs(so.x) * 60.0) * 0.35;   // soleil ; tube de prise de vue : barre verticale
   }
   float l = dot(c, vec3(0.30, 0.59, 0.11)); c *= 1.0 + u_visee[5].w * 0.9;

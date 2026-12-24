@@ -65,9 +65,9 @@ target_compile_definitions(wr_personnages PRIVATE JSON_NOEXCEPTION)
 set(SHADERS_OUT ${CMAKE_BINARY_DIR}/shaders)
 FetchContent_GetProperties(bgfx SOURCE_DIR BGFX_SRC)   # bgfx_shader.sh (déclaré par bgfx.cmake)
 set(SH_INC INCLUDE_DIRS ${BGFX_SRC}/src)
-bgfx_compile_shaders(TYPE VERTEX SHADERS shaders/vs_terrain.sc shaders/vs_instance.sc shaders/vs_couleur.sc shaders/vs_ecran.sc shaders/vs_perso.sc shaders/vs_perso_contour.sc shaders/vs_arme.sc shaders/vs_particule.sc
+bgfx_compile_shaders(TYPE VERTEX SHADERS shaders/vs_terrain.sc shaders/vs_instance.sc shaders/vs_couleur.sc shaders/vs_ecran.sc shaders/vs_perso.sc shaders/vs_perso_contour.sc shaders/vs_arme.sc shaders/vs_vehicule.sc shaders/vs_particule.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_VS ${SH_INC} AS_HEADERS)
-bgfx_compile_shaders(TYPE FRAGMENT SHADERS shaders/fs_terrain.sc shaders/fs_instance.sc shaders/fs_couleur.sc shaders/fs_outline.sc shaders/fs_thermal.sc shaders/fs_copie.sc shaders/fs_perso.sc shaders/fs_arme.sc shaders/fs_particule.sc shaders/fs_visee.sc
+bgfx_compile_shaders(TYPE FRAGMENT SHADERS shaders/fs_terrain.sc shaders/fs_instance.sc shaders/fs_couleur.sc shaders/fs_outline.sc shaders/fs_thermal.sc shaders/fs_copie.sc shaders/fs_perso.sc shaders/fs_arme.sc shaders/fs_vehicule.sc shaders/fs_ombre.sc shaders/fs_particule.sc shaders/fs_visee.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_FS ${SH_INC} AS_HEADERS)
 bgfx_compile_shaders(TYPE VERTEX SHADERS shaders/vs_imgui.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying_imgui.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_VI ${SH_INC} AS_HEADERS)
@@ -75,7 +75,7 @@ bgfx_compile_shaders(TYPE FRAGMENT SHADERS shaders/fs_imgui.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying_imgui.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_FI ${SH_INC} AS_HEADERS)
 
 # ---------------------------------------------------------------- application
-add_executable(g1_natif src/main.cpp src/interface.cpp src/rendu_monde.cpp src/rendu_persos.cpp src/rendu_armes.cpp src/rendu_conteneurs.cpp src/effets.cpp src/visee.cpp src/ecran.cpp src/imgui_bgfx.cpp ${SH_VS} ${SH_FS} ${SH_VI} ${SH_FI})
+add_executable(g1_natif src/main.cpp src/interface.cpp src/rendu_monde.cpp src/rendu_persos.cpp src/rendu_armes.cpp src/rendu_conteneurs.cpp src/rendu_vehicules.cpp src/effets.cpp src/visee.cpp src/ecran.cpp src/imgui_bgfx.cpp ${SH_VS} ${SH_FS} ${SH_VI} ${SH_FI})
 target_include_directories(g1_natif PRIVATE src ${SHADERS_OUT} ../coeur/third_party)
 target_link_libraries(g1_natif PRIVATE bgfx bx bimg imgui g1_coeur wr_personnages SDL3::SDL3-static)
 if(MINGW)

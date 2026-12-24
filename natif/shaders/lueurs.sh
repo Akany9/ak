@@ -9,3 +9,14 @@ vec3 lueurs(vec3 p, vec3 n) {
       float f = smoothstep(0.80, 0.985, c) * (0.35 + 0.65 * smoothstep(0.10, -0.02, haut)) * exp(-lat * lat * 5.0), k = clamp(1.0 - d / q.w, 0.0, 1.0); o += vec3(1.0, 0.90, 0.68) * (f * k * k * 1.5 / (1.0 + d * 0.035) * (0.30 + 0.70 * max(-dot(n, u), 0.0))); } }   // faisceau de code : large, coupé vers le haut
   return o;
 }
+// Ombres portées du soleil : deux carrés dans une même carte de profondeur (rendu_monde.cpp), près de l'œil puis au loin. 1 : au soleil.
+SAMPLER2DSHADOW(s_ombres, 7);
+uniform mat4 u_ombre[2]; uniform vec4 u_ombreP;   // demi-côté du carré proche et du lointain (m), texel de la carte, 0 : pas d'ombres
+float ombre(vec3 p, vec3 n) {
+  if (u_ombreP.w < 0.5) return 1.0;
+  for (int i = 0; i < 2; ++i) {
+    float t = 2.0 * (i == 0 ? u_ombreP.x : u_ombreP.y) * u_ombreP.z; vec3 q = mul(i == 0 ? u_ombre[0] : u_ombre[1], vec4(p + n * (0.012 + t * 1.6), 1.0)).xyz, b = abs(q - 0.5); float bord = max(b.x, b.y); if (bord > 0.495 || b.z > 0.5) continue;
+    float o = 0.0; for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) o += shadow2D(s_ombres, vec3((q.x + float(i) + float(x) * u_ombreP.z) * 0.5, q.y + float(y) * u_ombreP.z, q.z - 0.00004 - t * 0.0012));
+    return mix(o / 9.0, 1.0, i == 0 ? 0.0 : smoothstep(0.40, 0.495, bord)); }
+  return 1.0;
+}

@@ -15,6 +15,6 @@ class RenduConteneurs {
   int rangees = 0; RenduArmes modeles; int dessines = 0, contenus = 0;
  private:
   struct Contenu { int modele = -1, tas[3] = {-1, -1, -1}; bool arme = false; int partie = 0; };   // arme : le modèle est dans persos.armes
-  struct Suivi { int ou = -1; bool bras = false; long image = -9; float p[4] = {}, de[4] = {}, t = 1; }; std::vector<Suivi> suivi_; long image_ = 0;   // x y z lacet : une caisse prise ou posée glisse d'une place à l'autre
+  struct Suivi { int ou = -1; bool bras = false, pousse = false; long image = -9; float p[4] = {}, de[4] = {}, t = 1; }; std::vector<Suivi> suivi_; long image_ = 0;   // x y z lacet : une caisse prise ou posée glisse d'une place à l'autre
   std::vector<int> cfg_; std::vector<Contenu> objets_; bool objetsPrets_ = false;
 };

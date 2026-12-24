@@ -63,9 +63,10 @@ Table de fondus `warender/include/wr/sling_blend.hpp`, la même pour le joueur e
 - **Deux armes longues** : la première est sur l'épaule quand il va chercher la seconde. **Arme de poing** : la main droite dégaine pendant que la gauche finit de passer le fusil.
 - **Caisse** : le geste se presse pour être fini quand les mains arrivent aux poignées ; après la pose, il attend que les mains soient libres. Tirer, recharger ou lancer le hâte.
 - **Coupé en route**, il repart de là où est l'arme.
+- **Corps** : les clips avec et sans arme en main ne tiennent pas le corps pareil ; bassin, dos et jambes passent de l'un à l'autre en 0,35 s, avec les bras (`Soldat::changerCorps`). Accroupi sans arme en main, il garde l'accroupi du soldat ; seul le civil qui a peur se recroqueville.
 - La sangle simulée est la même des mains au dos ; la main gauche la tient (`Pieces::passe`, `tient`, `mainM`).
 
-Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand une arme est au dos, il remplace les clips « ranger » et « sortir » de GRAW 2. Limite : pendant un échange, les deux armes se recouvrent un instant dans le dos.
+Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand une arme est au dos, il remplace les clips « ranger » et « sortir » de GRAW 2. Contrôle sur les vrais personnages, en local : `wr_soldats_test assets/personnages`. Limite : pendant un échange, les deux armes se recouvrent un instant dans le dos.
 
 ## Chargeurs et cartouches
 

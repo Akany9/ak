@@ -48,6 +48,8 @@ Scans CC0 lus à la construction, non livrés : [Poly Haven](https://polyhaven.c
 
 - **fourgonnettes 2CV et R4** : [citroen 2cv fourgonnette](https://sketchfab.com/3d-models/none-9fff0fa83188449097c9bb3469770705) (maxipub) ; [Renault 4 F4 fourgonnette](https://sketchfab.com/3d-models/none-f5534ffdad14499baf44bb07b3331ebb) (maxipub), vignettes seulement
 
+- **Urvan E23 et Mazda E2000 (vignettes seulement, aucun maillage copié)** : [Nissan_ Homy_1982](https://sketchfab.com/3d-models/none-6f041e17ccd74578b93ac59f024a8ab7) (JeanWallace10) ; [Mazda Bongo](https://sketchfab.com/3d-models/none-87d3ccefaa4c4e7da304897180a67d5d) et [Mazda Bongo Pick Up](https://sketchfab.com/3d-models/none-a1b606e72f8d432588884a9f9ce5b920) (teenlin3) ; cotes : [CarsGuide Urvan](https://www.carsguide.com.au/nissan/urvan/car-dimensions/1986), [Nissan Caravan](https://en.wikipedia.org/wiki/Nissan_Caravan), [Mazda Bongo](https://en.wikipedia.org/wiki/Mazda_Bongo)
+
 ## Plans, brochures et cotes
 
 - Plans : [Drawing Database](https://drawingdatabase.com/).

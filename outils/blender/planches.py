@@ -3,6 +3,7 @@ Repère d'une planche : u vers le passager depuis l'axe du conducteur (vers la d
 import math
 
 import numpy as np
+import commandes  # noqa: E402
 
 import habitacles as hb
 from tole import V
@@ -51,22 +52,28 @@ class Poste:
 
     def bouton(s, u, v, quoi, r=.012, h=.0):                          # bouton à tirer ou à tourner, pictogramme sur la tête
         E, q, n = s.E, s.a(u, v, h), V(0, 0, -1)
+        b_ = commandes.debut(E)
         E.p('interieur', 'plastique', 0).tour(q, q + n, [(0, r * 1.25), (.003, r * 1.2), (.004, r * .6), (.010, r * .6), (.012, r), (.020, r * .96), (.0215, r * .8), (.0215, 0)], 20)
         s.symbole(quoi, q + n * .0218, np.eye(3), r * 1.25, n)
+        commandes.fin(E, b_, quoi, 'g', q, n, .012)
         s.note(NOMS[quoi])
 
     def touche(s, u, v, quoi, l=.024, H=.018, h=.003):                # bascule à pictogramme
         E, M = s.E, hb.rx(.12)
         E.p('interieur', 'plastique', 0).boite(s.a(u, v, h), (l + .005, H + .005, .008), .0015)
+        b_ = commandes.debut(E)
         E.boite(s.a(u, v, h + .005), (l, H, .008), .002, tourne=M)
         n = M @ V(0, 0, -1)
         s.symbole(quoi, s.a(u, v, h + .005) + n * .0043, M, min(l, H) * .92, n)
+        commandes.fin(E, b_, quoi, 'r', s.a(u, v, h + .002), (1, 0, 0), -.22)
         s.note(NOMS[quoi])
 
     def cle(s, u, v, h=.0):
         q = s.a(u, v, h)
         s.E.p('interieur', 'chrome', 0).tour(q, q + (0, 0, -1), [(0, .015), (.008, .014), (.010, .010), (.010, 0)], 18)
+        b_ = commandes.debut(s.E)
         s.E.m('acier', 0).boite(q + (0, 0, -.022), (.0025, .022, .026), .001)
+        commandes.fin(s.E, b_, 'cle', 'r', q, (0, 0, 1), 1.2)
         s.note('clé de contact')
 
     def cendrier(s, u, v, l=.09, H=.034, h=.002):

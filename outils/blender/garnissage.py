@@ -3,6 +3,7 @@ Règle : toute pièce touche ce qui la porte. Formes relevées sur les photos d'
 import math
 
 import numpy as np
+import commandes  # noqa: E402
 from mathutils.bvhtree import BVHTree
 
 import habitacles as hb
@@ -277,8 +278,10 @@ def levier(E, x, sol, z, hanche):
     yk = max(yb + .20, hanche[1] + (.05 if f != 'camion' else .10))    # pommeau à hauteur de main
     H = yk - yb
     P = [b + A * .05, b + A * (H * .5), b + A * (H * .85) + (0, 0, -.006), b + A * H + (0, 0, -.012)]
+    b_ = commandes.debut(E)
     E.m('chrome' if f != 'moderne' else 'acier', 1).tube(P, [.0085, .0078, .0068, .0062], 10)
     hb.pommeau(E, P[-1] + (0, .012, -.002), A, True)
+    commandes.fin(E, b_, 'vitesse', 'r', b, (1, 0, 0), .22)
 
 
 def frein_main(E, hanche, x=0.0):
@@ -290,10 +293,12 @@ def frein_main(E, hanche, x=0.0):
     y = E.sol_ - .006 + hauteur_tunnel(E, z)
     E.p('interieur', 'plastique', 1).boite((x, y + .012, z + .02), (.066, .045, .17), .012)
     b, d = V(x, y + .022, z - .03), V(0, math.sin(.30), math.cos(.30))
+    b_ = commandes.debut(E)
     E.m('acier', 0).tube([b, b + d * .17], .0085, 8)
     p = b + d * .15
     E.m('ebonite', 0).tour(p, p + d, [(0, .010), (.004, .0145), (.03, .0155), (.05, .0145), (.07, .0155), (.09, .0145), (.12, .0155), (.135, .0135), (.138, .007)], 14)
     E.m('chrome', 0).tour(p + d * .136, p + d, [(0, .0065), (.012, .0065), (.0145, .004), (.0145, 0)], 10)
+    commandes.fin(E, b_, 'frein', 'r', b, (-1, 0, 0), .42)
 
 
 def ceinture(E, S, hanche, z_b, large=.48, montant=None):
@@ -588,14 +593,18 @@ def porte_tole(E, nom, sg, mur, z0, z1, y0, y1, y_ac, camion=False, glace=True, 
     E.tube([(x - sg * .012, yo, zl + .030), (max(xo - sg * .012, x - sg * .012) if sg < 0 else min(xo - sg * .012, x - sg * .012), yo, zo)], .0035, 6)
     c = V(xo, yo, zo)
     E.m('chassis', 0).tour(c, c + d, [(0, .020), (.010, .019), (.014, .012), (.022, .011), (.023, 0)], 16)
+    b_ = commandes.debut(E)
     E.m('chrome' if E.famille != 'sovietique' else 'acier', 0).tube([c + d * .020, c + d * .026 + V(0, -.004, .030), c + d * .024 + V(0, -.012, .085)], [.0075, .0065, .0072], 9)
+    commandes.fin(E, b_, 'tire_' + nom[-3:], 'r', c, (-1, 0, 0), .5)
     if glace:                                                         # lève-glace à manivelle
         z, y = d0(ym) + w * .74, y1 - .215
         c = V(S(z, y), y, z)
         E.m('chassis', 0).tour(c, c + d, [(0, .025), (.004, .0245), (.007, .016), (.020, .0125), (.026, .0115), (.027, 0)], 18)
         e = c + d * .032 + V(0, -.058, -.050)
+        b_ = commandes.debut(E)
         E.m('chrome' if E.famille != 'sovietique' else 'acier', 0).tube([c + d * .019, c + d * .030 + V(0, -.012, -.010), e], [.0090, .0072, .0062], 8)
         E.m('plastique', 0).tour(e - d * .004, e + d, [(0, .008), (.006, .012), (.018, .0135), (.028, .0115), (.034, 0)], 14)
+        commandes.fin(E, b_, 'glace_' + nom[-3:], 'r', c, d, 22.)
     if avant:                                                         # sangle d'arrêt, côté charnières
         z, y = d1(ym) - .030, ym
         x = S(z, y)
@@ -775,15 +784,19 @@ def contre_porte(E, nom, sg, mur, z0, z1, y0, y1, y_ac, chrome=True, avant=True)
     for dy, dz, a, b in ((.026, 0, .006, .108), (-.026, 0, .006, .108), (0, .051, .052, .006), (0, -.051, .052, .006)):
         E.boite(c + (0, dy, dz), (.007, a, b), .002)
     E.m('ebonite', 0).boite(c - d * .001, (.004, .048, .098), .001)
+    b_ = commandes.debut(E)
     E.m('chrome', 0).boite(c + d * .0045 + (0, .002, .010), (.006, .020, .070), .0028)
+    commandes.fin(E, b_, 'tire_' + nom[-3:], 'r', c + d * .004 + (0, .002, .044), (0, sg, 0), .38)
     # 8. manivelle : platine sur le champ, bras coudé, boule ; sous le nez de l'accoudoir
     y = min(y_ac - .012, yc - .10)
     z = p0(y) + (p1(y) - p0(y)) * .845
     c = V(S(z, y, .020), y, z)
     E.m('plastique', 0).tour(c, c + d, [(0, .027), (.004, .0265), (.007, .018), (.018, .0135), (.026, .012), (.027, 0)], 20)
     e = c + d * .032 + V(0, -.052, -.052)
+    b_ = commandes.debut(E)
     E.m('chrome', 0).tube([c + d * .018, c + d * .029 + V(0, -.012, -.012), (c + e) / 2 + d * .016, e], [.0092, .0078, .0066, .0060], 8)
     E.m('plastique', 0).tour(e - d * .004, e + d, [(0, .008), (.006, .012), (.018, .0135), (.028, .0115), (.033, .006), (.034, 0)], 14)
+    commandes.fin(E, b_, 'glace_' + nom[-3:], 'r', c, d, 22.)
     return True
 
 
@@ -823,8 +836,10 @@ def colonne(E, c, ax, M, fin, r):
         o = A - ax * .032
         P = [o + M @ V(s * .036, 0, 0), o + M @ V(s * .10 * lc, .010, 0) + ax * .006, o + M @ V(s * .150 * lc, .014, 0) + ax * .010]
         E.m('plastique', 0).tour(P[0], P[1], [(0, .013), (.010, .011), (.014, .006)], 12)
+        b_ = commandes.debut(E)
         E.tube(P, [.0055, .0048, .0052], 8)
         E.tour(P[-1], P[-1] + (P[-1] - P[-2]), [(-.034, .0055), (-.030, .0085), (.004, .0088), (.008, .006), (.009, 0)], 12)
+        commandes.fin(E, b_, 'cligno' if s > 0 else 'route' if 'essuie' in getattr(E, 'gestes_', {}) else 'essuie', 'r', o, ax, .14)
     k = A - ax * (L * .42) + M @ V(-.040, -.012, 0)                    # antivol : barillet logé dans la coquille, clé en place
     q = M @ V(-1, -.12, 0) + ax * .35
     q = q / np.linalg.norm(q)
@@ -832,5 +847,7 @@ def colonne(E, c, ax, M, fin, r):
     E.m('chrome', 0).tour(k, k + q, [(.012, .0145), (.017, .014), (.018, .010), (.018, 0)], 18)
     w = np.cross(q, M @ V(0, 1, 0))
     B = np.stack([q, M @ V(0, 1, 0), w / np.linalg.norm(w)], 1)
+    b_ = commandes.debut(E)
     E.m('acier', 0).boite(k + q * .026, (.018, .008, .002), .0005, tourne=B)
     E.m('ebonite', 0).boite(k + q * .044, (.022, .022, .006), .002, tourne=B)
+    commandes.fin(E, b_, 'cle', 'r', k, q, -1.2)

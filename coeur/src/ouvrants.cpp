@@ -40,10 +40,10 @@ bool Parc::ouvrir(int piece) {
 }
 // une fois par tic : l'ouvrant suit la main, le vent referme les portières, un coup de frein les rouvre, un capot mal fermé se lève
 void Parc::ouvrants(Vehicule& v, double dt) {
-  const VehiculeCfg& c = cfg(v); const int siege = v.porteSiege >= 0 && v.porteT > 0.25f ? porteDuSiege(v, v.porteSiege) : -1; bool rien = v.ouvertes == 0 && siege < 0; for (float x : v.ouverture) if (x > 0) rien = false; if (rien) return;
+  const VehiculeCfg& c = cfg(v); const int siege = v.porteSiege >= 0 && v.porteT > 0.25f ? porteDuSiege(v, v.porteSiege) : -1; bool rien = v.ouvertes == 0 && siege < 0; for (float x : v.ouverture) if (x > 0) rien = false; for (float x : v.poignees) if (x > 0) rien = false; if (rien) return;
   const Axes A = axesDe(v); const double av = pt(v.v, A.a), acc = dt > 0 ? (av - pt(v.vAvant, A.a)) / dt : 0;
   for (int k = 0; k < NB_PIECES; ++k) {
-    const Ouvrant& o = c.ouvrants[size_t(k)]; float& x = v.ouverture[size_t(k)]; const uint32_t bit = 1u << k; if (!o.genre || (v.detachees & bit)) { x = 0; continue; }
+    const Ouvrant& o = c.ouvrants[size_t(k)]; float& x = v.ouverture[size_t(k)]; const uint32_t bit = 1u << k; if (!o.genre || (v.detachees & bit)) { x = 0; v.poignees[size_t(k)] = 0; continue; }
     const bool porte = k >= PorteAvG, lourd = c.genre == Genre::Avion && k == Coffre; double but = (v.ouvertes & bit) || k == siege ? 1 : 0;
     if (but > 0 && k != siege && c.genre == Genre::Roues) {
       if (porte && av > 7) { if (v.faussees & bit) but = 0.12 + 0.08 * dsin(double(m_.ticks) * 0.9 + k); else { v.ouvertes &= ~bit; but = 0; evenement(v, "claque", av, k); } }   // au-delà de 25 km/h, le vent claque la portière ; serrure faussée, elle bat
@@ -51,7 +51,10 @@ void Parc::ouvrants(Vehicule& v, double dt) {
       if (k == Capot && av > 22 && x > 0.05f && o.poignee.z > o.p.z) { detacher(v, Capot); casser(v, PareBrise); x = 0; continue; }   // charnière côté pare-brise : le vent l'arrache
       if (k == Capot && av > 9 && (v.faussees & bit)) but = 0.25 + 0.05 * dsin(double(m_.ticks) * 1.7);
     }
-    const double duree = lourd ? 4.0 : k == Capot || k == Coffre ? 0.9 : o.genre == 'g' ? 0.8 : c.genre == Genre::Avion ? 1.6 : blinde(v) ? 1.1 : 0.5; const double pas = dt / duree; const float avant = x;
+    const double duree = lourd ? 4.0 : k == Capot || k == Coffre ? 0.9 : o.genre == 'g' ? 0.8 : c.genre == Genre::Avion ? 1.6 : blinde(v) ? 1.1 : 0.5; const float avant = x; float& main = v.poignees[size_t(k)];
+    // la main tire d'abord la poignée ; le battant part, prend de l'élan, freine en bout de course ; à la fermeture il ne ralentit pas : il claque
+    if (but > 0 && x < 0.5f) main = std::min(1.f, main + float(dt / 0.1)); else main = std::max(0.f, main - float(dt / 0.25)); if (but > 0 && x == 0 && main < 1.f) continue;
+    const double allure = std::min(1.0, 0.3 + 3.0 * std::min(but > double(x) ? double(x) : 1.0, 1.0 - double(x))) * 1.336, pas = dt / duree * allure;
     x = float(borne01(double(x) + std::clamp(but - double(x), -pas, pas))); if (avant > 0 && x == 0) evenement(v, "claque", 0, k);
   }
 }

@@ -88,6 +88,11 @@ J7 = dict(VAN, roues=(.98, 3.48, 4.46), haut=[(0, 1.29), (.2, 1.325), (4.46, 1.3
           vert=[(.24, .46), (.44, .62), (1.12, 1.18), (1.32, 1.34), (2.28, 2.28), (2.42, 2.42), (3.32, 3.32), (3.44, 3.44), (4.24, 4.20), (4.40, 4.36)], genres='mvmvmvmvm', portes=[(.36, 1.24, 'av'), (1.28, 2.36, 'ar', 'd')], hab=(.35, 4.35), plancher=.42, hayon='battant')
 HIACE = dict(VAN, roues=(.94, 3.28, 4.34), haut=[(0, 1.12), (.3, 1.15), (4.34, 1.15)], bas=[(0, .36), (1.5, .32), (4.34, .36)], toit=[(.76, 1.78), (1.2, 1.85), (2.4, 1.87), (3.8, 1.85), (4.06, 1.80)], nez=[(0, .05), (.2, 0), (.55, .03), (1, .13)], poupe=[(0, .03), (.6, 0), (1, .10)],
              vert=[(.25, .76), (.45, .84), (1.38, 1.38), (1.58, 1.58), (2.66, 2.66), (2.78, 2.78), (3.92, 3.84), (4.22, 4.08)], genres='mvmvmvm', portes=[(.40, 1.48, 'av'), (1.54, 2.72, 'ar', 'd')], hab=(.35, 4.2), plancher=.46)
+# Urvan E23 (brochure Nissan 1985, 4,35 × 1,69 × 1,93 m) : face droite, pare-brise peu couché, ceinture haute ; E2000 SR2 (4,43 × 1,69 × 1,96 m) : face fuyante, pare-brise couché, grandes glaces
+URVAN = dict(VAN, roues=(1.08, 3.43, 4.35), haut=[(0, 1.10), (.12, 1.135), (.3, 1.15), (4.35, 1.15)], bas=[(0, .40), (.3, .36), (1.7, .33), (4.35, .38)], toit=[(.70, 1.80), (1.0, 1.875), (1.6, 1.915), (2.6, 1.925), (3.8, 1.905), (4.16, 1.84)], nez=[(0, .035), (.2, 0), (.5, .012), (.8, .035), (1, .075)], poupe=[(0, .02), (.6, 0), (1, .05)],
+             vert=[(.19, .66), (.37, .76), (1.34, 1.36), (1.50, 1.52), (2.52, 2.52), (2.62, 2.62), (3.98, 3.92), (4.28, 4.18)], genres='mvmvmvm', portes=[(.34, 1.42, 'av'), (1.46, 2.56, 'ar', 'd')], hab=(.30, 4.2), plancher=.46, rond_toit=3.4, chute_toit=.06, bombe_pb=.10, gal=.90, plan_av=5.0, deflecteur=.30)
+E2000 = dict(VAN, roues=(1.12, 3.52, 4.43), haut=[(0, 1.02), (.15, 1.08), (.4, 1.115), (4.43, 1.115)], bas=[(0, .38), (1.7, .33), (4.43, .38)], toit=[(.98, 1.82), (1.3, 1.90), (1.8, 1.945), (2.8, 1.955), (3.9, 1.93), (4.22, 1.86)], nez=[(0, .03), (.25, 0), (.5, .045), (.75, .11), (1, .20)], poupe=[(0, .02), (.5, 0), (1, .09)],
+             vert=[(.33, .93), (.55, 1.03), (1.44, 1.46), (1.56, 1.58), (2.70, 2.70), (2.80, 2.80), (4.14, 4.02), (4.36, 4.22)], genres='mvmvmvm', portes=[(.48, 1.50, 'av'), (1.53, 2.75, 'ar', 'd')], hab=(.40, 4.3), plancher=.46, rond_toit=2.4, chute_toit=.10, bombe_pb=.20, gal=.84, plan_av=3.0, haut_vitre=.92)
 J9 = dict(VAN, roues=(1.05, 3.55, 4.72), haut=[(0, .92), (.1, .99), (.35, 1.10), (.55, 1.16), (4.72, 1.18)], bas=[(0, .36), (1.7, .34), (4.72, .38)], toit=[(1.04, 2.06), (1.4, 2.20), (2.6, 2.26), (4.2, 2.24), (4.58, 2.16)], nez=[(0, .06), (.3, 0), (1, .02)],
           vert=[(.56, 1.04), (.80, 1.14), (1.42, 1.46), (1.60, 1.62), (2.70, 2.70), (2.85, 2.85), (4.30, 4.26), (4.62, 4.58)], genres='mvmvmvm', portes=[(.72, 1.52, 'av'), (1.56, 2.78, 'ar', 'd')], capot=(.14, .52), hayon='battant', hab=(.5, 4.6), plancher=.44, chute=[(0, .03), (.5, .02), (.6, .002)])
 ESTAF = dict(VAN, roues=(.85, 3.12, 4.07), haut=[(0, 1.02), (.12, 1.06), (.3, 1.10), (4.07, 1.10)], bas=[(0, .34), (1.5, .30), (4.07, .34)], toit=[(.72, 1.76), (1.1, 1.88), (2.4, 1.92), (3.6, 1.90), (3.95, 1.80)], nez=[(0, .05), (.4, 0), (1, .08)],
@@ -131,9 +136,9 @@ PAJERO = dict(NIVA, roues=(.69, 3.04, 3.93), haut=[(0, 1.00), (.12, 1.03), (.6, 
               vert=[(1.26, 1.60), (1.44, 1.72), (2.30, 2.30), (2.42, 2.42), (3.36, 3.36), (3.82, 3.70)], genres='mvmvm', portes=[(1.34, 2.38, 'av')], capot=(.12, 1.18), hab=(1.2, 3.8), galbe=DROIT, base=.98)
 GW460 = dict(BAS4, roues=(.73, 3.13, 3.96), haut=[(0, 1.04), (.1, 1.06), (.6, 1.09), (1.25, 1.13), (3.96, 1.13)], bas=[(0, .58), (1.2, .48), (2.6, .46), (3.96, .56)], toit=[(1.52, 1.895), (1.7, 1.92), (2.6, 1.93), (3.7, 1.925), (3.88, 1.90)], rond_toit=5,
              vert=[(1.28, 1.52), (1.46, 1.64), (2.24, 2.24), (2.36, 2.36), (2.50, 2.50), (3.60, 3.60), (3.92, 3.90)], genres='mvmmvm', portes=[(1.34, 2.32, 'av')], capot=(.10, 1.22), hab=(1.25, 3.9), hayon='battant', plancher=.58, gal=.92)
-UAZ = dict(BAS4, roues=(.70, 3.08, 3.78), haut=[(0, 1.02), (.08, 1.08), (.4, 1.14), (1.35, 1.19), (3.78, 1.19)], bas=[(0, .56), (1.2, .42), (2.6, .42), (3.78, .52)], toit=[(1.60, 1.82), (1.9, 1.89), (2.8, 1.91), (3.5, 1.89), (3.68, 1.80)], fin_d=3.80,
-           vert=[(1.38, 1.60), (1.54, 1.68), (2.08, 2.06), (2.18, 2.16), (2.80, 2.72), (2.92, 2.80), (3.56, 3.54), (3.74, 3.68)], genres='mvmvmvm', portes=[(1.37, 2.13, 'av'), (2.13, 2.86, 'ar')], capot=(.08, 1.08), hab=(1.3, 3.7), hayon='bas', plancher=.60, mat_toit='bache', gal=.90, gouttiere=False, chute_toit=.045, rond_toit=6, mat_poignee='peinture', lunettes=[(.1, .45), (.55, .9)], pare_brise=[(0, .5), (.5, 1)])
-CJ7 = dict(BAS4, roues=(.55, 2.92, 3.45), klarg=.90, haut=[(0, 1.00), (.06, 1.04), (.5, 1.07), (1.5, 1.14), (3.45, 1.14)], bas=[(0, .56), (1.0, .50), (3.45, .52)], toit=[(1.62, 1.72), (1.75, 1.74), (2.5, 1.76), (3.24, 1.78), (3.36, 1.74)], fin_d=3.45, larg=[(0, .66), (.4, .72), (1.45, .92), (1.55, 1), (3.5, 1)],
+UAZ = dict(BAS4, hayon_etroit=True, hayon_cote=True, roues=(.70, 3.08, 3.78), haut=[(0, 1.02), (.08, 1.08), (.4, 1.14), (1.35, 1.19), (3.78, 1.19)], bas=[(0, .56), (1.2, .42), (2.6, .42), (3.78, .52)], toit=[(1.60, 1.82), (1.9, 1.89), (2.8, 1.91), (3.5, 1.89), (3.68, 1.80)], fin_d=3.80,
+           vert=[(1.38, 1.60), (1.54, 1.68), (2.08, 2.06), (2.18, 2.16), (2.80, 2.72), (2.92, 2.80), (3.56, 3.54), (3.74, 3.68)], genres='mvmvmvm', portes=[(1.37, 2.13, 'av'), (2.13, 2.86, 'ar')], capot=(.08, 1.08), hab=(1.3, 3.7), hayon='bas', plancher=.60, mat_toit='bache', gal=.90, gouttiere=False, chute_toit=.045, rond_toit=6, mat_poignee='peinture', lunettes=[(0, .5), (.5, 1)], marge_lun=.09, pare_brise=[(0, .5), (.5, 1)])
+CJ7 = dict(BAS4, hayon_etroit=True, hayon_cote=True, roues=(.55, 2.92, 3.45), klarg=.90, haut=[(0, 1.00), (.06, 1.04), (.5, 1.07), (1.5, 1.14), (3.45, 1.14)], bas=[(0, .56), (1.0, .50), (3.45, .52)], toit=[(1.62, 1.72), (1.75, 1.74), (2.5, 1.76), (3.24, 1.78), (3.36, 1.74)], fin_d=3.45, larg=[(0, .66), (.4, .72), (1.45, .92), (1.55, 1), (3.5, 1)],
            vert=[(1.50, 1.62), (1.64, 1.72), (2.34, 2.38), (2.46, 2.46), (3.26, 3.12), (3.44, 3.34)], genres='mvmvm', portes=[(1.50, 2.42, 'av')], capot=(.05, 1.44), hab=(1.45, 3.4), plancher=.58, mat_toit='bache', gal=.98, gouttiere=False, ailes='plates', sans_passages=True, hayon='bas', mat_poignee='plastique', chute_toit=.02)
 COULEURS = {}
 
@@ -144,6 +149,7 @@ INCL = {'berline': .42, '4x4': .52, 'utilitaire': .78, 'camion': .74, 'bus': .92
 
 def dedans(C, style='berline', tr=0.62, **k):
     E, c = C.E, C.c
+    E.C_ = C
     S = list(c['sieges'])
     if not S:
         return
@@ -511,11 +517,21 @@ def berline(c, s, face='504', roue_='route', enjo=True, mat='skai', fini=None, *
             E.p('fe_' + cg, 'feu_rouge', 2).tour(r, r + (0, 0.35, -1), [(-.03, .075), (.02, .07), (.045, .04), (.05, 0)], 14)
             E.pivot('fe_' + cg, r)
         if van:
-            C.phare(.685, .60, 'rect', .042, .10, 'feu_rouge', ar=True, cercle='chrome', prof=.012)
-            C.phare(.685, .735, 'rect', .042, .03, 'feu_orange', 'caisse', ar=True, cercle='chrome', prof=.018)
+            C.phare(.652, .60, 'rect', .038, .10, 'feu_rouge', ar=True, cercle='chrome', prof=.012)
+            C.phare(.652, .735, 'rect', .038, .03, 'feu_orange', 'caisse', ar=True, cercle='chrome', prof=.018)
         E.p('caisse', 'plastique', 1).boite((0, .28, (C.zess[0] + C.zess[1]) / 2), (0.1, .03, .1))
         if not van:
-          E.boite((C.w * 1.12, .27, (C.zess[0] + C.zess[1]) / 2), (.24, .03, 1.35), .01, sym=True)
+          bp_ = min(float(np.concatenate(E.L[n_][0])[:, 1].min()) for n_ in ('porte_avg', 'porte_avd'))      # le marchepied passe sous la portière
+          E.boite((C.w * 1.12, bp_ - .030, (C.zess[0] + C.zess[1]) / 2), (.24, .03, 1.35), .01, sym=True)
+        if van:                                                       # capot de 2CV : nervures en long, embouties
+            from mathutils.bvhtree import BVHTree
+            A_ = BVHTree.FromPolygons(np.concatenate(E.L['capot'][0]).tolist(), [tuple(int(i) for i in f) for f, m in zip(E.L['capot'][1], E.L['capot'][2]) if tole.MATIERES[m] == 'peinture'])
+            zc_ = np.concatenate(E.L['capot'][0])[:, 2]
+            for x_ in np.linspace(-.30, .30, 9):
+                P_ = [A_.ray_cast((float(x_ * (.72 + .28 * t_)), 3., float(zc_.max() - .05 + (zc_.min() + .10 - zc_.max()) * t_)), (0, -1, 0))[0] for t_ in np.linspace(0, 1, 16)]
+                P_ = [V(*p_) - (0, .003, 0) for p_ in P_ if p_ is not None]
+                if len(P_) > 4:
+                    E.p('capot', 'peinture', 1).tube(P_, .010, 8)
         P_ = [V(0, float(C.yl(C.r['haut'], d_)), float(C.z(d_))) for d_ in (3.06, 3.12, 3.18)]
         E.percer([rect2((k_ - 4.5) * .05 - .010, (k_ - 4.5) * .05 + .010, -.055, .055, .008) for k_ in range(10)], P_[1], (-1, 0, 0), P_[0] - P_[2], prof=.012, ep=(-.06, .10), recul=.06)
         for ar in (False, True):
@@ -525,7 +541,7 @@ def berline(c, s, face='504', roue_='route', enjo=True, mat='skai', fini=None, *
             P = [V(x, y, zz + (-1 if ar else 1) * (.06 - (.05 if ar and van else .22) * abs(x / .72) ** 3)) for x in X]
             E.p('pc_ar' if ar else 'pc_av', 'chrome', 2).tube(P, .045, 8)
             E.pivot('pc_ar' if ar else 'pc_av', P[4])
-        C.plaque_min(.42, True)
+        C.plaque_min(.40 if van else .42, True, hors=.15 if van else .02)      # fourgonnette : sur le pare-chocs, hors des battants
     else:
         feux = {'504': (.60, .64, .115, .085), '505': (.62, .70, .17, .08), 'corolla': (.58, .64, .16, .065), 'datsun': (.55, .60, .13, .06), 'r12': (.62, .62, .10, .06), 'p404': (.72, .74, .045, .15), 'w123': (.62, .70, .19, .075), 'r4': (.60, .60, .05, .10)}[face]
         x, y, t, h = feux
@@ -655,22 +671,36 @@ def fourgon(c, s, face='t3', style='utilitaire', fini=None, plus=None, terrain=F
         C.calandre(.70, .69, .87, 5, 'plastique', cadre='chrome')
         C.phare(.60, .78, 'rond', .075, prof=.012)
         C.phare(.42, .78, 'rond', .075, prof=.012)
-    if face not in ('t2', 'j7', 'hiace'):
+    elif face == 'urvan':                                             # Urvan E23 : large calandre noire à maille, phares ronds en boîtier, clignotants ambrés aux coins, filets noirs
+        C.calandre(.42, .66, .87, 8, 'plastique', cadre='chrome')
+        C.phare(.555, .775, 'rond', .080, prof=.018, cercle='chrome')
+        C.phare(.715, .765, 'rect', .050, .085, 'feu_orange', 'caisse', cercle='plastique')
+        for yy in (.565, 1.02):
+            C.baguette(yy, .45, s['roues'][2] - .3, 'plastique', .013)
+    elif face == 'e2000':                                             # E2000 (Bongo SR2) : phares rectangulaires, clignotants qui tournent l'aile, calandre basse à lames, jupe argentée
+        C.calandre(.345, .735, .845, 4, 'plastique', cadre='plastique')
+        C.phare(.475, .79, 'rect', .105, .062, cercle='plastique', prof=.016)
+        C.phare(.660, .79, 'rect', .058, .062, 'feu_orange', 'caisse', cercle='plastique')
+        for x0_ in (-.45, -.15, .15, .45):                            # entrées d'air du bas de caisse
+            C.calandre(.11, .625, .660, 2, 'plastique', x0=x0_)
+    if face not in ('t2', 'j7', 'hiace', 'urvan', 'e2000'):
       C.phare(p[0], p[1] if face != 'mb508' else .80, p[2], p[3], p[4], cercle='chrome' if face in ('j7', 'j9', 'estafette', 'mb508', 't3') else 'plastique')
       C.calandre(*g[:4], mat=g[4])
-    if face not in ('t2', 'j7'):
+    if face not in ('t2', 'j7', 'urvan', 'e2000'):
       C.phare(p[0] + .02, (p[1] - .20) if face != 'mb508' else .60, 'rect', .075, .035, 'feu_orange', 'caisse')
     xl = c['dim'][1] / 2 * .86
     yr = .76 if face == 't2' else .86 if not grand else 1.02          # Combi : feux sous la ligne du hayon
     C.phare(xl, yr, 'rect', .055, .14 if face != 't2' else .115, 'feu_rouge', ar=True, cercle='plastique')
     C.phare(xl, yr + (.17 if not grand else .18) - (.03 if face == 't2' else 0), 'rect', .055, .045 if face != 't2' else .032, 'feu_orange', 'caisse', ar=True, cercle='plastique', prof=.026)
-    m = 'chrome' if face in ('hiace', 'e2000') else 'peinture2' if face in ('t2', 't3', 'estafette') else 'chrome' if face == 'j7' else 'plastique'
+    m = 'chrome' if face == 'hiace' else 'peinture' if face == 'urvan' else 'peinture2' if face in ('t2', 't3', 'estafette') else 'chrome' if face == 'j7' else 'plastique'
     y = float(C.bas(0)) / C.ky + .06
-    C.parechocs(False, y, .15, .07, m, butoirs=False)
-    C.parechocs(True, y, .15, .07, m, butoirs=False)
+    hp_ = .21 if face == 'e2000' else .15
+    y += (hp_ - .15) / 2
+    C.parechocs(False, y, hp_, .07, m, butoirs=False)
+    C.parechocs(True, y, hp_, .07, m, butoirs=False)
     C.plaque_min(y, False, hors=.105)
     C.plaque_min(.80 if face == 't2' else .72 if not grand else .86, True)
-    if face not in ('t2', 'j7'):
+    if face not in ('t2', 'j7', 'urvan'):
       C.baguette(float(C.epaule(2)) / C.ky - .28, .5, s['roues'][2] - .4, 'plastique', .010)
     C.retro(s['portes'][0][0] + .10, .14, .16, (.15, .24), 'plastique')
     C.essuie()
@@ -766,7 +796,10 @@ def porte_autobus(E, pn, vn):
     E.L[pn] = [[], [], [], [], [], 0]
     lg = float(R[:, 1].mean() - R[:, 0].mean()) - .016
     ref = V(9, (y0 + y1) / 2, float(R[:, :2].mean()))
+    porte, vitre_ = pn, vn
+    pli, vpli = 'pli_' + pn[6:], 'v_p' + pn[6:]
     for v0, v1 in ((0, .5), (.5, 1)):
+        pn, vn = (porte, vitre_) if v0 else (pli, vpli)               # vantail avant sur sa charnière ; vantail arrière replié contre lui (E.plis_)
         c, a = (v0 + v1) / 2, (v1 - v0) / 2 - .004 / lg
         cy, by = (y0 + y1) / 2, (y1 - y0) / 2
         ext = coin_rond(a * lg, by, .02, 5)
@@ -794,12 +827,18 @@ def porte_autobus(E, pn, vn):
             T.append([pt(c + p[0] * k / lg, ym + p[1] * k, -.010) for p in trou])
         E.p(vn, 'verre', 2).nappe(ferme(T), ref=ref, fin=False)
         s = 1 if v0 else -1                                           # poignée verticale intérieure, contre le montant central
-        u_ = .5 + s * .10 / lg
+        u_ = .5 + s * (lg / 2 - .13) / lg                             # loin de l'articulation : repliées, les deux barres ne se touchent pas
         E.p(pn, 'chrome', 0).tube([pt(u_, y_, -h_) for y_, h_ in ((ym - .42, .034), (ym - .42, .075), (ym + .30, .075), (ym + .30, .034))], .011, 10)
         E.m('plastique', 0).nappe(ferme([boucle(dense(coin_rond(a * lg - .05, .055, .012, 3)), y0 + .10, h_, d_) for h_, d_ in ((.001, 0), (.004, -.002))] + [boucle(dense(coin_rond(a * lg - .05, .055, .012, 3)) * .01, y0 + .10, .004)]), ref=ref, fin=False)      # plaque de pied
+    pn = porte
     E.p(pn, 'ebonite', 1).nappe(np.array([[pt(.5 + e / lg, y, h) for e, h in ((-.014, .0005), (-.009, .009), (.009, .009), (.014, .0005))] for y in Y.tolist()]), ref=ref, fin=False)      # bourrelet entre les deux vantaux
-    if piv is not None:
-        E.pivots[pn] = piv
+    e_ = pt(1, y1, 0) - pt(1, y0, 0)
+    E.pivot(pn, pt(1, (y0 + y1) / 2, 0), tuple(e_ / np.linalg.norm(e_)))
+    m_ = pt(.5, (y0 + y1) / 2, -.036)
+    E.pivot(pli, m_, tuple(e_ / np.linalg.norm(e_)))
+    E.pivot(vpli, m_, tuple(e_ / np.linalg.norm(e_)))
+    E.plis_ = dict(getattr(E, 'plis_', {}), **{q_: (pn, tuple(float(k) for k in m_)) for q_ in (pli, vpli)})
+    E.courses_ = dict(getattr(E, 'courses_', {}), **{pn: 76})
     E.portes_bus_ = getattr(E, 'portes_bus_', ()) + (pn,)
 
 
@@ -950,7 +989,7 @@ def tout_terrain(c, s, face='lr', bache_=False, fini=None, plus=None, secours_=N
         for y_, x_ in ((.90, .80), (1.02, .80)) if face == 'lr' else ():
             C.phare(x_ * C.w / .84 * .98, y_, 'rond', .036, mat='feu_rouge' if y_ < 1 else 'feu_orange', piece=None if y_ < 1 else 'caisse', ar=True, cercle='plastique')
         if face != 'lr':
-            C.phare({'j40': .72, 'jeep': .72, 'uaz': .70}.get(face, .72), .84, 'rect', .04 if face != 'pajero' else .05, .08, 'feu_rouge', ar=True, cercle='chassis')
+            C.phare({'j40': .72, 'jeep': .78, 'uaz': .82}.get(face, .72), .84, 'rect', .04 if face != 'pajero' else .05, .08, 'feu_rouge', ar=True, cercle='chassis')
         E.p('caisse', 'plaque', 1).rect((0, ye_pl(face), C.zav + .002), (.22, 0, 0), (0, .052, 0))
     else:
         C.phare(.62, .72, 'rond', .09, cercle='chrome')

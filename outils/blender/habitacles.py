@@ -4,6 +4,7 @@ import contextlib
 import math
 
 import numpy as np
+import commandes  # noqa: E402
 from mathutils.bvhtree import BVHTree
 
 import planches
@@ -559,10 +560,14 @@ def contre_portes(E, c, S):
             if E.famille not in ('tout_terrain',) or c['id'] not in ('land_rover_s3', 'police_landrover', 'ambulance_landrover'):
                 d = V(-sg, 0, 0)
                 E.m('plastique' if not tole else 'chassis', 0).tour(q, q + d, [(0, .024), (.006, .024), (.012, .014), (.030, .012), (.034, 0)], 16)
+                b_ = commandes.debut(E)
                 E.m('chrome' if f != 'sovietique' else 'acier', 0).tube([q + d * .026, q + d * .034 + (0, -.030, -.028), q + d * .036 + (0, -.052, -.048)], [.0075, .0060, .0060], 8)
                 e = q + d * .036 + V(0, -.052, -.048)
                 E.m('plastique', 0).tour(e, e + d, [(0, .008), (.004, .012), (.020, .013), (.028, .010), (.030, 0)], 12)
+                commandes.fin(E, b_, 'glace_' + nom[-3:], 'r', q, d, 22.)
             q = V(px(zm + lz * .70, y + .15), y + .15, zm + lz * .55)        # commande d'ouverture et sa coquille
             E.m('chrome' if f != 'sovietique' else 'acier', 0).boite(q - (sg * .004, 0, 0), (.008, .040, .085), .003)
             E.m('plastique', 0).boite(q - (sg * .007, 0, 0), (.006, .030, .072), .003)
+            b_ = commandes.debut(E)
             E.m('chrome', 0).boite(q - (sg * .014, 0, .006), (.007, .012, .060), .003)
+            commandes.fin(E, b_, 'tire_' + nom[-3:], 'r', q - (sg * .014, 0, -.024), (0, sg, 0), .38)

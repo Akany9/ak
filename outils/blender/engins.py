@@ -141,7 +141,7 @@ def verriere(E, P, n=12, montants=(), base=0.0, mat='verre', ouvre=None):
         E.L['caisse'] = [[], [], [], [], [], 0]
         verriere(E, ar, n, (ar[0, 0] - .02,) + tuple(montants[1:]) + (ar[-1, 0] + .01,))
         lon = np.linspace(0, 1, 9)
-        for sg in (1, -1):                                            # bas de verrière : longeron doublé, verrou
+        for sg in (1, -1) if ch == 'ar' else (1,) if ch == 'd' else (-1,):      # bas de verrière : longeron doublé, verrou
             E.p('caisse', 'chassis', 0).tube([(sg * (np.interp(t, np.linspace(0, 1, len(ar)), ar[:, 3]) - .03), np.interp(t, np.linspace(0, 1, len(ar)), ar[:, 1]) + .012, ar[0, 0] + (ar[-1, 0] - ar[0, 0]) * t) for t in lon], .012, 5)
         E.L[nom], E.L['caisse'] = E.L['caisse'], tole
         E.L[{'porte_avg': 'v_avg', 'porte_avd': 'v_avd'}[nom]], E.L['v_pb'] = E.L.pop('v_pb'), verre
@@ -149,9 +149,11 @@ def verriere(E, P, n=12, montants=(), base=0.0, mat='verre', ouvre=None):
         a, b = ar[0], ar[-1]
         if ch == 'ar':                                                # articulation arrière, au-dessus de l'arête dorsale s'il y en a une
             dos = max((peau_(E, k)(0, b[0] - .12) for k in range(len(E.formes)) if E.formes[k](b[0] - .12)[0] < b[1] + b[2]), default=b[1])
-            E.pivot(nom, (0, max(b[1] + .03, min(dos + .02, b[1] + b[2])), b[0] - .03), (1, 0, 0))
+            y_ = max(b[1] + .03, min(dos + .02, b[1] + b[2]))
+            E.pivot(nom, (0, y_ + (a[1] - y_) * (.15 if E.id == 'su22' else .5), b[0] - .03), (1, 0, 0))
         else:                                                         # charnière latérale : au point haut du longeron
-            E.pivot(nom, ((-1 if ch == 'd' else 1) * (ar[:, 3].max() + .02), max(a[1], b[1]) + .025, (a[0] + b[0]) / 2), (0, 0, 1))      # axe horizontal : les arceaux restent dans leur plan
+            k_ = -1 if ch == 'd' else 1                               # axe horizontal, les arceaux restent dans leur plan ; il passe au point bas du longeron, qui s'écarte donc de la cuve
+            E.pivot(nom, (k_ * (ar[:, 3].max() + .02), min(a[1], b[1]) + .10, (a[0] + b[0]) / 2), (0, 0, 1))
         E.courses_ = dict(getattr(E, 'courses_', {}), **{nom: deg})
         E.dehors_ = dict(getattr(E, 'dehors_', {}), **{nom: (0, 1, 0)})
         return
@@ -376,7 +378,7 @@ def helico(c):
         def bulle(z0, y0, hh, ww, lg, o_, n_):
             P = [(z0 + .02, y0, .05, ww * .35), (z0 - lg * .18, y0 + .02, hh * .62, ww * .8), (z0 - lg * .42, y0 + .05, hh * .96, ww), (z0 - lg * .72, y0 + .08, hh, ww), (z0 - lg, y0 + .10, hh * .72, ww * .85)]
             ouvrir_poste(E, P, c, n_, z0 - lg * .70, .28, 'est', (z0 - lg * .42, z0 - lg * .72), o_)
-        bulle(nez - 1.95, 2.12, .64, .56, 1.55, ('porte_avg', 'g', 80), 0)      # pilote derrière, plus haut ; tireur devant
+        bulle(nez - 1.95, 2.12, .64, .56, 1.55, None, 0)      # portière droite : ouvrants.py ; pilote derrière, plus haut ; tireur devant
         bulle(nez - .55, 1.88, .62, .52, 1.45, ('porte_avd', 'd', 80), 1)
         for sg in (1, -1):
             E.p('caisse', 'chassis', 1).tour((sg * .38, 3.32, nez - 2.85), (sg * .38, 3.32, nez + 9), [(-.4, .2), (.03, .28), (.06, .25), (-.05, .2), (-.02, .07), (.1, 0)], 16)

@@ -6,7 +6,7 @@ import ouvrants
 from tole import M, MATIERES
 
 CONTACT = .006                                                       # au-delà de 6 mm, une pièce flotte
-SEULES = ('a_', 'maillon', 'rotor', 'anticouple', 'helice', 'roue', 'galet', 'barbotin', 'poulie', 'gyro')
+SEULES = ('a_', 'maillon', 'rotor', 'anticouple', 'helice', 'roue', 'galet', 'barbotin', 'poulie', 'gyro', 'pli_', 'v_pav', 'v_par', 'b_')
 VITRES = (M['verre'], M['marquage'])
 
 
@@ -458,6 +458,158 @@ def courses(E, c):
                 break
         if n is not None and n - 3 >= 35:                              # en dessous, ce n'est pas une butée mais une faute de forme : à reprendre à la main
             E.courses_[nom] = float(n - 3)
+
+
+def au_sol(E, c):
+    """Une rampe ou un abattant s'arrête au sol : la course est réduite jusqu'à ce que rien ne descende sous 1 cm."""
+    for nom, t in ouvrants.table(E, c).items():
+        if t[0] != 'r':
+            continue
+        P = np.concatenate([np.concatenate(E.L[n][0])[sorted({int(i) for f in E.L[n][1] for i in f})] for n in E.L if n == nom or E.suit.get(n) == nom])
+        if P[:, 1].min() < .01:
+            continue
+        plein = math.degrees(t[3])
+        for u in np.linspace(1, .1, 46):
+            R, o = ouvrants.pose(t, u)
+            if (P @ R.T + o)[:, 1].min() >= .01:
+                break
+        if u < 1:
+            E.courses_[nom] = round(plein * float(u), 1)
+
+
+def passages_de_roues(E, c, jeu=.035, lateral=.03):
+    """Rien ne traverse un pneu : tout ce qui entre dans son volume (plus un jeu) est découpé, puis refermé par un passage de roue, joue et voûte, qui rejoint exactement la découpe.
+    Une petite pièce prise de côté (ressort, butée, bras) est repoussée vers l'axe. Rend le nombre de faces découpées."""
+    import cockpits
+    if c['genre'] not in ('roues', 'remorque') or not c['z']:
+        return 0
+    total = 0
+    for k, z in enumerate(c['z']):
+        nr = 'roue_av' if k == 0 else 'roue_ar'
+        voie = c['voie_av' if k == 0 and 'voie_av' in c else 'voie']
+        if nr not in E.L or not voie:
+            continue
+        W = np.concatenate(E.L[nr][0])
+        r = np.hypot(W[:, 1], W[:, 2])
+        W = W[r > r.max() * .85]
+        rm, x0, x1 = float(r.max()), float(W[:, 0].min() + voie / 2), float(W[:, 0].max() + voie / 2)
+        Rt, xj, o = rm + jeu, x0 - lateral, np.array((0., c['rayon'], z))
+        for sg in (1, -1):
+            tri = {}
+            for n in ('caisse', 'interieur'):
+                if n not in E.L:
+                    continue
+                L = E.L[n]
+                S = np.concatenate(L[0])
+                L[0][:] = [S]
+                tri[n] = np.zeros(len(L[1]), bool)
+                J = jumeaux(S)
+                for K in ouvrants.composantes(int(J.max()) + 1, [tuple(int(J[i]) for i in f) for f in L[1]]):
+                    I = np.array(sorted({int(i) for q in K for i in L[1][q]}))
+                    P = S[I] * (sg, 1, 1)
+                    d = np.hypot(P[:, 1] - o[1], P[:, 2] - z)
+                    if P[:, 0].max() < x0 or P[:, 0].min() > x1 or P[:, 1].min() > o[1] + Rt or P[:, 2].min() > z + Rt or P[:, 2].max() < z - Rt:
+                        continue
+                    if d.max() < rm * .60 or d.max() < rm * .85 and np.ptp(P[:, 1]) > .3 * rm and math.hypot(float((P[:, 1].max() + P[:, 1].min()) / 2 - o[1]), float((P[:, 2].max() + P[:, 2].min()) / 2 - z)) < rm * .25:
+                        continue                                      # moyeu, tambour, fusée, essieu : dans la jante
+                    larg, q = np.ptp(P[:, 0]), P[:, 0].max() - xj
+                    if P[:, 0].min() > .05 and larg < .20 and 0 < q < .28 and P[:, 0].mean() < x0 + .5 * (x1 - x0) and len(K) < 400 and np.ptp(P[:, 2]) < 2.9 * rm and MATIERES[L[2][K[0]]] != 'marquage':
+                        S[I, 0] -= sg * q
+                        continue
+                    tri[n][K] = True
+            if not any(t.any() for t in tri.values()):
+                continue
+            chutes = []
+            C = [(Rt * math.cos(t), Rt * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 48, endpoint=False)]
+            total += cockpits.trouer(E, C, o, (0, 0, sg), (0, 1, 0), (-x1 - .02, -xj), tuple(tri), None, chutes, tri)
+            fermer(E, chutes, sg, o, Rt, xj)
+            dessous(E, sg, o, Rt, xj)
+    if getattr(E, 'C_', None) and not E.C_.r.get('cabine') and 'interieur' in E.L:           # aucune moquette sous le bas de caisse
+        C, L = E.C_, E.L['interieur']
+        S = np.concatenate(L[0])
+        I = np.array(sorted({int(i) for f, m in zip(L[1], L[2]) if MATIERES[m] == 'moquette' for i in f}), int)
+        if len(I):
+            y = np.array([float(C.bas(C.dz(q))) for q in S[I, 2]]) + .015
+            S[I, 1] = np.where(np.abs(S[I, 0]) > .30, np.maximum(S[I, 1], y + .01), S[I, 1])
+        L[0][:] = [S]
+    return total
+
+
+def dessous(E, sg, o, Rt, xj):
+    """Tôle de plancher vue de dessous : elle joint le passage de roue aux côtés de la caisse, devant, derrière et vers l'axe."""
+    C = getattr(E, 'C_', None)
+    if C is None:
+        return
+    S = np.concatenate(E.L['caisse'][0])
+    B = BVHTree.FromPolygons(S.tolist(), [tuple(int(i) for i in f) for f in E.L['caisse'][1]])
+    Y = [g[0][1] for a in (-1, 1) for x in (.30, .42) for g in [B.ray_cast((sg * (xj - x), -1., o[2] + a * (Rt + .12)), (0, 1, 0), 2.6)] if g[0] is not None and g[0][1] > .15]
+    if not Y:
+        return
+    y0 = float(np.median(Y)) + .005
+    if not o[1] - .30 < y0 < o[1] + Rt * .9:
+        return
+    c_ = math.sqrt(max(0., Rt ** 2 - (y0 - o[1]) ** 2))
+    a_ = math.asin(max(-1., min(1., (y0 - o[1]) / Rt)))
+    G = [(sg * (xj - .002), o[1] + Rt * math.sin(t), o[2] + Rt * math.cos(t)) for t in np.linspace(a_, math.pi - a_, 30)]
+    E.p('caisse', 'chassis', 1).poser(np.array(G), [tuple(range(len(G)))], ref=(0, o[1], o[2]))      # joue pleine, derrière celle de la découpe
+    for x0, a, b in ((xj - .32, -c_, c_), (None, c_, c_ + .62), (None, -c_ - .62, -c_)):
+        G = []
+        for t in np.linspace(a, b, 7):
+            z = o[2] + t
+            d = float(C.dz(z))
+            if not .02 < d < float(C.r['roues'][2] if 'roues' in C.r else 9e9) - .02:
+                continue
+            y = max(y0, float(C.bas(d)) + .012)
+            if x0 is not None:
+                X = (x0, xj)
+            else:
+                X = (xj - .32, float(C.flanc(d, y + .02)) - .012)
+            G.append([(sg * x, y, z) for x in X])
+        if len(G) > 1:
+            E.p('caisse', 'chassis', 1).nappe(np.array(G), ref=(0, 9, o[2]), fin=False)
+
+
+def fermer(E, chutes, sg, o, Rt, xj):
+    """Joue et voûte du passage de roue, taillées dans ce que la découpe a retiré ; tôle côté roue, garniture côté habitacle, 4 mm derrière."""
+    N_, pas = 48, 2 * math.pi / 48
+    for nom in ('caisse', 'interieur'):
+        joue, voute, sol, e = [], {}, None, .004 if nom == 'interieur' else 0.
+        for n_, m, nv, P in chutes:
+            P = np.array(P)
+            if n_ != nom or MATIERES[m] in ('marquage', 'acier', 'fonte', 'chrome', 'ebonite', 'verre') or len(P) < 3:
+                continue
+            N = np.cross(P[1:-1] - P[0], P[2:] - P[0]).sum(0)
+            l = float(np.linalg.norm(N))
+            if l < 1e-9:
+                continue
+            r = np.hypot(P[:, 1] - o[1], P[:, 2] - o[2])
+            if abs(N[0]) > .30 * l:                                   # flanc : sa projection fait la joue, ses bords posés sur le cercle portent la voûte
+                joue.append((m, [(p[1], p[2]) for p in P]))
+                for p, q, a, b in zip(P, np.roll(P, -1, 0), r, np.roll(r, -1)):
+                    if min(a, b) > Rt * .985:
+                        t = math.atan2((p[1] + q[1]) / 2 - o[1], (p[2] + q[2]) / 2 - o[2])
+                        i = int(t % (2 * math.pi) / pas) % N_
+                        voute[i] = max(voute.get(i, (0,))[0], float(p[0] * sg), float(q[0] * sg)), m
+            elif abs(N[1]) > .7 * l and np.ptp(P[:, 0]) > .04 and P[:, 1].max() < o[1] + Rt * .97:      # plancher : la voûte part de lui
+                y, x = float(P[:, 1].mean()), float((P[:, 0] * sg).max())
+                sol = (min(sol[0], y), max(sol[1], x), m) if sol else (y, x, m)
+        if sol:
+            y, x, m = sol
+            T = [i for i in range(N_) if o[1] + Rt * math.sin((i + .5) * pas) > y - .01 and math.sin((i + .5) * pas) > -.6]
+            for i in T:
+                voute[i] = max(voute.get(i, (0,))[0], x), m
+            t = sorted({((i + 12) % N_) + k for i in T for k in (0, 1)})
+            if len(t) > 2:
+                joue.append((m, [(max(y - .01, o[1] + (Rt + e) * math.sin((q - 12) * pas)), o[2] + (Rt + e) * math.cos((q - 12) * pas)) for q in t]))
+        mat = lambda m: MATIERES[m] if MATIERES[m] in ('moquette', 'garniture', 'peinture', 'plastique') else 'chassis'
+        for m, P in joue:
+            E.p(nom, mat(m), 1).poser(np.array([(sg * (xj - e), y, z) for y, z in P]), [tuple(range(len(P)))], ref=(sg * 9, o[1], o[2]) if e else (0, o[1], o[2]))
+        for i, (x, m) in voute.items():
+            if x < xj + .004:
+                continue
+            G = np.array([[(sg * u, o[1] + (Rt + e) * math.sin(t), o[2] + (Rt + e) * math.cos(t)) for t in (i * pas, (i + 1) * pas)] for u in (xj - e, x)])
+            c_ = np.array((sg * (xj + x) / 2, o[1], o[2]))
+            E.p(nom, mat(m), 1).nappe(G, ref=tuple(c_) if e else tuple(c_ + 20 * (G.reshape(-1, 3).mean(0) - c_)), fin=False)
 
 
 def rentrer(E):

@@ -1,4 +1,6 @@
 # Boîte à outils de carrosserie : nappes, tôles pliées, solides, extraction. Mètres ; repère du jeu : x gauche, y haut, z avant, origine au sol au milieu des essieux.
+import bisect
+import functools
 import math
 
 import numpy as np
@@ -8,7 +10,7 @@ M = {n: i for i, n in enumerate(MATIERES)}
 TUILE = {'peinture': 1.0, 'peinture2': 1.0, 'chassis': 0.8, 'skai': 0.5, 'garniture': 0.5, 'bois': 0.9, 'bache': 0.5, 'acier': 0.5, 'fonte': 0.5, 'interieur': 0.8, 'jante': 0.5, 'feu_rouge': 0.11, 'feu_orange': 0.11, 'echappement': 0.4, 'mousse': 0.35, 'moquette': 0.6, 'gaine': 0.16, 'ebonite': 0.16}
 CAISSE, INTERIEUR, ROUE_AV, ROUE_AR, VOLANT, MAILLON, GALET, BARBOTIN, POULIE = 0, 17, 20, 21, 22, 23, 24, 25, 26
 PIECES = dict(caisse=0, pc_av=1, pc_ar=2, capot=3, coffre=4, porte_avg=5, porte_avd=6, porte_arg=7, porte_ard=8, v_pb=9, v_lun=10, v_g=11, v_d=12, ph_g=13, ph_d=14, fe_g=15, fe_d=16, interieur=17, roue_av=20, roue_ar=21, volant=22, maillon=23, galet=24, barbotin=25, poulie=26,
-              tourelle=30, canon=34, rotor=40, anticouple=41, helice0=42, helice1=43, helice2=44, helice3=45, a_vit=50, a_tr=51, a_ess=52, a_temp=53, fourche=56, gyro=58, secours=60, logo=61, logo_v=62, t_res=63, radio_ecran=64, radio_aig=65, radio_vol=66, radio_1=67, radio_2=68, radio_3=69, radio_4=70, radio_5=71, v_avg=72, v_avd=73, v_arg=74, v_ard=75, a_alt=76, a_var=77, a_cap=78, a_hor=79, voy_huile=80, voy_batterie=81, voy_eau=82, voy_frein=83, voy_route=84, voy_clignotant=85, voy_feux=86, voy_prechauffage=87, voy_air=88)                 # logo : pièce à part, que le jeu montre ou cache
+              tourelle=30, canon=34, rotor=40, anticouple=41, helice0=42, helice1=43, helice2=44, helice3=45, a_vit=50, a_tr=51, a_ess=52, a_temp=53, fourche=56, gyro=58, secours=60, logo=61, logo_v=62, t_res=63, radio_ecran=64, radio_aig=65, radio_vol=66, radio_1=67, radio_2=68, radio_3=69, radio_4=70, radio_5=71, v_avg=72, v_avd=73, v_arg=74, v_ard=75, a_alt=76, a_var=77, a_cap=78, a_hor=79, voy_huile=80, voy_batterie=81, voy_eau=82, voy_frein=83, voy_route=84, voy_clignotant=85, voy_feux=86, voy_prechauffage=87, voy_air=88, pli_avd=89, pli_ard=90, v_pavd=91, v_pard=92, b_cle=93, b_feux=94, b_route=95, b_cligno=96, b_essuie=97, b_lave=98, b_starter=99, b_allume=100, b_detresse=101, b_lunette=102, b_brouillard=103, b_ventilateur=104, b_vitesse=105, b_frein=106, b_glace_avg=107, b_glace_avd=108, b_glace_arg=109, b_glace_ard=110, b_tire_avg=111, b_tire_avd=112, b_tire_arg=113, b_tire_ard=114, b_poig_avg=115, b_poig_avd=116, b_poig_arg=117, b_poig_ard=118)                 # logo : pièce à part, que le jeu montre ou cache
 
 
 def V(*a):
@@ -32,8 +34,21 @@ def interp(P, x):
     return np.interp(x, P[:, 0], P[:, 1])
 
 
+@functools.lru_cache(4096)
+def _pentes(P):
+    X, Y = [float(p[0]) for p in P], [float(p[1]) for p in P]
+    h = [b - a for a, b in zip(X, X[1:])]
+    d = [(b - a) / max(k, 1e-9) for a, b, k in zip(Y, Y[1:], h)]
+    return X, Y, h, [d[0]] + [2 * a * b / (a + b) if a * b > 0 else 0. for a, b in zip(d, d[1:])] + [d[-1]]
+
+
 def douce(P, x):
     """Interpolation d'Hermite monotone : courbe lisse par les points relevés sur le plan."""
+    if isinstance(x, (int, float)) and len(P) > 2:                    # une seule valeur : même formule, pentes gardées en mémoire
+        X, Y, h, m = _pentes(tuple((p[0], p[1]) for p in P))
+        i = min(max(bisect.bisect_right(X, x) - 1, 0), len(h) - 1)
+        t = min(max((x - X[i]) / max(h[i], 1e-9), 0.), 1.)
+        return np.float64((2 * t ** 3 - 3 * t ** 2 + 1) * Y[i] + (t ** 3 - 2 * t ** 2 + t) * h[i] * m[i] + (-2 * t ** 3 + 3 * t ** 2) * Y[i + 1] + (t ** 3 - t ** 2) * h[i] * m[i + 1])
     P = np.asarray(P, float)
     x = np.asarray(x, float)
     X, Y = P[:, 0], P[:, 1]

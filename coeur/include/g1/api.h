@@ -109,6 +109,16 @@ G1_API int g1_vehicule_ranger(int emplacement, int nature, int place, int depose
 G1_API const float* g1_vehicule_ouvrants(int v);     /* 8 × G1_OUVRANT */
 G1_API int g1_vehicule_ouvrir(int piece);            /* -1 : celui qu'on a sous la main ; ouvre ou ferme */
 G1_API int g1_vehicule_ouvrant_proche(void);         /* véhicule × 8 + pièce, -1 : aucun ; pour l'invite à l'écran */
+/* commandes d'habitacle, rangs de `enum Bouton` (0 clé 1 feux 2 feux de route 3 clignotant 4 essuie-glace 5 lave-glace 6 starter 7 allume-cigare 8 détresse 9 dégivrage 10 brouillard 11 ventilateur 12 levier de vitesses 13 frein à main 14-17 manivelles 18-21 poignées intérieures 22-25 poignées extérieures ; portes avant g d, arrière g d) */
+#define G1_BOUTONS 26
+#define G1_COMMANDE 13           /* genre (0 absente, 1 tourne, 2 coulisse) pivot xyz axe xyz course centre xyz porteuse (-1 ou pièce ouvrante) position -1 à 1 : angle ou recul = position × course */
+G1_API const float* g1_vehicule_commandes(int v);    /* G1_BOUTONS × G1_COMMANDE */
+G1_API int g1_vehicule_bouton(int bouton, int sens); /* sens : 0 bascule, -1 et 1 */
+G1_API int g1_vehicule_bouton_vise(float ox, float oy, float oz, float dx, float dy, float dz);   /* rayon de l'œil, repère de rendu ; -1 : rien */
+G1_API const float* g1_vehicule_habitacle(int v);    /* 0-3 glaces (0 fermée, 1 baissée) 4 clignotant gauche allumé 5 droit 6 essuie-glace (0 à 1, aller-retour) 7 feux de route 8 dégivrage 9 brouillard 10 ventilateur 11-18 poignées tirées, par pièce */
+/* apparence, propre à chaque véhicule : couleurs 0xRRVVBB (c2 = -1 : inchangée) ; décalque : {"image": "x.png" ou "texte:MOT", "piece": "caisse", "p": [x,y,z], "n": [..], "haut": [..], "taille": [l,h], "opacite": 1, "usure": 0, "miroir": false} */
+G1_API int g1_vehicule_peindre(int v, int c1, int c2); G1_API int g1_vehicule_decalquer(int v, const char* json); G1_API int g1_vehicule_decalque_effacer(int v, int rang);   /* rang -1 : tous */
+G1_API const char* g1_vehicule_decalque(int v, int rang); G1_API const float* g1_vehicule_apparence(int v);   /* version, r g b, seconde r g b (-1 : celle du modèle), rugosité, rugosité du vernis, réflectance, réflectance du vernis, épaisseur du vernis, métal, paillettes, verre : rugosité réflectance poussière, nombre de décalques */
 G1_API int g1_vehicule_creer(const char* id, float x, float z, float lacet); G1_API void g1_vehicule_essai(int v, int quoi, float force);   /* essais et captures : 0 explose, 1 brûle, 2 choc avant, 3 choc latéral */
 G1_API int g1_autodirecteur(void);                   /* missile du joueur : 0 rien, 1 accroche, 2 verrouillé */
 

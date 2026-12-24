@@ -18,6 +18,12 @@ struct Marchandise { std::string id, nom, usage, visuel; wr::econ::CommodityDef 
 struct CanalRadio { std::string id, nom; double mhz = 88; std::vector<std::string> pistes; }; constexpr int NB_CANAUX = 5;
 enum class Negoce : int { Vendre, Acheter, Utiliser, Livrer, Transborder, Jeter };
 struct Ouvrant { char genre = 0; V3 p, axe, poignee; float course = 0; bool tourelle = false; };   // genre r : tourne de `course` rad autour de (p, axe) ; g : se déboîte de 7 cm selon p puis glisse de `course` m selon axe ; 0 : absent. Écrits par outils/blender/ouvrants.py
+// Commandes que la main actionne (habitacle.cpp). Mêmes rangs que NOMS dans outils/blender/commandes.py
+enum Bouton : int { Cle, Feux, FeuxRoute, Clignotant, EssuieGlace, LaveGlace, Starter, AllumeCigare, Detresse, Degivrage, Brouillard, Ventilateur, LevierVitesses, FreinMain, GlaceAvG, GlaceAvD, GlaceArG, GlaceArD, TireAvG, TireAvD, TireArG, TireArD, PoigneeAvG, PoigneeAvD, PoigneeArG, PoigneeArD, NB_BOUTONS };
+struct Commande { char genre = 0; V3 p, axe, centre; float course = 0; int porteuse = -1; };   // genre r : tourne de `course` rad ; g : coulisse de `course` m ; 0 : absente du modèle ; porteuse : pièce ouvrante qui l'emporte
+struct Decalque { std::string image, piece; V3 p, n, haut{0, 1, 0}; float largeur = 1, hauteur = 1, opacite = 1, usure = 0; bool miroir = false; };   // image PNG imprimée sur la carrosserie ; image « texte:MOT » : inscription. miroir : répétée sur l'autre flanc, dans le bon sens de lecture
+struct Peinture { float rugosite = 0.1f, rugositeVernis = 0.1f, reflectance = 0.33f, reflectanceVernis = 0.30f, vernis = 0.25f, metal = 0, paillettes = 0; };   // valeurs par défaut EXTRAITES de Watch Dogs 2 (matériau « Global_Paint »)
+struct Verre { float rugosite = 0.1f, reflectance = 0.5f, poussiere = 0; };   // EXTRAIT, même source, « Global_Glass »
 struct VehiculeCfg {
   std::string id, nom, categorie, branche, carburant, source; Genre genre = Genre::Roues; double masse = 1200, L = 4.4, l = 1.7, h = 1.45, avant = 0.8, voie = 1.4, voieAv = -1, rayon = 0.31, kw = 60, trMax = 5000, vmax = 40, reservoir = 50, coffre = 300; char motrices = 'A';
   std::vector<double> essieux; double xRoue(int i, int parEssieu = 2) const { return (i & 1 ? -1 : 1) * 0.5 * (i < parEssieu && voieAv >= 0 ? voieAv : voie); }   /* voieAv : train avant d'aéronef, 0 = roulette unique dans l'axe */ std::array<float, 3> blindage{}; std::vector<int> armes; std::vector<V3> sieges; int places = 4; float radar = 5, rarete = 0;
@@ -26,6 +32,7 @@ struct VehiculeCfg {
   bool autoradio = false; double demult = 18;   // demult : tours de volant pour un tour de roue
   std::array<std::array<double, 3>, 4> cadrans{{{-2.2, 4.4, 180}, {-2.2, 4.4, 60}, {-0.9, 1.8, 1}, {-0.9, 1.8, 1}}};   // vitesse (km/h), compte-tours (×100), essence, eau : angle de repos, course (rad, sens horaire), valeur en bout de course ; écrits par outils/blender
   std::array<Ouvrant, 8> ouvrants{};   // rangés par Piece ; les blindés y mettent leurs écoutilles, les avions leur verrière
+  std::array<Commande, NB_BOUTONS> commandes{}; Peinture peinture; Verre verre;
   int nbRoues() const { return int(essieux.size()) * (genre == Genre::DeuxRoues ? 1 : 2); }
 };
 constexpr int NX_DEF = 3, NY_DEF = 2, NZ_DEF = 5, NOEUDS_DEF = NX_DEF * NY_DEF * NZ_DEF;   // réseau de nœuds et de poutres de la carrosserie
@@ -42,6 +49,8 @@ struct Vehicule {
   Pilote pilote = Pilote::Aucun; int equipage = 0; float pvEquipage = 0; std::vector<int> chemin; int etape = 0; double vCible = 0, pannique = 0, repos = 0, cx = 0, cz = 0, rayonOrbite = 600; int cible = -1, cibleV = -1, attele = -1; float voitDepuis = 0;   // équipage abstrait des véhicules de l'IA et des civils
   bool dormant = false, loin = false; float calme = 0; uint32_t couleur = 0xffffff; int controle = -1; float tControle = 0; uint8_t etatControle = 0; int laissez = -1; float chaleur = 0.2f, bruitMoteur = 0; V3 vAvant; float porteT = 0; int porteSiege = -1; bool radioMarche = false; uint8_t radioCanal = 0; float radioVolume = 0.6f, angleVolant = 0, tremble = 0;   // angleVolant : rad, positif vers la droite, tremblement compris
   std::array<float, 4> aiguilles{}; bool reserve = false;   // rotation de chaque aiguille depuis son repos, rad, sens horaire ; témoin de réserve
+  std::array<float, 8> poignees{}; std::array<float, NB_BOUTONS> boutons{}; std::array<float, 4> glaces{}, glacesVoulues{}; int8_t cligno = 0; uint8_t essuie = 0; uint16_t actifs = 0; float essuieT = 0, clignoT = 0; bool clignoAllume = false, clignoArme = false;   // poignées tirées 0 à 1 ; boutons : position 0 à 1 (−1 à 1 pour le commodo) ; glaces : 0 fermée, 1 baissée ; actifs : bits de Bouton allumés ; essuieT : phase du balai
+  uint32_t couleur2 = 0; bool couleur2Mise = false; Peinture peinture; Verre verre; std::vector<Decalque> decalques; uint32_t apparence = 0;   // apparence : augmente à chaque changement, le rendu ne relit que ce qui a bougé
   wr::econ::CargoManifest fret; float bidon = 0, demarreur = 0, hausse = 0, bloque = 0; V3 visePoint; bool pointe = false;
 };
 struct VehiculeScenario { std::string id; double x = 0, z = 0; float lacet = 0; int faction = -1; std::string pilote; double versX = 0, versZ = 0; bool vers = false; uint32_t couleur = 0; std::string attele; };
@@ -58,6 +67,8 @@ class Parc {
   bool atteler(int tracteur);
   // portières, coffre, capot, écoutilles (ouvrants.cpp)
   int ouvrantProche(const Unite& u, int* vehicule) const; bool ouvrir(int piece = -1); int porteDuSiege(const Vehicule& v, int s) const; V3 poignee(const Vehicule& v, int piece) const; void ouvrants(Vehicule& v, double dt);
+  // habitacle et apparence (habitacle.cpp)
+  bool actionner(int bouton, int sens = 0); void habitacle(Vehicule& v, double dt); int boutonVise(const V3& o, const V3& d, double portee = 1.1) const; bool peindre(int v, uint32_t c1, int64_t c2 = -1); int decalquer(int v, const Decalque& d); bool effacerDecalque(int v, int rang);
   // cargaisons (cargaison.cpp)
   const wr::econ::CommodityDef* marchandise(wr::econ::CommodityId id) const; bool charger(Vehicule& v, wr::econ::CommodityId id, int n); int decharger(Vehicule& v, wr::econ::CommodityId id, int n); void garnir(Vehicule& v); wr::econ::Province profil(double x, double z, int* structure = nullptr) const; double prix(wr::econ::CommodityId id, double x, double z) const;
   bool radio(int action); bool negocier(Negoce quoi, int marchandise, int quantite); void finirNegoce(); bool soudoyer(); double potDeVin(const Vehicule& v) const; bool contrebandeVisible(const Vehicule& v) const; void saisirConvoi(const Convoi& c); void convoiPerdu(const Convoi& c); void marche(double heures); std::vector<float> tension; double bourse = 250;   // tension : par structure, ce que la pénurie ajoute aux prix

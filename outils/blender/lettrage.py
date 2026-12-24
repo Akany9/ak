@@ -67,9 +67,11 @@ def carreaux(mot, h, pochoir=False):
     return R
 
 
-def imprimer(E, S, pochoir):
+def imprimer(E, S, pochoir, civil=False):
     """Pose tous les mots demandés, caractère par caractère, sur la tôle qui se trouve dessous."""
     for mot, c, u, v, h, mat, niv, piece in E.__dict__.pop('textes', []):
+        if civil and h > .017 and piece != 'logo':                    # civils : plus de gros textes
+            continue
         n = np.cross(u, v)
         n = n / np.linalg.norm(n)
         encre = ENCRES.get(mat, 0)

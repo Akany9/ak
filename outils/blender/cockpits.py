@@ -23,7 +23,7 @@ def enveloppe(P):
     return moitie(P) + moitie(P[::-1])
 
 
-def trouer(E, contour, o, u, v, prof, pieces=('caisse',), mats=None):
+def trouer(E, contour, o, u, v, prof, pieces=('caisse',), mats=None, chutes=None, tri=None):
     """Retire de la peau ce qui tombe dans le prisme convexe (contour dans le plan o, u, v ; prof : bornes selon u × v). Les faces à cheval sont recoupées sur le contour."""
     o, u, v = V(*o), V(*u), V(*v)
     n = np.cross(u, v)
@@ -32,6 +32,7 @@ def trouer(E, contour, o, u, v, prof, pieces=('caisse',), mats=None):
     N2 = np.stack([-(B - A)[:, 1], (B - A)[:, 0]], 1)                  # vers l'intérieur
     N2 /= np.maximum(np.linalg.norm(N2, axis=1, keepdims=True), 1e-9)
     lo, hi = C.min(0), C.max(0)
+    plans = list(zip(A, N2)) + ([(V(0, 0, prof[0]), V(0, 0, 1)), (V(0, 0, prof[1]), V(0, 0, -1))] if tri is not None else [])      # avec tri : les faces à cheval sont aussi tranchées en profondeur
     k = 0
     for nom in pieces:
         if nom not in E.L:
@@ -40,17 +41,17 @@ def trouer(E, contour, o, u, v, prof, pieces=('caisse',), mats=None):
         S = np.concatenate(L[0])
         Q = np.stack([(S - o) @ u, (S - o) @ v, (S - o) @ n], 1)
         F, Mt, Nv, U, neuf = [], [], [], [], []
-        for f, m, nv, uv in zip(*L[1:5]):
+        for kf, (f, m, nv, uv) in enumerate(zip(*L[1:5])):
             q_ = Q[list(f)]
-            if (mats and m not in mats) or not prof[0] < q_[:, 2].mean() < prof[1] or (q_[:, :2].max(0) < lo).any() or (q_[:, :2].min(0) > hi).any():
+            if tri is not None and not tri[nom][kf] or (mats and m not in mats) or not (prof[0] < q_[:, 2].mean() < prof[1] if tri is None else q_[:, 2].max() > prof[0] and q_[:, 2].min() < prof[1]) or (q_[:, :2].max(0) < lo).any() or (q_[:, :2].min(0) > hi).any():
                 F.append(f), Mt.append(m), Nv.append(nv), U.append(uv)
                 continue
-            reste = [(S[i], Q[i, :2], None if uv is None else np.asarray(uv[j], float)) for j, i in enumerate(f)]
+            reste = [(S[i], Q[i], None if uv is None else np.asarray(uv[j], float)) for j, i in enumerate(f)]
             dehors = []
-            for a, nn in zip(A, N2):
+            for a, nn in plans:
                 if len(reste) < 3:
                     break
-                d = [float((p[1] - a) @ nn) for p in reste]
+                d = [float((p[1][:len(a)] - a) @ nn) for p in reste]
                 de, ex = [], []
                 for i in range(len(reste)):
                     p, r, dp, dr = reste[i], reste[i - 1], d[i], d[i - 1]
@@ -66,6 +67,8 @@ def trouer(E, contour, o, u, v, prof, pieces=('caisse',), mats=None):
                 F.append(f), Mt.append(m), Nv.append(nv), U.append(uv)
                 continue
             k += 1
+            if chutes is not None:                                    # ce qui est retiré, pour refermer derrière
+                chutes.append((nom, m, nv, [p[0] for p in reste]))
             for g in dehors:
                 b = L[5] + len(neuf)
                 neuf += [p[0] for p in g]

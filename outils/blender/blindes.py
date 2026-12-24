@@ -262,7 +262,7 @@ def ratel(E, c):
         q.canon(E, (0, y + .28, zc), 2.0, .030, .020, frein='multi', manchon=(.0, .35, .048), masque=(.46, .34, .28, .02))
         E.p('canon', 'acier', 1).cyl((-.15, y + .28, zc), (-.15, y + .28, zc + .55), .013, n=8)
     E.pivot('canon', (0, y + .28, zt + .74), (1, 0, 0))
-    E.p('tourelle', 'chassis', 0).cyl((.28, y + .66, zt + .06), (.28, y + .87, zt - .10), .016, n=8)
+    E.p('mg_', 'chassis', 0).cyl((.28, y + .66, zt + .06), (.28, y + .87, zt - .10), .016, n=8)
     q.mitrailleuse(E, (.28, y + .92, zt - .02), .62, .011, 'tourelle')
     p = (X + .94) / 2
     t = math.atan2(X - .94, .74)
@@ -444,7 +444,7 @@ def eland(E, c):
     antenne(E, (-.42, yt - .05, zt - .52), 1.7, 'tourelle')
     if el:
         antenne(E, (.42, yt - .05, zt - .52), 1.7, 'tourelle')
-        E.p('tourelle', 'chassis', 0).cyl((0, yt - .02, zt + .44), (0, yt + .15, zt + .42), .016, n=8)      # affût en avant des écoutilles
+        E.p('mg_', 'chassis', 0).cyl((0, yt - .02, zt + .44), (0, yt + .15, zt + .42), .016, n=8)      # affût en avant des écoutilles
         q.mitrailleuse(E, (0, yt + .20, zt + .44), .62, .011, 'tourelle')
     E.portes_ = [('porte_avg', (.742, .96, zav - m0 - .26), (0, 0, -1), (0, 1, 0), .22, .30, dict(ch='g', fond=.4, prof=(-.05, .05), de=('caisse',)))] + [('porte_avd', (-.742, .96, zav - m0 - .02 - .22), (0, 0, 1), (0, 1, 0), .20, .30, dict(ch='d', fond=.4, prof=(-.05, .05)))]
     E.numero_ = ('11B' if el else '7', .685, y + .385, zt + .10, .13, 'tourelle')
@@ -618,6 +618,7 @@ def coupole(E, p, r, h=.16, epi=5, piece='tourelle'):
 def dchk(E, p, piece='tourelle'):
     """DChKM de 12,7 sur couronne : berceau, bouclier, tube à ailettes, caisse à bande."""
     p = V(*p)
+    piece = 'mg_' if piece == 'tourelle' else piece
     E.p(piece, 'chassis', 1).tour(p - (0, .24, .10), p + (0, 9, -.10), [(0, .06), (.05, .035), (.22, .03), (.23, 0)], 12)
     E.boite(p + (0, -.04, -.02), (.07, .05, .62), .008)
     q.mitrailleuse(E, p + (0, .05, .02), 1.05, .017, piece)
@@ -733,7 +734,7 @@ def olifant(E, c):
     E.p('canon', 'bache', 1).tour((0, y + .33, zt + 1.50), (0, y + .33, zt + 9), [(0, .22), (.08, .21), (.13, .17), (.20, .165), (.26, .128)], 20)
     E.pivot('canon', (0, y + .33, zt + 1.2), (1, 0, 0))
     q.mitrailleuse(E, (-.42, y + 1.12, zt - .12), .62, .012, 'tourelle')
-    E.p('tourelle', 'chassis', 0).cyl((-.42, y + .93, zt - .02), (-.42, y + 1.08, zt - .16), .016, n=8)
+    E.p('mg_', 'chassis', 0).cyl((-.42, y + .93, zt - .02), (-.42, y + 1.08, zt - .16), .016, n=8)
     antenne(E, (.62, y + .68, zt - 1.1), 2.2, 'tourelle')
     antenne(E, (-.62, y + .68, zt - 1.1), 2.2, 'tourelle')
     E.numero_ = ('32A', 1.34, y + .34, zt + .03, .17, 'tourelle')

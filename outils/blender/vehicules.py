@@ -14,6 +14,7 @@ import traceback
 
 import bpy
 import numpy as np
+import commandes  # noqa: E402
 from mathutils.bvhtree import BVHTree
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -56,8 +57,8 @@ def recettes():
     r('renault_4_f6', r4, 0xE6E2D6, 0xB9A46A, 0x2F5C86)
     r('vw_combi_t2', lambda c: K.fourgon(c, K.T2, 't2'), 0xC9C2AE, 0x6E7F62, 0x8A3A22, 0x2F4C6B, second=0xE6E2D6)
     r('gbaka_hiace', lambda c: K.fourgon(c, K.HIACE, 'hiace', fini=lambda E, C: (K.galerie(E, C, .9, 3.9), K.flancs(E, C, 'DEUS É GRANDE', 2.6, .72, .13, 'peinture2'))), 0xE6E2D6, 0x2F5C86, 0xC2701F, second=0x9B2A22, motif=1)
-    r('nissan_urvan', lambda c: K.fourgon(c, dict(K.HIACE, nez=[(0, .04), (.2, 0), (.55, .02), (1, .11)]), 'urvan'), 0xE6E2D6, 0xB9A46A, 0x5C7F86)
-    r('mazda_e2000', lambda c: K.fourgon(c, dict(K.HIACE, nez=[(0, .06), (.3, 0), (.6, .03), (1, .15)]), 'e2000'), 0xE6E2D6, 0x7E8F5C, 0xA9B4B8)
+    r('nissan_urvan', lambda c: K.fourgon(c, K.URVAN, 'urvan'), 0xE6E2D6, 0xB9A46A, 0x5C7F86)
+    r('mazda_e2000', lambda c: K.fourgon(c, K.E2000, 'e2000'), 0xE6E2D6, 0x7E8F5C, 0xA9B4B8)
     r('peugeot_j9', lambda c: K.fourgon(c, K.J9, 'j9'), 0xE6E2D6, 0x9AA3A0, 0xC9A03A)
     r('peugeot_j7', lambda c: K.fourgon(c, K.J7, 'j7'), 0xD8D0B0, 0x7E8A8C, 0xC9C2AE, second=0xE6E2D6)
     r('renault_estafette', lambda c: K.fourgon(c, K.ESTAF, 'estafette'), 0x5C7F86, 0xC9C2AE, second=0xE6E2D6)
@@ -373,14 +374,18 @@ def finir(E, c):
         L = E.L['interieur'][0]
         for i in range(len(L)):
             L[i] = E.confiner(L[i])
+    coherence.passages_de_roues(E, c)
     orienter(E, c)
-    lettrage.imprimer(E, details.Surface(E), c['categorie'] in details.MILITAIRE or c['genre'] in ('avion', 'helico', 'chenilles'))
+    lettrage.imprimer(E, details.Surface(E), c['categorie'] in details.MILITAIRE or c['genre'] in ('avion', 'helico', 'chenilles'), details.civil(c))
     habiller(E)
     if c['genre'] == 'roues':
         coherence.rentrer(E)
+    if c['id'] == 'peugeot_j7':
+        joues_de_planche(E)
     ouvrants.solidariser(E, c)
     E.reste_ = coherence.rattacher(E, c)
     coherence.courses(E, c)
+    coherence.au_sol(E, c)
     E.reste_ += coherence.rattacher(E, c)                            # un dégagement peut avoir décollé une garniture
     if c['id'] in ('gbaka_hiace', 'vw_combi_t2', 'gbaka_mb508d', 'police_van_mb508d', 'nissan_urvan', 'mazda_e2000', 'peugeot_j7', 'peugeot_j9', 'renault_estafette'):
         ouvrants.doubler_portes(E)
@@ -388,6 +393,29 @@ def finir(E, c):
         if n in E.L:
             E.L[n][2][:] = [tole.M['peinture'] if k == tole.M['garniture'] else k for k in E.L[n][2]]
     E.propre_ = coherence.nettoyer(E)
+    commandes.detacher(E)
+
+
+def joues_de_planche(E):
+    """J7 : la porte coulissante découvre le bout de la planche. Il s'arrête en deçà de la porte, fermé par une joue pleine ; les montants sont peints."""
+    import cockpits
+    L = E.L['interieur']
+    S = np.concatenate(L[0])
+    z = np.concatenate(E.L['porte_avg'][0])[:, 2]
+    K = (np.abs(S[:, 0]) > .78) & (S[:, 1] > .85) & (S[:, 1] < 1.40) & (S[:, 2] > 1.30)
+    S[K, 0] = np.sign(S[K, 0]) * (.78 + (np.abs(S[K, 0]) - .78) * .3)
+    L[0] = [S]
+    H = np.array(cockpits.enveloppe(S[K & (S[:, 0] > 0)][:, 1:].tolist()))      # (y, z)
+    m = H.mean(0)
+    for sg in (1, -1):
+        G = [[(sg * x, *(m + (q - m) * k)) for q in np.concatenate([H, H[:1]])] for x, k in ((.79, 1.0), (.825, 1.015), (.833, .99), (.835, .95), (.835, .001))]
+        E.p('interieur', 'plastique', 1).nappe(np.array(G), ref=(0, *m), fin=False)
+    L = E.L['caisse']
+    S = np.concatenate(L[0])
+    for k, f in enumerate(L[1]):
+        P = S[list(f)]
+        if MATIERES[L[2][k]] == 'chassis' and np.abs(P[:, 0]).min() > .80 and P[:, 1].min() > .60 and z.min() - .12 < P[:, 2].mean() < z.min() + .08:
+            L[2][k] = tole.M['peinture']
 
 
 def modele(c, rec):
@@ -594,6 +622,9 @@ def planche(E, c, P, dossier):
             o, n = np.array(E.pivots[p]), np.array(E.axes[p])
             R = rotule(n if n[2] < 0 else -n, -a)                      # horaire vu du conducteur
             mettre(S, T, m, o - R @ o, tourne=R, nom=nom)
+        elif ouvre and nom in getattr(E, 'plis_', {}) and E.plis_[nom][0] in T_:      # second vantail d'une porte pliante
+            R, o = ouvrants.pose_pli(T_[E.plis_[nom][0]], E.plis_[nom][1], ouvre)
+            mettre(S, T, m, o, tourne=R, nom=nom)
         elif ouvre and E.suit.get(nom, nom) in T_:                      # --ouvrir 0..1 : portières, coffre, capot, écoutilles sur leurs charnières
             R, o = ouvrants.pose(T_[E.suit.get(nom, nom)], ouvre)
             mettre(S, T, m, o, tourne=R, nom=nom)

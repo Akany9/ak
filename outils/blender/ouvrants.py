@@ -105,7 +105,8 @@ def decouper(E, nom, contour, o, u, v, prof, de=('caisse',), pivot=None, axe=Non
             g = A.ray_cast((o + u * a * k + v * b * k + n * (prof[1] + .01)).tolist(), (-n).tolist())[0]
             if g is not None:
                 return float((np.array(g) - o) @ n)
-        return 0.
+        g = A.find_nearest((o + u * a + v * b).tolist())[0]           # au-dessus d'un jour de la tôle : hauteur du point le plus proche
+        return float((np.array(g) - o) @ n) if g is not None else 0.
     T = np.concatenate([[C[i] + (C[(i + 1) % len(C)] - C[i]) * t for t in np.linspace(0, 1, 9 if len(C) < 8 else 3)[:-1]] for i in range(len(C))])
     m = (C.min(0) + C.max(0)) / 2
     pt_ = lambda a, b, d: o + u * a + v * b + n * d
@@ -156,11 +157,13 @@ def emporter(E, c):
         lots = composantes(len(S), L[1])
         G = set()
         feux = [S[sorted({int(i) for k in K for i in L[1][k]})].mean(0) for K in lots if MATIERES[L[2][next(iter(K))]] in ('feu_orange', 'feu_rouge')]
-        debout = nom == 'coffre' and (b[1] - a[1]) > .30
+        debout = nom == 'coffre' and (b[1] - a[1]) > .30 or nom == 'capot' and b[1] - a[1] > 2 * (b[2] - a[2])
         for K in lots:
             P = S[sorted({int(i) for k in K for i in L[1][k]})]
             p, q = P.min(0), P.max(0)
             m = (p + q) / 2
+            if MATIERES[L[2][next(iter(K))]] == 'ebonite' and q[0] - p[0] > (b[0] - a[0]) * .5:      # le joint reste sur la feuillure
+                continue
             if debout and abs(m[0]) > .45 and any(np.linalg.norm(m - f_) < .08 for f_ in feux):      # les feux d'angle restent sur la caisse
                 continue
             if q[0] - p[0] > (b[0] - a[0]) * .9 or p[0] < a[0] - .02 or q[0] > b[0] + .02:
@@ -183,7 +186,7 @@ def emporter(E, c):
             transferer(E, 'caisse', nom, G)
         if 'secours' in E.L and 'secours' in E.pivots:
             m = np.array(E.pivots['secours'])
-            if a[0] - .1 < m[0] < b[0] + .1 and (debout and a[1] < m[1] < b[1] and m[2] < b[2] or not debout and a[2] < m[2] < b[2] and m[1] > a[1]):
+            if a[0] - .1 < m[0] < b[0] + .1 and (nom == 'coffre' or not debout) and (debout and a[1] < m[1] < b[1] and m[2] < b[2] or not debout and a[2] < m[2] < b[2] and m[1] > a[1]):
                 E.suit['secours'] = nom
 
 
@@ -192,7 +195,34 @@ def bornes_de(E, piece, mat=None):
     return P.min(0), P.max(0)
 
 
+def arme_de_toit(E):
+    """La mitrailleuse de tourelle ne repose pas sur un couvercle : si elle en surplombe un, elle avance avec son pied jusqu'au bord de l'écoutille, et le pied descend jusqu'au toit."""
+    L = E.L['mg_']
+    S = np.concatenate(L[0])
+    a, b = S.min(0), S.max(0)
+    dz = 0.
+    for p, n, r, piece in getattr(E, 'ecoutilles', ()):
+        if piece == 'tourelle' and a[0] < p[0] + r * 1.12 and b[0] > p[0] - r * 1.12 and a[2] < p[2] + r * 1.12 and b[2] > p[2] - r and abs(a[1] - p[1]) < .6:
+            dz = max(dz, float(p[2] + r * 1.16 + .03 - a[2]))
+    L[0] = [np.asarray(T, float) + (0, 0, dz) for T in L[0]]
+    S = S + (0, 0, dz)
+    pied = S[S[:, 1] < a[1] + .02].mean(0)
+    B = BVHTree.FromPolygons(np.concatenate(E.L['tourelle'][0]).tolist(), [tuple(int(i) for i in f) for f in E.L['tourelle'][1]])
+    g = B.ray_cast((float(pied[0]), float(a[1] + .03), float(pied[2])), (0, -1, 0), 1.2)[0]
+    if g is not None and dz:
+        E.p('mg_', 'chassis', 1).tour(g, (g[0], g[1] + 9, g[2]), [(-.01, 0), (-.01, .055), (.015, .055), (.03, .026), (float(a[1] - g[1]) + .05, .022), (float(a[1] - g[1]) + .05, 0)], 16)
+
+
 def ajouter(E, c):
+    if 'mg_' in E.L:
+        arme_de_toit(E)
+    ajouter_(E, c)
+    if 'mg_' in E.L:
+        transferer(E, 'mg_', 'tourelle', set(range(len(E.L['mg_'][1]))))
+        del E.L['mg_']
+
+
+def ajouter_(E, c):
     """Ouvrants que les recettes ne découpent pas : écoutilles et portes de blindés, portes de soute, rampes, trappes moteur, portes arrière de fourgonnettes."""
     i = c['id']
     libres = [n for n in ('porte_avg', 'porte_avd', 'porte_arg', 'porte_ard', 'coffre', 'capot') if n not in E.L]
@@ -257,7 +287,15 @@ def ajouter(E, c):
             elif i == 'alouette_3':
                 if sg > 0 and 'tourelle' in E.L:                       # côté mitrailleuse : porte déposée, l'ouverture reste libre
                     continue
-                panneau('porte_av' + cg, (sg * .72, 1.35, nez - 1.72), u, v, .34, .62, (-.42, .16), .08, 'd' if sg < 0 else 'g', 0, 75, de=('caisse', 'v_pb'), doublure=None)
+                T_, n_, f_ = [], 0, []
+                for q_ in ('caisse', 'v_pb'):
+                    T_.append(np.concatenate(E.L[q_][0]))
+                    f_ += [tuple(int(k_) + n_ for k_ in f) for f in E.L[q_][1]]
+                    n_ += len(T_[-1])
+                B_ = BVHTree.FromPolygons(np.concatenate(T_).tolist(), f_)
+                P_ = [B_.ray_cast((sg * 3., 1.35 + b_, nez - 1.72 - a_), (-sg, 0, 0))[0] for a_, b_ in rectangle(.355, .635, .09, 6)]      # huisserie : tube continu autour de la porte
+                E.p('caisse', 'peinture', 1).tube([np.array(p_) for p_ in P_ if p_ is not None and abs(p_[0]) > .30], .015, 8, ferme=True)
+                panneau('porte_av' + cg, (sg * .72, 1.35, nez - 1.72), u, v, .34, .62, (-.60, .16), .08, 'd' if sg < 0 else 'g', 0, 75, de=('caisse', 'v_pb'), doublure=None)
                 S_ = np.concatenate(E.L['porte_av' + cg][0])
                 K = []
                 for k, f in enumerate(E.L['porte_av' + cg][1]):        # le plancher et le dos de la cabine restent à bord
@@ -267,6 +305,10 @@ def ajouter(E, c):
                         K.append(k)
                 if K:
                     transferer(E, 'porte_av' + cg, 'caisse', K)
+        if i == 'mi24_hind':                                          # pilote : portière droite à charnière avant, avec sa part de vitre (la verrière basculerait dans les entrées d'air)
+            o_, z_ = (-.62, 2.17, nez - 2.835), {MATIERES.index(k) for k in ('jante', 'plastique', 'ebonite', 'garniture', 'chassis')}
+            panneau_('porte_avg', o_, (0, 0, 1), (0, 1, 0), .20, .36, (-.40, .16), .05, 'd', 0, 80, de=('caisse', 'v_pb'), doublure=None)
+            cockpits.trouer(E, rectangle(.19, .35, .05), o_, (0, 0, 1), (0, 1, 0), (-.30, .16), ('interieur',), z_)
     elif c['genre'] == 'avion' and i in ('an26_transport', 'c130_hercules'):
         h_, nez = i == 'c130_hercules', m + c['avant']
         panneau('porte_arg', (2.10 if h_ else 1.45, 1.7, nez - 5.1), (0, 0, -1), (0, 1, 0), .48, .88, (-.85, .08), .08, 'g', 0)
@@ -289,12 +331,12 @@ def ajouter(E, c):
         v[0] = 0
         panneau(nom, (0, y, float(g[0][2])), (s_, 0, 0), v, a, b, k.pop('prof', (-.16, .07)), .04, 'h', k.pop('fond', .4), 80, **k)
     if i == 'vw_combi_t2':                                            # moteur arrière : capot sous le hayon
-        facade('capot', .715, .47, .205, True, prof=(-.045, .07), fond=.30, mats={'peinture', 'peinture2', 'plaque', 'plastique', 'chrome', 'marquage'})
+        facade('capot', .738, .47, .182, True, prof=(-.045, .07), fond=.30, mats={'peinture', 'peinture2', 'plaque', 'plastique', 'chrome', 'marquage'})
         import cockpits
-        o_ = np.array(E.pivots['capot'], float) - (0, .205, 0)        # garnissage et tôles internes ouverts derrière le capot
-        cockpits.trouer(E, rectangle(.46, .195, .03), o_, (-1, 0, 0), (0, 1, 0), (-.30, .02), ('caisse', 'interieur'), {MATIERES.index('garniture')})
+        o_ = np.array(E.pivots['capot'], float) - (0, .182, 0)        # garnissage et tôles internes ouverts derrière le capot
+        cockpits.trouer(E, rectangle(.46, .172, .03), o_, (-1, 0, 0), (0, 1, 0), (-.30, .02), ('caisse', 'interieur'), {MATIERES.index('garniture')})
     elif i.startswith('bus_'):
-        facade('capot', .92, .55, .24, True, prof=(-.035, .07))
+        facade('capot', .92, .55, .24, True, prof=(-.09, .07), mats={'peinture', 'peinture2', 'plaque', 'plastique', 'chrome', 'marquage'})
         g = au_rayon((9., .68, 1.2), (-1, 0, 0))
         if g is not None:
             panneau('coffre', g[0], (0, 0, -1), (0, 1, 0), .53, .16, (-.10, .06), .03, 'h', .7, 100)
@@ -321,10 +363,10 @@ def ajouter(E, c):
             n = np.array(n, float)
             u = np.array((1., 0, 0))
             v = np.cross(n, u)
-            t = np.linspace(0, 2 * math.pi, 21)[:-1]
+            t = np.linspace(0, 2 * math.pi, 41)[:-1]
             libres.remove(N[0])
             d = degagement(E, np.array(p, float), r, piece)
-            decouper(E, N[0], np.stack([np.cos(t), np.sin(t)], 1) * r * 1.15, p, u, v, (-.10, .13), (piece,), np.array(p) + d * r * 1.08 + (0, .03, 0), (d[2], 0, -d[0]), .45, 100, dehors=(0, 1, 0), parent=piece)
+            decouper(E, N[0], np.stack([np.cos(t), np.sin(t)], 1) * r * 1.095, p, u, v, (-.10, .13), (piece,), np.array(p) + d * r * 1.14 + (0, .03, 0), (d[2], 0, -d[0]), .45, 100, dehors=(0, 1, 0), parent=piece)
             L, P = E.L[N[0]], np.concatenate(E.L[N[0]][0])              # le ciel de tourelle découpé sous le couvercle ne s'ouvre pas avec lui
             K = [k for k, f in enumerate(L[1]) if P[list(f)][:, 1].mean() > p[1] - .035]
             E.L[N[0]] = [L[0], *([x[k] for k in K] for x in L[1:5]), L[5]]
@@ -347,7 +389,7 @@ def degagement(E, p, r, piece):
     """De quel côté rabattre une écoutille : arrière, dehors, dedans ou avant, selon ce que le couvercle rencontre en s'ouvrant (mitrailleuse, tourelle, épiscopes)."""
     S, F, b = [], [], 0
     for n in E.L:
-        if n in ('caisse', 'tourelle', 'canon', 'secours') and (piece != 'tourelle' or n != 'secours'):
+        if n in ('caisse', 'tourelle', 'canon', 'secours', 'mg_') and (piece != 'tourelle' or n != 'secours'):
             S.append(np.concatenate(E.L[n][0]))
             F += [tuple(int(i) + b for i in f) for f in E.L[n][1]]
             b += len(S[-1])
@@ -554,6 +596,15 @@ def pose(t, u):
     R = np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K
     p = np.array(p)
     return R, p - R @ p
+
+
+def pose_pli(t, m, u):
+    """Second vantail d'une porte pliante : porté par le premier à l'articulation m, il tourne du double en sens contraire, et son bord reste contre la caisse."""
+    R, o = pose(t, u)
+    a, (i, j, k) = -2 * t[3] * u, t[2]
+    K = np.array([[0, -k, j], [k, 0, -i], [-j, i, 0]])
+    Q, m = np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K, np.array(m)
+    return R @ Q, R @ (m - Q @ m) + o
 
 
 def fiche(E, c):

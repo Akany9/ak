@@ -3,6 +3,7 @@ import math
 
 import habitacles
 import numpy as np
+import commandes  # noqa: E402
 from tole import V, Engin, douce, interp, rect2, rond2  # noqa: F401
 
 GALBE = [(0, 0.95), (0.15, 0.978), (0.45, 1.0), (0.75, 0.995), (0.9, 0.98), (1, 0.945)]
@@ -212,9 +213,11 @@ class Caisse:
         x = float(s.flanc(d, yy))
         E = s.E
         g = s.r.get('mat_poignee', 'chrome')
+        b_ = commandes.debut(E)
         E.p(pn, g, 0).boite((sg * (x + 0.022), yy, float(s.z(d))), (0.012, 0.022, 0.13), 0.004)
         for k in (-0.055, 0.055):
             E.boite((sg * (x + 0.008), yy, float(s.z(d)) + k), (0.03, 0.018, 0.018), 0.003)
+        commandes.fin(E, b_, 'poig_' + pn[-3:], 'r', (sg * (x + .004), yy, float(s.z(d)) + .055), (0, -sg, 0), .20)
         E.tour((sg * (x - 0.002), yy - 0.035, float(s.z(d)) - 0.03), (sg * (x + 0.006), yy - 0.035, float(s.z(d)) - 0.03), [(0, 0.009), (0.006, 0.009), (0.006, 0)], 10)
 
     def av(s, x, y, hors=0.0, arriere=False):
@@ -263,8 +266,11 @@ class Caisse:
             E.p('caisse', 'peinture', 2).nappe(H, ref=ref, garder=lambda a, b: not dansh(a, b))
             if hayon:
                 E.p('coffre', 'peinture', 2).nappe(H[q_:-q_, j0:], ref=ref, jeu=0.003, retour=0.025)
-                E.m('garniture', 1).doublure(H[q_:-q_, j0:], 0.04, ref, 'garniture')
-                E.pivot('coffre', H[len(U) // 2, j0] if hayon == 'bas' else H[len(U) // 2, -1] if hayon != 'battant' else H[1, 4], (1, 0, 0) if hayon != 'battant' else (0, 1, 0))
+                E.m('garniture', 1).doublure(H[q_:-q_, j0:], 0.022 if hayon == 'bas' else 0.04, ref, 'garniture')
+                if r.get('hayon_cote'):                           # hayon qui porte la roue de secours : charnière verticale, la roue garde sa hauteur
+                    E.pivot('coffre', H[q_, (j0 + len(s.T)) // 2] + (.012, 0, 0), (0, 1, 0))
+                else:
+                  E.pivot('coffre', H[len(U) // 2, j0] if hayon == 'bas' else H[len(U) // 2, -1] if hayon != 'battant' else H[1, 4], (1, 0, 0) if hayon != 'battant' else (0, 1, 0))
             if r.get('interieur', True) and ar and not r.get('vert_seul'):
                 E.p('caisse', 'garniture', 0).doublure(H, 0.05, ref, 'garniture', garder=lambda a, b: not dansh(a, b))
 

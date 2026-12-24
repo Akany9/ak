@@ -4,8 +4,15 @@ $input v_monde, v_uv, v_color0, v_normale, v_perso, v_splat, v_local, v_nlocal
 #include "lueurs.sh"
 SAMPLER2DARRAY(s_armeCouleur, 0); SAMPLER2DARRAY(s_armeNormale, 1); SAMPLER2DARRAY(s_armeRugosite, 2); SAMPLER2D(s_etat, 3);
 uniform vec4 u_soleil, u_couleurSoleil, u_ciel, u_sol, u_brouillard, u_oeil, u_params, u_mode, u_arme;   // u_arme : seconde passe (vitres, ombre), temps
+// etat(34) : rugosité de la laque, rugosité, réflectance et épaisseur du vernis (0 : peinture mate) ; etat(35) : rugosité, réflectance, poussière du verre. Civils : valeurs EXTRAITES de Watch Dogs 2 (g1_vehicule_apparence). F0 = 0,16 r², DÉDUIT
 #define COUCHE(n) (couche > float(n) - 0.5 && couche < float(n) + 0.5)
-vec4 etat(float c) { return texture2DLod(s_etat, vec2((c + 0.5) / 40.0, (floor(v_color0.w + 0.5) + 0.5) / 256.0), 0.0); }
+#if BGFX_SHADER_LANGUAGE_GLSL
+#define texture2DArrayGrad(t, c, x, y) textureGrad(t, c, x, y)
+#else
+#define texture2DArrayGrad(t, c, x, y) t.m_texture.SampleGrad(t.m_sampler, c, x, y)
+#endif
+vec4 lireEtat(float c, float rang) { return texture2DLod(s_etat, vec2((c + 0.5) / 40.0, (rang + 0.5) / 256.0), 0.0); }
+#define etat(c) lireEtat(c, floor(v_color0.w + 0.5))
 float h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float bruit(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 0.0)), h3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(h3(i + vec3(0.0, 0.0, 1.0)), h3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 1.0)), h3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }
 vec3 autour(vec3 l, float rug) {   // ce que la tôle reflète : ciel, bande d'horizon, arbres et toits au loin, sol
@@ -15,7 +22,7 @@ vec3 autour(vec3 l, float rug) {   // ce que la tôle reflète : ciel, bande d'h
 float ggx(float nh, float nl, float nv, float rug) { float a = max(rug * rug, 0.003), a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0, k = a * 0.5; return a2 / (3.14159 * d * d) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); }
 void main() {
   float couche = floor(v_splat.z + 0.5), occ = v_splat.x, arete = v_splat.y, alt = v_splat.w, drap = floor(v_perso.x + 0.5), froisse = v_perso.y;
-  vec3 vue = u_oeil.xyz - v_monde; float dist = length(vue), brume = 1.0 - exp(-dist * u_params.z); vec4 V = etat(30.0);   // saleté, brûlé, âge, motif
+  vec3 vue = u_oeil.xyz - v_monde; float dist = length(vue), brume = 1.0 - exp(-dist * u_params.z); vec4 V = etat(30.0), Pe = etat(34.0), Ve = etat(35.0);   // saleté, brûlé, âge, motif
   if (couche > 200.0) { vec2 q = abs(v_uv); float o = (1.0 - smoothstep(0.55, 1.0, q.x)) * (1.0 - smoothstep(0.70, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, u_mode.x > 0.5 ? 0.0 : 0.72 * o * (1.0 - brume)); return; }   // ombre de contact
   float phares = mod(drap, 2.0), frein = mod(floor(drap / 2.0), 2.0), casse = mod(floor(drap / 4.0), 2.0), eclat = mod(floor(drap / 8.0), 2.0);
   if (u_mode.x > 0.5) { float t = v_perso.z; if (couche < 1.5) t *= 0.75; if (COUCHE(6)) t = 0.25; gl_FragColor = vec4(vec3_splat(t), 1.0); return; }   // FLIR
@@ -32,7 +39,7 @@ void main() {
   bool laque = couche < 1.5; vec3 lum = vec3_splat(0.0);
   if (laque) {
     vec3 T = couche < 0.5 ? v_color0.xyz : S2.xyz; if (couche < 0.5 && V.w > 0.5 && v_perso.w < 0.5) { if (V.w < 1.5) { if (P.y < B.y * 0.40 || P.y > B.y * 0.865) T = S2.xyz; } else { float ca = bruit(P * vec3(0.8, 1.1, 0.62) + 11.0) + 0.32 * bruit(P * 2.6); T = mix(T, S2.xyz, smoothstep(0.70, 0.73, ca)); } }   // bas et toit bicolores ; taches militaires au pistolet
-    T = pow(T, vec3_splat(2.2)); c = T * clamp(c / 0.2159, 0.6, 1.5); vernis = V.w > 1.5 ? 0.12 : 0.9; rug = V.w > 1.5 ? max(rug, 0.62) : rug;
+    T = pow(T, vec3_splat(2.2)); c = T * clamp(c / 0.2159, 0.6, 1.5); vernis = Pe.w > 0.0 ? 1.0 : 0.0; rug = Pe.w > 0.0 ? clamp(Pe.x + (rug - 0.5) * 0.15, 0.04, 1.0) : max(rug, Pe.x);
     float farine = age * (0.25 + 0.75 * versHaut) * (0.55 + 0.9 * u2.z); c = mix(c, vec3_splat(dot(c, vec3(0.3, 0.6, 0.1))) * 0.8 + c * 0.35 + 0.03, 0.42 * farine); rug = mix(rug, 0.62, 0.8 * farine); vernis *= 1.0 - 0.85 * farine;   // le soleil mange le vernis du toit et du capot
     c *= 0.94 + 0.12 * tache;
   }
@@ -61,12 +68,12 @@ void main() {
   // éclairement : comme le reste de la scène (diffuse dans l'espace de l'écran), reflets de Cook-Torrance, vernis par-dessus
   vec3 v = vue / max(dist, 1e-4), s = normalize(u_soleil.xyz), h = normalize(s + v), l = reflect(-v, n), ll = reflect(-v, lisse); float nl = max(dot(n, s), 0.0), nv = max(dot(n, v), 0.02), nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0); vec3 loc = lueurs(v_monde, n), f0 = mix(vec3_splat(0.04), c, metal); rug = clamp(rug, 0.05, 1.0);
   if (u_arme.x > 0.5) {   // vitre : reflet, teinte, poussière, éclats
-    float F = 0.05 + 0.95 * pow(1.0 - nv, 5.0), pous = clamp(cr2 * 1.1 + sal * 0.10 * (0.5 + u2.z) + u.x * 0.05 * age, 0.0, 0.92); vec3 ref = autour(ll, 0.03) * F + u_couleurSoleil.xyz * min(ggx(max(dot(lisse, h), 0.0), max(dot(lisse, s), 0.02), nv, 0.07) * F * 3.0, 3.0) + loc * F;
+    float Fv0 = 0.16 * Ve.y * Ve.y, F = Fv0 + (1.0 - Fv0) * pow(1.0 - nv, 5.0), pous = clamp(cr2 * 1.1 + (sal * 0.10 + Ve.z * 0.25) * (0.5 + u2.z) + u.x * 0.05 * age, 0.0, 0.92); vec3 ref = autour(ll, Ve.x) * F + u_couleurSoleil.xyz * min(ggx(max(dot(lisse, h), 0.0), max(dot(lisse, s), 0.02), nv, max(Ve.x, 0.07)) * F * 3.0, 3.0) + loc * F;
     vec3 terreV = pow(c, vec3_splat(1.0 / 2.2)) * (u_couleurSoleil.xyz * nl + mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5) + loc); float a = clamp(F + 0.22 + pous * 0.8, 0.0, 1.0); gl_FragColor = vec4(mix(ref + terreV * pous * 0.8 + vec3(0.010, 0.016, 0.014), u_brouillard.xyz * a, brume), a); return; }
   float dedans = COUCHE(20) || COUCHE(12) || COUCHE(11) || COUCHE(10) || COUCHE(17) ? mix(0.55, 1.0, occ) : 1.0;
   vec3 dif = pow(c * (1.0 - metal), vec3_splat(1.0 / 2.2)) * (u_couleurSoleil.xyz * nl * mix(0.35, 1.0, smoothstep(0.15, 0.6, occ)) * dedans + mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5) * occ + loc);
   vec4 e = rug * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float e4 = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; vec2 ab = vec2(-1.04, 1.04) * e4 + e.zw; vec3 F1 = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
   vec3 spec = autour(l, rug) * pow(max(f0 * ab.x + ab.y, vec3_splat(0.0)), vec3_splat(0.6)) * mix(1.0, occ, 0.85) * (metal > 0.5 ? 1.0 : 0.75) + u_couleurSoleil.xyz * min(F1 * ggx(nh, nl, nv, rug) * nl * 3.14159, vec3_splat(2.5)) * mix(0.3, 1.0, occ) + f0 * loc * (1.0 - rug) * 1.5;
-  if (vernis > 0.01) { float nvl = max(dot(lisse, v), 0.02), Fv = (0.05 + 0.95 * pow(1.0 - nvl, 5.0)) * vernis; dif *= 1.0 - Fv; spec += autour(ll, 0.05) * Fv * mix(0.35, 1.0, occ) + u_couleurSoleil.xyz * min(ggx(max(dot(lisse, h), 0.0), max(dot(lisse, s), 0.02), nvl, 0.12) * Fv * 2.2, 2.2) * smoothstep(0.2, 0.6, occ); }
+  if (vernis > 0.01) { float nvl = max(dot(lisse, v), 0.02), Fc = 0.16 * Pe.z * Pe.z, Fv = (Fc + (1.0 - Fc) * pow(1.0 - nvl, 5.0)) * vernis; dif *= 1.0 - Fv; spec += autour(ll, Pe.y) * Fv * mix(0.35, 1.0, occ) + u_couleurSoleil.xyz * min(ggx(max(dot(lisse, h), 0.0), max(dot(lisse, s), 0.02), nvl, max(Pe.y, 0.07)) * Fv * 2.2, 2.2) * smoothstep(0.2, 0.6, occ); }
   gl_FragColor = vec4(mix(dif + spec + lum, u_brouillard.xyz, brume), 1.0);
 }

@@ -17,7 +17,7 @@ class Surface:
     def __init__(s, E, pieces=None):
         s.E, s.noms, S, T, d = E, [], [], [], 0
         for nom, (P, F, mt, _) in triangles(E, 1).items():
-            if nom.startswith(('roue', 'galet', 'barb', 'poul', 'mail', 'volant', 'interieur', 'rotor', 'anti', 'helice', 'a_', 'fourche')) or (pieces and nom not in pieces):
+            if nom.startswith(('roue', 'galet', 'barb', 'poul', 'mail', 'volant', 'interieur', 'rotor', 'anti', 'helice', 'a_', 'b_', 'fourche')) or (pieces and nom not in pieces):
                 continue
             S.append(P)
             T += (F + d).tolist()
@@ -180,6 +180,12 @@ MODELES = {'peugeot_504_pickup': '504', 'taxi_peugeot_504': '504 GL', 'ambulance
            'jeep_wrangler_yj': 'WRANGLER', 'lada_niva': 'NIVA 4X4', 'mercedes_g_w460': '300 GD', 'mitsubishi_pajero_mk1': 'PAJERO', 'toyota_technical': 'HILUX', 'mercedes_1113': '1113', 'berliet_glr': 'GLR', 'kamaz_5320': 'KAMAZ', 'zil_130': 'ZIL-130', 'fuel_tanker_truck': '1113', 'firetruck_mb': '1113',
            'ural_4320': 'URAL', 'gaz_66': 'GAZ-66', 'samil_20': 'SAMIL 20', 'samil_50': 'SAMIL 50', 'unimog_u1300': 'U 1300 L', 'ambulance_uaz452': 'UAZ', 'uaz_469': 'UAZ'}
 MILITAIRE = ('TroopTruck', 'MilitaryUtility', 'MLRS', 'APC', 'IFV', 'MRAP', 'ArmoredCar', 'Tank', 'SPAAG', 'Howitzer', 'AntiAir', 'Mortar', 'Buggy', 'Technical')
+
+
+
+def civil(c):
+    """Véhicule sans livrée militaire : ni gros texte ni nom de modèle peint, seulement l'emblème de la marque."""
+    return c['id'] in ('buggy_vw_sand', 'quad_honda_trx350') or c['id'] not in ('trailer_m105_tarp', 'ural_sidecar') and c['genre'] not in ('avion', 'helico', 'affut') and c['categorie'] not in MILITAIRE + ('Corvette', 'MissileBoat', 'FastBoat', 'LandingCraft')
 
 
 def roulant(E, c, S, m):
@@ -607,7 +613,7 @@ def detailler(E, c):
                 if sg < 0 and H is not None:
                     pelle(E, S, H, .85)
                 H = S.bout(-1, sg * c['dim'][1] * .34, .40 * c['dim'][2])
-                if S.plat(H, .15, .85) and c['categorie'] != 'TroopTruck':
+                if S.plat(H, .15, .85) and c['categorie'] != 'TroopTruck' and 'coffre' not in E.pivots:      # pas de jerrican en travers d'un hayon
                     jerrican(E, H[0] + (0, -.20, -.10), math.pi / 2)
     if g == 'roues':
         habitacle(E, c, S)

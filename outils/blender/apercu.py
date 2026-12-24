@@ -2,6 +2,9 @@
 import math
 import os
 
+PEINTURE = dict(rugosite=.1, rugosite_vernis=.1, reflectance=.33, vernis=.25)       # EXTRAIT de Watch Dogs 2, matériau « Global_Paint »
+VERRE = dict(rugosite=.1, reflectance=.5)                             # EXTRAIT, « Global_Glass »
+
 import bpy
 import numpy as np
 import peintures
@@ -143,8 +146,8 @@ def materiaux():
             c = x.outputs[2]
             farine = g.mul(age, g.add(.25, g.mul(.75, haut)), g.add(.55, g.mul(.9, u2[2])))
             c = g.teint(c, (.30, .29, .27), g.mul(.22, farine))
-            met = g.mix(.62, .30, mil)
-            rug = g.mix(g.mix(rug, g.m('MAXIMUM', rug, .50), mil), .60, g.mul(.75, farine))
+            met = g.mix(0.0, .30, mil)                                 # laque non métallique, comme dans Watch Dogs 2
+            rug = g.mix(g.mix(g.add(PEINTURE['rugosite'] - .06, g.mul(.12, rug)), g.m('MAXIMUM', rug, .62), mil), .60, g.mul(.75, farine))      # civils : laque de Watch Dogs 2 ; militaires : mate
             ver = g.mul(g.mix(1.0, .10, mil), g.m('SUBTRACT', 1.0, g.mul(.85, farine)))
         if nom == 'marquage':
             c = encre
@@ -182,7 +185,7 @@ def materiaux():
         g.lie(rug, bs.inputs['Roughness'])
         g.lie(met, bs.inputs['Metallic'])
         g.lie(ver, bs.inputs['Coat Weight'])
-        bs.inputs['Coat Roughness'].default_value = .05
+        bs.inputs['Coat Roughness'].default_value = PEINTURE['rugosite_vernis']
         if nom != 'marquage':
             g.lie(nm.outputs[0], bs.inputs['Normal'])
         if nom == 'verre':                                            # vitre : reflet, teinte légère, poussière
@@ -191,7 +194,8 @@ def materiaux():
             geo = g.n('NewGeometry')
             g.lie(g.add(1.5, g.mul(-.8333, geo.outputs['Backfacing'])), fr.inputs[0])
             g.lie(g.add(.24, g.mul(.9, fr.outputs[0]), g.mul(.6, cr)), bs.inputs['Alpha'])
-            bs.inputs['Specular IOR Level'].default_value = .9
+            bs.inputs['Specular IOR Level'].default_value = VERRE['reflectance']
+            bs.inputs['Roughness'].default_value = VERRE['rugosite']
         if nom == 'marquage':                                         # encre : bord net du champ de distance, mangée par l'écaillage
             g.lie(g.mul(g.pas(.46, .54, img(nom, 2)), g.m('SUBTRACT', 1.0, g.pas(.40, .52, g.add(puce, g.mul(u2[1], .35, age))))), bs.inputs['Alpha'])
 

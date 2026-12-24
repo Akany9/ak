@@ -315,6 +315,7 @@ def canon(E, p, long, r0, r1, frein=None, manchon=None, evac=None, masque=None, 
 def mitrailleuse(E, p, long=1.1, r=0.018, piece='canon', bande=True, poignees=True, boite=1, mat='acier'):
     """Mitrailleuse de bord vue de l'extérieur : boîte de culasse, tube à ailettes, poignées, caisse à munitions."""
     p = V(*p)
+    piece = 'mg_' if piece == 'tourelle' else piece                  # arme de toit : pièce provisoire, que la découpe des écoutilles ne tranche pas (ouvrants.arme_de_toit)
     E.p(piece, mat, 1).boite(p + (0, 0, -0.18), (0.075, 0.11, 0.42), 0.01)
     E.cyl(p, p + (0, 0, long), r, r * 0.85, 8)
     E.m(mat, 0).tour(p + (0, 0, 0.05), p + (0, 0, 9), [x for k in range(9) for x in ((k * long * 0.05, r), (k * long * 0.05 + 0.004, r * 1.5), (k * long * 0.05 + 0.014, r * 1.5), (k * long * 0.05 + 0.018, r))], 8)
@@ -340,7 +341,7 @@ def couronne(E, y, z, r, h=0.14):
 def ecoutille(E, c, r=0.28, n=(0, 1, 0), piece='caisse', mat='peinture'):
     c, n = V(*c), V(*n)
     E.__dict__.setdefault('ecoutilles', []).append((c, n, r, piece))
-    E.p(piece, mat, 1).tour(c, c + n, [(0, r * 1.12), (0.025, r * 1.12), (0.03, r), (0.05, r * 0.96), (0.06, 0)], 18)
+    E.p(piece, mat, 1).tour(c, c + n, [(0, r * 1.12), (0.025, r * 1.12), (0.03, r), (0.05, r * 0.96), (0.06, 0)], 40)
     E.m('chassis', 0).boite(c + n * 0.065 + (0, 0, r * 0.4), (0.12, 0.015, 0.02), 0.004)
     E.boite(c + n * 0.04 - (0, 0, r * 1.05), (0.14, 0.05, 0.07), 0.01)
 

@@ -68,7 +68,10 @@ Table de fondus `warender/include/wr/sling_blend.hpp`, la même pour le joueur e
   - L'image suit la **distance** : parcourue au départ, restante à l'arrêt. Le clip, son miroir et l'instant sont ceux où les pieds sont déjà à peu près à la même place et vont du même côté.
   - Le bassin est relevé à la cuisson quand une cheville passait sous le sol (jusqu'à 11 cm sur l'arrêt de course). Ralentir sans s'arrêter annule l'arrêt. Arrêté, un pied trop loin se lève et fait un petit pas, l'un après l'autre.
   - MESURÉ : le glissement du pied d'appui baisse d'un tiers sur l'ensemble (9,9 contre 14,9 m sur 24 essais), 23 cm au pire sur un départ de course, car la simulation accélère plus fort (9 m/s²) que l'acteur.
-  - Pas faits : départs en tournant (les clips existent), départs de côté et en arrière (foulée recalée seulement), course établie (elle glisse encore).
+  - **En se tournant** (45, 90, 135, 180°, au pas et en course ; huit clips et leur miroir, EXTRAITS, nommés `pes_pivot_*`) : pendant le pivot, le clip mène le cap affiché, le regard et les épaules passent devant. Le cœur, lui, ne change pas : c'est l'affichage qui prend jusqu'à 0,4 s (0,67 s au pas) à rejoindre son cap.
+  - Pas de pivot s'il vise, tire, lance, porte une caisse, ou part de côté : le cap du jeu est alors suivi tout de suite. S'il change d'avis en route, il se retourne à 18 rad/s au plus (DÉCLARÉ).
+  - MESURÉ : pendant le pivot le pied d'appui glisse deux fois moins (9,5 contre 18,5 m sur 48 départs).
+  - Pas faits : demi-tours lancés en pleine course et rotations sur place (les clips existent), départs de côté et en arrière (foulée recalée seulement), course établie (elle glisse encore).
 - La sangle simulée est la même des mains au dos ; la main gauche la tient (`Pieces::passe`, `tient`, `mainM`).
 
 Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand une arme est au dos, il remplace les clips « ranger » et « sortir » de GRAW 2. Contrôle sur les vrais personnages, en local : `wr_soldats_test assets/personnages`. Limite : pendant un échange, les deux armes se recouvrent un instant dans le dos.

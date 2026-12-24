@@ -24,8 +24,28 @@ Les mains tiennent la jante du volant ou le guidon mesurés sur le modèle. À f
 
 ## Conduite
 
-Roues suspendues une à une, pneus, masse, voie, empattement, centre de gravité, vitesse maximale de la fiche. Réglage entre Watch Dogs 2 (obéit vite) et GTA IV (la caisse vit) : environ 0,75 g de côté en berline, roulis de 2 à 5°, 17 à 19 m pour s'arrêter depuis 60 km/h.
-Les freins se répartissent selon la charge de chaque roue, l'arrière retenu avant l'avant. Chocs, tôle enfoncée, pièces arrachées, vitres : `vehicule_degats.cpp`.
+Réglage entre Watch Dogs 2 (obéit vite), GTA IV (la caisse vit) et BeamNG (le comportement vient des pièces). Mesuré en berline : 0,7 g de côté, 5 à 6,5° de roulis, 18 à 19 m pour s'arrêter depuis 60 km/h.
+
+`coeur/src/vehicule_trains.cpp` :
+- chaque roue pèse et bouge seule, entre son pneu et la caisse : ressort, amortisseur (plus ferme en détente), frottement, barre antiroulis, butées ;
+- sept suspensions (lames, essieu à ressorts, McPherson, triangles, bras semi-tirés, demi-essieux oscillants, bras tirés), une par train : champ `suspension` de `vehicules_1987.json`. Types DÉDUITS de l'architecture connue des modèles, chiffres DÉCLARÉS ;
+- pneu : il tient en glissant un peu, passe par un maximum, puis perd 20 % ; freiner et tourner se partagent la même prise ; différentiel libre ; frein à main sur l'arrière.
+
+Deux-roues et chenilles gardent l'ancien modèle, plus simple.
+
+## Déformation
+
+`coeur/src/vehicule_souple.cpp`. Le véhicule roule en corps rigide. Juste avant un choc à plus de 2,2 m/s, il devient souple : 72 nœuds pesants, plusieurs centaines de poutres qui plient, se tassent ou se rompent, 2 000 pas par seconde. Quand la tôle ne plie plus, il redevient rigide, déformé.
+
+| Contre un mur à 50 km/h | Avant enfoncé de |
+|---|---|
+| Peugeot 504, Coccinelle, Land Rover | 45 à 46 cm |
+| Hiace, Mercedes 1113 | 52 cm |
+| Casspir | 3 cm |
+
+Conséquences : encombrement raccourci, vitres, pare-chocs, capot, portières coincées, moteur, radiateur, blessés, roues reculées ou voilées. Un train faussé tire : 5 m d'écart en 4 s à 50 km/h, volant droit. Petites bosses, souffles et deux-roues : `vehicule_degats.cpp`.
+Coût mesuré : environ 1,2 ms par tick et par véhicule en plein choc, sur la machine de développement ; quatre au plus à la fois, les suivants prennent l'enfoncement simplifié.
+Pour le rendu : `g1_vehicule_deformation` (nœuds) et `g1_vehicule_trains` (position, pincement et carrossage des roues).
 
 ## Garage
 
@@ -52,6 +72,7 @@ Tests : `coeur/tests/test_vehicules.cpp`, `warender/tests/wr_soldats_test.cpp`.
 
 ## Limites
 
-- **Le jeu natif ne dessine pas encore les carrosseries.** Les armes rangées, les gestes et les invites y sont, mais le véhicule lui-même est invisible.
+- **Le jeu natif ne dessine pas encore les carrosseries.** Les armes rangées, les gestes et les invites y sont, mais le véhicule lui-même est invisible, sa déformation et ses suspensions aussi.
+- Ce n'est pas BeamNG entier : hors choc la caisse est rigide, et la transmission, les bras ou les pneus ne sont pas faits de nœuds.
 - Rien n'a été vérifié sur un vrai GPU, sous Windows, ni avec une vraie manette.
 - Coccinelle et boîtes à gants : armes de poing seulement. Sur trois camions, la deuxième arme du rangement fixe repose sur la première.

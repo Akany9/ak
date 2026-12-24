@@ -1,5 +1,5 @@
 // Dégâts des véhicules. Structure et ordres de grandeur de Crysis (caisse 150, moteur 100, roue 80 ; balles × 0,02 sur la caisse ; feu, puis explosion ; carcasse qui brûle), pièces nommées comme dans
-// Watch Dogs 2, et une carrosserie faite de nœuds reliés par des poutres qui cèdent, dans l'esprit de BeamNG.drive : ici on ne résout le réseau qu'à l'instant du choc, pas en continu.
+// Watch Dogs 2, et une carrosserie faite de nœuds reliés par des poutres qui cèdent, dans l'esprit de BeamNG.drive : voir vehicule_souple.cpp ; choc(), ici, sert aux petites bosses et aux engins qui n'ont pas de réseau.
 #include <algorithm>
 #include <cmath>
 #include "g1/ia_escouade.hpp"
@@ -14,15 +14,6 @@ static V3 unit(const V3& a) { const double l = std::sqrt(pt(a, a)); return l > 1
 
 void Parc::evenement(const Vehicule& v, const char* nature, double force, int quoi) { const V3 o = origine(v); m_.emettre(std::string("{\"type\":\"vehicule\",\"nature\":\"") + nature + "\",\"id\":" + std::to_string(v.id) + ",\"nom\":\"" + cfg(v).nom + "\",\"x\":" + T(o.x - m_.origineX) + ",\"y\":" + T(o.y) + ",\"z\":" + T(o.z - m_.origineZ) + ",\"force\":" + T(force) + ",\"quoi\":" + std::to_string(quoi) + ",\"joueur\":" + (m_.unites[size_t(m_.joueur)].vehicule == v.id ? "true}" : "false}")); }
 bool Parc::blinde(const Vehicule& v) const { return cfg(v).blindage[1] > 0; }
-static V3 noeud(const VehiculeCfg& c, int i) { const int x = i % NX_DEF, y = i / NX_DEF % NY_DEF, z = i / (NX_DEF * NY_DEF); return {(1 - x) * c.l * 0.5, y ? c.h * 0.9 : c.garde + 0.1, c.zAvant - (c.zAvant - c.zArriere) * z / (NZ_DEF - 1)}; }
-void Parc::deformer(Vehicule& v, const V3& pl, const V3& d, double s) {   // pl : point ; d : sens où la tôle rentre
-  const VehiculeCfg& c = cfg(v); if (s < 0.004) return; const double R = 0.55 + s * 1.2 + c.l * 0.25; v.deforme = true;
-  for (int i = 0; i < NOEUDS_DEF; ++i) { const V3 e = noeud(c, i) + v.def[size_t(i)] - pl; const double q = std::sqrt(pt(e, e)) / R; if (q >= 1.6) continue; const double k = q >= 1.6 ? 0 : 1 / (1 + q * q * q * 2.5) - 0.09; if (k > 0) v.def[size_t(i)] += d * (s * k) + V3{0, (i / NX_DEF % NY_DEF ? 0.12 : -0.05) * s * k, 0}; }
-  // poutres : au-delà de 14 % de raccourcissement ou d'allongement, l'effort passe aux nœuds voisins, et la forme reste
-  for (int tour = 0; tour < 5; ++tour) for (int i = 0; i < NOEUDS_DEF; ++i) { const int x = i % NX_DEF, y = i / NX_DEF % NY_DEF, z = i / (NX_DEF * NY_DEF); for (int dz = 0; dz <= 1; ++dz) for (int dy = -1; dy <= 1; ++dy) for (int dx = -1; dx <= 1; ++dx) { if (dz * 9 + dy * 3 + dx <= 0) continue; const int X = x + dx, Y = y + dy, Z = z + dz; if (X < 0 || X >= NX_DEF || Y < 0 || Y >= NY_DEF || Z >= NZ_DEF) continue; const int j = X + NX_DEF * (Y + NY_DEF * Z);
-        const V3 a = noeud(c, i), b = noeud(c, j), e0 = b - a, e = e0 + v.def[size_t(j)] - v.def[size_t(i)]; const double l0 = std::sqrt(pt(e0, e0)), l = std::sqrt(pt(e, e)), lo = l0 * 0.86, hi = l0 * 1.08, q = l < lo ? lo : l > hi ? hi : l; if (q == l || l < 1e-6) continue; const V3 m = e * ((q / l - 1) * 0.5); v.def[size_t(j)] += m * 0.8; v.def[size_t(i)] += m * -0.8; } }
-  const double mx = c.L * 0.22, my = c.h * 0.42, mt = c.l * 0.30; for (V3& e : v.def) { e.x = borne(e.x, -mt, mt); e.y = borne(e.y, -my, my * 0.4); e.z = borne(e.z, -mx, mx); }
-}
 void Parc::casser(Vehicule& v, int k) { if (v.vitres >> k & 1) return; const VehiculeCfg& c = cfg(v); if (c.genre == Genre::Affut || c.genre == Genre::Remorque || (blinde(v) && k < PhareG)) return; v.vitres |= 1u << k; evenement(v, "vitre", 0, k); }
 void Parc::detacher(Vehicule& v, int k) { if (v.detachees >> k & 1) return; v.detachees |= 1u << k; v.ouvertes &= ~(1u << k); v.ouverture[size_t(k)] = 0; evenement(v, "piece", dhypot(v.v.x, v.v.z), k); }
 void Parc::crever(Vehicule& v, int i) { Vehicule::Roue& r = v.roues[size_t(i)]; r.pv = 0; v.dormant = false; v.calme = 0; if (r.crevee || cfg(v).genre == Genre::Chenilles) { if (cfg(v).genre == Genre::Chenilles && !r.crevee) { r.crevee = true; evenement(v, "chenille", 0, i); } return; } r.crevee = true; evenement(v, "pneu", 0, i); }

@@ -95,7 +95,8 @@ G1_API const float* g1_vehicule_fiche(int i);
                                     28:azimut site recul 31:arme munitions 33:braquage 34:bits (1 klaxon 2 phares 4 frein à main 8 freine) fuite faction conducteur 38:vx vy vz 41:déformé attelé pilote loin bruit(m) id équipage km 49:volant (rad, positif à droite : horaire pour le conducteur) 50:radio (0 éteinte, 1 à 5 canal) 51:volume 52 à 55:rotation des aiguilles vitesse, compte-tours, essence, eau (rad depuis le repos, sens horaire) 56:témoin de réserve */
 G1_API int g1_vehicules_count(void); G1_API const float* g1_vehicules(void);
 G1_API const float* g1_vehicule_roues(int v);        /* 16 × 4 : enfoncement(m) angle glisse bits (1 crevée 2 perdue 4 au sol) */
-G1_API const float* g1_vehicule_deformation(int v);  /* 30 × 3 : déplacement des nœuds, x (gauche, milieu, droite) puis y (bas, haut) puis z (avant vers arrière) */
+G1_API const float* g1_vehicule_deformation(int v);  /* 72 × 3 : déplacement des nœuds, x (gauche, milieu, droite) puis y (bas, milieu, haut) puis z (8 rangs, avant vers arrière) */
+G1_API const float* g1_vehicule_trains(int v);       /* 16 × 8 : centre de la roue x y z (repère du véhicule), pincement, carrossage relatif à la caisse, débattement (0 à 1), charge (N), genre de suspension ; pour poser roues et bras */
 G1_API const float* g1_vehicule_rangement(int v);    /* sièges, kg max, kg ; 3 + 3k siège k : arme (-1) chargeur occupé ; 15 + 3k coffre k : arme chargeur kg */
 /* autoradio : 0 allumer/éteindre, 1 et -1 canal suivant/précédent, 11 à 15 touche directe, 2 et -2 volume ; radios.json à donner avant g1_load */
 G1_API void g1_catalogue_radios(const char* json); G1_API int g1_vehicule_radio(int action); G1_API const char* g1_radio_nom(int canal); G1_API float g1_radio_mhz(int canal); G1_API int g1_radio_pistes(int canal); G1_API const char* g1_radio_piste(int canal, int i);

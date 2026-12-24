@@ -71,7 +71,10 @@ Table de fondus `warender/include/wr/sling_blend.hpp`, la même pour le joueur e
   - **En se tournant** (45, 90, 135, 180°, au pas et en course ; huit clips et leur miroir, EXTRAITS, nommés `pes_pivot_*`) : pendant le pivot, le clip mène le cap affiché, le regard et les épaules passent devant. Le cœur, lui, ne change pas : c'est l'affichage qui prend jusqu'à 0,4 s (0,67 s au pas) à rejoindre son cap.
   - Pas de pivot s'il vise, tire, lance, porte une caisse, ou part de côté : le cap du jeu est alors suivi tout de suite. S'il change d'avis en route, il se retourne à 18 rad/s au plus (DÉCLARÉ).
   - MESURÉ : pendant le pivot le pied d'appui glisse deux fois moins (9,5 contre 18,5 m sur 48 départs).
-  - Pas faits : demi-tours lancés en pleine course et rotations sur place (les clips existent), départs de côté et en arrière (foulée recalée seulement), course établie (elle glisse encore).
+  - **Demi-tours lancés** (au-delà de 112°, à plus de 1,8 m/s ; six clips `pes_volte_*` et leur miroir, EXTRAITS) : le cœur freine puis repart à accélération constante ; l'image suit la distance au point où il rebrousse, restante puis parcourue. Il freine d'abord dans sa foulée, et entre dans le clip quand ses pieds concordent.
+  - Quand le regard se détourne en pleine course, le cap affiché attend 0,11 s au plus (DÉCLARÉ) pour savoir si c'est un demi-tour. Visée, tir, caisse, accroupi, repli face à l'ennemi ou arrêt : jamais de demi-tour.
+  - MESURÉ sur 64 demi-tours : 0,0 m parcouru à reculons contre 14,2 ; le pied d'appui glisse de 17 % de moins (il en reste à l'entrée du clip et à la reprise de la course).
+  - Pas faits : virages de 45 à 110° en pleine course et rotations sur place (les clips existent), demi-tours au pas, départs de côté et en arrière (foulée recalée seulement), course établie (elle glisse encore).
 - La sangle simulée est la même des mains au dos ; la main gauche la tient (`Pieces::passe`, `tient`, `mainM`).
 
 Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand une arme est au dos, il remplace les clips « ranger » et « sortir » de GRAW 2. Contrôle sur les vrais personnages, en local : `wr_soldats_test assets/personnages`. Limite : pendant un échange, les deux armes se recouvrent un instant dans le dos.

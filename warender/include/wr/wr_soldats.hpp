@@ -90,7 +90,8 @@ struct Mouvements {
   int trouver(const std::string& nom) const;
   int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1, saut[2] = {-1, -1}, cac[melee::NB_MOVES][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
   std::vector<float> capFin; bool tournants = false;                          // de combien chaque départ tourne (rad, EXTRAIT)
-  Position racine(int clip, float image) const;
+  std::vector<int> voltes; std::vector<float> sommet;                         // demi-tours lancés ; image où chacun rebrousse, −1 pour les autres clips
+  Position racine(int clip, float image) const; float devers(int clip, float image) const;
   std::vector<int> departs, arrets[2];                                       // clips qui avancent vraiment (racine), chacun avec son miroir ; arrêts : vers l'avant, à reculons
   int veh[size_t(veh::Move::Count)], assis[size_t(veh::Seat::Count)]; Point vehBassin[size_t(veh::Move::Count)], assisBassin[size_t(veh::Seat::Count)];   // autour des véhicules, −1 : absent ; milieu des hanches une fois assis
   int man[handling::NB_FAMILIES][handling::NB_ACTS] = {};                     // gestes de Ghost Recon, −1 : absent
@@ -162,6 +163,7 @@ class Soldat {
   const SlingBlend& bretelle(int k) const { return sang_[k]; }                // 0 : l'arme en main, 1 : celle du dos
   int passage() const { return pass_.clip; } float passImage() const { return pass_.image; }
   bool tournant() const { return tournant_; }
+  bool volte() const { return volte_; }
   bool passageEtabli() const { return passT_ >= 1; } int nbPassages() const { return nPassages_; }   // contrôle : clip de départ ou d'arrêt en cours, −1 sinon
   Point penche() const { return penche_; }                                    // de combien la tête a bougé parce qu'il se baisse, axes du monde
   float ecartTenu(int main) const { return serreVue_[main] ? serreEcart_[main] : -1.f; }   // contrôle : de l'objet au pouce ou à l'index, m ; négatif : rien en main
@@ -177,7 +179,7 @@ class Soldat {
   void vivant(float dt, const EntreeSoldat& e, const Mouvements& mv, const Reglages& r, PoseOs& p, float echelle);
   // départs et arrêts : un clip calé sur la distance parcourue (départ) ou qui reste (arrêt), choisi parce que les pieds y sont déjà presque au même endroit
   template <class B> void passer(float dt, const EntreeSoldat& e, const Mouvements& M, float echelle, const B& boucle, PoseOs& p);
-  struct Passage { int clip = -1; float image = 0, fait = 0; bool arret = false; } pass_, passDe_; float passT_ = 1, passDuree_ = 0.12f, vEntree_[2] = {}; bool immobile_ = true, passVu_ = false; Point passE_, passOu_, cheville_[2], chevilleV_[2]; int nPassages_ = 0; bool tournant_ = false; float capRepos_ = 0, tourne_ = 0, tournePas_ = 0, aTourner_ = 0, devance_ = 0, tient_ = 0, rattrape_ = 0; bool pivotable(const EntreeSoldat& e) const; std::array<Quat, NB_OS> ecartHaut_{}; float hautT_ = 1;
+  struct Passage { int clip = -1; float image = 0, fait = 0; bool arret = false; } pass_, passDe_; float passT_ = 1, passDuree_ = 0.12f, vEntree_[2] = {}; bool immobile_ = true, passVu_ = false; Point passE_, passOu_, cheville_[2], chevilleV_[2]; int nPassages_ = 0; bool tournant_ = false, volte_ = false, volteAttend_ = false; Point vSens_[2], volteU_; float allureVolte_ = 0, volteFait_ = 0, volteArret_ = 0, tourneEcart_ = 0, doute_ = 0, sol_ = 0.06f; float capRepos_ = 0, tourne_ = 0, tournePas_ = 0, aTourner_ = 0, devance_ = 0, tient_ = 0, rattrape_ = 0; bool pivotable(const EntreeSoldat& e) const; std::array<Quat, NB_OS> ecartHaut_{}; float hautT_ = 1;
   static void dresser(const Armature& a, PoseOs& p, float poids, float debout);   // courbure du dos
   void vivreBassin(float dt, const EntreeSoldat& e, const Modele& m, PoseOs& p, float tour, float pousse, float poids);
   float bassinK_ = 0, appui_ = 0, appuiDe_ = 0, appuiVers_ = 0, appuiT_ = 1, appuiS_ = 1, appuiAttend_ = 0.6f; uint32_t appuiN_ = 0;   // transfert de poids d'une jambe à l'autre

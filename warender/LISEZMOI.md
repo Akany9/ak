@@ -327,3 +327,6 @@ Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.
 - Test `wr_soldats_test [assets/personnages]` : glisse du pied d'appui, hauteur des chevilles, continuité des mains, formats abîmés. Sans argument, le mannequin seul.
 - MESURÉ : `wd2_recharge_fusil` et `wd2_recharge_abri_d` ont la scène entière avec le haut en +z (les autres : +y) ; `redresser` les remet debout à la lecture.
 - Pas encore repris de `Animateur` : verrou des pieds au sol et adaptation à la pente.
+
+- **Marche** : cycles de Watch Dogs 2, calés sur la vitesse réelle. Le cœur tourne à 20 images par seconde ; `tick_blend.hpp` lisse la position et l'angle entre deux pas, ce qui supprime la saccade.
+- **Corps, mains, rechargement, cou, sangle** : voir `docs/ARMES_ET_VISEE.md` (`body_hull.hpp`, `weapon_grip.hpp`, `reload_plan.hpp`).

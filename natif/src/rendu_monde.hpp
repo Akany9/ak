@@ -17,6 +17,7 @@
 #include "effets.hpp"
 #include <map>
 #include "scene/scene_graph.hpp"
+#include <wr/tick_blend.hpp>
 
 struct Eclairage { float soleil[4], couleurSoleil[4], ciel[4], sol[4], brouillard[4], params[4]; };
 struct OptionsRendu {
@@ -54,7 +55,7 @@ class RenduMonde {
   bgfx::FrameBufferHandle fb_ = BGFX_INVALID_HANDLE; bgfx::TextureHandle fbCouleur_ = BGFX_INVALID_HANDLE; int fbW_ = 0, fbH_ = 0;
   bgfx::UniformHandle uMonde_, uSoleil_, uCouleurSoleil_, uCiel_, uSol_, uBrouillard_, uOeil_, uParams_, uMode_, uContour_, uThermique_,
                       sChaleur_, sInc_, sCouches_[4], sGBuffer_, sBruit_;
-  struct Coup { int arme = -1, munitions = 0; }; std::map<int, Coup> coups_; std::map<int, Vec> grenades_;
+  struct Coup { int arme = -1, munitions = 0; }; std::map<int, Coup> coups_; wr::anim::TickBlend unites_, passants_; std::map<int, Vec> grenades_;
   SceneGraph scene_; std::vector<Handle> noeudsBatiments_; FrustumCuller culler_;
   void uniformes(const float eye[3], const Eclairage& E, float mode);
   static constexpr int NIVEAUX = 5; bgfx::TextureHandle tFx_ = BGFX_INVALID_HANDLE, tOnde_ = BGFX_INVALID_HANDLE, tHalo_[NIVEAUX], tImage_ = BGFX_INVALID_HANDLE; bgfx::FrameBufferHandle fbFx_ = BGFX_INVALID_HANDLE, fbOnde_ = BGFX_INVALID_HANDLE, fbHalo_[NIVEAUX], fbImage_ = BGFX_INVALID_HANDLE;   // halo : 1/2 à 1/32

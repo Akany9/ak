@@ -80,6 +80,8 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
 - `g1_unites`, champ 47 : rang de la caisse portée + 1 ; 50 : avancement du geste (positif, il ramasse ; négatif, il repose) ; 51 : rang + 1 de cette caisse ; 52 : durée du geste, s.
 - `wr_soldats_test` : paumes à moins de 5 cm des cinq caisses portables, sans y entrer de plus de 2 cm, poignets dans leurs limites, sans à-coup.
 
+- **Prise en main** : la caisse reste devant les genoux tant qu'elle est basse. Les mains arrivent ouvertes, écartées des faces de 17 cm, puis se referment dessus.
+
 ## Limites
 
 - L'hôte `natif` n'affiche pas les véhicules : on y voit l'homme et la caisse, pas la voiture. Le film du geste a été tourné avec un affichage provisoire, hors du dépôt, sur les modèles sortis d'`outils/blender/vehicules.py`.

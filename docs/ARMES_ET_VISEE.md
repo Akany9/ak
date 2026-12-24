@@ -56,7 +56,7 @@ Culasse qui recule, verrou manœuvré après le coup, chargeur retiré et porté
 
 Table de fondus `warender/include/wr/sling_blend.hpp`, la même pour le joueur et pour l'IA. Une ligne par poids (2,8, 4,2, 9,5 kg, interpolées), une colonne par partie : arme, main droite, main gauche, bretelle, buste, épaule, tête.
 
-- **Le geste** : la tête s'efface, la main droite mène l'arme par le flanc droit, canon en l'air ; la gauche passe la bretelle par-dessus la tête, la pose sur l'épaule gauche, puis la tire sur la poitrine. La droite lâche avant la fin. L'arme bute contre le dos et ballotte. Pour la reprendre : l'inverse.
+- **Le geste** : la tête s'efface, la main droite mène l'arme par le flanc droit, canon en l'air ; la gauche prend la bretelle dans la paume, la lève devant le visage, la passe par-dessus la tête, la pose sur l'épaule opposée, puis la tire sur la poitrine. À l'écran 1,5 s pour la mettre et 1,4 s pour l'enlever (4,2 kg, DÉCLARÉ) ; le cœur garde ses propres durées. La droite lâche avant la fin. L'arme bute contre le dos et ballotte. Pour la reprendre : l'inverse.
 - **Vitesse** : en cloche sur chaque trajet (secousse minimale), jamais constante. Lourde, l'arme part tard, après un élan du buste dans l'autre sens ; l'homme se tasse quand elle arrive.
 - **Circonstances**, qui se composent (`style_of`) : au calme × 1,25 ; sous le feu × 0,8, plus bas et plus brusque ; en courant × 1,12 ; accroupi × 1,08 ; couché × 1,35, la bretelle rase la tête. Poids : × 0,94 à 2,8 kg, × 1,24 à 9,5 kg.
 - **Durée du cœur** : `Monde::dureeChange` applique ces facteurs au changement d'arme (1,2 s, 0,75 s avec bretelle rapide, 0,55 s pour l'arme de poing). L'homme est donc réellement plus lent ou plus vif, pas seulement à l'écran.
@@ -67,6 +67,52 @@ Table de fondus `warender/include/wr/sling_blend.hpp`, la même pour le joueur e
 - La sangle simulée est la même des mains au dos ; la main gauche la tient (`Pieces::passe`, `tient`, `mainM`).
 
 Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand une arme est au dos, il remplace les clips « ranger » et « sortir » de GRAW 2. Contrôle sur les vrais personnages, en local : `wr_soldats_test assets/personnages`. Limite : pendant un échange, les deux armes se recouvrent un instant dans le dos.
+
+## Tenir l'arme, d'après les maillages
+
+`warender/include/wr/weapon_grip.hpp`, `src/wr_prises.cpp`. Pour chaque arme et chaque corps, les mains sont posées par la mesure :
+
+- **Arme** : poignée ou col de crosse, queue de détente, fût (et la plage où la main peut glisser), plaque de couche, boîte du chargeur, tous MESURÉS sur les triangles.
+- **Main** : la paume avance jusqu'à la surface, puis chaque doigt se plie jusqu'à la toucher. L'index est allongé contre le pontet et n'entre sur la détente que pour tirer.
+- **Main gauche** : trois façons de prendre le fût (en joue, en marchant, au repos), EXTRAITES de Watch Dogs 2, mélangées selon d'où vient l'avant-bras.
+- **Épaule** : la plaque de couche se cale dans le creux de l'épaule, l'arme monte vers l'œil, le cou ne fait que le reste.
+- **Au repos** : arme basse, crosse près de l'épaule droite, canon vers le bas à gauche, coudes tombants (« low ready » de FM 3-22.9, angles exacts DÉCLARÉS).
+- **Coût** : une fraction de seconde par couple arme et corps, dans un fil à part (`RenduPersos::prise`). En attendant, l'ancienne tenue sert.
+
+## Recharger, cartouche par cartouche
+
+`warender/include/wr/reload_plan.hpp` : un plan de gestes par type de magasin. Lame-chargeur, clip du Garand, cartouches à l'unité, magasin tubulaire, canons basculants, barillet. Le compte est celui des munitions du cœur : on met ce qui manque. Les armes à chargeur amovible gardent les clips de GRAW 2 ; la main y est recalée sur la boîte réelle du chargeur.
+
+- **Doigts** (`tenir`) : ils se ferment sur les dimensions MESURÉES de la cartouche, de la lame garnie ou du chargeur, avec l'épaisseur mesurée des doigts de ce corps. La main se décale par arme pour que pouce et index tombent sur la cartouche (`accorder`).
+- **À l'écran** : la lame, les cartouches et les étuis vides sont de vrais objets portés par la main ; les canons basculent autour de leur axe. Le canon du Webley, fondu dans la carcasse, est séparé au chargement.
+
+## Le cou
+
+`Soldat::cervicales` : la rotation de la tête se partage entre le bas du cou et les deux premières vertèbres, reste dans une amplitude confortable, et suit un ressort amorti. Pendant le rechargement, le haut du dos commence le mouvement. Avant : 41° d'inclinaison sur une seule articulation et 702°/s. Maintenant, sur les onze corps : 22° répartis, 175°/s au plus.
+
+## La sangle et le corps
+
+- **Hitbox** (`body_hull.hpp`) : torse en tranches, tête, membres, MESURÉS sur chaque corps. Le dessus des épaules est un relief tous les 1,5 cm : la sangle s'y pose, à 15 mm du tissu au pire. L'ancienne enveloppe coupait l'épaule 3 à 6 cm trop bas.
+- **Main** : le ruban (28 mm sur 2 mm, DÉCLARÉ) passe à plat contre la paume et le poing se ferme dessus.
+- **Bretelles d'équipement** : elles étaient fixées d'un bloc à la poitrine. Elles sont retendues sur le vêtement au chargement et le suivent.
+
+## Des os humains
+
+`articulation`, `butee` (`wr_soldats.cpp`) : après chaque pose, le bras est comparé aux amplitudes d'un adulte et le coude tourne autour de l'axe épaule-main jusqu'à une place permise. Butées (`LimitesBras`) : épaule en arrière 50°, croisée 45°, rotation interne 95°, externe 90° ; coude 155°, genou 150°. Dos tordu de 45° au plus. Valeurs DÉDUITES de l'anatomie courante, sans mesure ni source précise.
+
+`wr_soldats_test` le contrôle sur les onze corps, avec un seul fusil (Kar98k) et huit situations : repos, en joue, marche, course, bretelle, bretelle en marchant, échange, accroupi en joue. Il refuse plus de 20° au-delà d'une butée, ou plus de 0,35 s de suite. **Limite** : un geste vif dépasse encore une butée de 15 à 20° pendant 0,1 à 0,3 s, surtout l'épaule droite quand l'arme passe dans le dos.
+
+## Sources de tenue
+
+| Geste | Source |
+| --- | --- |
+| Garand : clip, pouce, talon de la main sur le levier ; positions de tir, coudes, cou | [FM 23-5, 1943](https://www.ibiblio.org/hyperwar/NHC/NewPDFs/USArmy/US%20Army%20Field%20Manuals/USArmy,%20Basic%20FM%20U.S.%20Rifle%20Cal.%20.30%20M1%20FM%2023-5%201943-07-30.pdf), § 27, 28 et 63 |
+| Lame-chargeur, verrou | [FM 23-10, M1903](https://www.ibiblio.org/hyperwar/USA/ref/FM/PDFs/FM23-10.pdf), § 13 |
+| M16 et M4 | [FM 3-22.9](https://archive.org/download/MManuals/Fm23-9RifleMarksmanshipM16a1M16a2-3M16a4AndM4Carbine2003.pdf) |
+| Arme de poing à deux mains | [FM 3-23.35](https://archive.org/download/MManuals/Fm3-23.35CombatTrainingWithPistols.pdf) |
+| Lance-roquettes légers, coudes serrés | [Light antiarmor weapons](https://archive.org/download/MManuals/UsArmyLightAntiarmorWeapons2001.pdf) |
+
+**Sans manuel d'origine trouvé, donc estimé** : AK, RPG-7, Mauser et autres armes soviétiques ou allemandes (repris des gestes américains équivalents), fusil à pompe, canons basculants, revolver, et **toutes les durées**. Amplitudes du cou : DÉDUITES de l'anatomie, sans mesure.
 
 ## Chargeurs et cartouches
 

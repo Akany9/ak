@@ -41,6 +41,7 @@ G1_API const char* g1_script_nom(void);        /* fichier Lua déclaré par le s
 G1_API const char* g1_narratif(void);          /* état courant de la machine à états narrative */
 G1_API void g1_step(float dtReel);             /* accumulateur → ticks fixes de 1/20 s */
 G1_API void g1_tick(void);                     /* un tick exactement (tests, serveur sans rendu) */
+G1_API int g1_ticks(void); G1_API float g1_avance(void);   /* ticks faits depuis le chargement ; part (0 à 1) du suivant déjà écoulée : l'affichage va de l'avant-dernier état au dernier sans à-coup */
 /* entrée TPS : axes (−1..1) relatifs à la caméra, angles de la caméra (rad), position de la caméra (repère local),
    boutons : bit0 sprint, bit1 accroupi, bit2 tir, bit3 visée, bit4 recharger, bit5 lancer une grenade, bit6 franchir, bit7 corps à corps, bit8 à plat ventre, bit9 frein à main (hélicoptère : monter), bit10 klaxon */
 G1_API void g1_input(float avant, float cote, float lacetCam, float tangageCam, float camX, float camY, float camZ, unsigned boutons);
@@ -155,7 +156,7 @@ G1_API const char* g1_faction_nom(int i);
 G1_API const char* g1_faction_id(int i);
 /* visée du joueur : hausse (m, 0 : aucune) ajoutée à son tir ; angle de chute (rad) d'une arme à une distance, frottement de l'air compris ; dispersion du moment (rad, écart type) */
 G1_API void g1_hausse(float metres); G1_API float g1_chute(int arme, float metres); G1_API float g1_dispersion(void); G1_API float g1_impulsion(int arme);   /* kg·m/s à la bouche */
-G1_API int g1_armes_count(void); G1_API const char* g1_arme_id(int i);
+G1_API int g1_armes_count(void); G1_API const char* g1_arme_id(int i); G1_API int g1_arme_chargeur(int i);   /* cartouches quand elle est pleine */
 G1_API const float* g1_relations(void);        /* nf × nf : relation (−100..100) ; puis nf × nf : guerre (0/1) */
 /* couche stratégique (secteurs, contacts, frappes, coalitions) */
 #define G1_STRIDE_SECTEUR 14    /* x z proprietaire (-1 : personne) infra (bits : 1 caserne, 2 usine, 4 aérodrome, 8 dépôt, 16 radar, 32 base navale) moral ravitaillement

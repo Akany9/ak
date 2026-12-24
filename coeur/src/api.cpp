@@ -43,6 +43,8 @@ const char* g1_narratif(void) { return pret() ? g_m->narratif.c_str() : ""; }
 const char* g1_warnings(void) { return g_warn.c_str(); }
 void g1_step(float dt) { if (pret()) g_m->avancer(dt); }
 void g1_tick(void) { if (pret()) g_m->tick(); }
+int g1_ticks(void) { return pret() ? int(g_m->ticks) : 0; }
+float g1_avance(void) { return pret() ? float(std::clamp(g_m->accum / TICK, 0.0, 1.0)) : 0; }
 void g1_input(float avant, float cote, float lacet, float tangage, float cx, float cy, float cz, unsigned b) {
   if (!pret()) return; auto& e = g_m->entree;
   e.avant = std::clamp(avant, -1.f, 1.f); e.cote = std::clamp(cote, -1.f, 1.f); e.lacetCam = lacet; e.tangageCam = std::clamp(tangage, -1.4f, 1.4f);
@@ -187,6 +189,7 @@ int g1_utiliser(int k) { return pret() && g_m->utiliser(k) ? 1 : 0; }
 int g1_changer_arme(int s) { return pret() && g_m->changerArme(s) ? 1 : 0; }
 int g1_corps_a_corps(void) { if (!pret()) return 0; const Unite& u = g_m->unites[size_t(g_m->joueur)]; if (u.cac.geste) return u.cac.victime && u.cac.geste <= 2 ? 6 : 0; int g = 0; g_m->cacCible(u, g); return g; }
 int g1_ramasser(void) { return pret() && g_m->ramasser() ? 1 : 0; }
+int g1_arme_chargeur(int i) { return pret() && i >= 0 && i < int(g_m->D.armes.size()) ? int(g_m->D.armes[size_t(i)].chargeur) : 0; }
 const char* g1_arme_id(int i) { return pret() && i >= 0 && i < int(g_m->D.armes.size()) ? g_m->D.armes[size_t(i)].id.c_str() : ""; }
 const char* g1_faction_id(int i) { return pret() && i >= 0 && i < int(g_m->factions.size()) ? g_m->factions[i].c.id.c_str() : ""; }
 const float* g1_relations(void) {

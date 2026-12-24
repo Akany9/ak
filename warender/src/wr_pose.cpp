@@ -21,7 +21,8 @@ PoseOs melanger(const PoseOs& a, const PoseOs& b, float w) {
 float ikDeuxOs(const Armature& s, PoseOs& p, int ia, int ib, int ic, Point but) {
   const size_t a = size_t(ia), b = size_t(ib), c = size_t(ic); const Monde m = deployer(s, p); const Point A = m.p[a], B = m.p[b], C = m.p[c];
   const float la = norme(B - A), lb = norme(C - B); if (la < 1e-4f || lb < 1e-4f || norme(but - A) < 1e-4f) return norme(but - C);
-  const float voulu = norme(but - A), d = std::clamp(voulu, std::fabs(la - lb) + 1e-3f, la + lb - 1e-3f); const Point u = unite(but - A);
+  const float voulu = norme(but - A), d = std::clamp(voulu, std::sqrt(la * la + lb * lb - 1.813f * la * lb), la + lb - 1e-3f);   // coude et genou plient de 155° au plus
+   const Point u = unite(but - A);
   const float x = (la * la - lb * lb + d * d) / (2 * d), h = std::sqrt(std::max(0.f, la * la - x * x));
   const Point v = unite(C - A); Point n = tourner(arc(v, u), (B - A) - v * dot(B - A, v));   // le pli suit le membre : un genou ne s'inverse pas
   if (norme(n) < 1e-4f) n = Point{0, 0, 1} - u * u.z;                          // membre tendu : pli vers l'avant

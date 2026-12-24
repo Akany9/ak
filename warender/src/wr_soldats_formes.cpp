@@ -50,7 +50,7 @@ Modele mannequin() {   // 1,80 m, membres à l'aplomb ; proportions DÉCLARÉES
           m.doigts[size_t(g * 10 + d * 2)] = {p0, plier, opp}; m.doigts[size_t(g * 10 + d * 2 + 1)] = {p1, plier, {}}; os(osDoigt(g, d, 0), peau); f.tube(p0 - sens * 0.008f, p1, 0.0095f, 0.009f, k / 2 + 1); os(osDoigt(g, d, 1), peau); f.tube(p1, p2, 0.009f, 0.0075f, k / 2 + 1); } } }
     for (SommetPerso& v : f.m.s) if (v.os[0] == AVANT_BRAS_G || v.os[0] == AVANT_BRAS_D) { std::array<float, NB_MATRICES> q{}; q[v.os[0]] = 1; torsader(q, {v.p[0], v.p[1], v.p[2]}, m.repos, v.os[0] == AVANT_BRAS_D); int k = 0, reste = 255; for (size_t b = 0; b < q.size() && k < 2; ++b) if (q[b] > 0) { v.os[k] = uint8_t(b); v.poids[k] = uint8_t(k ? reste : std::lround(q[b] * 255)); reste -= v.poids[k++]; } v.poids[0] = uint8_t(v.poids[0] + (k == 1 ? reste : 0)); }
     m.lod[size_t(l)] = std::move(f.m); }
-  return m;
+  m.gabarit = mesurerGabarit(m); return m;
 }
 
 Maillage maillageArme(const std::string& id) {

@@ -57,7 +57,7 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../coeur ${CMAKE_BINARY_DIR}/coeur)
 
 # ---------------------------------------------------------------- personnages articulés (warender)
 set(WR ${CMAKE_CURRENT_SOURCE_DIR}/../warender)
-add_library(wr_personnages STATIC ${WR}/src/wr_anim.cpp ${WR}/src/wr_anim_json.cpp ${WR}/src/wr_buste.cpp ${WR}/src/wr_franchir.cpp ${WR}/src/wr_pose.cpp ${WR}/src/wr_soldats.cpp ${WR}/src/wr_soldats_vehicules.cpp ${WR}/src/wr_soldats_formes.cpp)
+add_library(wr_personnages STATIC ${WR}/src/wr_anim.cpp ${WR}/src/wr_anim_json.cpp ${WR}/src/wr_buste.cpp ${WR}/src/wr_franchir.cpp ${WR}/src/wr_pose.cpp ${WR}/src/wr_soldats.cpp ${WR}/src/wr_soldats_vehicules.cpp ${WR}/src/wr_prises.cpp ${WR}/src/wr_soldats_formes.cpp)
 target_include_directories(wr_personnages PUBLIC ${WR}/include PRIVATE ../coeur/third_party)
 target_compile_definitions(wr_personnages PRIVATE JSON_NOEXCEPTION)
 

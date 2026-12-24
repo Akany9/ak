@@ -241,7 +241,8 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     Inst in; trs(in.m, m[0], m[1] - m[4] / 2, m[2], m[6], 0, m[3], m[4], m[5]); if (o.flir) temperature(in.c, s[12]); else { couleur(in.c, ROLE_COULEUR[std::clamp(int(s[8]), 0, 15)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[std::clamp(int(m[7]), 0, 5)][k] * (int(s[7]) == 1 ? 0.72f : 1.f); } bat.push_back(in); }
   soumettre(VUE_SCENE, pInstance_, bat, vbBoite_, opaque | BGFX_STATE_CULL_CW);
   // ---- personnages : passe normale (écrit stencil = 1), puis contours à travers les murs pour l'escouade et les ennemis repérés
-  const float *U = g1_unites(), *F = g1_factions(), *Ge = g1_unites_gestes(); const int nU = g1_unites_count(), j = int(S[7]), fj = int(S[16]); const float eu = o.echelleUnites; persos.debut();
+  static constexpr int DROITES[] = {0, 1, 2, 4, 20, 40}, ANGLES[] = {3}, COMPTES[] = {18, 24, 32, 36, 50}, PASSANT[] = {0, 1, 2};   // colonnes de g1_unites : place, tangage, stress, couché ; cap ; rechargement, saut, corps à corps, changement d'arme, caisse levée
+  const float *F = g1_factions(), *Ge = g1_unites_gestes(); const int nU = g1_unites_count(); const float* U = unites_.voir(g1_unites(), nU, G1_STRIDE_UNITE, 15, g1_ticks(), g1_avance(), DROITES, ANGLES, COMPTES); const int j = int(S[7]), fj = int(S[16]); const float eu = o.echelleUnites; persos.debut();
   const auto place = [&](Perso& p) { p.visible = culler_.test_aabb({{p.e.x - 2.2f * eu, p.e.y - 1, p.e.z - 2.2f * eu}, {p.e.x + 2.2f * eu, p.e.y + 2.2f * eu, p.e.z + 2.2f * eu}}); p.distance = std::hypot(p.e.x - o.eye[0], p.e.y - o.eye[1], p.e.z - o.eye[2]) / eu; };
   for (int i = 0; i < nU; ++i) {
     const float* u = U + i * G1_STRIDE_UNITE; const int f = int(u[7]), id = int(u[15]), etat = int(u[8]); if (i != j && cache(f, u[0], u[2])) continue; const bool faction = f >= 0 && f < g1_factions_count(); Perso p; const std::vector<int>& M = persos.deFaction(faction ? g1_faction_id(f) : ""); p.modele = M[size_t(id) % M.size()]; p.arme = int(u[9]);
@@ -265,7 +266,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     if (p.e.tirs && !p.e.mort && persos.armeVue && p.distance < 200 && eu < 1.01f) effets.tir(persos.armes, persos.modeleArme(p.arme), persos.armeM, p.e.famille == wr::handling::Family::Launcher && persos.armes.modele(persos.modeleArme(p.arme)).id != "m79", p.e.famille == wr::handling::Family::Pistol);
     if (i == j) { joueur[0] = s.position().x; joueur[1] = s.position().y; joueur[2] = s.position().z; joueur[3] = s.lacet(); }
   }
-  const float* Ci = g1_civils(); const int nCi = g1_civils_count();
+  const int nCi = g1_civils_count(); const float* Ci = passants_.voir(g1_civils(), nCi, G1_STRIDE_CIVIL, -1, g1_ticks(), g1_avance(), PASSANT, ANGLES, {});
   for (int i = 0; i < nCi; ++i) { const float* c = Ci + i * G1_STRIDE_CIVIL; Perso p; p.modele = persos.civils()[size_t(i) % persos.civils().size()]; p.e.x = c[0]; p.e.y = c[1]; p.e.z = c[2]; p.e.lacet = c[3]; p.e.arme = false; p.e.mort = c[5] == 4; p.e.peur = c[5] == 3 && c[4] < 0.3f; if (c[5] == 3) { p.e.alerte = wr::anim::Alertness::Combat; p.e.stress = 0.8f; } p.chaleur = c[6]; if (p.e.mort) p.clarte = 0.6f;
     static const float HABITS[4][3] = {{0.42f, 0.35f, 0.28f}, {0.29f, 0.35f, 0.42f}, {0.48f, 0.42f, 0.35f}, {0.35f, 0.29f, 0.35f}}; std::memcpy(p.teinte, HABITS[i & 3], sizeof p.teinte); place(p); persos.ajouter(0x40000000u + uint32_t(i), p, o.dt, eu); }
   if (o.vitrine) for (int i = 0; i < 12; ++i) {   // contrôle visuel : chaque modèle, une situation par place ; les rangs qui marchent tournent en rond

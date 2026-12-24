@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -15,9 +16,12 @@
 #include <wr/anim_scheduler.hpp>
 #include <wr/body_masks.hpp>
 #include <wr/lift_blend.hpp>
+#include <wr/reload_plan.hpp>
 #include <wr/sling_blend.hpp>
 #include <wr/melee.hpp>
+#include <wr/body_hull.hpp>
 #include <wr/contextual_blend.hpp>
+#include <wr/weapon_grip.hpp>
 #include <wr/weapon_handling.hpp>
 #include <wr/wr_pose.hpp>
 
@@ -44,11 +48,14 @@ struct Forme {
   void ajouter(const Maillage& o);
 };
 
+struct MesuresMain { bool fait = false; Point devant, normale, pouce; float creux = 0.09f, paume = 0.012f; std::array<float, 10> demi{}, bout{}; std::array<Point, 10> sens{}; };   // axes de la main ; creux : du poignet au tube ; paume : son épaisseur à cet endroit ; demi-épaisseur, longueur et sens des phalanges
 struct Modele {
   std::string nom; Armature a; Monde repos;                                   // sommets donnés dans cette pose
   float echelle = 1, cheville = 0, chevilleRef = 0;                           // hauteur du bassin : cheville + echelle × (cuisses du clip − chevilleRef)
   std::array<Phalange, NB_PHALANGES> doigts{}; bool aDoigts() const { return norme(doigts[2].plier) > 0.5f; }
   std::array<Maillage, NB_LOD> lod;
+  std::array<MesuresMain, 2> mains;                                           // mesurées au chargement
+  Gabarit gabarit;                                                            // enveloppe du corps, mesurée au chargement
   int taille = 0; std::vector<uint8_t> couleur, normale;                      // atlas carré avec ses niveaux : BC1 et BC5 ; vide : couleurs des sommets seules
 };
 Modele mannequin();
@@ -62,6 +69,10 @@ struct LimitesPoignet { float flexion = 1.31f, extension = 1.13f, radiale = 0.35
 Poignet poignet(const Modele& m, const Monde& w, int main);                  // main : 0 gauche, 1 droite
 float roulis(const Modele& m, const Monde& w, int main, int haut, float* pli = nullptr);   // écart au plan du coude, rad ; haut : 1 pour le bras ; pli : sinus de la flexion du coude
 Quat mainPour(const Modele& m, const Monde& w, int main, Poignet a);         // rotation de la main, repère du personnage
+// Épaule et coude, rad, dans le repère de la poitrine. recul : bras derrière le plan du dos ; croise : bras en travers de la poitrine ; rotation : du bras sur lui-même, positive vers l'extérieur, comptée depuis le bras pendant, coude plié devant ; coude : flexion.
+struct Bras3 { float recul = 0, croise = 0, rotation = 0, leve = 0, coude = 0; };
+struct LimitesBras { float recul = 0.87f, croise = 0.79f, interne = 1.66f, externe = 1.57f, coude = 2.72f; };   // 50, 45, 95, 90 et 155° : amplitudes courantes chez l'adulte, omoplate comprise
+Bras3 articulation(Quat poitrine, Point bras, Point avantBras, int main); float butee(const Bras3& a, const LimitesBras& l = {});   // poitrine : rotation depuis le repos ; butee : dépassement cumulé
 Poignet borner(Poignet a, const LimitesPoignet& l = {});
 // Peau : le poids d'un sommet sur l'avant-bras passe aux relais selon sa place entre coude (aucune torsion) et poignet (toute).
 inline void torsader(std::array<float, NB_MATRICES>& poids, Point p, const Monde& repos, int main) {
@@ -92,9 +103,11 @@ std::vector<uint8_t> ecrireMouvements(const Mouvements& m);
 void mesurerCycles(const Armature& a, Mouvement& m, Point sens = {0, 0, 1});                          // foulées d'une boucle et phase du pied gauche, MESURÉES sur les chevilles
 
 // Une main et sa prise sur un tube, calculées sur le maillage de ce corps-ci, dans la pose de repos.
-struct MesuresMain { bool fait = false; Point devant, normale, pouce; float creux = 0.09f, paume = 0.012f; std::array<float, 10> demi{}, bout{}; std::array<Point, 10> sens{}; };   // axes de la main ; creux : du poignet au tube ; paume : son épaisseur à cet endroit ; demi-épaisseur, longueur et sens des phalanges
 struct Saisie { Point creux, axe, devant; FingerAngles doigts{}; float ecart = 0; };   // où passe l'axe du tube (depuis le poignet) et son sens, vers le pouce ; du poignet vers les doigts, perpendiculaire au tube ; phalanges au contact ; ecart : pire distance d'un bout de doigt au tube, m
 MesuresMain mesurerMain(const Modele& m, int main);
+constexpr float SANGLE_L = 0.028f, SANGLE_E = 0.002f;                         // largeur et épaisseur de la sangle, m : celles du ruban dessiné, DÉCLARÉES
+struct Bloc { Point c, demi; Quat q; };                                       // un objet tenu, en boîte : centre depuis le poignet, demi-côtés, orientation ; axes de la main au repos
+FingerAngles tenir(const Modele& m, int main, std::span<const Bloc> objets, const FingerAngles& depart, float* ecart = nullptr);   // chaque doigt se ferme jusqu'à toucher l'objet ; ecart : ce qui reste entre l'objet et le pouce ou l'index, m
 Saisie saisir(const Modele& m, int main, const MesuresMain& mesures, float r, float biais, bool jante = true);   // biais : le tube traverse la paume de travers, rad (> 0 : plus loin du poignet côté pouce) ; jante : pouce le long du volant, sinon autour de la poignée
 
 struct EntreeSoldat {
@@ -109,13 +122,14 @@ struct EntreeSoldat {
   float volantTube = 0.013f, volantPrise = 0.49f; Point poigneeD; std::array<Point, 2> poigneeSens{};   // rayon du boudin (ou de la poignée) et angle de prise ; guidon : volant est la poignée gauche, poigneeD la droite, sens de chacune vers son bout
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
   float couche = 0; bool atelier = false;                                     // 0 à 1 : à plat ventre ; atelier : il travaille des deux mains, accroupi
+  Chargement charge;                                                          // magasin fixe : comment cette arme se garnit (type Amovible : gestes des clips)
   int tirs = 0; uint8_t verrou = 0; float course = 0; Point puits, levier;    // coups partis depuis l'image précédente ; 1 : verrou, 2 : pompe, 3 : arme qu'on casse ; recul de la culasse, m ; puits du chargeur (nul : inconnu) et levier d'armement, repère de l'arme
   int dosId = -1; bool dosPoing = false; float dosRaideur = 65;               // arme portée au dos ou à l'étui ; raideur de sa bretelle (tubes lourds : moins)
   float leve = 0;                                                             // caisse ramassée (avancement, 0 à 1) ou reposée (−1 à 0) ; 0 : portée, ou rien
   bool leveVehicule = false; Point leveOu;                                    // au bord d'un véhicule : milieu du dessous de la caisse, repère de l'entrée
   float leveS = 1.5f, caisseKg = 10, caisseLoin = 0.5f;                       // durée du geste, s ; masse ; distance de son bord proche au centre de l'homme, m
   Point caisse;                                                               // caisse portée à deux bras : largeur, hauteur, profondeur, m ; nulle : aucune (l'arme est alors au dos : arme = false)
-  int armeId = -1; handling::Family famille = handling::Family::Rifle; bool vide = false; float change = 0, armeKg = 4.2f, dosKg = 4.2f; bool bretelleRapide = false;   // quelle arme, et de quelle sorte ; vide : chargeur vide ou arme enrayée ; change : s avant d'en tenir une autre ; armeKg, dosKg : masses de celle des mains et de celle du dos
+  int armeId = -1; handling::Family famille = handling::Family::Rifle; bool vide = false; float change = 0, armeKg = 4.2f, dosKg = 4.2f; bool bretelleRapide = false; const PriseArme *prise = nullptr, *dosPrise = nullptr;   // prises de ce corps-ci sur l'arme des mains et sur celle du dos (nul : la tenue du clip) ; quelle arme, et de quelle sorte ; vide : chargeur vide ou arme enrayée ; change : s avant d'en tenir une autre ; armeKg, dosKg : masses de celle des mains et de celle du dos
 };
 struct Reglages {                                                             // DÉCLARÉS
   float lissage = 18, reponse = 8, torsionMax = 1.2f, abaisse = 0.22f;        // 1/s ; 1/s ; rad ; m
@@ -131,13 +145,18 @@ class Soldat {
   Point position() const { return ou_; }
   float lacet() const { return lacet_; }
   // Pièces de l'arme en main, matrices 3 × 4 du monde. chargeur : 0 en place, 1 absent, 2 dans la main gauche (chargeurM) ; culasse : part de sa course ; neuf : le chargeur montré est celui qui arrive. caisseM : caisse portée, origine au milieu de son fond, sa face avant (z) vers le porteur. Bretelles de l'arme en main et de celle du dos : passe, 0 elle pend sous l'arme, 1 elle est sur l'épaule ; tient : part de la main gauche dessus ; mainM : cette main, origine dans la paume.
-  struct Pieces { int chargeur = 0; float culasse = 0; bool dos = false, neuf = false, caisse = false; float caisseM[12] = {}; float chargeurM[12] = {}, dosM[12] = {}, torse[12] = {}; float passe[2] = {}, tient[2] = {}, mainM[12] = {}; }; const Pieces& pieces() const { return pieces_; } Pieces& pieces() { return pieces_; }
+  struct Pieces { Objet objet = Objet::Rien; int nObjet = 0, rang = 0; float bascule = 0, pousse = 0, cache = -1e9f, objetM[12] = {};   // cache : hauteur, repère de l'objet, sous laquelle l'arme cache les cartouches ; rechargement cartouche par cartouche : ce qui va à l'arme (objetM : repère de l'arme, déplacé), canons ouverts, rad ; pousse : cartouches chassées de la lame, m
+    int chargeur = 0; float culasse = 0; bool dos = false, neuf = false, caisse = false; float caisseM[12] = {}; float chargeurM[12] = {}, dosM[12] = {}, torse[12] = {}; float passe[2] = {}, tient[2] = {}, mainM[12] = {}; }; const Pieces& pieces() const { return pieces_; } Pieces& pieces() { return pieces_; }
   HandPair mains() const { return mains_; } Poignet poignetDe(int main) const { return poignet_[main]; }
   const LiftBlend& geste() const { return porte_; }
   const SlingBlend& bretelle(int k) const { return sang_[k]; }                // 0 : l'arme en main, 1 : celle du dos
   Point penche() const { return penche_; }                                    // de combien la tête a bougé parce qu'il se baisse, axes du monde
+  float ecartTenu(int main) const { return serreVue_[main] ? serreEcart_[main] : -1.f; }   // contrôle : de l'objet au pouce ou à l'index, m ; négatif : rien en main
   const Monde& monde() const { return monde_; }                               // repère du personnage, au sol
  private:
+  void serrer(int g, const Modele& m, std::span<const Bloc> objets, const FingerAngles& depart, float dt); FingerAngles serre_[2]{}; bool serreVue_[2] = {}; float serreT_[2] = {}, serreEcart_[2] = {};   // doigts au contact de ce que la main porte
+  void cervicales(const Modele& m, PoseOs& p, Point plus, float dt, bool suite); Quat tete_; Point teteVit_; bool teteVue_ = false;   // cou et tête, amortis
+  void degager(const Modele& m, PoseOs& p, int g, float k, float dt); void epauler(const EntreeSoldat& e, const Modele& m, PoseOs& p, Quat& q, Point& o, float vise); float ecarteCoude_[2] = {}; Point coudeAvant_[2]; bool coudeSuivi_[2] = {}, epauleLibre_ = true; Point pousse_[3]; PlanCharge plan_; float planT_ = 0, planVa_ = 0, planVeut_ = 0, planMax_ = 0; Poignet poignetPlan_; Point coudeVoulu_[2]; float coudePoids_ = 0, basse_ = 0, basseK_ = 0; FingerAngles futDoigts_{}; float facon_ = 0; int faconBut_ = 0; int priseId_ = -1; Tenue voulue_, reste_; float glis_ = 0;   // mains et coudes tenus hors du torse ; arme amenée à l'épaule ; écart qui s'efface quand l'arme change
   void verrouiller(float dt, const Modele& m, float cap, PoseOs& p); void fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r); float jambesPes(const Mouvements& M, float vm, PoseOs& p);
   void changerCorps(PoseOs& p, bool debut);
   void vivant(float dt, const EntreeSoldat& e, const Mouvements& mv, const Reglages& r, PoseOs& p);
@@ -147,7 +166,7 @@ class Soldat {
   bool embarquer(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float k, Point avant, float cap0, PoseOs& p); void mainsVehicule(float dt, const EntreeSoldat& e, const Modele& m, PoseOs& p);   // wr_soldats_vehicules.cpp
   int vehCle_ = -1; float vehT_ = 0, vehBoucle_ = 0, vehErrCap_ = 0, vehSol_ = 0, vehMains_ = 0; std::array<MesuresMain, 2> saisie_{}; std::array<FingerAngles, 2> vehDoigts_{}, vehBut_{}; std::array<float, 2> vehBiaisPris_{}; std::array<float, 2> vehBiais_{0.2f, 0.2f}, vehCoude_{}; std::array<float, 2> vehTient_{}, vehReprend_{-1.f, -1.f}, vehDe_{}, vehVers_{}; bool vehSaisi_ = false; Point vehErr_, vehSiege_, vehCible_; Fade fVeh_; PoseOs vehPose_, vehAvant_;
   float saut_ = 0, sautDerniere_ = 0, sautCap_ = 0, sautDist_ = 0; Point sautPoint_; Fade fSaut_; HandPair mains_;
-  uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0, loin_ = 0.5f, dosPris_ = 1; bool arme_ = true; std::array<Quat, 6> ecartBras_{}, finBras_{}, trajetBras_{}; PoseOs finCorps_, ecartCorps_; float corpsPris_ = 1, peur_ = 0; Point caisse_, penche_, hisse_; LiftBlend porte_; SlingBlend sang_[2]; SlingStyle styleB_ = SLING_STAND; float echange_ = 0, presse_ = 0, tenueB_ = 1, gelB_ = 0; Quat tenueQ_, vueQ_; Point tenueP_, vueP_; std::array<Quat, 6> trajetB_[2]{}; std::array<Quat, 3> trajetFil_[2]{}; Point bord_; float creux_ = 1, penchant_ = 1, tend_ = 0; bool auBord_ = false; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
+  uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0, loin_ = 0.5f, dosPris_ = 1; bool arme_ = true; std::array<Quat, 6> ecartBras_{}, finBras_{}, trajetBras_{}; PoseOs finCorps_, ecartCorps_; float corpsPris_ = 1, peur_ = 0; Point caisse_, penche_, hisse_; LiftBlend porte_; SlingBlend sang_[2]; SlingStyle styleB_ = SLING_STAND; float echange_ = 0, presse_ = 0, tenueB_ = 1, gelB_ = 0; Quat tenueQ_, vueQ_; Point tenueP_, vueP_; std::array<Quat, 6> trajetB_[2]{}; std::array<Quat, 4> trajetFil_[2]{}; Point bord_; float creux_ = 1, penchant_ = 1, tend_ = 0; bool auBord_ = false; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
   int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;
   Stance posture_ = Stance::Calm; Fade fVise_, fAccroupi_, fMur_, fGeste_, fMain_; float sens_ = 0, sensDe_ = 0, sensT_ = 1, sensDuree_ = 0.12f, mur_ = 0, mortDuree_ = 0.15f, vAvant_ = 0, accel_ = 0; BlendCurve sensCourbe_ = BlendCurve::Linear, mortCourbe_ = BlendCurve::Linear; Buste buste_;
   Pieces pieces_; float recul_ = 0, reculV_ = 0, cycle_ = 9, verrouT_ = 9, balance_[2] = {}, balanceV_[2] = {};   // recul ; s depuis le dernier coup ; geste du verrou ; ballant de l'arme au dos (rad)

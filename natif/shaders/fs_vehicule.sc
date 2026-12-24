@@ -64,7 +64,11 @@ void main() {
   if (cr2 > 0.004) { vec3 lat = pow(texture2DArrayGrad(s_armeCouleur, vec3(w / 0.7, 21.0), ux * t / 0.7, uy * t / 0.7).xyz, vec3_splat(2.2)); lat = mix(lat, lat * 1.5 + 0.03, versHaut * 0.5); c = mix(c, lat, cr2 * 0.93); rug = mix(rug, 0.95, cr2); metal *= 1.0 - cr2; vernis *= 1.0 - cr2; r = mix(r, r * 0.35, cr2); }
   if (brule > 0.01) {   // incendie : cloques, suie, puis tôle recuite
     float av = smoothstep(1.02 - brule * 1.15, 1.22 - brule * 1.15, tache * 0.75 + u.z * 0.3); vec3 cr = pow(texture2DArrayGrad(s_armeCouleur, vec3(w / 0.8, 22.0), ux * t / 0.8, uy * t / 0.8).xyz, vec3_splat(2.2)), suie = mix(vec3(0.012, 0.011, 0.010), vec3(0.10, 0.095, 0.09), smoothstep(0.55, 0.9, u2.z + versHaut * 0.15)); suie = mix(suie, cr * 0.8, smoothstep(0.42, 0.75, bruit(P * 2.3 + 5.0) * 0.8 + u.y * 0.4 + versHaut * 0.12) * smoothstep(0.7, 1.0, brule) * (COUCHE(4) ? 0.0 : 0.9));
-    c = mix(c, suie, av); rug = mix(rug, 0.96, av); metal *= 1.0 - av; vernis *= 1.0 - av; float braise = eclat * (1.0 - smoothstep(0.02, 0.09, abs(bruit(P * 11.0) - 0.5))) * smoothstep(0.50, 0.78, bruit(P * 2.6 + vec3(0.0, u_arme.y * 0.25, 0.0))) * av; lum += vec3(1.0, 0.24, 0.035) * braise * (0.45 + 0.35 * bruit(P * 5.0 + u_arme.y * 1.7));   // braises : des veines qui rougeoient dans les cloques
+    c = mix(c, suie, av); rug = mix(rug, 0.96, av); metal *= 1.0 - av; vernis *= 1.0 - av; 
+    if (tole && eclat > 0.5) {   // braises : seuls les creux restent chauds, sous une croûte de cendre ; rouge sombre, orangé au cœur ; en plein soleil on ne les devine presque plus
+      float rouge = etat(75.0).z, pres = 1.0 - smoothstep(0.012, 0.05, length(dx) + length(dy)), cendre = mix(0.62, smoothstep(0.30, 0.74, bruit(P * 7.0) * 0.55 + bruit(P * 19.0 + 4.0) * 0.30 + bruit(P * 47.0) * 0.15), 0.35 + 0.65 * pres);
+      float foyer = smoothstep(0.52, 0.86, bruit(P * 1.7 + 3.0)) * (0.30 + 0.70 * smoothstep(0.85, 0.35, occ)) * (1.0 - 0.75 * versHaut), T = rouge * foyer * cendre * (0.88 + 0.12 * sin(u_arme.y * 1.3 + bruit(P * 2.0) * 9.0)) * av, clair = clamp(dot(u_couleurSoleil.xyz, vec3_splat(0.33)) * 1.1, 0.0, 1.0);
+      lum += vec3(1.05 * T, 0.62 * T * T, 0.22 * T * T * T) * mix(1.0, 0.42, clair); }
   }
   // relief
   vec3 py = cross(dy, n), px = cross(n, dx), tg = py * ux.x + px * uy.x, bt = py * ux.y + px * uy.y; float km = max(dot(tg, tg), dot(bt, bt)); vec2 rr = r * step(vec2_splat(0.012), abs(r)) * (laque ? 0.55 + 0.9 * (1.0 - vernis) : 1.0) * clamp(1.6 - dist * 0.02, 0.25, 1.0); vec3 lisse = n;

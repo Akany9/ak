@@ -54,7 +54,7 @@ Caméra : la secousse s'éteint avec la distance selon la portée et la chute de
 
 Scène en 16 bits flottants → rotors et particules → réfractions (onde de choc, air chaud) → halo sur cinq réductions → assemblage avec flou de mouvement.
 
-- **Flou de mouvement** : pose de 1/96 s, pour la caméra et pour les huit engins les plus proches selon leur vitesse et leur rotation.
+- **Flou de mouvement** : pose de 1/96 s, pour la caméra et pour les dix-neuf engins ou débris les plus proches selon leur vitesse et leur rotation.
 - **Pales et hélices** : disque calculé à partir du nombre de pales et du régime réel, pose de 1/50 s.
 - **Réacteur** : air chaud dès que le moteur tourne, flamme de postcombustion au-delà de 75 % des gaz sur les appareils qui en ont une.
 

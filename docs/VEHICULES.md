@@ -31,7 +31,7 @@ Les mains tiennent la jante du volant ou le guidon mesurés sur le modèle. À f
 | collisions, roues, suspensions, attelages, pièces arrachées, lancers de rayon | tôle, pièces, vitres, moteur, feu, cargaison, usure, argent |
 
 Entre les deux, une file fixe de 8 chocs (`wr/crash_budget.hpp`), remplie pendant le pas et vidée en une passe juste après. Aucune allocation ni aucun tirage dans les rappels de Jolt.
-Couches : décor, volume des ponts (rayons seuls), tablier, véhicule, débris, débris lourd. Une tôle, une roue ou un rotor ne touche que le décor ; une tourelle, une aile, une queue ou un nez heurte aussi les véhicules, sauf celui d'où il sort tant qu'il ne l'a pas quitté.
+Couches : décor, volume des ponts (rayons seuls), tablier, véhicule, débris, débris lourd. Tout débris heurte le décor, les véhicules et les autres débris, sauf l'engin d'où il sort et ses pièces sœurs tant qu'ils se recouvrent. Une roue de véhicule ignore les débris de moins de 60 kg.
 Même partie au bit près avec GCC et Clang, chocs compris (`tests/determinisme.sh`, et la suite véhicules comparée à la main). Windows n'a pas été essayé.
 
 ## Conduite
@@ -131,4 +131,18 @@ Chaque véhicule porte ses `volumes`, **mesurés** sur le maillage par `outils/v
 - Volumes de touche, forme Jolt et image perdent le même morceau : une balle passe où il était.
 - Au sol, un débris de 60 kg ou plus arrête les balles et les hommes. En vol, tout débris rapide blesse, selon sa masse et sa vitesse (DÉCLARÉ).
 - Un avion qui roule renverse aussi les hommes ; ils passent toujours sous une aile haute.
-- Limites : les ailes ne se plient pas avant de rompre ; un débris lourd ne bloque pas un autre débris ; `g1_debris` : 48 × 20 valeurs.
+- Limites : les ailes ne se plient pas avant de rompre ; une tôle est rigide, elle ne se tord pas en vol ; `g1_debris` : 96 × 28 valeurs, le plus ancien débris cède sa place.
+
+### Débris
+
+- **Forme** : les coques convexes MESURÉES de la pièce (portière, capot, coffre, pare-chocs, tourelle et canon, aile, queue, nez) ; un rotor est un moyeu et ses pales, une roue un cylindre.
+- **Masse** : surface × poids au mètre carré (22 kg/m² pour une portière, 13 pour un capot, DÉCLARÉ) ou part de l'engin. L'inertie suit la forme.
+- **Matière** (DÉCLARÉ) : la tôle glisse et tinte (frottement 0,45, rebond 0,32), la gomme accroche et rebondit (0,85 et 0,55), une tourelle ne rebondit presque pas.
+- **Air** : à chaque pas de 1/60 s, chaque face freine selon son aire et sa vitesse. Un capot lancé à plat plane et bat ; une tourelle tombe droit.
+- **Explosion** : chaque panneau part vers son dehors, et jusqu'à huit éclats de tôle, recoupés dans le vrai maillage au chargement, s'envolent avec lui.
+- **Image** : poses interpolées entre deux pas du cœur ; flou de mouvement selon la vitesse et la rotation de chaque pièce, qui déborde sur le fond.
+- **Contrôle** : `--essai 11 0 --delai n` arrache les pièces sans explosion ; `--sans-effets` cache la fumée et le feu ; `--sans-flou` compare.
+
+### Braises
+
+La carcasse rougeoie seulement dans ses creux, sous une croûte de cendre, rouge sombre à orangé. La lueur monte en 4 s, baisse quand le feu tombe, et se devine à peine en plein soleil.

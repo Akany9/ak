@@ -20,7 +20,7 @@ C, D = math.cos(math.pi / 8), math.sin(math.pi / 8)
 R = math.sqrt(0.5)
 DIRS = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (R, R, 0), (R, -R, 0), (R, 0, R), (R, 0, -R), (0, R, R), (0, R, -R), (C, 0, D), (C, 0, -D), (D, 0, C), (D, 0, -C), (0, C, D), (0, C, -D), (0, D, C), (0, D, -C)] + [(math.sin(a), math.cos(a), 0) for a in (0.13, -0.13, 0.27, -0.27)])   # les quatre dernières : dièdre des ailes
 COQUE = set(range(0, 17)) | {61, 72, 73, 74, 75, 89, 90, 91, 92, 119, 120, 121}   # PIECES dans outils/blender/tole.py ; sans roues, rotors, hélices ni habitacle
-MOBILES = {3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7}   # capot, coffre, portières : rang dans Piece (g1/vehicules.hpp)
+MOBILES = {1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7}   # pare-chocs, capot, coffre, portières : rang dans Piece (g1/vehicules.hpp)
 ENSEMBLES = {'coque': 0, 'tourelle': 1, 'canon': 2, 'chenille_g': 3, 'chenille_d': 4}   # puis 10 + Piece pour un ouvrant, fermé
 PAS, RECOUVRE = 0.06, 0.05
 
@@ -212,7 +212,7 @@ def faire(m):
     for k, _, l in P:
         q = l[1] or l[0] or l[2]
         if k in MOBILES and q and not chars:
-            S.append((10 + MOBILES[k], plans(q[0])))
+            S += [(10 + MOBILES[k], plans(m)) for m in (decouper(semer(*q), 3, 0.05) if k < 3 else [q[0]])]                # un pare-chocs enveloppant est un U : trois morceaux
     p = np.concatenate(tout)
     return nom, [[ENSEMBLES.get(g, g), *np.round(v * 1000).astype(int).tolist()] for g, v in S], silhouettes(p, [v for g, v in S if not isinstance(g, int)]), (p.min(0), p.max(0))
 

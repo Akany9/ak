@@ -705,3 +705,81 @@ def doubler_portes(E):
         D[0].append(np.array(V_))
         D[5] += len(V_)
         E.L[nom] = D
+
+
+def montants_centraux(E):
+    """Entre deux portières qui se touchent, la caisse garde son montant : tôle peinte du seuil au pavillon, relevée sur la face intérieure des portes, pied évasé, joints, charnières de la porte arrière et gâche de la porte avant. Rend les côtés faits."""
+    faits = []
+    for cg, sg in (('g', 1), ('d', -1)):
+        av, ar = 'porte_av' + cg, 'porte_ar' + cg
+        if any(n not in E.L or not E.L[n][1] or n not in E.pivots for n in (av, ar)):
+            continue
+        A, B = (BVHTree.FromPolygons(np.concatenate(E.L[n][0]).tolist(), [tuple(int(i) for i in f) for f in E.L[n][1]]) for n in (av, ar))
+        (a0, a1), (b0, b1) = bornes(E, av), bornes(E, ar)
+        if (b0[0] + b1[0]) * sg < .6 or a0[2] - b1[2] > .10 or b1[2] - b0[2] < .3:       # porte arrière au dos, ou tôle déjà présente entre les deux
+            continue
+        x9 = max(abs(a0[0]), abs(a1[0])) + .3
+        L = []
+        for y in np.linspace(max(a0[1], b0[1]) + .02, min(a1[1], b1[1]) - .012, 40):
+            y = float(y)
+            m = float(a0[2] + b1[2]) / 2
+            T = lambda bvh, z: bvh.ray_cast((sg * x9, y, float(z)), (-sg, 0, 0), .3 + .75 * x9)[0]
+            za = [z for z in np.arange(m - .20, m + .20, .004) if T(A, z) is not None]
+            zb = [z for z in np.arange(m - .20, m + .20, .004) if T(B, z) is not None]
+            if not za or not zb:
+                continue
+            j = (min(za) + max(zb)) / 2
+            de = max(abs(T(A, min(za) + .006 if T(A, min(za) + .006) is not None else min(za))[0]), abs(T(B, max(zb))[0]))
+            pr = []                                                   # épaisseur des portes à cet endroit : vue de l'intérieur
+            for bvh, z in ((A, min(za) + .02), (B, max(zb) - .02)):
+                g = bvh.ray_cast((sg * max(.05, de - .13), y, float(z)), (sg, 0, 0), .16)[0]
+                if g is not None:
+                    pr.append(de - abs(g[0]))
+            L.append((y, j, de, float(np.clip(max(pr) if pr else .03, .022, .055))))
+        if len(L) < 12:
+            continue
+        L = np.array(L)
+        Y, k = L[:, 0], np.ones(7) / 7
+        lisse = lambda q: np.convolve(np.pad(q, 3, mode='edge'), k, 'valid')
+        J, D, P = lisse(L[:, 1]), L[:, 2], lisse(np.maximum.reduce([np.roll(L[:, 3], i) for i in (-1, 0, 1)]))
+        h = (Y - Y[0]) / (Y[-1] - Y[0])
+        w = np.interp(h, (0, .07, .20, .52, .66, 1), (.105, .070, .056, .050, .033, .036))       # demi-largeur : s'évase au seuil, s'affine entre les vitres
+        e = np.interp(h, (0, .5, 1), (.085, .070, .045))
+        X = np.minimum(D - P - .004, np.interp(Y, Y, lisse(D)) - .026)
+        Y = np.r_[Y[0] - .05, Y[1:-1], min(Y[-1] + .04, float(max(a1[1], b1[1])) - .004)]                    # le pied descend dans le seuil, la tête entre dans le brancard
+        R = [[(sg * (x - q * ee), y, j + s * ww) for x, y, j, ww, ee in zip(X, Y, J, w, e)] for q, s in ((1, 1), (.12, 1), (0, .86), (0, -.86), (.12, -1), (1, -1), (1, 1))]
+        ref = (sg * float((X - e / 2).mean()), float(Y.mean()), float(J.mean()))
+        E.p('caisse', 'peinture', 1).nappe(np.array(R), ref=ref, fin=False)
+        for s in (1, -1):                                             # joint d'encadrement sur chaque arête
+            R = [[(sg * (x + dx), y, j + s * (ww * .80 + dz)) for x, y, j, ww in zip(X, Y, J, w)] for dx, dz in ((-.002, -.007), (.0035, -.004), (.0035, .003), (-.002, .006))]
+            E.p('caisse', 'ebonite', 1).nappe(np.array(R), ref=(ref[0] - sg * .2, ref[1], ref[2]), fin=False)
+        f = lambda t: (float(np.interp(t, h, X)), float(np.interp(t, h, Y)), float(np.interp(t, h, J)), float(np.interp(t, h, w)))
+        for t in (.16, .47):                                          # charnières de la porte arrière
+            x, y, j, ww = f(t)
+            E.p('caisse', 'peinture', 0).boite((sg * (x + .004), y, j - ww * .55), (.012, .060, .030), .003)
+        x, y, j, ww = f(.42)                                          # gâche de la porte avant : platine et doigt
+        E.p('caisse', 'chrome', 0).boite((sg * (x + .002), y, j + ww * .45), (.006, .050, .030), .002)
+        E.p('caisse', 'chrome', 0).boite((sg * (x + .009), y, j + ww * .45), (.014, .012, .012), .002)
+        # bas de caisse : il porte le pied du montant, d'une baie à l'autre, derrière le bas des portes ; il s'arrête où le passage de roue remonte
+        bas, Q = max(a0[1], b0[1]), []
+        for z in np.linspace(float(b0[2]) + .03, float(a1[2]) - .03, 60):
+            T = lambda y: next((g for g in (bvh.ray_cast((sg * x9, y, float(z)), (-sg, 0, 0), .3 + .75 * x9)[0] for bvh in (A, B)) if g is not None), None)
+            if abs(z - J[0]) > .05 and T(bas + .035) is None:
+                if z > J[0]:
+                    break
+                Q = []
+                continue
+            g = T(bas + .10) or T(bas + .06)
+            if g is not None:
+                Q.append((float(z), abs(g[0])))
+        if len(Q) > 12:
+            Q = np.array(Q)
+            xs = np.convolve(np.pad(np.minimum(Q[:, 1], np.interp(Q[:, 0], [J[0] - .1, J[0] + .1], [9, 9])), 3, mode='edge'), k, 'valid') - max(.045, float(P[:6].max()) + .006)
+            y0, y1 = bas + .008, bas + .115
+            C_ = [(0, y0 + .02), (0, y1 - .02), (-.02, y1), (-.13, y1), (-.13, y0), (-.03, y0), (0, y0 + .02)]
+            R = np.array([[(sg * (x + dx), y, z) for z, x in zip(Q[:, 0], xs)] for dx, y in C_])
+            E.p('caisse', 'peinture', 1).nappe(R, ref=(sg * float(xs.mean() - .06), (y0 + y1) / 2, float(Q[:, 0].mean())), fin=False)
+            for z, x, i in ((Q[0, 0], xs[0], 1), (Q[-1, 0], xs[-1], -1)):      # bouts fermés
+                E.p('caisse', 'peinture', 1).boite((sg * (x - .066), (y0 + y1) / 2, float(z)), (.12, y1 - y0 - .012, .006), .002)
+        faits.append(cg)
+    return faits

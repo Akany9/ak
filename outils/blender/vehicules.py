@@ -389,6 +389,8 @@ def finir(E, c):
     coherence.courses(E, c)
     coherence.au_sol(E, c)
     E.reste_ += coherence.rattacher(E, c)                            # un dégagement peut avoir décollé une garniture
+    if c['genre'] == 'roues':
+        E.montants_ = ouvrants.montants_centraux(E)
     if c['id'] in ('gbaka_hiace', 'vw_combi_t2', 'gbaka_mb508d', 'police_van_mb508d', 'nissan_urvan', 'mazda_e2000', 'peugeot_j7', 'peugeot_j9', 'renault_estafette'):
         ouvrants.doubler_portes(E)
     for n in ('porte_avg', 'porte_avd', 'porte_arg', 'porte_ard', 'coffre') if c['genre'] == 'roues' else ():      # tôle intérieure des ouvrants : peinte, le panneau garni est vissé dessus

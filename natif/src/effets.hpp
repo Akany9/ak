@@ -31,6 +31,7 @@ class Effets {
   void vehicule(uint64_t cle, Vec p, Vec porteur, float fumee, float flammes, float rayon);    // à chaque image : moteur qui fume, véhicule ou chargement en feu
   void reflet(Vec p, float force);                                                             // éclat d'une lunette, une image
   void pas(float dt, const std::function<float(float, float)>& sol, RenduArmes& A, const float* oeil);
+  float pose = 0;                                                               // durée de pose, s : un éclat rapide se dessine en traînée floue
   void dessiner(bgfx::ViewId vue, bgfx::ViewId vueOnde, const float* oeil, const float* vueM, const std::function<void()>& uniformes);   // particules fondues contre la profondeur ; les réfractions vont dans leur propre passe
   const float* lueurs() const { return lueur_; }                                                // u_lueur : les deux plus fortes
   int nombre() const { return int(p_.size()); } bool pret() const { return !recettes_.empty(); } bool ondes = false;   // ondes : au moins une réfraction à l'écran

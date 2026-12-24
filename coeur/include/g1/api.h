@@ -105,9 +105,10 @@ G1_API const float* g1_vehicule_degats(int v);       /* 0:tôle noircie 1:flamme
 G1_API int g1_munitions_count(void); G1_API const char* g1_munition_modele(int i); G1_API const char* g1_munition_nom(int i); G1_API const float* g1_munition_fiche(int i);
 G1_API const float* g1_vehicule_emports(int v); G1_API const float* g1_vehicule_viseur(void); G1_API const char* g1_vehicule_arme_dite(int v); G1_API int g1_vehicule_charge(int sens);
 G1_API int g1_convoi_modele(int i);                  /* modèle du camion d'un convoi, -1 : pas de catalogue */
-#define G1_DEBRIS 20
-#define G1_NB_DEBRIS 48
-G1_API const float* g1_debris(void);                 /* G1_NB_DEBRIS × G1_DEBRIS pièces arrachées : véhicule (−1 : libre), pièce (0 à 7 tôle, 8 + morceau, 16 + roue), âge, x y z, quaternion (w x y z), son centre dans le véhicule, boîte où la caisse se taille, vitesse */
+#define G1_DEBRIS 28
+#define G1_NB_DEBRIS 96
+G1_API const float* g1_vehicule_eclats(int cfg);    /* 8 × 6 : boîtes où la tôle éclate, x0 y0 z0 x1 y1 z1 */
+G1_API const float* g1_debris(void);                 /* G1_NB_DEBRIS × G1_DEBRIS pièces arrachées : véhicule (−1 : libre), pièce (0 à 7 tôle, 8 + morceau, 16 + roue, 32 + éclat), âge, x y z, quaternion (w x y z), son centre dans le véhicule, boîte où la caisse se taille, vitesse ; 20:vitesse x y z 23:rotation x y z 26:numéro de naissance */
 G1_API const float* g1_vehicule_trains(int v);       /* 16 × 8 : centre de la roue x y z (repère du véhicule), pincement, carrossage relatif à la caisse, débattement (0 à 1), charge (N), genre de suspension ; pour poser roues et bras */
 G1_API const float* g1_vehicule_rangement(int v);    /* sièges, kg max, kg ; 3 + 3k siège k : arme (-1) chargeur occupé ; 15 + 3k coffre k : arme chargeur kg */
 /* autoradio : 0 allumer/éteindre, 1 et -1 canal suivant/précédent, 11 à 15 touche directe, 2 et -2 volume ; radios.json à donner avant g1_load */
@@ -144,7 +145,7 @@ G1_API const float* g1_vehicule_habitacle(int v);    /* 0-3 glaces (0 fermée, 1
 /* apparence, propre à chaque véhicule : couleurs 0xRRVVBB (c2 = -1 : inchangée) ; décalque : {"image": "x.png" ou "texte:MOT", "piece": "caisse", "p": [x,y,z], "n": [..], "haut": [..], "taille": [l,h], "opacite": 1, "usure": 0, "miroir": false} */
 G1_API int g1_vehicule_peindre(int v, int c1, int c2); G1_API int g1_vehicule_decalquer(int v, const char* json); G1_API int g1_vehicule_decalque_effacer(int v, int rang);   /* rang -1 : tous */
 G1_API const char* g1_vehicule_decalque(int v, int rang); G1_API const float* g1_vehicule_apparence(int v);   /* version, r g b, seconde r g b (-1 : celle du modèle), rugosité, rugosité du vernis, réflectance, réflectance du vernis, épaisseur du vernis, métal, paillettes, verre : rugosité réflectance poussière, nombre de décalques */
-G1_API int g1_vehicule_creer(const char* id, float x, float z, float lacet); G1_API void g1_vehicule_essai(int v, int quoi, float force);   /* essais et captures : 0 explose, 1 brûle, 2 choc avant, 3 choc latéral, 4 ouvre la pièce `force`, 5 phares, 6 brise la vitre `force`, 7 mis en vol à `force` mètres, 8 un tir de l'arme `force`, 9 tourelle à `force` rad */
+G1_API int g1_vehicule_creer(const char* id, float x, float z, float lacet); G1_API void g1_vehicule_essai(int v, int quoi, float force);   /* essais et captures : 0 explose, 1 brûle, 2 choc avant, 3 choc latéral, 4 ouvre la pièce `force`, 5 phares, 6 brise la vitre `force`, 7 mis en vol à `force` mètres, 8 un tir de l'arme `force`, 9 tourelle à `force` rad, 11 pièces arrachées sans explosion */
 G1_API int g1_autodirecteur(void);                   /* missile du joueur : 0 rien, 1 accroche, 2 verrouillé */
 
 /* entités */

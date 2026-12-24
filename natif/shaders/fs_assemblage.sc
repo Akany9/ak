@@ -7,7 +7,7 @@ uniform vec4 u_oeil, u_image[4], u_mobile[40]; uniform mat4 u_rayons, u_vpPrec;
 // u_mobile, cinq par engin : trois lignes monde → boîte unité, vitesse, rotation
 vec4 lit(vec2 uv) { return min(texture2DLod(s_scene, clamp(uv, 0.0005, 0.9995), 0.0), vec4_splat(60.0)); }
 void main() {
-  vec2 uv = v_texcoord0; if (u_image[0].z > 0.5) { vec2 o = texture2DLod(s_onde, uv, 0.0).xy; float n = length(o); uv += o * (0.022 / (0.022 + n)) * 0.8; }
+  vec2 uv = v_texcoord0; if (u_image[0].z > 0.5) { vec2 o = texture2DLod(s_onde, uv, 0.0).xy; float n = length(o); vec2 b = min(uv, 1.0 - uv); uv += o * (0.022 / (0.022 + n)) * 0.8 * smoothstep(0.0, 0.05, min(b.x, b.y)); }
   vec4 s = lit(uv); vec3 c = min(s.xyz, vec3_splat(60.0)); float d = s.w > 1e-5 ? 1.0 / s.w : 4000.0;
   if (u_image[0].x > 0.0 && d > u_image[1].y) {
     vec4 l = mul(u_rayons, vec4(uv.x * 2.0 - 1.0, (uv.y * 2.0 - 1.0) * u_image[1].w, 1.0, 1.0)); vec3 p = u_oeil.xyz + normalize(l.xyz / l.w - u_oeil.xyz) * d, avant = p;

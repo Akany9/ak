@@ -66,6 +66,9 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
 `Soldat::pas` (warender) reçoit les dimensions de la caisse et rend sa matrice (`Pieces::caisseM`). Gestes **DÉCLARÉS**, aucun clip local ne les montre.
 
 - Moins de 0,95 m de large : une main sous chaque bout. Au-delà : les deux paumes dessous.
+- **Mains à plat** (`plaquer`) : portée par-dessous, la caisse repose sur des mains ouvertes, 11 cm vers l'intérieur. Calcul en direct, sans rayon ni pose toute faite : distance signée à la boîte, six pas de dichotomie par phalange, longueurs et épaisseurs MESURÉES de ce corps, 14° au plus hors du plan de la paume (DÉCLARÉ). Le pouce va à la face la plus proche. Dix fois par seconde, environ 0,04 ms par main (MESURÉ). Plus de 20 kg : la pulpe s'écrase 2 mm de plus.
+- Caisse posée, il recule la pointe du pied avant devant elle avant d'épauler, et le bassin recule de moitié : le dos reste droit.
+- Le tronc fait contrepoids (voir ARMES_ET_VISEE, « Le dos et le bassin »).
 - La caisse suit le bassin (pas, accroupissement), jamais plus bas que n'atteignent les bras du modèle ; le dos se redresse, l'arme passe à l'épaule par sa bretelle (`docs/ARMES_ET_VISEE.md`).
 - Ramasser et poser : le geste suit une table de fondus, `warender/include/wr/lift_blend.hpp`. Une ligne par poids (5, 20, 45 kg, interpolées), une colonne par partie du corps : hanches, dos, tête, chaque main, caisse, pas, cambrure.
   - Aucune partie ne va à vitesse constante : profil à secousse minimale (Flash et Hogan, 1985), vitesse en cloche, nulle aux deux bouts, avec un pic plus tôt ou plus tard selon la table.

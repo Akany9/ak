@@ -10,7 +10,7 @@ enum BodyMaskFlags : uint16_t {
   Arms = LeftArm | RightArm, Hands = LeftHand | RightHand, LowerBody = Pelvis | Legs, UpperBody = Spine | Arms | Hands | Head, FullBody = LowerBody | UpperBody, All = FullBody | Face
 };
 enum class AnimLayer : uint8_t { BaseLower, UpperPose, Contextual, Additive, LookAt, Facial };   // ordre d'évaluation
-enum class HandPose : uint8_t { Relaxed, Fist, PistolGrip, RifleTrigger, RifleForegrip, RadioHandset, MapOrFolder, CigaretteHold, Pointing, OpenBrace, Pinch, ThumbPress, BoltGrasp };
+enum class HandPose : uint8_t { Relaxed, Fist, PistolGrip, RifleTrigger, RifleForegrip, RadioHandset, MapOrFolder, CigaretteHold, Pointing, OpenBrace, Pinch, ThumbPress, BoltGrasp, FlatPalm };
 inline constexpr float HAND_BLEND_S = 0.08f;
 
 [[nodiscard]] constexpr uint16_t body_part(int os) noexcept {                  // os du squelette commun (20) → partie
@@ -29,6 +29,7 @@ using FingerAngles = std::array<float, 11>;
     case HandPose::Fist: return {22, 62, 74, 92, 76, 94, 76, 94, 74, 92, 30}; case HandPose::PistolGrip: return {8, 20, 18, 28, 52, 62, 55, 64, 58, 66, 30}; case HandPose::RifleTrigger: return {10, 22, 17, 25, 38, 55, 42, 58, 46, 60, 28};
     case HandPose::RifleForegrip: return {25, 38, 45, 55, 48, 58, 50, 60, 52, 60, 25}; case HandPose::RadioHandset: return {10, 25, 35, 50, 38, 52, 42, 55, 45, 58, 35}; case HandPose::MapOrFolder: return {15, 20, 30, 12, 30, 12, 32, 14, 34, 16, 45};
     case HandPose::CigaretteHold: return {5, 15, 10, 12, 14, 14, 42, 50, 50, 55, 10}; case HandPose::Pointing: return {22, 55, 0, 0, 74, 88, 76, 90, 74, 90, 12}; case HandPose::Pinch: return {12, 26, 40, 34, 44, 36, 52, 48, 58, 54, 42}; case HandPose::ThumbPress: return {6, 4, 58, 68, 62, 74, 64, 76, 64, 76, 24}; case HandPose::BoltGrasp: return {14, 30, 46, 50, 50, 54, 56, 60, 60, 62, 36};
+    case HandPose::FlatPalm: return {2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0};           // main à plat sous une charge
     case HandPose::OpenBrace: return {-8, 0, -6, 2, -6, 2, -6, 2, -6, 2, -5}; default: return {4, 8, 14, 18, 17, 21, 20, 24, 23, 26, 6}; }
 }
 
@@ -36,7 +37,7 @@ struct HandContext { bool armed = true, reloading = false, throwing = false, rad
 struct HandPair { HandPose left = HandPose::Relaxed, right = HandPose::Relaxed; };
 [[nodiscard]] constexpr HandPair resolve_hands(const HandContext& c) noexcept {
   if (c.grappling) return {HandPose::Fist, HandPose::Fist};                                                       // corps à corps : poings fermés, l'arme est dans le dos
-  if (c.carrying) return {HandPose::MapOrFolder, HandPose::MapOrFolder};                                            // paumes sous la charge, doigts à demi pliés
+  if (c.carrying) return {HandPose::FlatPalm, HandPose::FlatPalm};                                                  // mains à plat contre la charge, puis dessous
   if (c.tending) return {c.vaulting ? HandPose::OpenBrace : HandPose::MapOrFolder, c.armed ? HandPose::RifleTrigger : HandPose::Relaxed};
   if (!c.armed) return c.running ? HandPair{HandPose::Fist, HandPose::Fist} : HandPair{};
   HandPair h{HandPose::RifleForegrip, c.sidearm ? HandPose::PistolGrip : HandPose::RifleTrigger};                 // la main droite ne lâche l'arme que pour lancer

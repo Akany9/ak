@@ -64,6 +64,11 @@ Table de fondus `warender/include/wr/sling_blend.hpp`, la même pour le joueur e
 - **Caisse** : le geste se presse pour être fini quand les mains arrivent aux poignées ; après la pose, il attend que les mains soient libres. Tirer, recharger ou lancer le hâte.
 - **Coupé en route**, il repart de là où est l'arme.
 - **Corps** : les clips avec et sans arme en main ne tiennent pas le corps pareil ; bassin, dos et jambes passent de l'un à l'autre en 0,35 s, avec les bras (`Soldat::changerCorps`). Accroupi sans arme en main, il garde l'accroupi du soldat ; seul le civil qui a peur se recroqueville.
+- **Départs et arrêts** : sept clips PES et leur miroir (EXTRAITS ; `g1_cuire_soldats --passages mouvements.wrmv clips_jeu.json anim_clips.bin` les ajoute à un fichier existant, `--pes` les inclut).
+  - L'image suit la **distance** : parcourue au départ, restante à l'arrêt. Le clip, son miroir et l'instant sont ceux où les pieds sont déjà à peu près à la même place et vont du même côté.
+  - Le bassin est relevé à la cuisson quand une cheville passait sous le sol (jusqu'à 11 cm sur l'arrêt de course). Ralentir sans s'arrêter annule l'arrêt. Arrêté, un pied trop loin se lève et fait un petit pas, l'un après l'autre.
+  - MESURÉ : le glissement du pied d'appui baisse d'un tiers sur l'ensemble (9,9 contre 14,9 m sur 24 essais), 23 cm au pire sur un départ de course, car la simulation accélère plus fort (9 m/s²) que l'acteur.
+  - Pas faits : départs en tournant (les clips existent), départs de côté et en arrière (foulée recalée seulement), course établie (elle glisse encore).
 - La sangle simulée est la même des mains au dos ; la main gauche la tient (`Pieces::passe`, `tient`, `mainM`).
 
 Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand une arme est au dos, il remplace les clips « ranger » et « sortir » de GRAW 2. Contrôle sur les vrais personnages, en local : `wr_soldats_test assets/personnages`. Limite : pendant un échange, les deux armes se recouvrent un instant dans le dos.

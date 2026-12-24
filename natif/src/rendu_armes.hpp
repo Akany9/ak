@@ -18,7 +18,7 @@ float longueur(Vec a); Vec unitaire(Vec a);
 inline Vec point(const float* m, Vec p) { return {m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3], m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7], m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11]}; }   // matrice 3 × 4 par lignes
 inline Vec direction(const float* m, Vec p) { return {m[0] * p.x + m[1] * p.y + m[2] * p.z, m[4] * p.x + m[5] * p.y + m[6] * p.z, m[8] * p.x + m[9] * p.y + m[10] * p.z}; }
 
-struct AspectArme { float clarte = 1, chaleur = 0.3f, usure = 0.3f; };
+struct AspectArme { float clarte = 1, chaleur = 0.3f, usure = 0.3f; bool porte = false; };
 struct TenueArme { int chargeur = 0; float culasse = 0; const float* chargeurM = nullptr; float balles = 1; };   // chargeur : 0 en place, 1 absent, 2 à chargeurM ; balles : part restante, de 0 à 1
 
 class RenduArmes {
@@ -32,7 +32,7 @@ class RenduArmes {
   void ajouter(int arme, const float* m, const AspectArme& a, float distance, const TenueArme& t = {});                              // arme entière, viseur compris ; m : 3 × 4 par lignes
   void chargeur(int arme, const float* m, const AspectArme& a, float distance, float balles);                                        // chargeur seul et ses cartouches, objets à part ; m : repère de l'arme. Magasin fixe : lame et cartouches
   void sangle(uint32_t cle, int arme, const float* m, const float* torse, bool dos, float dt, const AspectArme& a);                 // personnages proches seulement
-  void dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes);
+  void dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes, uint32_t stencilPorte = 0);   // stencilPorte : pour ce qu'un personnage porte, tenu pour une part de lui (son contour ne le traverse pas)
   Vec oculaire(int optique) const;                                                                                                 // centre de l'œilleton, repère du viseur
   void monter(int arme, int optique) { if (arme >= 0 && arme < nombre()) modeles_[size_t(arme)].optique = optique; }
   void morceau(int arme, int partie, const float* m, const AspectArme& a, float distance) { if (arme >= 0 && arme < nombre()) piece(arme, partie, m, a, distance < 12 ? 0 : distance < 40 ? 1 : 2); }   // une seule pièce : couvercle d'un conteneur, roquette

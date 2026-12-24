@@ -61,11 +61,21 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
 - Le chef d'escouade, les rondes et les hommes sous les ordres du joueur ne volent pas. Deux voleurs au plus par escouade.
 - Un bâtiment capturé l'est avec ses caisses.
 
+## Porter à bras, à l'écran
+
+`Soldat::pas` (warender) reçoit les dimensions de la caisse et rend sa matrice (`Pieces::caisseM`). Gestes **DÉCLARÉS**, aucun clip local ne les montre.
+
+- Moins de 0,95 m de large : une main sous chaque bout. Au-delà : les deux paumes dessous.
+- La caisse suit le bassin (pas, accroupissement), jamais plus bas que n'atteignent les bras du modèle ; le dos se redresse, l'arme passe au dos.
+- Même pose pour le joueur : en vue subjective, il voit la caisse et ses mains en baissant les yeux.
+- `g1_unites`, champ 47 : rang de la caisse portée + 1.
+- `wr_soldats_test` : paumes à moins de 5 cm des cinq caisses portables, sans y entrer de plus de 2 cm, poignets dans leurs limites, sans à-coup.
+
 ## Limites
 
 - L'hôte `natif` n'affiche pas les véhicules : le chargement est vérifié par les tests du cœur, pas à l'écran.
 - Dans `frontiere_1987`, aucun bâtiment ne s'ouvre : les conteneurs sont tous contre les façades. Il faut `"interieur"` sur les structures, et la caserne (50 m) dépasse la taille permise (40 m).
 - Les balles traversent les conteneurs, les explosifs n'explosent pas quand on tire dessus.
 - Un voleur qui sort de la zone détaillée (350 m autour du joueur, ou près d'un combat) pose sa caisse. Les civils ne volent pas. L'IA charge un camion mais ne le conduit pas pour autant jusqu'à la base.
-- Le porteur a l'arme au dos, mais ses bras ne se referment pas encore sur la caisse.
+- Prendre et poser : la caisse glisse en 0,3 s entre le sol et les bras, sans que l'homme se baisse.
 - Ni boutique ni marché noir : écartés à la demande de l'auteur.

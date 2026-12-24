@@ -2,6 +2,7 @@
 // Modèles : assets/soldats.json et assets/personnages/*.wrpm, mouvements.wrmv (outils/creer_soldats.sh). Absents : mannequin et allure procédurale.
 #pragma once
 #include <bgfx/bgfx.h>
+#include <array>
 #include <functional>
 #include <map>
 #include <string>
@@ -9,7 +10,7 @@
 #include <wr/wr_soldats.hpp>
 #include "rendu_armes.hpp"
 
-struct Perso { wr::anim::EntreeSoldat e; int modele = 0, arme = -1; float teinte[3] = {1, 1, 1}, clarte = 1, chaleur = 0.5f; uint32_t contour = 0; bool visible = true; float distance = 0; float usure = 0.3f; int dos = -1; bool premiere = false; float balles = 1, ballesApres = 1; };   // premiere : celui dont on prend les yeux   // contour : 0xrrggbb, 0 aucun
+struct Perso { wr::anim::EntreeSoldat e; int modele = 0, arme = -1, caisse = -1; float teinte[3] = {1, 1, 1}, clarte = 1, chaleur = 0.5f; uint32_t contour = 0; bool visible = true; float distance = 0; float usure = 0.3f; int dos = -1; bool premiere = false; float balles = 1, ballesApres = 1; };   // premiere : celui dont on prend les yeux   // contour : 0xrrggbb, 0 aucun
 
 class RenduPersos {
  public:
@@ -20,8 +21,9 @@ class RenduPersos {
   RenduArmes armes; int modeleArme(int arme) const { return arme >= 0 && size_t(arme) < modeleArme_.size() ? modeleArme_[size_t(arme)] : -1; }   // rang dans armes.wrar
   float armeM[12] = {}; bool armeVue = false;                 // arme du dernier personnage ajouté, 3 × 4 du monde
   struct Vue { float oeil[3] = {}, avant[3] = {0, 0, 1}, visee = 0, recul = 0, retard[2] = {}; } vue;   // première personne ; visee : 0 à la hanche, 1 l'œil dans la ligne de mire
+  std::map<int, std::array<float, 12>> caisses;               // caisses dans les bras pendant cette image, par rang : matrice 3 × 4 du monde
   struct Chute { int arme; float m[12]; }; std::vector<Chute> chutes;   // chargeurs vides lâchés pendant cette image : à poser par les effets
-  void debut() { armes.debut(); chutes.clear(); n_ = 0; for (auto& l : lots_) l.second.clear(); contours_.clear(); }
+  void debut() { armes.debut(); chutes.clear(); caisses.clear(); n_ = 0; for (auto& l : lots_) l.second.clear(); contours_.clear(); }
   const wr::anim::Soldat& ajouter(uint32_t cle, const Perso& p, float dt, float echelle);   // cle : identité stable du personnage
   void envoyer();                                           // matrices de l'image → carte graphique
   void dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes);

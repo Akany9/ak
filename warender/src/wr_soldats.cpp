@@ -242,6 +242,7 @@ static Poignet ajusterPoignet(const Modele& m, PoseOs& p, int g, const Poignet& 
 }
 Poignet borner(Poignet a, const LimitesPoignet& l) { return {std::clamp(a.flexion, -l.extension, l.flexion), std::clamp(a.deviation, -l.radiale, l.ulnaire), std::clamp(a.torsion, -l.torsion, l.torsion)}; }
 
+constexpr float CARRY_S = 0.3f, CARRY_GAP = 0.19f, CARRY_ENDS = 0.95f;   // s pour la prendre ; m entre la poitrine et la caisse ; largeur au-delà de laquelle les bras ne vont plus aux deux bouts. DÉCLARÉS
 void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float echelle, float* o, const Reglages& r) {
   dt = dt > 0 ? std::min(dt, 0.1f) : 0; const float k = 1 - std::exp(-dt * r.lissage);
   const bool vu0 = vu_; bool dejaMort = false;   // vu mort dès la première fois : au sol, sans rejouer la chute
@@ -274,11 +275,12 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
   else if (gesteClip_ >= 0) gesteT_ += dt * 30;
   const float dg = r.circonstances ? compute_circumstantial_duration({}, v, e.stress, e.alerte == Alertness::Combat) : r.fondu; fGeste_.to(gestes ? 1.f : 0.f, dg, r.circonstances ? BlendCurve::Smooth : BlendCurve::Linear); fGeste_.tick(dt); geste_ = fGeste_.value; if (geste_ <= 0 && !gestes) gesteClip_ = -1;
   const bool suivie = M && gesteClip_ >= 0 && !M->clips[size_t(gesteClip_)].main.empty(); const Maniement mg = suivie ? M->maniement(gesteClip_, gesteT_) : Maniement{};   // la main gauche suit l'arme, image par image
-  if (!vu0) { fMain_.value = fMain_.target = main_; } HandContext hc; hc.armed = e.arme && !e.mort; hc.reloading = recharge; hc.magazine = chargeur; hc.throwing = lance; hc.radio = radio; hc.vaulting = saut_ > 0 && saut_ < V.cancel_from; hc.running = v > 3; hc.sidearm = e.poing; hc.tending = e.soin && permis && !recharge && !lance; hc.grappling = scene && !(e.mort && e.cacVictime); if (scene) hc.armed = false; mains_ = resolve_hands(hc);
+  if (!vu0) { fMain_.value = fMain_.target = main_; } HandContext hc; hc.armed = e.arme && !e.mort; hc.reloading = recharge; hc.magazine = chargeur; hc.throwing = lance; hc.radio = radio; hc.vaulting = saut_ > 0 && saut_ < V.cancel_from; hc.running = v > 3; hc.sidearm = e.poing; hc.tending = e.soin && permis && !recharge && !lance; hc.grappling = scene && !(e.mort && e.cacVictime); if (scene) hc.armed = false; hc.carrying = e.caisse.x > 0 && !e.mort && !scene; mains_ = resolve_hands(hc);
   fMain_.to((mains_.left == HandPose::RifleForegrip || (recharge && suivie)) && !lance ? 1.f : 0.f, mains_.left == HandPose::OpenBrace ? HAND_BLEND_S : dg, BlendCurve::Smooth); fMain_.tick(dt); main_ = fMain_.value;
 
   { const FingerAngles but[2] = {finger_angles(mains_.left), finger_angles(mains_.right)}; const float kd = vu0 ? 1 - std::exp(-dt * 3 / HAND_BLEND_S) : 1.f; for (size_t g = 0; g < 2; ++g) for (size_t j = 0; j < but[g].size(); ++j) doigts_[g][j] = vers(doigts_[g][j], but[g][j], kd);
-    const float ks = vu0 ? 1 - std::exp(-dt * 7) : 1.f; dos_ = vers(dos_, scene ? 1.f : 0.f, vu0 ? 1 - std::exp(-dt * 14) : 1.f); poing_ = vers(poing_, e.poing ? 1.f : 0.f, ks); soin_ = vers(soin_, hc.tending ? 1.f : 0.f, ks); if (e.soin) soinQuoi_ = e.soin; }
+    const float ks = vu0 ? 1 - std::exp(-dt * 7) : 1.f; dos_ = vers(dos_, scene ? 1.f : 0.f, vu0 ? 1 - std::exp(-dt * 14) : 1.f); poing_ = vers(poing_, e.poing ? 1.f : 0.f, ks); soin_ = vers(soin_, hc.tending ? 1.f : 0.f, ks); if (e.soin) soinQuoi_ = e.soin;
+    if (hc.carrying) caisse_ = e.caisse; charge_ = vu0 ? std::clamp(charge_ + (hc.carrying ? dt : -dt) / CARRY_S, 0.f, 1.f) : hc.carrying ? 1.f : 0.f; }
 
   if (M) {
     if (mortClip_ >= 0) { const Mouvement& c = M->clips[size_t(mortClip_)]; M->lire(mortClip_, mort_ * c.fps, false, p, &racine); if (mort_ < mortDuree_) p = melanger(derniere_, p, ease(mortCourbe_, mort_ / mortDuree_)); }
@@ -291,6 +293,7 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
     if (e.mort) { const float t = std::min(1.f, mort_ / 0.7f), s = t * t; const Quat q = autour({1, 0, 0}, (graine_ & 1 ? 1.45f : -1.45f) * s); p.q[BASSIN_] = q * p.q[BASSIN_]; p.bassin = tourner(q, p.bassin); p.bassin.y = std::max(p.bassin.y, 0.14f); } }
 
   if (recul_ != 0 && !e.mort) { p.q[POITRINE] = p.q[POITRINE] * inverse(m.repos.q[POITRINE]) * autour({1, 0, 0}, -0.10f * recul_) * m.repos.q[POITRINE]; }
+  if (charge_ > 0 && !e.mort) p.q[POITRINE] = p.q[POITRINE] * inverse(m.repos.q[POITRINE]) * autour({1, 0, 0}, -0.09f * ease(BlendCurve::Smooth, charge_)) * m.repos.q[POITRINE];   // le poids en avant : le dos se redresse
   Quat chQ; Point chP;
   // arme dans la main droite, main gauche sur le fût
   const auto auDos = [&](const Monde& z, bool pi, Quat& q, Point& o) { const size_t b = pi ? BASSIN_ : POITRINE; const Quat B = z.q[b] * inverse(m.repos.q[b]); const Point canon = pi ? Point{0, -1, 0} : unite(Point{0.5f, 0.87f, 0}), haut{0, 0, -1};   // fusil en travers du dos, arme de poing à l'étui (places DÉCLARÉES)
@@ -301,7 +304,7 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
       if (dos_ > 0.01f) { Quat q; Point o; auDos(w, e.poing, q, o); qa = slerp(qa, q, dos_); pa = pa + (o - pa) * dos_;   // les deux mains prises
         pa.y = std::max(pa.y, 0.05f * dos_); } } else { qa = w.q[MAIN_D]; pa = w.p[MAIN_D] + tourner(qa, {0, -0.02f, 0.07f}); } }; arme();
   const float pasPoignet = vu0 ? 12 * dt : 10.f;   // 12 rad/s DÉCLARÉ
-  if (!e.mort || scene) { poignet_[1] = ajusterPoignet(m, p, 1, poignet_[1], pasPoignet); w = deployer(m.a, p); arme(); }
+  const bool porteur = charge_ > 0 && !e.mort && !scene; if ((!e.mort || scene) && !porteur) { poignet_[1] = ajusterPoignet(m, p, 1, poignet_[1], pasPoignet); w = deployer(m.a, p); arme(); }
   if (M && e.arme && main_ > 0.02f && !scene) { PoseOs t = p; const Point pompe{0, 0, e.verrou == 2 ? -e.course * gesteVerrou(verrouT_) : 0.f}, fut = M->tenue.mainGauche + (Point{0.035f, -0.075f, -0.045f} - M->tenue.mainGauche) * poing_ + pompe;
     if (m.aDoigts()) { const auto mel = [&](Point a, Point b) { return a + (b - a) * poing_; };   // fusil : paume sous le fût ; pistolet : paume contre la main droite, doigts par-dessus les siens. Points DÉCLARÉS, dans le repère de l'arme
       poserMain(m, t, 0, pa + tourner(qa, pompe + mel({0.016f, -0.008f, M->tenue.mainGauche.z + 0.05f}, {0.028f, -0.045f, 0.03f})), tourner(qa, mel({-0.55f, 0.83f, 0}, {-0.95f, 0.1f, -0.2f})), tourner(qa, mel({-0.2f, -0.1f, 0.95f}, {-0.1f, -0.25f, 0.95f})), 0.6f); }
@@ -330,6 +333,12 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
     if (soinQuoi_ == 2) but = w.p[CRANE] + tourner(w.q[CRANE] * inverse(m.repos.q[CRANE]), Point{0.05f, 0.0f, 0.17f}) + Point{0, -0.22f * (1 - va), 0.04f * (1 - va)};
     PoseOs t2 = p; if (m.aDoigts()) { if (soinQuoi_ == 2) poserMain(m, t2, 0, but, w.p[CRANE] - but + Point{0, -0.05f, 0}, tourner(w.q[POITRINE] * inverse(m.repos.q[POITRINE]), Point{-0.8f, 0.6f, 0}), 0.3f); else poserMain(m, t2, 0, but - dessus * 0.05f, dessus * -1.f, os, 0.6f); } else ikDeuxOs(m.a, t2, BRAS_G_, AVANT_BRAS_G, MAIN_G, but);
     p = melanger(p, t2, soin_); w = deployer(m.a, p); arme(); }
+  // caisse à deux bras (gestes DÉCLARÉS) : étroite, une main sous chaque bout ; large, les deux paumes dessous. Elle suit le bassin, donc le pas et l'accroupissement
+  Point boite; if (porteur) { boite = {0, 0.95f - 0.6f * caisse_.y + w.p[BASSIN_].y - m.repos.p[BASSIN_].y, w.p[POITRINE].z + CARRY_GAP + caisse_.z * 0.5f}; const float k2 = ease(BlendCurve::Smooth, charge_); PoseOs t = p; Point but[2], n[2], d[2];
+    for (int g = 0; g < 2; ++g) { const float c = g ? -1.f : 1.f; const bool bout = caisse_.x < CARRY_ENDS; but[g] = {c * (bout ? caisse_.x * 0.5f : 0.24f), bout ? 0.03f : 0.f, std::min(0.f, 0.13f - caisse_.z * 0.5f)}; n[g] = unite(bout ? Point{-0.75f * c, 0.66f, 0} : Point{0, 1, 0}); d[g] = unite(bout ? Point{0, 0.1f, 1} : Point{-0.2f * c, 0, 0.98f});
+      const size_t b = g ? MAIN_D : MAIN_G; const Point poing = boite + but[g] - n[g] * 0.03f - d[g] * 0.07f, ep = w.p[b - 2]; const float R = 0.95f * (norme(w.p[b - 1] - ep) + norme(w.p[b] - w.p[b - 1])), h = std::hypot(poing.x - ep.x, poing.z - ep.z); boite.y = std::max(boite.y, boite.y + ep.y - std::sqrt(std::max(0.f, R * R - h * h)) - poing.y); }   // jamais plus bas que n'atteignent ces bras-là
+    for (int g = 0; g < 2; ++g) if (m.aDoigts()) poserMain(m, t, g, boite + but[g], n[g], d[g], 0.4f); else { const int b = g ? MAIN_D : MAIN_G; ikDeuxOs(m.a, t, b - 2, b - 1, b, boite + but[g] - n[g] * 0.03f); }
+    p = melanger(p, t, k2); w = deployer(m.a, p); poignet_[1] = ajusterPoignet(m, p, 1, poignet_[1], pasPoignet); w = deployer(m.a, p); arme(); }
   if (!e.mort || scene) { poignet_[0] = ajusterPoignet(m, p, 0, poignet_[0], pasPoignet); w = deployer(m.a, p); arme(); } else for (int g = 0; g < 2; ++g) poignet_[g] = borner(poignet(m, w, g));
   if (e.couche > 0 && !e.mort && !scene) {   // à plat ventre (DÉCLARÉ : aucun clip local) : bassin, jambes et dos basculent ; épaules, bras, tête et arme gardent leur visée, posés sur les coudes
     const float c = ease(BlendCurve::Smooth, std::clamp(e.couche, 0.f, 1.f)); const Quat B = autour({1, 0, 0}, 1.57f * c); const Point bas{w.p[BASSIN_].x * (1 - c), vers(w.p[BASSIN_].y, 0.15f, c), vers(w.p[BASSIN_].z, -0.35f, c)}; rampe_ = std::fmod(rampe_ + v * dt * 5.5f, 2 * PI); const float amp = std::min(1.f, v * 2.5f) * c;
@@ -352,6 +361,7 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
   ecrire(Z * qa, dec + tourner(Z, pa), {});
   { float* const suite = o; const auto vers_ = [&](float* d, Quat q, Point t) { o = d; ecrire(Z * q, dec + tourner(Z, t), {}); };
     if (pieces_.chargeur == 2) vers_(pieces_.chargeurM, chQ, chP); vers_(pieces_.torse, w.q[POITRINE] * inverse(m.repos.q[POITRINE]), w.p[POITRINE]);
+    pieces_.caisse = porteur && hc.carrying; if (pieces_.caisse) vers_(pieces_.caisseM, lacetQ(PI), boite);
     // arme au dos : elle traîne derrière les accélérations du corps, tenue par sa bretelle
     if (dt > 1e-4f) { const float A[2] = {accel_, virage_ * v}; for (int k = 0; k < 2; ++k) { const float but = std::clamp(-A[k] * SLING_PULL, -SLING_MAX, SLING_MAX); for (int s = 0; s < 4; ++s) { balanceV_[k] += ((but - balance_[k]) * e.dosRaideur - balanceV_[k] * SLING_DAMPING) * dt / 4; balance_[k] = std::clamp(balance_[k] + balanceV_[k] * dt / 4, -SLING_MAX, SLING_MAX); } } }
     pieces_.dos = e.dosId >= 0 && !scene; if (pieces_.dos) { Quat q; Point t; auDos(w, e.dosPoing, q, t); const Quat T = w.q[POITRINE] * inverse(m.repos.q[POITRINE]); const float k = e.dosPoing ? 0.25f : 1.f; const Quat S = T * autour({1, 0, 0}, -balance_[0] * k) * autour({0, 0, 1}, balance_[1] * k) * inverse(T); const Point ep = w.p[POITRINE] + tourner(T, {0.08f, 0.2f, 0}); vers_(pieces_.dosM, S * q, e.dosPoing ? t : ep + tourner(S, t - ep)); }

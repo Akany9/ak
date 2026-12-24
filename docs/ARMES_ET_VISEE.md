@@ -100,7 +100,28 @@ Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand
 
 `articulation`, `butee` (`wr_soldats.cpp`) : après chaque pose, le bras est comparé aux amplitudes d'un adulte et le coude tourne autour de l'axe épaule-main jusqu'à une place permise. Butées (`LimitesBras`) : épaule en arrière 50°, croisée 45°, rotation interne 95°, externe 90° ; coude 155°, genou 150°. Dos tordu de 45° au plus. Valeurs DÉDUITES de l'anatomie courante, sans mesure ni source précise.
 
-`wr_soldats_test` le contrôle sur les onze corps, avec un seul fusil (Kar98k) et huit situations : repos, en joue, marche, course, bretelle, bretelle en marchant, échange, accroupi en joue. Il refuse plus de 20° au-delà d'une butée, ou plus de 0,35 s de suite. **Limite** : un geste vif dépasse encore une butée de 15 à 20° pendant 0,1 à 0,3 s, surtout l'épaule droite quand l'arme passe dans le dos.
+`wr_soldats_test` le contrôle sur les onze corps, avec un seul fusil (Kar98k) et huit situations : repos, en joue, marche, course, bretelle, bretelle en marchant, échange, accroupi en joue. Il refuse plus de 1° au-delà d’une butée, à toute image (0° MESURÉ partout). **Limite** : contrôlé avec cette seule arme et ces seules situations.
+
+## Le dos et le bassin
+
+Calculés à chaque image, par-dessus les clips. Parts et amplitudes DÉCLARÉES.
+
+- **Dos** (`Soldat::dresser`) : les clips cassent tout à la taille. Ici les hanches prennent 35 % de la flexion, le reste se partage entre ventre et poitrine ; la poitrine ne part presque plus en arrière du bassin et les deux ne penchent plus en sens contraire. En visée, le tronc fait la moitié de l'angle, les bras le reste. Debout, rien ne l'oblige à se pencher : sa flexion est réduite au tiers. Il ne vise qu'une fois l'arme revenue en main.
+- **Bassin** (`Soldat::vivreBassin`) : le poids passe d'une jambe à l'autre par pauses inégales, 3 cm environ, vitesse en cloche ; plus court et plus vif aux aguets, plus discret en visée. Il respire et accompagne le geste de la bretelle et le pas vers la caisse. Pieds immobiles (IK).
+- **Arme reprise du dos** : elle arrive à sa vraie place, puis c'est le poignet qui se place autour d'elle ; sur le dos, elle est poussée hors de l'enveloppe mesurée du corps.
+- **Clavicule** : au-delà de 35° le bras monte avec elle, 30 % de l'angle, 28° au plus. Ressort critique (`Soldat::Ressort`).
+- **Contrepoids** : caisse en main, le tronc recule d'un bloc sur les hanches, 5° à 25 kg et plus.
+
+## Choisir le chemin de l'arme vers le dos
+
+Dans `Soldat::pas` (`choisir`, `chemin`). La table de fondus ne donne que le rythme ; le chemin, c'est lui qui le décide, au départ du geste et de nouveau si sa posture change. Il essaie 17 chemins (écart au flanc, hauteur, ou par-dessus l'épaule) contre son propre corps.
+
+- **Interdits** : ceux qu'aucune place du coude ne permet (butées des os), ceux où la main ou le canon entrerait de plus de 3 cm dans le corps.
+- **Notés**, parmi les autres : portée du bras, poids levé au-dessus de l'épaule, longueur, à-coups, dos au mur, plus une préférence propre à chacun. Notes DÉCLARÉES.
+- Si tous étaient interdits, il prendrait le moins mauvais ; les butées et l'enveloppe du corps s'appliquent quand même à l'image finale.
+- **La main** part de là où elle pend et va droit à la crosse, sans passer devant le ventre ; paume, poignet et avant-bras sont repoussés hors du torse. Le coude tourne vite, mais l'os a le dernier mot (`degager`).
+- MESURÉ sur les onze corps, Kar98k, six situations : rien dans le torse, 0° au-delà d'une butée, 3 à 5 chemins différents.
+
 
 ## Sources de tenue
 

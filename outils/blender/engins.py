@@ -81,15 +81,17 @@ def aile(E, x0, z0, c0, x1, z1, c1, y0, y1, ep=.05, sym=True, mat='peinture', pi
     return G
 
 
-def train_roue(E, c, x, z, y1, dessus=None, jambes=1, avant=False, fourche=False):
-    """Jambe de train, compas, fût ; la roue elle-même est posée par le moteur."""
+def train_roue(E, c, x, z, y1, dessus=None, jambes=1, avant=False, fourche=False, piece='caisse'):
+    """Jambe de train, compas, fût ; la roue elle-même est posée par le moteur. piece : jambe qui se replie (avions), son pivot en haut."""
+    if piece != 'caisse':
+        E.pivots[piece] = (x, y1, z)
     R = c['rayon']
     S = np.concatenate(E.L['roue_av'][0])
     a, b = float(S[:, 0].min()), float(S[:, 0].max())                  # flancs du pneu
     e = .05 * R / .33
     if x == 0 and not c.get('voie_av'):                                # roulette unique : fourche à deux bras autour du pneu
         t = max(b, -a) + .030
-        E.p('caisse', 'jante', 1).cyl((0, y1, z + .04), (0, 2 * R + .10, z + .02), e, n=10)
+        E.p(piece, 'jante', 1).cyl((0, y1, z + .04), (0, 2 * R + .10, z + .02), e, n=10)
         E.m('chrome', 1).cyl((0, 2 * R + .16, z + .02), (0, 2 * R + .03, z + .015), e * .75, n=10)
         E.m('jante', 1).boite((0, 2 * R + .045, z), (2 * t + .03, .05, .10), .015)
         for s in (1, -1):
@@ -98,11 +100,11 @@ def train_roue(E, c, x, z, y1, dessus=None, jambes=1, avant=False, fourche=False
         return
     if x:                                                             # train principal : la jambe descend à côté de la roue, la fusée la porte
         x -= math.copysign(-a + e + .02, x)
-        E.p('caisse', 'fonte', 1).cyl((x, R, z), (x + math.copysign(-a + e + .05, x), R, z), .040 * R / .33, n=10)
+        E.p(piece, 'fonte', 1).cyl((x, R, z), (x + math.copysign(-a + e + .05, x), R, z), .040 * R / .33, n=10)
     else:
         w = c['voie_av'] / 2
-        E.p('caisse', 'chrome', 1).cyl((-w - .02, R, z), (w + .02, R, z), .030, n=10)
-    E.p('caisse', 'jante', 1).cyl((x, y1, z + .04), (x, R + .12, z), e, n=10)
+        E.p(piece, 'chrome', 1).cyl((-w - .02, R, z), (w + .02, R, z), .030, n=10)
+    E.p(piece, 'jante', 1).cyl((x, y1, z + .04), (x, R + .12, z), e, n=10)
     E.m('chrome', 1).cyl((x, R + .25, z), (x, R, z), .034 * R / .33, n=10)
     E.m('jante', 0).tube([(x, R + .40, z + .06), (x, R + .24, z + .16), (x, R + .08, z + .05)], .016, 5)
     E.cyl((x - .09, R, z), (x + .09, R, z), .03, n=8)
@@ -117,6 +119,55 @@ def nacelle(E, x, y, z0, l, r, mat='olive', piece='caisse', paniers=True, sym=Tr
                 a = 2 * math.pi * i / 6
                 o = V(sx + (0 if i == 6 else r * .6 * math.cos(a)), y + (0 if i == 6 else r * .6 * math.sin(a)), z0 + .0)
                 E.m('acier', 0).tour(o, o + (0, 0, 1), [(0, r * .22), (.012, r * .22), (.012, r * .17), (-.02, 0)], 8)
+
+
+PIED = {'pylone': .26, 'rail': .20, 'rail2': .20, 'ub16': .22, 'ub32': .22, 'matra': .22}      # hauteur du pylône sous l'aile, m, DÉCLARÉ
+
+
+def emports(E, c, ailes=(), poutre=None):
+    """Pylônes aux abscisses de la fiche, plantés dans l'intrados réel de l'aile. Le jeu y accroche la charge : rien n'est figé dans le maillage. poutre (y, z) : râtelier tubulaire, sans aile."""
+    E.emports_ = []
+    for mun, sorte, n, x, *_ in c.get('emports') or []:
+        if poutre:
+            y, z, lg = poutre[0], poutre[1], .9
+        else:
+            G = next(g for g in ailes if g[0][:, 0].mean() - .02 <= x <= g[-1][:, 0].mean() + .12)
+            X = [s[:, 0].mean() for s in G]
+            k = min(range(len(G) - 1), key=lambda j: abs((X[j] + X[j + 1]) / 2 - x))
+            u = min(1, max(0, (x - X[k]) / (X[k + 1] - X[k])))
+            S = G[k] * (1 - u) + G[k + 1] * u                         # profil de l'aile à cette abscisse
+            ba, bf = S[:, 2].max(), S[:, 2].min()
+            z = ba - .36 * (ba - bf)
+            bas = S[S[:, 1] < S[0, 1]]
+            y, lg = float(bas[np.argmin(abs(bas[:, 2] - z)), 1]), min(1.5, .55 * (ba - bf))
+        if sorte == 'bout':                                           # rail au saumon
+            y = float(S[0, 1])
+            for sg in (1, -1):
+                E.p('caisse', 'jante', 1).boite((sg * (x + .03), y, z), (.09, .08, 1.7), .015)
+            E.emports_.append([mun, sorte, n, round(x + .075, 3), round(y, 3), round(z, 3)])
+            continue
+        h = PIED[sorte]
+        for sg in (1, -1):
+            a, b = z + lg * .5, z - lg * .5
+            E.p('caisse', 'peinture', 1).plaque([(a - .16, y + .05), (a, y - h * .75), (a - .06, y - h + .03), (b + .06, y - h + .03), (b, y - h * .6), (b + .10, y + .05)], .062, 0, sg * x, .018)
+            E.m('jante', 1).boite((sg * x, y - h + .02, z), (.09, .04, min(1.1, lg * .8)), .010)                         # poutre d'accrochage
+            if sorte == 'pylone':
+                for d in (.22, -.22):                                 # quatre bras de calage
+                    E.m('acier', 0).tube([(sg * x - .13, y - h - .035, z + d), (sg * x - .04, y - h + .02, z + d), (sg * x + .04, y - h + .02, z + d), (sg * x + .13, y - h - .035, z + d)], .012, 6)
+            if sorte == 'rail2':
+                E.m('jante', 1).boite((sg * x, y - h - .01, z), (.40, .05, .34), .012)
+        E.emports_.append([mun, sorte, n, round(x, 3), round(y - h, 3), round(z, 3)])
+
+
+def canons_bord(E, k, P, r=.016, lg=.55):
+    """Canons fixes : bouches qui sortent d'un carénage. P : bouches côté gauche, doublées à droite ; rangées pour le jeu (arme k)."""
+    B = []
+    for x, y, z in P:
+        for sg in (1, -1):
+            E.p('caisse', 'acier', 1).tour((sg * x, y, z - lg), (sg * x, y, 99), [(0, r * 1.5), (lg * .6, r * 1.5), (lg * .62, r), (lg, r), (lg, r * .62), (lg - .10, r * .55), (lg - .10, 0)], 14)
+            E.m('chassis', 1).tour((sg * x, y, z - lg * 1.05), (sg * x, y, 99), [(0, r * 2.4), (lg * .42, r * 2.2), (lg * .45, r * 1.5)], 14)
+            B.append([round(sg * x, 3), round(y, 3), round(z, 3)])
+    E.bouches_ = {**getattr(E, 'bouches_', {}), k: B}
 
 
 def affiner(P, pas=.09):
@@ -302,7 +353,10 @@ def helico(c):
         # canon de 20 mm latéral
         q.canon(E, (.95, 1.05, nez - 1.9), 1.6, .028, .018, manchon=(.0, .3, .04))
         E.p('canon', 'chassis', 1).boite((.95, 1.03, nez - 2.15), (.14, .18, .7), .02)
-        E.pivot('canon', (.9, 1.05, nez - 2.0), (1, 0, 0))
+        E.p('tourelle', 'fonte', 1).cyl((.95, .66, nez - 2.0), (.95, .98, nez - 2.0), .045, .035, 12)
+        E.m('jante', 1).boite((.95, 1.0, nez - 2.0), (.20, .05, .16), .012)
+        E.pivot('tourelle', (.95, .9, nez - 2.0), (0, 1, 0))
+        E.pivot('canon', (.95, 1.05, nez - 2.0), (1, 0, 0))
         E.p('tourelle', 'chassis', 1).cyl((.9, .55, nez - 2.0), (.9, 1.0, nez - 2.0), .05, n=8)
         E.pivot('tourelle', (.9, .8, nez - 2.0), (0, 1, 0))
         etoile(E, .64, 1.45, nez - 3.15, .17, sorte='orange')
@@ -347,6 +401,12 @@ def helico(c):
             E.m('acier', 1).cyl((sg * .55, 3.42, nez - 4.9), (sg * 1.0, 3.45, nez - 5.0), .20, .22, 14)
             fz = c['z'][1]
             E.p('caisse', 'peinture', 2).tour((sg * 1.42, 1.15, fz + 2.6), (sg * 1.42, 1.15, -99), [(0, .05), (.15, .25), (.4, .33), (2.4, .33), (2.8, .2), (2.9, 0)], 14)
+        for sg in (1, -1):                                             # râtelier : deux poutres, contrefiches, pylônes
+            for d in (.32, -.32):
+                E.p('caisse', 'jante', 1).tube([(sg * 1.18, 1.92, fz + 1.35 + d), (sg * 2.72, 1.80, fz + 1.35 + d)], .035, 12)
+                E.tube([(sg * 1.20, 2.50, fz + 1.35 + d), (sg * 2.20, 1.86, fz + 1.35 + d)], .024, 10)
+            E.tube([(sg * 2.70, 1.80, fz + 1.70), (sg * 2.70, 1.80, fz + 1.00)], .030, 10)
+        emports(E, c, poutre=(1.84, fz + 1.35))
         cockpits.habiller(E, nez - .28, nez - 8.3, 1.18, fond=(False, True))
         for sg in (1, -1):
             pare_brise(E, sg, nez, .060, .60, 1.90, 2.50)
@@ -386,16 +446,8 @@ def helico(c):
         cockpits.habiller(E, nez - 3.95, nez - 7.3, 1.22)
         bancs(E, c, [(sg * .24, nez - 4.35 - .60 * k) for k in range(4) for sg in (1, -1)], 1.22, 'axe')
         baies(E, .86, [(nez - 4.35 - .72 * k, 2.35, .24, .19) for k in range(4)], (nez, 0))
-        # moignons, paniers, missiles
-        aile(E, .7, nez - 5.7, 1.45, 3.25, nez - 6.05, .95, 2.30, 1.55, .12)
-        for x, y in ((1.75, 1.45), (2.45, 1.18)):
-            nacelle(E, x, y, nez - 5.4, 1.75, .21)
-            for sg in (1, -1):
-                E.p('caisse', 'peinture', 1).boite((sg * x, y + .28, nez - 6.1), (.07, .22, .9), .015)
-        for sg in (1, -1):
-            E.p('caisse', 'peinture', 1).boite((sg * 3.25, 1.35, nez - 6.35), (.05, .55, .75), .015)
-            for k in (-.12, .12):
-                E.m('chassis', 1).tour((sg * 3.25 + k, 1.12, nez - 5.6), (sg * 3.25 + k, 1.12, -99), [(0, .055), (1.6, .055), (1.6, 0)], 10)
+        # moignons : pylônes seuls, le jeu y accroche paniers et missiles
+        emports(E, c, [aile(E, .7, nez - 5.7, 1.45, 3.25, nez - 6.05, .95, 2.30, 1.55, .12)])
         # tourelle de menton
         zt = nez - .95
         E.p('tourelle', 'peinture', 2).tour((0, .92, zt), (0, -9, zt), [(0, .30), (.14, .30), (.30, .18), (.32, 0)], 16)
@@ -618,14 +670,12 @@ def avion(c):
         E.p('caisse', 'chassis', 1).tour((0, 1.85, Z(-.35)), (0, 1.85, -99), [(0, 0), (.9, .24), (1.6, .30)], 18)
         E.m('acier', 1).cyl((0, 2.45, Z(1.8)), (0, 2.42, Z(-1.2)), .025, .012, 6)
         cockpit(Z(2.75), 2.38, 1.95, .62, .42, (.32,))
-        aile(E, .55, Z(5.5), 5.4, e2, Z(10.4), .30, 1.85, 1.75, .045)
+        emports(E, c, [aile(E, .55, Z(5.5), 5.4, e2, Z(10.4), .30, 1.85, 1.75, .045)])
+        canons_bord(E, 0, [(.028, 1.03, Z(5.6))], .015, .7)
         aile(E, .5, Z(11.3), 1.8, 1.86, Z(12.9), .75, 1.75, 1.75, .045)
         aile(E, 2.45, Z(9.7), 3.9, 4.0, Z(12.9), 1.35, 0, 0, .05, vertical=True)
         aile(E, 1.25, Z(9.7), 2.4, .80, Z(10.8), 1.4, 0, 0, .05, vertical=True)
         tuyere(Z(13.2), 1.88, .48)
-        for sg in (1, -1):
-            E.p('caisse', 'marquage', 1).tour((sg * 2.3, 1.45, Z(6.6)), (sg * 2.3, 1.45, -99), [(0, 0), (.12, .06), (2.6, .065), (2.6, 0)], 10)
-            E.p('caisse', 'peinture', 1).boite((sg * 2.3, 1.64, Z(7.9)), (.05, .34, 1.1), .012)      # pylône : du missile à l'aile
         etoile(E, .67, 2.0, Z(12.0), .32)
         flancs_plats(E, 'C340' if False else '64', .655, 2.05, Z(3.8), .5, 'feu_rouge')
         yn, ym = 1.25, 1.75
@@ -639,12 +689,11 @@ def avion(c):
             E.m('acier', 1).cyl((.12, 2.70, Z(1.8)), (.12, 2.68, Z(-.0)), .025, .012, 6)
             cockpit(Z(4.3), 2.72, 2.15, .66, .45, (.32,))
             y0 = 2.0
-            aile(E, .7, Z(6.6), 5.6, 3.4, Z(9.4), 3.0, y0, y0, .055)
-            aile(E, 3.35, Z(9.6), 2.6, e2, Z(10.9), 1.1, y0, y0 - .1, .055)
+            emports(E, c, [aile(E, .7, Z(6.6), 5.6, 3.4, Z(9.4), 3.0, y0, y0, .055), aile(E, 3.35, Z(9.6), 2.6, e2, Z(10.9), 1.1, y0, y0 - .1, .055)])
+            canons_bord(E, 0, [(.86, y0, Z(6.0))], .019, 1.1)
             aile(E, .6, Z(14.8), 1.9, 2.3, Z(16.6), 1.0, 1.95, 1.95, .05)
             aile(E, 2.9, Z(12.9), 4.4, 5.0, Z(16.8), 1.6, 0, 0, .05, vertical=True)
             tuyere(Z(17.2), 2.27, .52)
-            nacelle(E, 2.1, 1.45, Z(7.4), 2.8, .24)
             etoile(E, .77, 2.45, Z(15.2), .34)
             flancs_plats(E, '07', .77, 2.55, Z(6.2), .5, 'feu_orange')
         else:
@@ -654,8 +703,8 @@ def avion(c):
                 E.m('chassis', 1).boite((sg * .86, 2.09, Z(5.16)), (.44, .92, .02), 0)
             cockpit(Z(3.35), 2.52, 2.05, .60, .42, (.34,))
             y0 = 2.55
-            aile(E, .7, Z(6.6), 4.6, 2.0, Z(8.2), 2.6, y0, y0 - .05, .055)
-            aile(E, 1.95, Z(8.3), 2.3, e2, Z(10.2), .95, y0 - .05, y0 - .25, .06)
+            emports(E, c, [aile(E, .7, Z(6.6), 4.6, 2.0, Z(8.2), 2.6, y0, y0 - .05, .055), aile(E, 1.95, Z(8.3), 2.3, e2, Z(10.2), .95, y0 - .05, y0 - .25, .06)])
+            canons_bord(E, 0, [(.028, 1.30, Z(6.4))], .015, .7)
             aile(E, .6, Z(12.8), 2.4, 2.87, Z(15.6), .9, 2.05, 2.0, .05)
             aile(E, 2.9, Z(10.4), 5.0, 4.8, Z(14.8), 1.6, 0, 0, .05, vertical=True)
             aile(E, 1.45, Z(12.4), 2.4, .85, Z(13.6), 1.2, 0, 0, .05, vertical=True)
@@ -673,17 +722,17 @@ def avion(c):
             E.m('acier', 1).tour((sg * .50, 1.98, Z(4.95)), (sg * .50, 1.98, Z(4.0)), [(0, .30), (.55, 0)], 12)
         cockpit(Z(3.05), 2.36, 2.0, .60, .42, (.34,))
         if ch:
-            aile(E, .6, Z(5.7), 7.2, e2, Z(12.4), .45, 1.55, 1.42, .045)
+            emports(E, c, [aile(E, .6, Z(5.7), 7.2, e2, Z(12.4), .45, 1.55, 1.42, .045)])
             aile(E, .85, Z(5.0), 1.15, 1.75, Z(5.9), .40, 2.25, 2.28, .05)
             aile(E, 2.5, Z(9.8), 4.2, 4.4, Z(13.6), 1.0, 0, 0, .05, vertical=True)
         else:
-            aile(E, .6, Z(6.4), 3.5, e2, Z(10.2), 1.05, 2.45, 2.20, .055)
+            emports(E, c, [aile(E, .6, Z(6.4), 3.5, e2, Z(10.2), 1.05, 2.45, 2.20, .055)])
             aile(E, .5, Z(12.2), 1.9, 2.25, Z(14.0), .8, 1.70, 1.70, .05)
             aile(E, 2.5, Z(10.6), 3.8, 4.4, Z(13.6), 1.2, 0, 0, .05, vertical=True)
             for sg in (1, -1):
                 E.p('caisse', 'peinture', 1).plaque([(Z(12.0), 1.40), (Z(13.8), 1.45), (Z(13.6), .95), (Z(12.7), .95)], .04, 0, sg * .42, .01)
         tuyere(Z(14.6), 1.94, .47)
-        nacelle(E, 2.2, 1.12 if ch else 1.65, Z(8.2), 2.4, .22)
+        canons_bord(E, 0, [(.36, 1.27, Z(5.0))], .018, .8)
         etoile(E, .72, 2.2, Z(11.2), .30, sorte='orange')
         flancs_plats(E, '842' if ch else '216', .60, 2.05, Z(13.4), .32, 'marquage')
         yn, ym = 1.35, 1.5
@@ -695,11 +744,11 @@ def avion(c):
             fuselage(E, [(Z(0), 1.72, 1.80, .06), (Z(.5), 1.60, 1.98, .22), (Z(1.6), 1.6, 2.15, .34)], 40)
             entree(Z(.38), 1.42, .33)
             cockpit(Z(2.0), 2.10, 1.75, .58, .38, (.38,))
-            aile(E, .5, Z(3.6), 2.35, e2, Z(6.1), 1.15, 1.15, 1.35, .07)
+            emports(E, c, [aile(E, .5, Z(3.6), 2.35, e2, Z(6.1), 1.15, 1.15, 1.35, .07)])
+            canons_bord(E, 0, [(bord(E, Z(1.75), y) - .012, y, Z(1.35)) for y in (1.36, 1.54)], .011, .5)
             aile(E, .35, Z(8.0), 1.2, 1.65, Z(8.9), .6, 2.0, 2.0, .06)
             aile(E, 2.1, Z(6.9), 2.5, 3.95, Z(8.9), .9, 0, 0, .06, vertical=True)
             tuyere(Z(9.8), 1.55, .34)
-            nacelle(E, 2.0, .85, Z(3.9), 1.5, .17)
             etoile(E, .55, 1.75, Z(7.0), .27, sorte='orange')
             flancs_plats(E, '5404', .53, 1.75, Z(8.3), .24, 'marquage')
         else:
@@ -707,14 +756,13 @@ def avion(c):
             for sg in (1, -1):
                 E.p('caisse', 'chassis', 1).tour((sg * .58, 1.55, Z(4.05)), (sg * .52, 1.55, -99), [(0, .16), (.02, .19), (.6, .2), (1.4, .10), (1.5, 0)], 12)
             cockpit(Z(2.35), 1.95, 2.0, .62, .42, (.34,))
-            aile(E, .45, Z(4.35), 2.25, e2 - .3, Z(5.0), 1.25, 1.15, 1.42, .11)
+            emports(E, c, [aile(E, .45, Z(4.35), 2.25, e2 - .3, Z(5.0), 1.25, 1.15, 1.42, .11)])
+            canons_bord(E, 0, [(bord(E, Z(2.1), 1.18) - .02, 1.18, Z(1.45))], .018, .7)
             for sg in (1, -1):
                 E.p('caisse', 'peinture2', 2).tour((sg * (e2 - .18), 1.42, Z(3.9)), (sg * (e2 - .18), 1.42, -99), [(0, 0), (.25, .13), (.7, .20), (1.6, .20), (2.4, .10), (2.7, 0)], 14)
             aile(E, .2, Z(8.9), 1.15, 2.05, Z(9.2), .7, 2.35, 2.35, .08)
             aile(E, 1.9, Z(7.8), 2.3, 3.72, Z(9.2), 1.0, 0, 0, .08, vertical=True)
             tuyere(Z(9.8), 1.62, .26)
-            nacelle(E, 1.7, .92, Z(4.4), 1.5, .16)
-            nacelle(E, 2.6, 1.02, Z(4.4), 1.4, .13, paniers=False)
             etoile(E, .54, 1.62, Z(7.2), .27, sorte='orange')
             flancs_plats(E, '1042', .46, 1.62, Z(8.3), .24, 'marquage')
         yn, ym = 1.0, 1.15
@@ -777,15 +825,16 @@ def avion(c):
         etoile(E, 2.06 if h_ else 1.30, 3.0 if h_ else 2.6, Z(19.0 if h_ else 16.0), .5, sorte='orange' if h_ else 'rouge')
         flancs_plats(E, '403' if h_ else 'T-245', 1.25 if h_ else .85, 3.55 if h_ else 3.0, Z(24) if h_ else Z(20), .55, 'marquage')
         yn, ym = .9, 1.4
-    train_roue(E, c, 0, c['z'][0], yn + .2)
+    train_roue(E, c, 0, c['z'][0], yn + .2, piece='jambe_av')
     for sg in (1, -1):
-        z = c['z'][1]
+        z, jb = c['z'][1], 'jambe_g' if sg > 0 else 'jambe_d'
         if i in ('c130_hercules',):
-            E.p('caisse', 'jante', 1).cyl((sg * w, 1.4, z), (sg * w, R, z), .12, n=10)
+            E.p(jb, 'jante', 1).cyl((sg * w, 1.4, z), (sg * w, R, z), .12, n=10)
+            E.pivots[jb] = (sg * w, 1.4, z)
         else:
-            train_roue(E, c, sg * w, z, (ym if i != 'an26_transport' else 3.4))
-            E.p('caisse', 'peinture', 1).plaque([(z + .3, ym - .05), (z + .3, R + .35), (z - .3, R + .35), (z - .3, ym - .05)], .02, 0, sg * (w + float(np.concatenate(E.L['roue_av'][0])[:, 0].max()) + .035), .005)
-            E.p('caisse', 'jante', 0).cyl((sg * (w - .10), R + .42, z), (sg * (w + float(np.concatenate(E.L['roue_av'][0])[:, 0].max()) + .035), max(R * 2 + .06, R + .42), z), .018, n=6)      # biellette de trappe
+            train_roue(E, c, sg * w, z, (ym if i != 'an26_transport' else 3.4), piece=jb)
+            E.p(jb, 'peinture', 1).plaque([(z + .3, ym - .05), (z + .3, R + .35), (z - .3, R + .35), (z - .3, ym - .05)], .02, 0, sg * (w + float(np.concatenate(E.L['roue_av'][0])[:, 0].max()) + .035), .005)
+            E.p(jb, 'jante', 0).cyl((sg * (w - .10), R + .42, z), (sg * (w + float(np.concatenate(E.L['roue_av'][0])[:, 0].max()) + .035), max(R * 2 + .06, R + .42), z), .018, n=6)      # biellette de trappe
     for sg, cg, mm in ((1, 'g', 'feu_rouge'), (-1, 'd', 'feu_orange')):
         p = V(sg * (e2 - .05), ym + .3, m)
         E.pivot('fe_' + cg, p)

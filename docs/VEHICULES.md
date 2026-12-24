@@ -1,5 +1,7 @@
 # Véhicules (1987) : coffres, gestes, conduite, garage
 
+Munitions, bombes, explosions, réacteurs : [`ARMEMENT_VEHICULES.md`](ARMEMENT_VEHICULES.md).
+
 107 engins. Chiffres **DÉCLARÉS** (choisis pour le jeu) sauf mention : ancres, axes et angles sont **MESURÉS** sur les maillages, les images clés des gestes sur les clips relus.
 
 ## Coffres et rangements fixes

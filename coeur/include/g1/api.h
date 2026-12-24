@@ -20,7 +20,7 @@ extern "C" {
                                    32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée ; 38 usure de l'arme en main (0 à 1) ; 39 arme portée au dos ou à l'étui (−1 : aucune) ; 40 couché (0 à 1, transition comprise) ; 41 véhicule (−1 : à pied) 42 place dans ce véhicule 43 geste d'atelier en cours (1) ; 47 caisse portée à bras : son rang dans g1_conteneurs + 1 (0 : aucune) ; 48 part du chargeur en place (0 à 1) ; 49 part de celui qui le remplacera (la réserve peut manquer) ; 50 caisse qu'il ramasse (avancement, 0 à 1) ou repose (−1 à 0), 51 son rang + 1, 52 durée de ce geste, s 53 où (0 au sol, 1 coffre ou benne, 2 siège) 54:xyz du bord où passe la caisse 57 cap de l'homme ; 58 59 poids de l'arme en main et de celle du dos (kg) ; 60 bretelle à dégrafage rapide */
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
 #define G1_STRIDE_MUR 9         /* x y z (centre) l h p lacet materiau structure : murs des rez-de-chaussée ouverts */
-#define G1_STRIDE_PROJECTILE 8  /* x y z vx vy vz explosif (2 : grenade) arme */
+#define G1_STRIDE_PROJECTILE 10  /* x y z vx vy vz explosif (2 : grenade) arme munition (−1 : arme à main) âge(s) */
 #define G1_STRIDE_CIVIL 7       /* x y z lacet vitesse etat (0 marche, 1 occupé, 2 doute, 3 fuite, 4 mort) chaleur(FLIR) */
 #define G1_STRIDE_CONVOI 8      /* x y z lacet faction bien quantite etat */
 #define G1_STRIDE_FACTION 24    /* tresor dette masse inflation taux prixIndice moral stabilite risque pib recettes depenses
@@ -97,6 +97,11 @@ G1_API int g1_vehicules_count(void); G1_API const float* g1_vehicules(void);
 G1_API const float* g1_vehicule_roues(int v);        /* 16 × 4 : enfoncement(m) angle glisse bits (1 crevée 2 perdue 4 au sol) */
 G1_API const float* g1_vehicule_deformation(int v);  /* 72 × 3 : déplacement des nœuds, x (gauche, milieu, droite) puis y (bas, milieu, haut) puis z (8 rangs, avant vers arrière) */
 G1_API const float* g1_vehicule_degats(int v);       /* 0:tôle noircie 1:flammes du chargement 2:s avant qu'il saute 3:vitres fêlées (bits) 4:fumée du moteur 5:impacts de balle à dessiner 6:impacts reçus ; 8 à 13:avant arrière gauche droite toit dessous, 0 intact 1 embouti 2 écrasé ; 16 + 7k:impact k, x y z, normale, rayon (repère du véhicule) */
+/* armement de bord. g1_munition_fiche : calibre(mm) masse(kg) TNT(kg) effet (1 balle 2 perforant 3 perforant explosif 4 sous-calibré 5 flèche 6 charge creuse 7 écrasement 8 explosif 9 perforant incendiaire 10 explosif incendiaire 11 missile 12 fumigène) traceuse bombe poussée(s) guidage freinée portée(m)
+   g1_vehicule_emports : nombre, puis par point : munition, porteur (0 pylône 1 rail 2 rail double 3 bout d'aile 4 UB-16 5 UB-32 6 Matra), restants, emport complet, x y z (sous l'aile, repère du véhicule)
+   g1_vehicule_viseur (joueur) : 0 rien 1 point d'impact calculé ; x y z ; durée(s) ; bombe ; accrochage 0 à 1 (−1 : pas d'autodirecteur) ; cible x y z ; facteur de charge ; incidence(rad) ; tremblement ; vitesse(m/s) ; hauteur(m) ; masse(kg) ; arme choisie ; nombre d'armes ; coups de la sorte choisie ; coups en tout ; rechargement(s) ; axe de l'arme x y z */
+G1_API int g1_munitions_count(void); G1_API const char* g1_munition_modele(int i); G1_API const char* g1_munition_nom(int i); G1_API const float* g1_munition_fiche(int i);
+G1_API const float* g1_vehicule_emports(int v); G1_API const float* g1_vehicule_viseur(void); G1_API const char* g1_vehicule_arme_dite(int v); G1_API int g1_vehicule_charge(int sens);
 G1_API int g1_convoi_modele(int i);                  /* modèle du camion d'un convoi, -1 : pas de catalogue */
 G1_API const float* g1_debris(void);                 /* 16 × 10 pièces arrachées : véhicule (−1 : libre) pièce âge x y z quaternion (w x y z) */
 G1_API const float* g1_vehicule_trains(int v);       /* 16 × 8 : centre de la roue x y z (repère du véhicule), pincement, carrossage relatif à la caisse, débattement (0 à 1), charge (N), genre de suspension ; pour poser roues et bras */
@@ -135,7 +140,7 @@ G1_API const float* g1_vehicule_habitacle(int v);    /* 0-3 glaces (0 fermée, 1
 /* apparence, propre à chaque véhicule : couleurs 0xRRVVBB (c2 = -1 : inchangée) ; décalque : {"image": "x.png" ou "texte:MOT", "piece": "caisse", "p": [x,y,z], "n": [..], "haut": [..], "taille": [l,h], "opacite": 1, "usure": 0, "miroir": false} */
 G1_API int g1_vehicule_peindre(int v, int c1, int c2); G1_API int g1_vehicule_decalquer(int v, const char* json); G1_API int g1_vehicule_decalque_effacer(int v, int rang);   /* rang -1 : tous */
 G1_API const char* g1_vehicule_decalque(int v, int rang); G1_API const float* g1_vehicule_apparence(int v);   /* version, r g b, seconde r g b (-1 : celle du modèle), rugosité, rugosité du vernis, réflectance, réflectance du vernis, épaisseur du vernis, métal, paillettes, verre : rugosité réflectance poussière, nombre de décalques */
-G1_API int g1_vehicule_creer(const char* id, float x, float z, float lacet); G1_API void g1_vehicule_essai(int v, int quoi, float force);   /* essais et captures : 0 explose, 1 brûle, 2 choc avant, 3 choc latéral, 4 ouvre la pièce `force`, 5 phares, 6 brise la vitre `force` */
+G1_API int g1_vehicule_creer(const char* id, float x, float z, float lacet); G1_API void g1_vehicule_essai(int v, int quoi, float force);   /* essais et captures : 0 explose, 1 brûle, 2 choc avant, 3 choc latéral, 4 ouvre la pièce `force`, 5 phares, 6 brise la vitre `force`, 7 mis en vol à `force` mètres, 8 un tir de l'arme `force`, 9 tourelle à `force` rad */
 G1_API int g1_autodirecteur(void);                   /* missile du joueur : 0 rien, 1 accroche, 2 verrouillé */
 
 /* entités */

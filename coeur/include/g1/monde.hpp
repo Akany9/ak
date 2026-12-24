@@ -22,7 +22,7 @@ class Divisions;    // divisions.hpp : itinéraires, marche, ravitaillement par 
 class Strategie;    // strategie.hpp : secteurs, radar, frappes, coalitions
 
 struct Donnees {   // phase de chargement (donnees.cpp, seul fichier qui analyse du JSON)
-  std::vector<Materiau> materiaux; std::vector<Arme> armes; std::vector<VehiculeCfg> vehicules; std::vector<Marchandise> marchandises; std::array<CanalRadio, NB_CANAUX> canaux; std::vector<FactionCfg> factions; ScenarioCfg scenario; Reglages reglages;
+  std::vector<Materiau> materiaux; std::vector<Arme> armes; std::vector<Munition> munitions; std::vector<VehiculeCfg> vehicules; std::vector<Marchandise> marchandises; std::array<CanalRadio, NB_CANAUX> canaux; std::vector<FactionCfg> factions; ScenarioCfg scenario; Reglages reglages;
   std::vector<std::string> avertissements; CatalogueConteneurs conteneurs;
   int arme(const std::string& id) const;
   int faction(const std::string& id) const;
@@ -124,7 +124,7 @@ class Monde {
   bool armerGrenade(Unite& u, double x, double z); void lancerGrenade(Unite& u); void tickGrenade(Projectile& p, double h); int armeGrenade(const Unite& u) const;   // −1 : aucune
   void poser(Structure& s) const; double solRoute(double x, double z) const; void rouvrirPont(int s);
   void degatsStructure(int s, float degats, int faction, double x, double z);
-  void explosion(double x, double y, double z, const Arme& a, int faction, int tireur);
+  float souffleSurHomme(const Unite& u, double x, double y, double z, const Arme& a); void explosion(double x, double y, double z, const Arme& a, int faction, int tireur);
   void tickLogistique(double dtJeu);                   // logistique.cpp (4.11)
   void tickCapture(double dt);
   void tickBrouillard();

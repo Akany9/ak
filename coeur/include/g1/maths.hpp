@@ -35,6 +35,14 @@ inline double datan2(double y, double x) {
   if (x < 0) a = detail::PI - a;
   return y < 0 ? -a : a;
 }
+inline double dlog(double x) {             // x > 0 : x = m·2^e, m ∈ [√½, √2[ ; série de 2·artanh((m−1)/(m+1)) ; frexp est exact
+  if (!(x > 0)) return -700; int e; double m = std::frexp(x, &e); if (m < 0.70710678118654752) { m *= 2; --e; }
+  const double t = (m - 1) / (m + 1), t2 = t * t; double s = 0; for (int k = 25; k >= 1; k -= 2) s = 1.0 / k + t2 * s; return 2 * t * s + e * 0.69314718055994530942;
+}
+inline double dexp(double x) {             // réduction par ln 2, série de Taylor ; ldexp est exact
+  if (x < -700) return 0; if (x > 700) x = 700; const double k = detail::arrondi(x / 0.69314718055994530942), r = x - k * 0.69314718055994530942; double s = 1; for (int n = 15; n >= 1; --n) s = 1 + s * r / n; return std::ldexp(s, int(k));
+}
+inline double dcbrt(double x) { return x > 0 ? dexp(dlog(x) / 3) : 0; }
 inline double dhypot(double x, double y) { return std::sqrt(x * x + y * y); }
 inline float dsin(float x) { return float(dsin(double(x))); }
 inline float dcos(float x) { return float(dcos(double(x))); }

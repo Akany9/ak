@@ -8,6 +8,7 @@
 #define BGFX_PLATFORM_SUPPORTS_DXBC 0
 #define BGFX_PLATFORM_SUPPORTS_DXIL 0
 #endif
+#include <cstdio>
 #include <bgfx/embedded_shader.h>
 
 #if BGFX_PLATFORM_SUPPORTS_GLSL
@@ -34,6 +35,11 @@
 #include "glsl/vs_particule.sc.bin.h"
 #include "glsl/fs_particule.sc.bin.h"
 #include "glsl/fs_visee.sc.bin.h"
+#include "glsl/fs_onde.sc.bin.h"
+#include "glsl/fs_halo.sc.bin.h"
+#include "glsl/fs_assemblage.sc.bin.h"
+#include "glsl/vs_rotor.sc.bin.h"
+#include "glsl/fs_rotor.sc.bin.h"
 #endif
 #if BGFX_PLATFORM_SUPPORTS_ESSL
 #include "essl/vs_terrain.sc.bin.h"
@@ -59,6 +65,11 @@
 #include "essl/vs_particule.sc.bin.h"
 #include "essl/fs_particule.sc.bin.h"
 #include "essl/fs_visee.sc.bin.h"
+#include "essl/fs_onde.sc.bin.h"
+#include "essl/fs_halo.sc.bin.h"
+#include "essl/fs_assemblage.sc.bin.h"
+#include "essl/vs_rotor.sc.bin.h"
+#include "essl/fs_rotor.sc.bin.h"
 #endif
 #if BGFX_PLATFORM_SUPPORTS_SPIRV
 #include "spirv/vs_terrain.sc.bin.h"
@@ -84,6 +95,11 @@
 #include "spirv/vs_particule.sc.bin.h"
 #include "spirv/fs_particule.sc.bin.h"
 #include "spirv/fs_visee.sc.bin.h"
+#include "spirv/fs_onde.sc.bin.h"
+#include "spirv/fs_halo.sc.bin.h"
+#include "spirv/fs_assemblage.sc.bin.h"
+#include "spirv/vs_rotor.sc.bin.h"
+#include "spirv/fs_rotor.sc.bin.h"
 #endif
 #if BGFX_PLATFORM_SUPPORTS_DXBC
 #include "dxbc/vs_terrain.sc.bin.h"
@@ -109,6 +125,11 @@
 #include "dxbc/vs_particule.sc.bin.h"
 #include "dxbc/fs_particule.sc.bin.h"
 #include "dxbc/fs_visee.sc.bin.h"
+#include "dxbc/fs_onde.sc.bin.h"
+#include "dxbc/fs_halo.sc.bin.h"
+#include "dxbc/fs_assemblage.sc.bin.h"
+#include "dxbc/vs_rotor.sc.bin.h"
+#include "dxbc/fs_rotor.sc.bin.h"
 #endif
 #if BGFX_PLATFORM_SUPPORTS_DXIL
 #include "dxil/vs_terrain.sc.bin.h"
@@ -134,6 +155,11 @@
 #include "dxil/vs_particule.sc.bin.h"
 #include "dxil/fs_particule.sc.bin.h"
 #include "dxil/fs_visee.sc.bin.h"
+#include "dxil/fs_onde.sc.bin.h"
+#include "dxil/fs_halo.sc.bin.h"
+#include "dxil/fs_assemblage.sc.bin.h"
+#include "dxil/vs_rotor.sc.bin.h"
+#include "dxil/fs_rotor.sc.bin.h"
 #endif
 #if BGFX_PLATFORM_SUPPORTS_METAL
 #include "metal/vs_terrain.sc.bin.h"
@@ -159,6 +185,11 @@
 #include "metal/vs_particule.sc.bin.h"
 #include "metal/fs_particule.sc.bin.h"
 #include "metal/fs_visee.sc.bin.h"
+#include "metal/fs_onde.sc.bin.h"
+#include "metal/fs_halo.sc.bin.h"
+#include "metal/fs_assemblage.sc.bin.h"
+#include "metal/vs_rotor.sc.bin.h"
+#include "metal/fs_rotor.sc.bin.h"
 #endif
 
 namespace g1shaders {
@@ -167,10 +198,10 @@ static const bgfx::EmbeddedShader liste[] = {
   BGFX_EMBEDDED_SHADER(vs_couleur), BGFX_EMBEDDED_SHADER(fs_couleur), BGFX_EMBEDDED_SHADER(vs_imgui), BGFX_EMBEDDED_SHADER(fs_imgui),
   BGFX_EMBEDDED_SHADER(fs_outline), BGFX_EMBEDDED_SHADER(vs_ecran), BGFX_EMBEDDED_SHADER(fs_thermal), BGFX_EMBEDDED_SHADER(fs_copie),
   BGFX_EMBEDDED_SHADER(vs_perso), BGFX_EMBEDDED_SHADER(fs_perso), BGFX_EMBEDDED_SHADER(vs_perso_contour),
-  BGFX_EMBEDDED_SHADER(vs_arme), BGFX_EMBEDDED_SHADER(fs_arme), BGFX_EMBEDDED_SHADER(vs_vehicule), BGFX_EMBEDDED_SHADER(fs_vehicule), BGFX_EMBEDDED_SHADER(fs_ombre), BGFX_EMBEDDED_SHADER(vs_particule), BGFX_EMBEDDED_SHADER(fs_particule), BGFX_EMBEDDED_SHADER(fs_visee),
+  BGFX_EMBEDDED_SHADER(vs_arme), BGFX_EMBEDDED_SHADER(fs_arme), BGFX_EMBEDDED_SHADER(vs_vehicule), BGFX_EMBEDDED_SHADER(fs_vehicule), BGFX_EMBEDDED_SHADER(fs_ombre), BGFX_EMBEDDED_SHADER(vs_particule), BGFX_EMBEDDED_SHADER(fs_particule), BGFX_EMBEDDED_SHADER(fs_visee), BGFX_EMBEDDED_SHADER(fs_onde), BGFX_EMBEDDED_SHADER(fs_halo), BGFX_EMBEDDED_SHADER(fs_assemblage), BGFX_EMBEDDED_SHADER(vs_rotor), BGFX_EMBEDDED_SHADER(fs_rotor),
   BGFX_EMBEDDED_SHADER_END()};
 inline bgfx::ProgramHandle programme(const char* vs, const char* fs) {
   bgfx::RendererType::Enum t = bgfx::getRendererType();
-  return bgfx::createProgram(bgfx::createEmbeddedShader(liste, t, vs), bgfx::createEmbeddedShader(liste, t, fs), true);
+  const bgfx::ProgramHandle p = bgfx::createProgram(bgfx::createEmbeddedShader(liste, t, vs), bgfx::createEmbeddedShader(liste, t, fs), true); if (!bgfx::isValid(p)) std::fprintf(stderr, "shaders %s / %s : sorties et entrées différentes, rien ne sera dessiné\n", vs, fs); return p;
 }
 }  // namespace g1shaders

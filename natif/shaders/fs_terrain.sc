@@ -21,7 +21,7 @@ void main() {
   float lambert = max(dot(n, normalize(u_soleil.xyz)), 0.0);
   if (u_mode.x > 0.5) {   // température du sol : rayonnement solaire absorbé, roche et terre plus chaudes que l'herbe
     float t = 0.12 + 0.18 * lambert * length(u_couleurSoleil.xyz) * (0.6 + 0.4 * (w.y + w.z)) - 0.08 * w.w;
-    gl_FragColor = vec4(t, t, t, 1.0); return;
+    gl_FragColor = vec4(t, t, t, 1.0 / max(0.1, length(v_monde - u_oeil.xyz))); return;
   }
   lambert *= ombre(v_monde, n);
   vec3 ambiant = mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5);
@@ -34,5 +34,5 @@ void main() {
   c = mix(c, vec3_splat(dot(c, vec3(0.3, 0.59, 0.11))) * 0.45, inc * 0.8);
   float d = length(v_monde - u_oeil.xyz);
   c = mix(c, u_brouillard.xyz, 1.0 - exp(-d * u_params.z));
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(c, 1.0 / max(d, 0.1));   // alpha des surfaces opaques : inverse de la distance à l'œil (0 : ciel), lu par les effets et l'assemblage
 }

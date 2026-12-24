@@ -38,12 +38,18 @@ enum Heatmap : int { HPib, HChomage, HPollution, HDensite, HRessource, HControle
 
 // ------------------------------------------------------------------------------------------------ données (JSON, lues une fois)
 struct Materiau { std::string nom; float epaisseurMm = 200, resistance = 1, pvParM3 = 50; };
+enum class Effet : uint8_t { Rien, Balle, AP, APHE, APDS, APFSDS, HEAT, HESH, HE, API, HEI, Missile, Fumigene };   // ce que fait une munition de bord à l'arrivée ; Rien : arme d'infanterie, règles d'origine
+struct Charge { std::string nom; int n = 0; std::vector<int> bande; };                                          // une sorte de munition au choix du tireur ; bande : variantes d'arme tirées l'une après l'autre
+struct Munition { std::string id, nom, modele, source; };
 struct Arme {
   std::string id, nom; float v0 = 750, masseG = 10, traineeK = 0.0012f;   // trainée : a = −k |v| v
   float cadenceRpm = 500, dispersionMoa = 4, degats = 40, penetrationMm = 8, portee = 400;
   int chargeur = 30; float rechargement = 2.5f, usureParTir = 0.0004f, enrayementBase = 0.0005f;
   bool poing = false, explosif = false; float rayonExplosion = 0, impulsion = 0, delai = 0, souffle = 0, poidsKg = 0;   // souffle : portée du jet arrière, m ; poidsKg : arme chargée (0 : poids ordinaire)
   bool unique = false, antiaerien = false; int plombs = 1; std::string calibre; float bruit = 0, feu = 0, fumee = 0, nappe = 0;   // bruit : m où le coup s'entend (0 : repli) ; feu, fumee : rayon de la nappe laissée ; nappe : durée, s ; tube jeté après un coup ; autodirecteur : rien à viser au sol ; projectiles par cartouche
+  // munitions de bord (vehicules_1987.json) : chaque couple arme et munition est une arme à part entière, qui garde cadence et dispersion du canon
+  Effet effet = Effet::Rien; int munition = -1; std::vector<Charge> charges; float calibreMm = 0, tntKg = 0, souffleM = 0, eclatsM = 0.1f, eclatsV = 0, eclatsM50 = 0; double eclatsN = 0; uint8_t courbe = 0, guidage = 0;   // souffleM : m où les vitres et la tôle cèdent encore ; eclatsM : √kg, masse de Mott ; guidage : 1 infrarouge, 2 radio
+  float pousseeS = 0, vFin = 0, freinT = 0, freinX = 1, armementS = 0, dureeS = 0, virageG = 0; bool bombe = false, traceur = false;   // freinT, freinX : ailettes de freinage, délai et facteur ; armementS : la fusée ne s'arme qu'après ; dureeS : autodestruction
   // rayonExplosion : anti-structure (ex. lance-roquettes) ; delai > 0 : grenade, éclate après ce temps (s) et non au choc
 };
 struct FactionCfg {
@@ -118,7 +124,7 @@ struct Unite {
   float radio = 0;                          // s : le chef d'escouade parle dans son combiné (affichage)
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };
-struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; int vehicule = -1, cible = -1; };   // vehicule : tiré d'un engin ; cible : aéronef que poursuit un missile ; signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt
+struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; int vehicule = -1, cible = -1; float age = 0; };   // vehicule : tiré d'un engin ; cible : aéronef que poursuit un missile ; signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt
 struct Nappe { double x = 0, y = 0, z = 0; float rayon = 3, t = 0, duree = 10, degats = 0; bool feu = false; int faction = -1, tireur = -1; };   // flaque en feu ou nuage de fumée, posé au sol
 struct Convoi { int id = 0, faction = 0, origine = -1, destination = -1; std::vector<int> chemin; int etape = 0; double x = 0, z = 0; float lacet = 0, pv = 300; int bien = Munitions; float quantite = 0; uint8_t etat = 0; };
 struct Groupe { float pop = 0, satisfaction = 0.5f, radicalisation = 0.1f; };   // strate sociale (classe × orientation)

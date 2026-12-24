@@ -16,7 +16,7 @@ for c in C:
             if not q[1]:continue
             L[n]=(np.concatenate(q[0]).astype(np.float32),[tuple(int(i) for i in f) for f in q[1]],np.array(q[2],np.int16),np.array(q[3],np.int8))
         d=dict(c=c,L=L,piv={k:np.array(x) for k,x in E.pivots.items()},axes={k:np.array(x) for k,x in E.axes.items()},suit=dict(getattr(E,'suit',{})),parents=dict(getattr(E,'parents_',{})),table=ouvrants.table(E,c),fiche=ouvrants.fiche(E,c),chenille=getattr(E,'chenille',None))
-        import commandes;d['cmd']=commandes.fiche(E);print('    CMD',c['id'],len(d['cmd']),'/',len(getattr(E,'gestes_',{})),'manque',*[n for n in getattr(E,'gestes_',{}) if n not in d['cmd']],flush=True);d['plis']=dict(getattr(E,'plis_',{}));d['reste']=E.reste_;d['fixes']=getattr(E,'fixes_',None);d['butees']=E.butees_
+        import commandes;d['cmd']=commandes.fiche(E);print('    CMD',c['id'],len(d['cmd']),'/',len(getattr(E,'gestes_',{})),'manque',*[n for n in getattr(E,'gestes_',{}) if n not in d['cmd']],flush=True);d['plis']=dict(getattr(E,'plis_',{}));d['reste']=E.reste_;d['emports']=getattr(E,'emports_',[]);d['bouches']=getattr(E,'bouches_',{});d['fixes']=getattr(E,'fixes_',None);d['butees']=E.butees_
         print('#',c['id'],flush=True)
         for x in E.reste_:print('    RESTE',*x,flush=True)
         for k,x in E.butees_.items():print('    BUTEE',k,*x,'gardé %s'%E.courses_.get(k),flush=True)

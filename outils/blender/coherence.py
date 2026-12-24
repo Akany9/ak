@@ -214,7 +214,7 @@ def moyeux(E, c):
             continue
         S, R = np.concatenate(E.L[n][0]), c['rayon']
         w = c['voie_av' if k == 0 and 'voie_av' in c else 'voie'] / 2
-        if w < .5 and c['genre'] in ('avion', 'helico'):               # roulette avant : son axe est sur la jambe
+        if (w < .5 and c['genre'] in ('avion', 'helico')) or 'jambe_g' in E.pivots:      # roulette avant, train rentrant : l'axe est sur la jambe, un moyeu sur la coque resterait en l'air
             continue
         o = np.array([w, R, z])
         F_ = E.L[n][1]

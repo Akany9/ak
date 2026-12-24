@@ -49,6 +49,65 @@ Scans CC0 lus à la construction, non livrés : [Poly Haven](https://polyhaven.c
 - **fourgonnettes 2CV et R4** : [citroen 2cv fourgonnette](https://sketchfab.com/3d-models/none-9fff0fa83188449097c9bb3469770705) (maxipub) ; [Renault 4 F4 fourgonnette](https://sketchfab.com/3d-models/none-f5534ffdad14499baf44bb07b3331ebb) (maxipub), vignettes seulement
 
 - **Urvan E23 et Mazda E2000 (vignettes seulement, aucun maillage copié)** : [Nissan_ Homy_1982](https://sketchfab.com/3d-models/none-6f041e17ccd74578b93ac59f024a8ab7) (JeanWallace10) ; [Mazda Bongo](https://sketchfab.com/3d-models/none-87d3ccefaa4c4e7da304897180a67d5d) et [Mazda Bongo Pick Up](https://sketchfab.com/3d-models/none-a1b606e72f8d432588884a9f9ce5b920) (teenlin3) ; cotes : [CarsGuide Urvan](https://www.carsguide.com.au/nissan/urvan/car-dimensions/1986), [Nissan Caravan](https://en.wikipedia.org/wiki/Nissan_Caravan), [Mazda Bongo](https://en.wikipedia.org/wiki/Mazda_Bongo)
+## Munitions : références visuelles Sketchfab
+
+Formes et teintes regardées, **aucun maillage ni texture copiés** : les 49 modèles sont construits par `outils/blender/munitions.py` aux cotes publiées.
+
+- fab-250 bomb : [Vyrivniuvach Equalizer Вирівнювач Уравнитель 3D](https://sketchfab.com/3d-models/d4862922c9d74890ad3e995fd6cb3684), rombic992, CC Attribution
+- fab-250 bomb : [FAB-250 M62 bomb](https://sketchfab.com/3d-models/55b7447db0604e26b20fda21c0dc232a), Jeyhun1985, CC Attribution
+- fab-500 bomb : [FAB-500 M62](https://sketchfab.com/3d-models/9f49025bbd8d487cb3c245e40a07ab57), Jeyhun1985, CC Attribution
+- fab-500 bomb : [FAB-500 M-54 v5 (RUST)](https://sketchfab.com/3d-models/45ab9351c5d84b50a653ef69bd911e5d), esQa, CC Attribution
+- mk 82 bomb : [(PBR) B-2 Spirit](https://sketchfab.com/3d-models/b16592b1083948a49ae2afa90d190a08), Immersive3D, CC Attribution
+- mk 82 bomb : [B2](https://sketchfab.com/3d-models/a9be2ca923aa44809194613209810d06), manilov.ap, CC Attribution
+- mk 82 snakeye : [F-15E with Mk.82 Snakeye bombs](https://sketchfab.com/3d-models/5e198d9bdffb44bbac24d649c9c0e32b), Jeyhun1985, CC Attribution
+- mk 82 snakeye : [Kfir C.10 Block 60](https://sketchfab.com/3d-models/c6534a1cac1e4a13817ac6f8eb35fe96), Jeyhun1985, CC Attribution
+- b-8 rocket pod : [B-8M1 Rocket Pod with S-8 Rockets](https://sketchfab.com/3d-models/9935b559347c49c9961b69cc790b9594), xFORTUNAx, CC Attribution
+- s-5 rocket : [Saturn IB Rocket](https://sketchfab.com/3d-models/430f8925710f4fa9ae335f61d926dd7c), johnnokomis, CC Attribution
+- s-5 rocket : [Pancerovka 27A](https://sketchfab.com/3d-models/219ed62009a644a798ee7bf7525f836c), Petr.Tlach, None
+- s-8 rocket : [Sci-fi Retro Moonbase and Rocketship](https://sketchfab.com/3d-models/850b1702209a4baeb7ac234dc92fc60f), Merlin-101, Editorial
+- s-8 rocket : [NDS - Tier 1 Light Defence Platform](https://sketchfab.com/3d-models/87977fcddf384883954f590ba55385e1), Guthris, None
+- grad 122mm rocket : [Jobaria Defense Systems Multiple Cradle Launcher](https://sketchfab.com/3d-models/8c22492820704d91a1a17ade0733776a), Late Nite Game Studios, None
+- r-60 missile : [Strategic nuclear missile R-36M (SS-18 Satan)](https://sketchfab.com/3d-models/de83c0d0a16144efa499b44975740d58), Bogdan Kuznetsov, CC Attribution
+- r-60 missile : [R-60 Vympel](https://sketchfab.com/3d-models/5a772f8976cc4f3794bceb16ea7e6433), Jeyhun1985, CC Attribution
+- k-13 atoll missile : [R-3S/R Anti-Aircraft Missile](https://sketchfab.com/3d-models/a6491ec88fc7465e8bdde40e0e7766c2), Narni_Tchereskov, CC Attribution
+- r550 magic missile : [Matra R550 Magic 2](https://sketchfab.com/3d-models/d5d281771ff14c5a9fda045ce5ecabee), Oxenci, None
+- malyutka missile : [Tank destroyer BRDM-2 9P133](https://sketchfab.com/3d-models/861c0c826c4f43a290d62ec550fef1c4), archiwum_xyz, Standard
+- malyutka missile : [BRDM-2 9P133](https://sketchfab.com/3d-models/f956a061b1794fe083b9d49b11502e94), 42manako, CC Attribution-NonCommercial
+- p-15 termit missile : [Komar-class missile boat (Project 183-R)](https://sketchfab.com/3d-models/6231028bccb8485cab9ed0ffa4359395), Alexander Zamyatin, None
+- p-15 termit missile : [4K51 Rubezh (USSR)](https://sketchfab.com/3d-models/b05316bb4a7a4c6fa1abee0bf24ac7cf), 42manako, CC Attribution-NonCommercial
+- tank shell apfsds : [APFSDS - Tank Shell - Ammunition - Projectile](https://sketchfab.com/3d-models/75cf164242d94fc3a9e46047042f678c), elias.gustavsson, CC Attribution
+- tank shell apfsds : [M829A4 APFSDS](https://sketchfab.com/3d-models/cb0c32c4846e4e49826b9772e8670399), Tejas V., CC Attribution-NonCommercial-NoDerivs
+- heat tank shell : [Tank ammo HEAT 3BK18](https://sketchfab.com/3d-models/98087179c6ae4a63a09d017d87945888), VladIG_CG, CC Attribution
+- heat tank shell : [Projectile_M325-120mm](https://sketchfab.com/3d-models/71f197eb4d76411c8e22d54bcb6e5bb6), ICRCVR, None
+- 105mm shell : [Walnut Pack](https://sketchfab.com/3d-models/eac3984fe0644c7dac296d586bdaf7d7), Zacxophone, Standard
+- 105mm shell : [Rpg AL-Yassin 105mm Palestine](https://sketchfab.com/3d-models/6b4dcd6de32145f0b25b030c5962fc4c), Mohammad_Kamal, None
+- 155mm artillery shell : [M109 Howitzer - IDF Version](https://sketchfab.com/3d-models/dcd95fad5d2f416a9f136aca2e7432d3), Amit.Rotem, None
+- 155mm artillery shell : [Plumb - fictional guided 155 mm shell](https://sketchfab.com/3d-models/9bf295a2869140d1b9988c9e6276a36c), hannes.thurnherr, CC Attribution-NonCommercial
+- 122mm howitzer shell : [122mm Artillery Shell IED](https://sketchfab.com/3d-models/56f6b2315d334dda8d6f8e0541e6410c), Ziel, None
+- 122mm howitzer shell : [Chi_ Ha_LG](https://sketchfab.com/3d-models/5b7f1e9801b34c0d8989360d4a46f493), bill.vnv, None
+- mortar round 81mm : [Mortar Round 81mm M43](https://sketchfab.com/3d-models/535233da504d4a63ba2031db4f12ae26), HandEyeInteractive, None
+- mortar bomb 60mm : [Mine](https://sketchfab.com/3d-models/6495dcc076504306918b3ec673d42882), Pan_Ar4ik, CC Attribution
+- mortar bomb 60mm : [60mm Mortar Round (No propellant charge)](https://sketchfab.com/3d-models/aa863e9f999b4a50998297f0ea22dae9), Rhys Jones, None
+- 23mm shell : [23mm 4GA](https://sketchfab.com/3d-models/6082006372aa4c16b1a64234637ba93d), Lyndschoko, CC Attribution
+- 23mm shell : [KS-23](https://sketchfab.com/3d-models/c3af8622aa494deab4763b4811926955), moog!, CC Attribution
+- 30mm shell : [30mm shell 2A42](https://sketchfab.com/3d-models/ba1af848f8d847928ff29c0e46821d40), dushvek, CC Attribution
+- 30mm shell : [MTR-30X1.5.16.10 Metal Roller Bearing](https://sketchfab.com/3d-models/071b535ef85b4ce089f1e30b51460eaf), Metaroller Conveyor Systems, None
+- 14.5mm cartridge : [low-poly SnipeX T-Rex](https://sketchfab.com/3d-models/f0876d1ad435401ebbce66daa523233e), D_U, CC Attribution
+- 12.7mm cartridge : [Low-Poly RSh-12](https://sketchfab.com/3d-models/50567ba96a5340958aafe9b90db35e66), TastyTony, CC Attribution
+- 12.7mm cartridge : [M2HB Browning Heavy Machine Gun](https://sketchfab.com/3d-models/c526dc0a603c4e40a4400412e9745ad5), PrasadSawant, CC Attribution
+- 20mm shell : [XT-craft submarine in Aberlady Bay, Scotland](https://sketchfab.com/3d-models/c10fc9b4e70b40118e9d4a01c2d1e03c), hfenton, None
+- 20mm shell : [USS Missouri](https://sketchfab.com/3d-models/7ab9be270bce40f2931271a1c37a50bd), UTKARSH SHARMA, CC Attribution
+- 100mm shell : [low-poly PzKpfw VI Tiger I](https://sketchfab.com/3d-models/0fa4787da49a4799ba1e39508b45c2a5), D_U, CC Attribution
+- 100mm shell : [Emerald green snail (Papustyla pulcherrima)](https://sketchfab.com/3d-models/34b5743c8cac410c9851b3609b529f5b), 3D Lab - Department of Biology - Lund University, None
+- drop tank : [Subway Bar](https://sketchfab.com/3d-models/900fcf289b1b4c3cbc7f595684ca033a), HippoStance, CC Attribution
+- drop tank : [Sand Slicer Tank](https://sketchfab.com/3d-models/787847937b534538b19a8d7e14ff1672), a3d, None
+- bomb pylon : [(War Thunder) F-16I Sufa](https://sketchfab.com/3d-models/39e546f16900444989286c36bd346c00), Mickel Rusenberg, None
+- bomb pylon : [Vought F-118O Raider with AGM-158](https://sketchfab.com/3d-models/b3810220529c4dffb54f891d2445fe5c), Rhine_Lab_Muelsyse, CC Attribution
+
+## Effets : données de Crysis
+
+Paramètres et images des effets lus dans une copie locale du jeu (Crytek, tous droits réservés) par `outils/effets_crysis.py`. Le résultat (`assets/effets/`) reste sur la machine : ni données ni images ne sont dans ce dépôt.
+
 ## Conteneurs militaires
 
 - **vignettes seulement, aucun maillage copié** : [Rifle Box (Low Poly)](https://sketchfab.com/3d-models/none-aaa6d521741944359a6b5a6b67a0bee7) (Berk Gedik, CC BY) ; [Military Ammo Crate](https://sketchfab.com/3d-models/none-78503426bd1f4824a5b451a2a2d45de3) (FraxionFx, CC BY) ; [Metal Ammo Box](https://sketchfab.com/3d-models/none-124c8eab5a5046699d29aa1d84c75137) (TheoClarke, licence non affichée) ; [Vietnam Footlocker/Chest](https://sketchfab.com/3d-models/none-e65c75628a1b48fca75a00e0226b6f1e) (TierneyV3, CC BY-NC) ; [Old Foot Locker/Trunk](https://sketchfab.com/3d-models/none-ddbfa8424d3b439e9eb545dd15b814fa) (Sukh Singh, CC BY) ; [Gun Rack](https://sketchfab.com/3d-models/none-394e6e2958e04c3bbc8bc7c305e48f4c) (Javier_Fernandez, CC BY) ; [Free Pack - Weapon Crate](https://sketchfab.com/3d-models/none-456c961cee2240ba99deccfdf97e1bcb) (PolyOne Studio, CC BY) ; [Military style grenade crate](https://sketchfab.com/3d-models/none-702157b863c24bc68591a5e989540c7d) (Sousinho, CC BY) ; [Metal Cabinet (Low Poly)](https://sketchfab.com/3d-models/none-1053729ad9d24d71a578622251f76deb) (Berk Gedik, CC BY)

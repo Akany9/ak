@@ -17,7 +17,10 @@ struct Mat { float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}; };   // 3 × 4 
 class RenduVehicules {
  public:
   void init(const std::string& assets, const std::string& catalogue); void shutdown(); bool pret() const { return !blocs_.empty(); }
-  struct Vue { const float* oeil; float temps = 0, dt = 0, echelle = 1; int aBord = -1; bool carte = false; std::function<bool(float, float, float, float)> visible; std::function<bool(int, float, float)> cache; };
+  struct Vue { const float* oeil; float temps = 0, dt = 0, echelle = 1; int aBord = -1; bool carte = false; std::function<bool(float, float, float, float)> visible; std::function<bool(int, float, float)> cache; std::function<float(float, float)> sol; };
+  struct Disque { float a[4], b[4], c[4], d[4]; };                               // vs_rotor.sc
+  struct Mobile { float m[12]; float v[4], w[4]; float d; };                    // engin qui bouge : monde → boîte unité, vitesse ; flou de mouvement
+  std::vector<Disque> disques; std::vector<Mobile> mobiles;
   void suivre(float dt);                                                       // au début de l'image, avant la caméra : places lissées entre deux pas du cœur (50 ms)
   const float* ligne(int i) const { return &lignes_[size_t(i) * G1_STRIDE_VEHICULE]; } int nombre() const { return int(lignes_.size() / G1_STRIDE_VEHICULE); }   // comme g1_vehicules(), place, orientation et volant lissés
   void ajouter(const Vue& v, Effets& effets);                                    // une fois par image : lit l'état, remplit les lots
@@ -34,7 +37,7 @@ class RenduVehicules {
   struct Piece { int id = 0; Vec pivot, axe, centre, bas, haut; float rayon = 0; Lot lod[3]; };
   struct Brut; struct Modele { std::future<std::shared_ptr<Brut>> attente; bool pret = false, bon = false; std::vector<Piece> pieces; std::array<int16_t, 128> rang; uint32_t couleur = 0, seconde = 0; int motif = 0; float chX = 0, chPas = 0.1f, chLong = 0, chSens = 1; std::vector<std::array<float, 2>> chenille; std::vector<float> chS; bgfx::VertexBufferHandle vb = BGFX_INVALID_HANDLE; bgfx::IndexBufferHandle ib = BGFX_INVALID_HANDLE; };
   struct Fiche { int bloc = -1; int8_t lunette = -1, secours = -1, logo = -1; bool pli[2] = {}; Vec pliM[2]; float altitude[3] = {-2.2f, 4.4f, 60}; };   // ouvrant qui emporte la pièce ; articulation des portes pliantes
-  struct Suivi { float angle[2] = {}, chenille[2] = {}, rotor = 0; uint32_t image = 0; };
+  struct Suivi { float angle[2] = {}, chenille[2] = {}, rotor = 0, train = 0; bool trainHaut = false; uint32_t image = 0; };
   struct Place { float de[8] = {}, vers[8] = {}, vue[8] = {}, t = 1; uint32_t image = 0; }; std::map<int, Place> places_; std::vector<float> lignes_; uint32_t suivies_ = 0;   // x y z, quaternion, volant
   struct Som { float p[3]; int8_t n[4]; uint16_t uv[2]; uint8_t a[4]; }; struct Inst { float m[12], c[4], d[4]; };
   struct Brut { Modele m; std::vector<Som> som; std::vector<uint16_t> ind; };   // déplié par un autre fil, pas encore au GPU

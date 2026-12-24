@@ -22,13 +22,14 @@ vec3 autour(vec3 l, float rug) {   // ce que la tôle reflète : ciel, bande d'h
 float ggx(float nh, float nl, float nv, float rug) { float a = max(rug * rug, 0.003), a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0, k = a * 0.5; return a2 / (3.14159 * d * d) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); }
 void main() {
   float couche = floor(v_splat.z + 0.5), occ = v_splat.x, arete = v_splat.y, alt = v_splat.w, drap = floor(v_perso.x + 0.5), froisse = v_perso.y;
-  vec3 vue = u_oeil.xyz - v_monde; float dist = length(vue), brume = 1.0 - exp(-dist * u_params.z); vec4 V = etat(72.0), Pe = etat(76.0), Ve = etat(77.0);   // saleté, brûlé, âge, motif
+  vec3 vue = u_oeil.xyz - v_monde; float dist = length(vue), brume = 1.0 - exp(-dist * u_params.z); vec4 V = etat(72.0), Pe = etat(76.0), Ve = etat(77.0); if (drap > 255.5 && couche < 200.0 && length(v_local - v_color0.xyz) > v_perso.z) discard;   // rotor lancé : ses pales sont peintes floues par fs_rotor.sc, il ne reste que le moyeu ; v_color0 : pivot, v_perso.z : rayon du moyeu
+  // saleté, brûlé, âge, motif
   if (couche > 200.0 && couche < 220.0) {   // impact de balle : trou, bord de métal nu, peinture éclatée
     float r = length(v_uv), a = atan2(v_uv.y, v_uv.x), b = 0.62 + 0.16 * sin(a * 5.0 + drap) + 0.10 * sin(a * 11.0 + drap * 2.3); if (u_mode.x > 0.5 || r > b) discard; float trou = 1.0 - smoothstep(0.20, 0.27, r), nu = 1.0 - smoothstep(0.42, 0.50, r), lum = 0.35 + 0.65 * max(dot(normalize(v_normale), normalize(u_soleil.xyz)), 0.0);
     vec3 m = mix(vec3(0.24, 0.21, 0.18), vec3(0.62, 0.61, 0.59) * (0.75 + 0.35 * sin(a + 0.8)), nu); m = mix(m * (u_ciel.xyz + u_couleurSoleil.xyz * 0.6) * lum, vec3_splat(0.006), trou); float op = smoothstep(b, b - 0.10, r); gl_FragColor = vec4(mix(m, u_brouillard.xyz, brume) * op, op); return; }
   if (couche > 200.0) { vec2 q = abs(v_uv); float o = (1.0 - smoothstep(0.55, 1.0, q.x)) * (1.0 - smoothstep(0.70, 1.0, q.y)); gl_FragColor = vec4(0.0, 0.0, 0.0, u_mode.x > 0.5 ? 0.0 : v_perso.z * o * (1.0 - brume)); return; }   // ombre de contact
   float phares = mod(drap, 2.0), frein = mod(floor(drap / 2.0), 2.0), casse = mod(floor(drap / 4.0), 2.0), eclat = mod(floor(drap / 8.0), 2.0), allume = mod(floor(drap / 16.0), 2.0), fele = mod(floor(drap / 32.0), 2.0), cligno = v_local.x > 0.0 ? mod(floor(drap / 64.0), 2.0) : mod(floor(drap / 128.0), 2.0);
-  if (u_mode.x > 0.5) { float t = v_perso.z; if (couche < 1.5) t *= 0.75; if (COUCHE(6)) t = 0.25; gl_FragColor = vec4(vec3_splat(t), 1.0); return; }   // FLIR
+  if (u_mode.x > 0.5) { float t = v_perso.z; if (couche < 1.5) t *= 0.75; if (COUCHE(6)) t = 0.25; gl_FragColor = vec4(vec3_splat(t), 1.0 / max(dist, 0.1)); return; }   // FLIR
   vec3 dx = dFdx(v_monde), dy = dFdy(v_monde), g = cross(dx, dy); if (dot(g, vue) < 0.0) g = -g; g = normalize(g + vec3_splat(1e-20));
   vec3 n = normalize(v_normale); if (dot(n, g) < -0.2) n = -n; if (froisse > 0.012) n = normalize(mix(n, g, clamp(froisse * 5.0, 0.0, 0.75)));   // tôle pliée : arêtes de facettes
   // projection : le plan le plus proche de la surface, dans le repère de la pièce ; gradients continus d'un plan à l'autre
@@ -80,5 +81,5 @@ void main() {
   vec3 spec = autour(l, rug) * pow(max(f0 * ab.x + ab.y, vec3_splat(0.0)), vec3_splat(0.6)) * mix(1.0, occ, 0.85) * (metal > 0.5 ? 1.0 : 0.75) + u_couleurSoleil.xyz * min(F1 * ggx(nh, nl, nv, rug) * nl * 3.14159, vec3_splat(2.5)) * mix(0.3, 1.0, occ) + f0 * loc * (1.0 - rug) * 1.5;
   if (vernis > 0.01) { float nvl = max(dot(lisse, v), 0.02), Fc = 0.16 * Pe.z * Pe.z, Fv = (Fc + (1.0 - Fc) * pow(1.0 - nvl, 5.0)) * vernis; dif *= 1.0 - Fv; spec += autour(ll, Pe.y) * Fv * mix(0.35, 1.0, occ) + u_couleurSoleil.xyz * min(ggx(max(dot(lisse, h), 0.0), max(dot(lisse, s), 0.02), nvl, max(Pe.y, 0.07)) * Fv * 2.2, 2.2) * jour * smoothstep(0.2, 0.6, occ); }
   vec3 mat = dif + min(spec, vec3_splat(0.35)); float mx = max(mat.x, max(mat.y, mat.z)); if (mx > 0.55) mat *= (0.55 + 0.33 * (1.0 - exp((0.55 - mx) / 0.60))) / mx;   // une tôle blanche en plein soleil garde ses reliefs ; seuls reflets vifs et lampes saturent
-  gl_FragColor = vec4(mix(mat + max(spec - 0.35, vec3_splat(0.0)) * 0.6 + lum, u_brouillard.xyz, brume), 1.0);
+  gl_FragColor = vec4(mix(mat + max(spec - 0.35, vec3_splat(0.0)) * 0.6 + lum, u_brouillard.xyz, brume), 1.0 / max(dist, 0.1));
 }

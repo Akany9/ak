@@ -6,6 +6,7 @@
 #include <wr/melee.hpp>
 #include <algorithm>
 #include <cmath>
+#include "g1/balistique.hpp"
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 #include "g1/vehicules.hpp"
@@ -122,11 +123,22 @@ void Monde::rouvrirPont(int si) {   // assez solide pour rouler dessus : graphe 
   emettre("{\"type\":\"structure\",\"id\":" + std::to_string(si) + ",\"etat\":1}"); if (strat) strat->marquer();
 }
 
+// Charge connue en kg de TNT : souffle (Kingery-Bulmash) et éclats (Mott, Gurney) comptés à part. Un mur arrête les éclats et la moitié du souffle ; un homme couché n'offre qu'un dixième de sa surface.
+float Monde::souffleSurHomme(const Unite& u, double x, double y, double z, const Arme& a) {
+  const bool bas = u.couche && u.pose > 0.5f; const double h = bas ? 0.25 : u.couvert ? 0.6 : 1.0, d = std::sqrt((u.x - x) * (u.x - x) + (u.y + h - y) * (u.y + h - y) + (u.z - z) * (u.z - z)); if (d > std::max({a.souffleM * 1.5f, a.eclatsM50 * 3.5f, 3.f})) return -1; bool abri = false;
+  if (physique && d > 0.4) { const float dx = float(u.x - x), dy = float(u.y + h - y - 0.4), dz = float(u.z - z), l = std::sqrt(dx * dx + dy * dy + dz * dz); float r; int b; if (l > 0.1f) abri = physique->raycast(float(x), float(y + 0.4), float(z), dx / l, dy / l, dz / l, l - 0.2f, r, b); }
+  double mal = 0; const double P = surpression(d, a.tntKg) * (abri ? 0.5 : 1); if (P > 60) mal += (P - 60) * 0.32;                               // poumon : seuil vers 100 kPa, presque toujours mortel vers 400
+  if (!abri) { double n = eclatsRecus(a, d, bas ? 0.1 : u.couvert ? 0.25 : 0.5), s = 1; const double fin = dexp(-std::min(n, 40.0)); int k = 0; while (n > 0 && k < 6 && (s *= std::max(1e-9f, rng.unif())) > fin) ++k; for (int i = 0; i < k; ++i) mal += (25 + 75 * std::min(1.6, std::sqrt(energieEclat(a, d, rng.unif()) / 1500))) * (0.6 + 0.6 * rng.unif()); }
+  return float(mal);
+}
 void Monde::explosion(double x, double y, double z, const Arme& a, int faction, int tireur) {
-  emettre("{\"type\":\"explosion\",\"x\":" + std::to_string(x - origineX) + ",\"y\":" + std::to_string(y) + ",\"z\":" + std::to_string(z - origineZ) + ",\"r\":" + std::to_string(a.rayonExplosion) + "}");
+  int surface = 0; { const double sol = hauteur(x, z), dessus = y - sol; if (sol < D.scenario.niveauEau && y < D.scenario.niveauEau + 1.5) surface = 3; else { if (parc) for (const Vehicule& v : parc->V) { const V3 e = v.p - V3{x, y, z}; const double q = parc->cfg(v).L * 0.5 + 0.6; if (pt(e, e) < q * q) { surface = 2; break; } }   // 0 terre, 1 béton, 2 tôle, 3 eau, 4 en l'air : l'affichage choisit l'effet
+      if (!surface && physique) for (int k = 0; k < 4 && !surface; ++k) { static const float C[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}; float r; int b = -1; if (physique->raycast(float(x), float(y + 0.3), float(z), C[k][0], 0, C[k][1], 0.9f, r, b) && b >= 0) surface = 1; } if (!surface && dessus > 2.5) surface = 4; } }
+  emettre("{\"type\":\"explosion\",\"arme\":\"" + a.id + "\",\"surface\":" + std::to_string(surface) + ",\"x\":" + std::to_string(x - origineX) + ",\"y\":" + std::to_string(y) + ",\"z\":" + std::to_string(z - origineZ) + ",\"r\":" + std::to_string(a.rayonExplosion) + ",\"tnt\":" + std::to_string(a.tntKg) + ",\"effet\":" + std::to_string(int(a.effet)) + ",\"sol\":" + std::to_string(y - hauteur(x, z)) + "}");
   if (parc) parc->souffle({x, y, z}, a, faction, tireur);
   for (auto& u : unites) {
     if (!vivant(u) || (u.vehicule >= 0 && parc->blinde(parc->V[size_t(u.vehicule)]))) continue; double d = std::sqrt((u.x - x) * (u.x - x) + (u.y + 1 - y) * (u.y + 1 - y) + (u.z - z) * (u.z - z));
+    if (a.tntKg > 0) { const float mal = souffleSurHomme(u, x, y, z, a); if (mal < 0) continue; const float avant = u.pv; u.suppression = std::min(1.f, u.suppression + 0.8f); if (ia) ia->souffle(u); if (mal > 0) { u.pv -= mal; u.jambe = std::min(1.f, u.jambe + mal * 0.004f); if (u.pv <= 0 && u.etat != EtatUnite::Mort) { u.etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(u.id) + ",\"par\":" + std::to_string(tireur) + "}"); if (u.humain) ralentir("joueur abattu"); } if (ia) ia->blesse(u, avant, tireur); } continue; }
     if (d > a.rayonExplosion * 2) continue;
     const float avant = u.pv; u.suppression = std::min(1.f, u.suppression + 0.8f); if (ia) ia->souffle(u);
     if (d < a.rayonExplosion && a.delai > 0 && physique) {   // éclats : un mur arrête tout
@@ -139,15 +151,15 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
   }
   if (ia) ia->bruit(x, z, true);
   if (strat) strat->bombarde(x, z, a.rayonExplosion);
-  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; const double d = dhypot(dhypot(u.x - x, u.z - z), u.y + 1 - y); if (!vivant(u) || d >= a.rayonExplosion) continue; const float dx = float(u.x - x), dy = float(u.y + 0.8 - y), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz);
+  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; const double d = dhypot(dhypot(u.x - x, u.z - z), u.y + 1 - y); if (vivant(u) && a.tntKg > 0) { const float mal = souffleSurHomme(u, x, y, z, a); if (mal > 0) blesserCivil(int(i), mal, tireur, faction); continue; } if (!vivant(u) || d >= a.rayonExplosion) continue; const float dx = float(u.x - x), dy = float(u.y + 0.8 - y), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz);
     if (a.delai > 0 && l > 0.1f && physique && physique->raycast(float(x), float(y + 0.3), float(z), dx, dy, dz, l, r, b)) continue; const float k = float(1 - d / a.rayonExplosion); blesserCivil(int(i), a.degats * k * k, tireur, faction); }
   if (a.impulsion > 0) for (size_t i = 0; i < structures.size(); ++i) {
     const Structure& s = structures[i]; double d = std::max(0.0, dhypot(s.c.x - x, s.c.z - z) - std::max(s.c.l, s.c.p) * 0.5);
-    if (d < a.rayonExplosion) degatsStructure(int(i), a.impulsion * float(1 - d / a.rayonExplosion), faction, x, z);
+    const double R = a.tntKg > 0 ? a.souffleM * 0.9 : a.rayonExplosion; if (d < R) degatsStructure(int(i), a.impulsion * float(1 - d / R), faction, x, z);
   }
   for (auto& v : convois) {
     if (v.etat == 2) continue; double d = dhypot(v.x - x, v.z - z);
-    if (d < a.rayonExplosion * 1.5) { v.pv -= a.impulsion * 0.05f * float(1 - d / (a.rayonExplosion * 1.5)); if (v.pv <= 0 && v.etat != 2) { v.etat = 2; if (parc) { parc->convoiPerdu(v); parc->epaveConvoi(v); } if (divisions) divisions->convoiPerdu(v); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(v.faction) + ",\"par\":" + std::to_string(faction) + "}"); ralentir("convoi détruit"); } }
+    const double R = a.tntKg > 0 ? a.souffleM : a.rayonExplosion * 1.5; if (d < R) { v.pv -= a.impulsion * (a.tntKg > 0 ? 0.3f : 0.05f) * float(1 - d / R); if (v.pv <= 0 && v.etat != 2) { v.etat = 2; if (parc) { parc->convoiPerdu(v); parc->epaveConvoi(v); } if (divisions) divisions->convoiPerdu(v); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(v.faction) + ",\"par\":" + std::to_string(faction) + "}"); ralentir("convoi détruit"); } }
   }
 }
 
@@ -226,14 +238,15 @@ void Monde::tickProjectiles(double dt) {
     double h = std::min(SOUS_PAS_BALISTIQUE, dt - t);
     for (auto& p : projectiles) {
       if (!p.actif) continue; const Arme& a = D.armes[size_t(p.arme) % D.armes.size()];
-      if (a.delai > 0) { tickGrenade(p, h); continue; }
+      if (a.delai > 0) { tickGrenade(p, h); continue; } p.age += float(h);
+      if (a.guidage == 2 && p.vehicule >= 0 && size_t(p.vehicule) < parc->V.size()) {   // radioguidé : le tireur garde le réticule sur la cible, le missile rejoint la ligne de visée
+        const Vehicule& c = parc->V[size_t(p.vehicule)]; const V3 L = c.visePoint - c.p, q = V3{p.x, p.y, p.z} - c.p; const double l = std::sqrt(pt(L, L)), v0 = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz); if (l > 1 && v0 > 20 && !c.epave) { const V3 u = L * (1 / l); const double s = pt(q, u); V3 e = c.p + u * std::min(l, s + std::max(40.0, v0 * 0.5)) - V3{p.x, p.y, p.z}; const double le = std::sqrt(pt(e, e)); const V3 d{p.vx / v0, p.vy / v0, p.vz / v0}; if (le > 1 && pt(e, d) > 0) { V3 n = e * (1 / le) - d; const double ln = std::sqrt(pt(n, n)), q2 = std::min(ln, a.virageG * g / v0 * h * 4); if (ln > 1e-9) n = d + n * (q2 / ln); const double lf = std::sqrt(pt(n, n)); p.vx = n.x / lf * v0; p.vy = n.y / lf * v0 + g * h; p.vz = n.z / lf * v0; } } }
       if (p.cible >= 0 && size_t(p.cible) < parc->V.size()) {   // missile : il tourne vers le point futur, 0,2 rad/s au plus (environ 9 g), et vole à vitesse constante
         const Vehicule& c = parc->V[size_t(p.cible)]; const double v0 = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz); V3 e = c.p - V3{p.x, p.y, p.z}; const double l = std::sqrt(pt(e, e)); if (l < 3.5 || (l < 12 && pt(e, {p.vx, p.vy, p.vz}) < 0)) { explosion(p.x, p.y, p.z, a, p.faction, p.tireur); if (l < 6) { Touche T; T.x = c.p.x; T.y = c.p.y; T.z = c.p.z; T.vehicule = p.cible; parc->impact(p.cible, p, T); } p.actif = false; continue; }
-        e += c.v * (l / v0); const double le = std::sqrt(pt(e, e)), cosa = std::clamp((e.x * p.vx + e.y * p.vy + e.z * p.vz) / (le * v0), -1.0, 1.0); if (cosa > 0.3) { const V3 d{p.vx / v0, p.vy / v0, p.vz / v0}; V3 n = e * (1 / le) - d; const double ln = std::sqrt(pt(n, n)), q = std::min(ln, 0.2 * h); if (ln > 1e-9) n = d + n * (q / ln); const double lf = std::sqrt(pt(n, n)); p.vx = n.x / lf * v0; p.vy = n.y / lf * v0; p.vz = n.z / lf * v0; } else p.cible = -1; p.vy += g * h; p.vx += p.vx * a.traineeK * v0 * h; p.vy += p.vy * a.traineeK * v0 * h; p.vz += p.vz * a.traineeK * v0 * h; }
-      double v = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz), k = a.traineeK * v;
-      p.vx -= p.vx * k * h; p.vz -= p.vz * k * h; p.vy -= (g + p.vy * k) * h;
+        e += c.v * (l / v0); const double le = std::sqrt(pt(e, e)), cosa = std::clamp((e.x * p.vx + e.y * p.vy + e.z * p.vz) / (le * v0), -1.0, 1.0); if (cosa > 0.3) { const V3 d{p.vx / v0, p.vy / v0, p.vz / v0}; V3 n = e * (1 / le) - d; const double ln = std::sqrt(pt(n, n)), q = std::min(ln, (a.virageG > 0 ? a.virageG * g / std::max(120.0, v0) : 0.2) * h); if (ln > 1e-9) n = d + n * (q / ln); const double lf = std::sqrt(pt(n, n)); p.vx = n.x / lf * v0; p.vy = n.y / lf * v0; p.vz = n.z / lf * v0; } else p.cible = -1; p.vy += a.pousseeS > 0 && p.age < a.pousseeS * 0.25 ? 0 : g * h; if (a.effet != Effet::Missile) { p.vx += p.vx * a.traineeK * v0 * h; p.vy += p.vy * a.traineeK * v0 * h; p.vz += p.vz * a.traineeK * v0 * h; } }
+      avancerBalle(a, p.age - h, h, g, p.vx, p.vy, p.vz); double v = std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz);
       double dx = p.vx * h, dy = p.vy * h, dz = p.vz * h, L = std::sqrt(dx * dx + dy * dy + dz * dz);
-      p.vie -= float(h); if (p.vie <= 0 || std::fabs(p.x) > taille || std::fabs(p.z) > taille) { p.actif = false; continue; }
+      p.vie -= float(h); if (p.vie <= 0 && a.explosif && a.dureeS > 0) explosion(p.x, p.y, p.z, a, p.faction, p.tireur); if (p.vie <= 0 || std::fabs(p.x) > taille || std::fabs(p.z) > taille) { p.actif = false; continue; }
       Touche T; int ignorer = p.tireur; sansVehicule = p.vehicule >= 0 ? p.vehicule : p.tireur >= 0 && size_t(p.tireur) < unites.size() ? unites[size_t(p.tireur)].vehicule : -1; struct Rendre { int& s; ~Rendre() { s = -1; } } rendre{sansVehicule};
       if (!lancer(p.x, p.y, p.z, dx, dy, dz, L, ignorer, T)) {
         if (ia) for (auto& u : unites) {   // au plus près de l'homme pendant ce sous-pas : une seule alerte par balle
@@ -243,7 +256,10 @@ void Monde::tickProjectiles(double dt) {
           if (vivant(u) && u.faction != p.faction && std::fabs(u.x - p.x) < 2 && std::fabs(u.z - p.z) < 2 && std::fabs(u.y + 1 - p.y) < 2) u.suppression = std::min(1.f, u.suppression + 0.15f);
         p.x += dx; p.y += dy; p.z += dz; continue;
       }
-      double ratio = std::min(1.0, v / a.v0); sansVehicule = -1;
+      double ratio = std::min(1.0, v / a.v0); sansVehicule = -1; if (a.bombe || a.pousseeS > 0) ratio = 1;
+      if (a.armementS > 0 && p.age < a.armementS) { emettre("{\"type\":\"rate\",\"x\":" + std::to_string(T.x - origineX) + ",\"y\":" + std::to_string(T.y) + ",\"z\":" + std::to_string(T.z - origineZ) + "}"); p.actif = false; continue; }   // larguée trop bas : la fusée n'a pas eu le temps de s'armer
+      if (a.effet == Effet::Fumigene) { poserNappe(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }
+      if (a.effet == Effet::APHE && T.vehicule < 0) { Arme b = a; b.explosif = true; explosion(T.x, T.y, T.z, b, p.faction, p.tireur); p.actif = false; continue; }
       if (a.feu > 0) { if (T.vehicule >= 0) { Vehicule& c = parc->V[size_t(T.vehicule)]; c.caisse -= 0.1f; if (!parc->blinde(c)) parc->enflammer(c); } poserNappe(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }
       if (T.vehicule >= 0) { parc->impact(T.vehicule, p, T); if (a.explosif) explosion(T.x - dx / L * 0.2, T.y - dy / L * 0.2, T.z - dz / L * 0.2, a, p.faction, p.tireur); p.actif = false; continue; }
       if (a.explosif) { explosion(T.x, T.y, T.z, a, p.faction, p.tireur); p.actif = false; continue; }

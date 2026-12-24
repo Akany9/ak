@@ -5,7 +5,7 @@ $input v_monde, v_uv, v_color0, v_normale, v_perso, v_splat
 SAMPLER2DARRAY(s_armeCouleur, 0); SAMPLER2DARRAY(s_armeNormale, 1); SAMPLER2DARRAY(s_armeRugosite, 2);
 uniform vec4 u_soleil, u_couleurSoleil, u_ciel, u_sol, u_brouillard, u_oeil, u_params, u_mode, u_arme;   // u_arme : couche de la rouille, couche de l'usure
 void main() {
-  if (u_mode.x > 0.5) { gl_FragColor = vec4(v_perso.yyy, 1.0); return; }   // FLIR : température
+  if (u_mode.x > 0.5) { gl_FragColor = vec4(v_perso.yyy, 1.0 / max(0.1, length(v_monde - u_oeil.xyz))); return; }   // FLIR : température
   float genre = floor(v_splat.x + 0.5), metal = v_splat.y, couche = floor(v_splat.z + 0.5), occ = v_color0.x, arete = v_color0.y, age = v_perso.z;
   vec3 vue = u_oeil.xyz - v_monde, dx = dFdx(v_monde), dy = dFdy(v_monde), g = cross(dx, dy); if (dot(g, vue) < 0.0) g = -g;
   vec3 n = normalize(v_normale); if (dot(n, normalize(g + vec3_splat(1e-20))) < -0.2) n = -n;
@@ -30,5 +30,5 @@ void main() {
   float haut = smoothstep(-0.15 - rug * 0.8, 0.15 + rug * 0.8, l.y); vec3 autour = mix(u_sol.xyz * 0.7, mix(u_brouillard.xyz, u_ciel.xyz, clamp(l.y, 0.0, 1.0)), haut);
   vec4 e = rug * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float e4 = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; vec2 ab = vec2(-1.04, 1.04) * e4 + e.zw;
   vec3 spec = autour * pow(max(f0 * ab.x + ab.y, vec3_splat(0.0)), vec3_splat(0.6)) * mix(1.0, occ, 0.8) + u_couleurSoleil.xyz * min(F * D * G * nl * 3.14159, vec3_splat(2.5)) * mix(0.4, 1.0, occ);
-  spec += f0 * lueurs(v_monde, n) * (1.0 - rug) * 1.5; vec3 o = (dif + spec) * v_perso.x; gl_FragColor = vec4(mix(o, u_brouillard.xyz, 1.0 - exp(-length(vue) * u_params.z)), 1.0);
+  spec += f0 * lueurs(v_monde, n) * (1.0 - rug) * 1.5; vec3 o = (dif + spec) * v_perso.x; gl_FragColor = vec4(mix(o, u_brouillard.xyz, 1.0 - exp(-length(vue) * u_params.z)), 1.0 / max(0.1, length(vue)));
 }

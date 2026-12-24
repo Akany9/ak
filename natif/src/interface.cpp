@@ -144,11 +144,25 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   return "";
 }
 
+void dessinerArmement(const float* vp, float l, float h) {
+  const float* g = g1_unites_gestes(); const int k = g ? int(g[int(g1_etat()[7]) * G1_STRIDE_GESTE + 12]) : -1; if (k < 0) return; const float* O = g1_vehicule_viseur(); if (!O) return; float q[24]; std::memcpy(q, O, sizeof q);
+  const float* v = g1_vehicules() + k * G1_STRIDE_VEHICULE; const float* F = g1_vehicule_fiche(int(v[0])); const int genre = int(F[0]); const bool vole = genre == 4 || genre == 5; auto* D = ImGui::GetForegroundDrawList(); const ImU32 vert = IM_COL32(120, 255, 140, 230), jaune = IM_COL32(255, 210, 70, 240), rouge = IM_COL32(255, 80, 60, 240), noir = IM_COL32(0, 0, 0, 150);
+  const auto ecran = [&](const float* p, ImVec2& s) { const float in[4] = {p[0], p[1], p[2], 1}; float o[4] = {}; for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i) o[j] += in[i] * vp[i * 4 + j]; if (o[3] <= 0.1f) return false; s = {(o[0] / o[3] * 0.5f + 0.5f) * l, (0.5f - o[1] / o[3] * 0.5f) * h}; return s.x > -50 && s.x < l + 50 && s.y > -50 && s.y < h + 50; };
+  ImVec2 s; if (q[0] > 0 && ecran(q + 1, s)) {   // réticule d'impact ; bombe : la ligne de chute descend jusqu'à lui
+    if (q[5] > 0) { const float av[3] = {v[1] + v[38] * 1.5f, v[2] + v[39] * 1.5f, v[3] + v[40] * 1.5f}; ImVec2 a; if (ecran(av, a)) { D->AddLine(a, s, noir, 3.5f); D->AddLine(a, s, vert, 1.5f); } D->AddCircle(s, 17, noir, 32, 4); D->AddCircle(s, 17, vert, 32, 2); D->AddCircleFilled(s, 2.5f, vert); char t[24]; std::snprintf(t, sizeof t, "%.1f s", q[4]); D->AddText({s.x + 22, s.y - 8}, vert, t); }
+    else { const float r = 11; for (int i = 0; i < 4; ++i) { const float x = i == 0 ? 1.f : i == 1 ? -1.f : 0.f, y = i == 2 ? 1.f : i == 3 ? -1.f : 0.f; D->AddLine({s.x + x * 5, s.y + y * 5}, {s.x + x * r, s.y + y * r}, noir, 4); D->AddLine({s.x + x * 5, s.y + y * 5}, {s.x + x * r, s.y + y * r}, vert, 1.8f); } } }
+  if (q[6] >= 0) { ImVec2 c; const bool pret = q[6] >= 0.8f; if (q[6] > 0 && ecran(q + 7, c)) { const float r = 34 - 14 * std::min(1.f, q[6]); D->AddRect({c.x - r, c.y - r}, {c.x + r, c.y + r}, pret ? rouge : jaune, 0, 0, 2); D->AddText({c.x + r + 5, c.y - 8}, pret ? rouge : jaune, pret ? "ACCROCHÉ" : "recherche"); } else D->AddCircle({l * 0.5f, h * 0.5f}, h * 0.16f, IM_COL32(120, 255, 140, 90), 48, 1.2f); }
+  char t[256]; float y = h - 236; const auto ligne = [&](const char* x, ImU32 c, float taille) { const ImVec2 z = ImGui::GetFont()->CalcTextSizeA(taille, 1e9f, 0, x); D->AddRectFilled({l * 0.5f - z.x * 0.5f - 8, y - 2}, {l * 0.5f + z.x * 0.5f + 8, y + z.y + 2}, IM_COL32(0, 0, 0, 110), 3); D->AddText(nullptr, taille, {l * 0.5f - z.x * 0.5f, y}, c, x); y += z.y + 6; };
+  ligne(g1_vehicule_arme_dite(k), IM_COL32(240, 240, 225, 240), 18); const int de = int(q[18]), tout = int(q[19]);
+  if (q[20] > 0.05f) std::snprintf(t, sizeof t, "chargement %.1f s  ·  %d / %d", q[20], de, tout); else if (de != tout) std::snprintf(t, sizeof t, "%d de cette sorte, %d en tout", de, tout); else std::snprintf(t, sizeof t, "%d", tout); ligne(t, tout == 0 ? rouge : q[20] > 0.05f ? jaune : vert, 18);
+  std::snprintf(t, sizeof t, "P : arme suivante (%d/%d)%s", int(q[16]) + 1, int(q[17]), vole ? "" : "  ·  R : munition suivante"); ligne(t, IM_COL32(200, 200, 190, 190), 14);
+  if (vole) { std::snprintf(t, sizeof t, "%.0f km/h", q[13] * 3.6f); D->AddText(nullptr, 20, {l * 0.5f - 250, h * 0.5f - 10}, vert, t); std::snprintf(t, sizeof t, "%.0f m", q[14]); D->AddText(nullptr, 20, {l * 0.5f + 190, h * 0.5f - 10}, q[14] < 40 ? jaune : vert, t); std::snprintf(t, sizeof t, "%.1f g", q[10]); D->AddText(nullptr, 16, {l * 0.5f - 250, h * 0.5f + 14}, vert, t); if (q[12] > 0.3f) D->AddText(nullptr, 20, {l * 0.5f - 45, h * 0.32f}, rouge, "DÉCROCHAGE"); }
+}
 std::vector<Evenement> evenements(const std::string& txt) {
   std::vector<Evenement> r; const json J = json::parse(txt, nullptr, false); if (!J.is_array()) return r;
   for (const json& e : J) { if (!e.is_object()) continue; Evenement v; v.type = texteDe(e, "type"); v.texte = v.type == "negociation" ? texteDe(e, "texte") : phrase(v.type, e, v.grave);
     if (v.type == "negociation") { v.de = int(nombre(e, "de", -1)); v.vers = int(nombre(e, "vers", -1)); v.utilite = float(nombre(e, "utilite")); }
-    v.x = float(nombre(e, "x")); v.y = float(nombre(e, "y")); v.z = float(nombre(e, "z")); v.r = float(nombre(e, "r")); r.push_back(std::move(v)); }
+    v.x = float(nombre(e, "x")); v.y = float(nombre(e, "y")); v.z = float(nombre(e, "z")); v.r = float(nombre(e, "r")); if (v.type == "explosion") { v.tnt = float(nombre(e, "tnt", -1)); v.sol = float(nombre(e, "sol")); v.effet = int(nombre(e, "effet")); v.surface = int(nombre(e, "surface")); v.arme = texteDe(e, "arme"); } if (v.type == "vehicule") { v.nature = texteDe(e, "nature"); v.nom = texteDe(e, "nom"); v.id = int(nombre(e, "id", -1)); } if (v.type == "tir_vehicule") { v.id = int(nombre(e, "id", -1)); v.genre = int(nombre(e, "genre")); v.cal = float(nombre(e, "cal")); static const char* K[6] = {"dx", "dy", "dz", "lx", "ly", "lz"}; for (int k = 0; k < 6; ++k) (k < 3 ? v.d[k] : v.l[k - 3]) = float(nombre(e, K[k])); } r.push_back(std::move(v)); }
   return r;
 }
 

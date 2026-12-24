@@ -70,14 +70,16 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
 - Ramasser et poser : le geste suit une table de fondus, `warender/include/wr/lift_blend.hpp`. Une ligne par poids (5, 20, 45 kg, interpolées), une colonne par partie du corps : hanches, dos, tête, chaque main, caisse, pas, cambrure.
   - Aucune partie ne va à vitesse constante : profil à secousse minimale (Flash et Hogan, 1985), vitesse en cloche, nulle aux deux bouts, avec un pic plus tôt ou plus tard selon la table.
   - Ordre : le regard, puis les hanches et les bras, la main droite un peu avant la gauche. Un pied avance, l'autre talon se lève. Lourd : il s'installe plus bas, pousse des jambes, redresse le dos ensuite, se cambre puis se tasse.
-  - Durée, comptée par la simulation (DÉCLARÉE) : prendre 1,3 s plus 0,025 s par kg, poser 1 s plus 0,012 s par kg. Il finit de se rétablir après, plus vite s'il marche ou tire. Coupé en route, il repart d'où il est. Lâchée sous le feu, elle tombe sans geste.
+  - **Il se prépare d'abord** (`Conteneurs::appreter`) : il range son arme, se place à 36 cm du grand côté libre le plus proche (DÉCLARÉ) et s'y tourne, à vitesse en cloche. Au calme, environ 1,6 s avec un fusil ; rien s'il a les mains libres et qu'il est en place. Ensuite seulement il se baisse.
+  - **La caisse attend les deux mains** : elle reste à sa vraie place au sol, de travers s'il le faut, jusqu'à ce que les paumes la tiennent (`LIFT_GRIP`) ; il la redresse contre lui en la levant. Le pied avant s'arrête devant elle.
+  - Durée du geste seul, comptée par la simulation (DÉCLARÉE) : prendre 1,3 s plus 0,025 s par kg, poser 1 s plus 0,012 s par kg. Il finit de se rétablir après, plus vite s'il marche ou tire. Coupé en route, il repart d'où il est. Lâchée sous le feu, elle tombe sans geste.
   - Instants DÉCLARÉS, réglés à l'œil : aucune capture de mouvement.
 - Le joueur se tourne vers la caisse qu'il ramasse, puis elle suit son regard ; en vue subjective, l'œil descend avec la tête.
 - Même pose pour le joueur : en vue subjective, il voit la caisse et ses mains en baissant les yeux.
 - **Charger dans un véhicule, en sortir** (`LOAD_BLEND`, `UNLOAD_BLEND`) : l'homme va au bord du coffre, de la benne ou de la portière, en face de la place de la caisse, et se tourne vers elle. Pour charger, il l'amène d'abord à hauteur, puis l'avance par-dessus le rebord et la pousse ; pour décharger, il la saisit au bord, la tire à lui, puis la prend contre sa poitrine. Plus le plancher est haut, moins il se baisse (tête à 71, 84 et 96 % de sa hauteur pour 0,45, 0,65 et 1,25 m). Le plancher est celui mesuré sur chaque modèle (`outils/blender/coffres.py`). Même geste pour l'IA.
 - Durée : 1,9 s + 0,02 s par kg (DÉCLARÉ). Le hayon se referme 1,2 s après, quand il s'est relevé.
 - `g1_unites`, champs 53 à 57 : où (0 sol, 1 coffre ou benne, 2 siège), point du bord où passe la caisse, cap de l'homme.
-- `g1_unites`, champ 47 : rang de la caisse portée + 1 ; 50 : avancement du geste (positif, il ramasse ; négatif, il repose) ; 51 : rang + 1 de cette caisse ; 52 : durée du geste, s.
+- `g1_unites`, champ 47 : rang de la caisse portée + 1 ; 50 : avancement du geste (0,001 : il se prépare ; de 0,01 à 1, il ramasse ; négatif, il repose) ; 51 : rang + 1 de cette caisse ; 52 : durée du geste, préparation non comprise, s.
 - `wr_soldats_test` : paumes à moins de 5 cm des cinq caisses portables, sans y entrer de plus de 2 cm, poignets dans leurs limites, sans à-coup.
 
 - **Prise en main** : la caisse reste devant les genoux tant qu'elle est basse. Les mains arrivent ouvertes, écartées des faces de 17 cm, puis se referment dessus.

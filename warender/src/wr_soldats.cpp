@@ -388,7 +388,22 @@ static PoseOs plier(const Modele& m, const PoseOs& p, const Pli& k, float plus, 
     ikDeuxOs(m.a, b, c, t, q, w.p[size_t(q)] + Point{0, 0.12f * std::sin(talon) - hy * (1 - std::cos(talon)), 0.12f * (1 - std::cos(talon)) + hy * std::sin(talon)} + (part ? Point{0, 0.05f * transit, (0.1f + avance) * k.pas} : Point{})); const Monde z = deployer(m.a, b); b.q[size_t(q)] = normer(inverse(z.q[size_t(t)]) * autour(X, talon) * w.q[size_t(q)]); } return b;
 }
 constexpr float BRAS_S = 0.35f, CARRY_GAP = 0.19f, CARRY_ENDS = 0.95f;   // s pour que les bras changent de pose de base quand ils perdent ou retrouvent l'arme ; m entre la poitrine et la caisse ; largeur au-delà de laquelle les bras ne vont plus aux deux bouts. DÉCLARÉS
+// Corps lancé par une explosion ou un véhicule : le cœur donne la durée du vol, sa hauteur, son cap et déplace l'homme ; le clip (Just Cause 4) donne le geste. « root » du clip : hauteur libre, de 0 à 1 ; « vitesse » : images de vol.
+void Soldat::lancerCorps(const EntreeSoldat& e, const Mouvements& M) {
+  if (!e.projete) { projClip_ = -1; projVu_ = 1e9f; return; } if (projClip_ >= 0 && e.projT >= projVu_) { projVu_ = e.projT; return; } projVu_ = e.projT;
+  static const char* const COTES[4] = {"avant", "gauche", "arriere", "droite"}; const float a = angle(e.projCap - lacet_); const int c = int(std::lround(a / 1.5707963f)) & 3; projEcart_ = angle(a - 1.5707963f * float(c));   // de combien il part de travers par rapport au clip
+  if (e.projete == 2) { projClip_ = M.trouver(std::string("jc4_bouscule_") + COTES[c]); return; } projClip_ = -1; const uint32_t h = graine_ / 5 + uint32_t(std::fabs(e.projCap) * 100); for (uint32_t k = 0; k < 4 && projClip_ < 0; ++k) projClip_ = M.trouver(std::string("jc4_projete_") + COTES[c] + "_" + std::to_string(1 + (h + k) % 4));
+}
+PoseOs Soldat::corpsLance(const EntreeSoldat& e, const Mouvements& M, float& cap) const {
+  const Mouvement& c = M.clips[size_t(projClip_)]; const float vol = c.vitesse, sol = vol + 14, t = e.projT; float i = t < e.projDuree ? t / std::max(0.1f, e.projDuree) * vol : vol + (t - e.projDuree) * c.fps; if (e.mort) i = std::min(i, sol); else cap = 1 - ease(BlendCurve::Smooth, std::clamp((i - sol) / 60, 0.f, 1.f));   // mort : il reste allongé
+  if (e.mort) cap = 1; cap *= projEcart_ * std::min(1.f, t / 0.25f); PoseOs p; Position r; M.lire(projClip_, std::min(i, float(c.images - 1)), false, p, &r); p.bassin.y += r.x * e.projHaut; return p;
+}
 void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float echelle, float* o, const Reglages& r) {
+  if (M && vu_) lancerCorps(e, *M); else if (M && e.projete) { lacet_ = e.lacet; lancerCorps(e, *M); }
+  if (projClip_ < 0 || e.projete != 1) { if (projDebout_ && !e.mort) { finCorps_ = derniere_; static constexpr size_t B[6] = {BRAS_G_, AVANT_BRAS_G, MAIN_G, BRAS_D_, AVANT_BRAS_D, MAIN_D}; for (size_t k = 0; k < 6; ++k) finBras_[k] = derniere_.q[B[k]]; arme_ = !e.arme; } projDebout_ = false; pasUn(dt, e, m, M, echelle, o, r); return; }   // il vient de se relever : le corps et les bras reprennent sans saut
+  EntreeSoldat f = e; f.saut = 0; f.cac = 0; f.couche = 0; f.leve = 0; f.caisse = {}; f.vehGeste = 0; f.vehPosture = 0; f.lacet = lacet_; projDebout_ = !e.mort; projVivant_ = !e.mort; f.mort = true; pasUn(dt, f, m, M, echelle, o, r); projVivant_ = false;   // en l'air ou au sol, rien d'autre ne le commande
+}
+void Soldat::pasUn(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float echelle, float* o, const Reglages& r) {
   dt = dt > 0 ? std::min(dt, 0.1f) : 0; const float k = 1 - std::exp(-dt * r.lissage);
   const bool vu0 = vu_; bool dejaMort = false;   // vu mort dès la première fois : au sol, sans rejouer la chute
   if (!vu_ || std::fabs(e.x - ou_.x) > 20 || std::fabs(e.z - ou_.z) > 20) { ou_ = {e.x, e.y, e.z}; lacet_ = e.lacet; vitesse_ = {}; pv_ = e.pv; dejaMort = !vu_ && e.mort; vu_ = true; }
@@ -406,6 +421,7 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
   if (e.mort && mort_ < 0 && !scene) { mort_ = dejaMort ? 1e3f : 0.f; if (M) { static const char* const MORTS[] = {"wd2_mort_avant_1", "wd2_mort_avant_2", "wd2_mort_arriere_1", "wd2_mort_tete", "wd2_mort_tete_2"};
       mortClip_ = M->trouver(accroupi_ > 0.5f && e.arme ? "wd2_mort_abri" : MORTS[graine_ % 5]); if (mortClip_ < 0) mortClip_ = M->trouver("wd2_mort_avant_1"); } }
   if (!e.mort) { mort_ = -1; mortClip_ = -1; } else if (!scene) mort_ += dt;
+  const bool lance1 = projClip_ >= 0 && e.projete == 1, bouscule = projClip_ >= 0 && e.projete == 2 && !e.mort && !scene;
   // rechargement et grenade : gestes du haut du corps, main gauche libérée
   const VaultTiming& V = e.sautCourse ? VAULT_RUN : VAULT_STAND; const ActiveClipState corps{1, e.mort ? AnimPriority::Terminal : saut_ > 0 ? AnimPriority::Contextual : AnimPriority::Locomotion, saut_, V.cancel_from}; AnimRequest geste; geste.priority = AnimPriority::UpperLayer; const bool permis = can_preempt(corps, geste);
   const bool recharge0 = e.recharge > 0 && permis, planifie = recharge0 && M && e.charge.type != Magasin::Amovible && e.prise && e.prise->fait && m.aDoigts() && e.arme && !scene;   // sans chargeur amovible : le geste suit le plan de cette arme
@@ -456,13 +472,15 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
     if (arme_ != e.arme && vu0) dosPris_ = 0; else dosPris_ = vu0 ? std::min(1.f, dosPris_ + dt / BRAS_S) : 1.f; arme_ = e.arme; }
 
   if (M) {
-    if (mortClip_ >= 0) { const Mouvement& c = M->clips[size_t(mortClip_)]; M->lire(mortClip_, mort_ * c.fps, false, p, &racine); if (mort_ < mortDuree_) p = melanger(derniere_, p, ease(mortCourbe_, mort_ / mortDuree_)); }
+    if (lance1) { EntreeSoldat f = e; f.mort = !projVivant_; float cap = 0; const PoseOs v = corpsLance(f, *M, cap); racine.cap = cap; p = e.projT < 0.1f ? melanger(derniere_, v, e.projT / 0.1f) : v; if (e.projT >= 0.1f) derniere_ = p; }
+    else if (mortClip_ >= 0) { const Mouvement& c = M->clips[size_t(mortClip_)]; M->lire(mortClip_, mort_ * c.fps, false, p, &racine); if (mort_ < mortDuree_) p = melanger(derniere_, p, ease(mortCourbe_, mort_ / mortDuree_)); }
     else { if (scene) { p = finCorps_ = lutte; corpsPris_ = 1; } else { vivant(dt, e, *M, r, p); changerCorps(p, dosPris_ <= 0); sauter(dt, e, m, M, p); if (cac) p = melanger(p, cacPose_, fCac_.value); if (!cac && fVeh_.value > 0) p = melanger(p, vehPose_, fVeh_.value);
+        if (bouscule) { const Mouvement& c = M->clips[size_t(projClip_)]; PoseOs v; M->lire(projClip_, std::min(e.projT * c.fps, float(c.images - 1)), false, v); p = blend_masked(p, v, LowerBody | Spine | Head, ease(BlendCurve::Smooth, std::clamp(std::min(e.projT / 0.1f, (e.projDuree - e.projT) / 0.45f), 0.f, 1.f))); }   // secoué : jambes, dos et tête
         if (tirAssis) { p = blend_masked(p, lutte, LowerBody, 1); const Monde z = deployer(M->a, p); p.q[VENTRE] = normer(inverse(z.q[BASSIN_]) * lacetQ(std::clamp(angle(e.lacet - lacet_), -1.3f, 1.3f)) * z.q[VENTRE]); } } derniere_ = p; }
     // bassin : même hauteur relative des cuisses que dans le clip, à la taille de ce corps
     const Monde w = deployer(M->a, p); const Point c = (w.p[CUISSE_G] + w.p[CUISSE_D]) * 0.5f; PoseOs z = p; z.bassin = {}; const Monde u = deployer(m.a, z); const Point d = (u.p[CUISSE_G] + u.p[CUISSE_D]) * 0.5f;
     p.bassin = Point{c.x * m.echelle, m.cheville + m.echelle * (c.y - m.chevilleRef), c.z * m.echelle} - d;
-    if (r.pieds && mortClip_ < 0 && fSaut_.value <= 0 && !cac && !abord && fVeh_.value <= 0) verrouiller(dt, m, lacet_ + angle(mur_ - lacet_) * adosse_, p); else pied_[0] = pied_[1] = {};
+    if (r.pieds && mortClip_ < 0 && !lance1 && !bouscule && fSaut_.value <= 0 && !cac && !abord && fVeh_.value <= 0) verrouiller(dt, m, lacet_ + angle(mur_ - lacet_) * adosse_, p); else pied_[0] = pied_[1] = {};
   } else if (abord) { p = lutte; derniere_ = p; } else { procedural(dt, e, m, r, p); derniere_ = p; if (fVeh_.value > 0) p = melanger(p, vehPose_, fVeh_.value); if (!e.mort) sauter(dt, e, m, nullptr, p);
     if (e.mort) { const float t = std::min(1.f, mort_ / 0.7f), s = t * t; const Quat q = autour({1, 0, 0}, (graine_ & 1 ? 1.45f : -1.45f) * s); p.q[BASSIN_] = q * p.q[BASSIN_]; p.bassin = tourner(q, p.bassin); p.bassin.y = std::max(p.bassin.y, 0.14f); } }
 

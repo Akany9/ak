@@ -34,8 +34,8 @@ struct PoseMab { Point racine; Quat racineQ; std::vector<Point> p; std::vector<Q
 PoseMab evaluer(const std::vector<Noeud>& s, const Mab& m, float image);
 
 // Pose sur le squelette de 20 os d'anim_clips.bin : orientations de la source, longueurs de la cible, chevilles ramenées par IK là où la source les pose.
-struct Recalage { std::array<int, anim::NB_OS> src{}; std::array<Quat, anim::NB_OS> corr; float jambes = 1, chevilleSrc = 0, chevilleCible = 0; };   // src : os du squelette lu ; corr : rotation cible au repos vue de l'os source ; jambes : longueur cible / source
-bool preparer(const std::vector<Noeud>& s, const anim::Armature& a, float chevilleCible, Recalage& r, std::string& err);
+struct Recalage { std::array<int, anim::NB_OS> src{}; std::array<Quat, anim::NB_OS> corr; float jambes = 1, chevilleSrc = 0, chevilleCible = 0; bool ik = true; };   // src : os du squelette lu ; corr : rotation cible au repos vue de l'os source ; jambes : longueur cible / source
+bool preparer(const std::vector<Noeud>& s, const anim::Armature& a, float chevilleCible, Recalage& r, std::string& err, bool droit = false);   // droit : les deux repos sont debout, dos droit ; le tronc garde alors son inclinaison au lieu de suivre la ligne des articulations
 // Repère gauche +x, haut +y, avant +z. pose : sur place, face à +z. racine : bassin au sol (x, z) et hauteur du sol ou de l'obstacle sous le personnage (y) ; lacet : cap, + vers la gauche.
 struct PoseRecalee { anim::PoseOs pose; Point racine; float lacet = 0; std::array<float, 2> manque{}; };   // manque : distance au but de l'IK, pied gauche et droit (m)
 PoseRecalee recaler(const Recalage& r, const anim::Armature& a, const PoseMab& p);

@@ -116,6 +116,7 @@ struct EntreeSoldat {
   float stress = 0, mur = 0; Alertness alerte = Alertness::Calm; bool adosse = false;   // mur : cap qui tourne le dos au mur, quand adosse
   float saut = 0, sautCap = 0, sautAvant = VAULT_BEFORE_M; bool sautCourse = false, radio = false, poing = false; uint8_t soin = 0;   // poing : arme de poing en main ; soin : 1 se panse, 2 mange
   // franchissement : avancement (0 : aucun), cap, distance du départ à l'obstacle
+  uint8_t projete = 0; float projT = 0, projDuree = 1, projHaut = 0, projCap = 0;   // corps lancé : 1 projeté (un vivant se relève ensuite), 2 bousculé ; temps, durée du vol, hauteur atteinte, cap du vol
   uint8_t cac = 0; bool cacVictime = false; float cacT = 0, cacX = 0, cacZ = 0, cacCap = 0;   // corps à corps : wr::melee::Move, temps, scène commune ; un mort garde la sienne
   // véhicule : wr::veh::Move et son temps (< 0 : il en fait le tour, à pied), wr::veh::Seat ; hanches sur le siège et cap du véhicule ; où vont les mains : volant (centre, axe vers lui, rayon ; axe nul : guidon) et son angle, ou coffre
   uint8_t vehGeste = 0, vehPosture = 0; float vehT = 0, vehCap = 0, volantAngle = 0, volantR = 0; Point siege, volant, volantAxe, vehMain;
@@ -142,6 +143,7 @@ class Soldat {
   explicit Soldat(uint32_t graine = 0) : graine_(graine) {}
   // Avance et écrit NB_MATRICES matrices 3 × 4 par lignes, dans le repère de l'entrée. echelle > 1 : vue de la carte.
   void pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* mv, float echelle, float* matrices, const Reglages& r = {});
+  void pasUn(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* mv, float echelle, float* matrices, const Reglages& r);
   Point position() const { return ou_; }
   float lacet() const { return lacet_; }
   // Pièces de l'arme en main, matrices 3 × 4 du monde. chargeur : 0 en place, 1 absent, 2 dans la main gauche (chargeurM) ; culasse : part de sa course ; neuf : le chargeur montré est celui qui arrive. caisseM : caisse portée, origine au milieu de son fond, sa face avant (z) vers le porteur. Bretelles de l'arme en main et de celle du dos : passe, 0 elle pend sous l'arme, 1 elle est sur l'épaule ; tient : part de la main gauche dessus ; mainM : cette main, origine dans la paume.
@@ -159,6 +161,8 @@ class Soldat {
   void degager(const Modele& m, PoseOs& p, int g, float k, float dt); void epauler(const EntreeSoldat& e, const Modele& m, PoseOs& p, Quat& q, Point& o, float vise); float ecarteCoude_[2] = {}; Point coudeAvant_[2]; bool coudeSuivi_[2] = {}, epauleLibre_ = true; Point pousse_[3]; PlanCharge plan_; float planT_ = 0, planVa_ = 0, planVeut_ = 0, planMax_ = 0; Poignet poignetPlan_; Point coudeVoulu_[2]; float coudePoids_ = 0, basse_ = 0, basseK_ = 0; FingerAngles futDoigts_{}; float facon_ = 0; int faconBut_ = 0; int priseId_ = -1; Tenue voulue_, reste_; float glis_ = 0;   // mains et coudes tenus hors du torse ; arme amenée à l'épaule ; écart qui s'efface quand l'arme change
   void verrouiller(float dt, const Modele& m, float cap, PoseOs& p); void fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r); float jambesPes(const Mouvements& M, float vm, PoseOs& p);
   void changerCorps(PoseOs& p, bool debut);
+  void lancerCorps(const EntreeSoldat& e, const Mouvements& M); PoseOs corpsLance(const EntreeSoldat& e, const Mouvements& M, float& cap) const;   // vol, chute et relevé
+  int projClip_ = -1; float projVu_ = 1e9f, projEcart_ = 0; bool projDebout_ = false, projVivant_ = false;
   void vivant(float dt, const EntreeSoldat& e, const Mouvements& mv, const Reglages& r, PoseOs& p);
   void procedural(float dt, const EntreeSoldat& e, const Modele& m, const Reglages& r, PoseOs& p);
   bool sauter(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, PoseOs& p); void calerSaut(float dt, const EntreeSoldat& e, const Mouvements* M);

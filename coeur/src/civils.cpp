@@ -23,7 +23,8 @@ void IaEscouade::civils(double dt) {
   if (F.C.empty()) return; const Unite& J = m_.unites[size_t(m_.joueur)]; F.camera = {float(J.x), 0, float(J.z)}; int chemins = 0;
   for (size_t k = 0; k < F.C.size(); ++k) { const Unite& u = m_.civils[k]; F.C[k].pos = {float(u.x), 0, float(u.z)}; }
   F.pas(float(dt));
-  for (size_t k = 0; k < F.C.size(); ++k) { wr::ai::Civil& c = F.C[k]; Unite& u = m_.civils[k]; if (u.etat == EtatUnite::Mort) { c.vitesse = 0; c.reagitA = 1e9f; if (c.point >= 0) { F.P[size_t(c.point)].occupant = -1; c.point = -1; } c.etat = EtatCivil::Occupe; c.jusqua = 1e9f; continue; }
+  for (size_t k = 0; k < F.C.size(); ++k) { wr::ai::Civil& c = F.C[k]; Unite& u = m_.civils[k]; if (u.etat == EtatUnite::Mort) { c.vitesse = 0; c.reagitA = 1e9f; if (c.point >= 0) { F.P[size_t(c.point)].occupant = -1; c.point = -1; } c.etat = EtatCivil::Occupe; c.jusqua = 1e9f; if (u.proj.genre == 1 && u.proj.t < u.proj.duree + 0.6f) m_.avancerProjection(u, dt); continue; }
+    if (u.renverse > 0) { u.renverse -= float(dt); m_.avancerProjection(u, dt); continue; } u.proj = {};   // renversé ou soufflé : au sol, puis il se relève
     if (dhypot(u.x - J.x, u.z - J.z) > m_.D.reglages.bulleTps) continue;                                                              // hors de la bulle : immobile, on ne le voit pas
     Suivi& v = suiviC_[k]; double bx = c.but.x, bz = c.but.z;
     if (c.etat == EtatCivil::Marche && c.vitesse > 0) { if (dhypot(bx - v.butX, bz - v.butZ) > 1) { if (chemins >= 2) continue; ++chemins; v.butX = bx; v.butZ = bz; v.etape = 0; v.fige = 0; if (!nav.chemin(c.pos, c.but, v.route)) { v.route.clear(); c.vitesse = 0; c.etat = EtatCivil::Occupe; c.jusqua = F.temps + 2; continue; } }

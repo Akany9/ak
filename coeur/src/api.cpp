@@ -96,9 +96,10 @@ const float* g1_structures(void) {
   return b_struct.data();
 }
 int g1_civils_count(void) { return pret() ? int(g_m->civils.size()) : 0; }
+static void lance(const Unite& u, float* o) { o[0] = u.proj.genre; o[1] = u.proj.t; o[2] = u.proj.duree; o[3] = u.proj.haut; o[4] = u.proj.cap; }
 const float* g1_civils(void) {
   if (!pret() || !g_m->ia) return nullptr; b_civils.resize(g_m->civils.size() * G1_STRIDE_CIVIL);
-  for (size_t i = 0; i < g_m->civils.size(); ++i) { const Unite& u = g_m->civils[i]; float* o = &b_civils[i * G1_STRIDE_CIVIL]; o[0] = float(u.x - g_m->origineX); o[1] = float(u.y); o[2] = float(u.z - g_m->origineZ); o[3] = u.lacet; o[4] = std::sqrt(u.vx * u.vx + u.vz * u.vz); o[5] = u.etat == EtatUnite::Mort ? 4.f : float(g_m->ia->F.C[i].etat); o[6] = u.chaleur; }
+  for (size_t i = 0; i < g_m->civils.size(); ++i) { const Unite& u = g_m->civils[i]; float* o = &b_civils[i * G1_STRIDE_CIVIL]; o[0] = float(u.x - g_m->origineX); o[1] = float(u.y); o[2] = float(u.z - g_m->origineZ); o[3] = u.lacet; o[4] = std::sqrt(u.vx * u.vx + u.vz * u.vz); o[5] = u.etat == EtatUnite::Mort ? 4.f : float(g_m->ia->F.C[i].etat); o[6] = u.chaleur; lance(u, o + 7); }
   return b_civils.data();
 }
 int g1_murs_count(void) { return pret() ? int(g_m->proprietaires.size()) : 0; }
@@ -123,7 +124,7 @@ const float* g1_unites(void) {
     o[31] = u.cac.geste + (u.cac.victime ? 8 : 0); o[32] = u.cac.t; o[33] = float(u.cac.x - g_m->origineX); o[34] = float(u.cac.z - g_m->origineZ); o[35] = u.cac.cap;
     o[36] = u.macro ? 0.f : u.humain ? (g_m->sac.t > 0 && !g_m->sac.objet && !g_m->sac.tache ? g_m->sac.t : 0.f) : u.poche.geste == 2 ? std::max(0.f, u.poche.t) : 0.f; o[37] = u.enraye || u.munitions <= 0; o[38] = u.usure; o[39] = float(u.humain ? portee(g_m->sac) : u.poche.arme); o[40] = u.pose; o[41] = float(u.vehicule); o[42] = float(u.siege); o[43] = u.humain && g_m->sac.t > 0 && g_m->sac.tache; o[44] = u.monte; o[45] = std::max(0.f, u.renverse); o[46] = u.vehicule >= 0 ? float(g_m->parc->cfg(g_m->parc->V[size_t(u.vehicule)]).genre) : -1; o[47] = float((u.humain ? g_m->conteneurs->porte : u.charge) + 1); { int k = -1; float s = 0; o[50] = g_m->conteneurs->geste(u, k, &s); o[51] = float(k + 1); o[52] = s; Depot d; if (o[50] != 0 && g_m->conteneurs->depot(u, d)) { o[53] = float(d.genre); o[54] = float(d.bord.x - g_m->origineX); o[55] = float(d.bord.y); o[56] = float(d.bord.z - g_m->origineZ); o[57] = d.cap; } else o[53] = o[54] = o[55] = o[56] = o[57] = 0; } { const float c = float(std::max(1, g_m->chargeurDe(u))); o[48] = std::clamp(float(u.munitions) / c, 0.f, 1.f); o[49] = std::clamp(float(u.munitions + u.reserve) / c, 0.f, 1.f); }
     o[58] = g_m->poidsArme(u.arme); o[59] = o[39] >= 0 ? g_m->poidsArme(int(o[39])) : 0.f; o[60] = 0; if (u.humain) for (const auto& w : g_m->sac.l.weapons) if (w.weapon_id >= 0 && w.weapon_id == int(o[39])) o[60] = (w.attachments.flags & 8) != 0;   // bretelle à dégrafage rapide
-    const auto& S = g_m->sac; const int obj = u.humain && S.t > 0 ? S.objet : 0; o[29] = g_m->D.armes[size_t(u.arme) % g_m->D.armes.size()].poing; o[30] = u.humain ? (obj == 2 || obj == 3 ? 1.f : obj == 4 ? 2.f : S.t > 0 && S.tache ? 1.f : S.t > 0 ? 3.f : 0.f) : u.poche.t > 0 && !u.macro ? (u.poche.geste == 1 ? 1.f : float(u.poche.geste + 1)) : 0.f;
+    lance(u, o + 61); const auto& S = g_m->sac; const int obj = u.humain && S.t > 0 ? S.objet : 0; o[29] = g_m->D.armes[size_t(u.arme) % g_m->D.armes.size()].poing; o[30] = u.humain ? (obj == 2 || obj == 3 ? 1.f : obj == 4 ? 2.f : S.t > 0 && S.tache ? 1.f : S.t > 0 ? 3.f : 0.f) : u.poche.t > 0 && !u.macro ? (u.poche.geste == 1 ? 1.f : float(u.poche.geste + 1)) : 0.f;
   }
   return b_unites.data();
 }

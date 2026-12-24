@@ -109,14 +109,14 @@ PoseMab evaluer(const std::vector<Noeud>& s, const Mab& m, float image) {
 
 static const Quat DEBOUT = {0, 0.70710678f, 0.70710678f, 0};                  // le modèle a le haut en +z et regarde vers +y : l'amène debout, face à +z
 
-bool preparer(const std::vector<Noeud>& s, const Armature& a, float chevilleCible, Recalage& sortie, std::string& err) {
+bool preparer(const std::vector<Noeud>& s, const Armature& a, float chevilleCible, Recalage& sortie, std::string& err, bool droit) {
   static constexpr const char* NOMS[NB_OS] = {"Pelvis", "Pelvis", "L Thigh", "L Calf", "L Foot", "R Thigh", "R Calf", "R Foot", "Spine", "Spine2", "Neck", "Head", "L Clavicle", "L UpperArm", "L Forearm", "L Hand", "R Clavicle", "R UpperArm", "R Forearm", "R Hand"};
   static constexpr int ENFANT[NB_OS] = {-1, -1, TIBIA_G, PIED_G, -1, TIBIA_D, PIED_D, -1, POITRINE, COU, CRANE, -1, BRAS_G_, AVANT_BRAS_G, MAIN_G, -1, BRAS_D_, AVANT_BRAS_D, MAIN_D, -1};   // os dont la direction doit suivre la source
   Recalage r; std::vector<Point> p(s.size()); std::vector<Quat> q(s.size());
   for (size_t i = 0; i < s.size(); ++i) { if (s[i].parent < 0) { q[i] = DEBOUT * s[i].q; p[i] = tourner(DEBOUT, s[i].t); } else { const size_t k = size_t(s[i].parent); q[i] = q[k] * s[i].q; p[i] = p[k] + tourner(q[k], s[i].t); } }
-  for (size_t i = 0; i < NB_OS; ++i) { const auto f = std::find_if(s.begin(), s.end(), [&](const Noeud& n) { return n.nom == NOMS[i]; }); if (f == s.end()) { err = std::string("squelette : os « ") + NOMS[i] + " » absent"; return false; } r.src[i] = int(f - s.begin()); }
+  for (size_t i = 0; i < NB_OS; ++i) { const auto f = std::find_if(s.begin(), s.end(), [&](const Noeud& n) { return n.nom == NOMS[i]; }); if (f == s.end()) { err = std::string("squelette : os « ") + NOMS[i] + " » absent"; return false; } r.src[i] = int(f - s.begin()); if (i == HANCHE) if (const auto h = std::find_if(s.begin(), s.end(), [](const Noeud& n) { return n.nom == "Hips"; }); h != s.end()) r.src[i] = int(h - s.begin()); }
   PoseOs z; z.q = a.repos; const Monde m = deployer(a, z); const auto src = [&](int i) { return p[size_t(r.src[size_t(i)])]; }; Quat au[NB_OS];
-  for (size_t i = 0; i < NB_OS; ++i) { const int e = ENFANT[i]; if (e >= 0) au[i] = arc(m.p[size_t(e)] - m.p[i], src(e) - src(int(i))); else if (i == MAIN_G || i == MAIN_D) au[i] = au[i - 1];   // la main suit l'avant-bras ; les pieds, à plat des deux côtés, gardent leur repos
+  for (size_t i = 0; i < NB_OS; ++i) { const int e = droit && i >= VENTRE && i <= COU ? -1 : ENFANT[i]; if (e >= 0) au[i] = arc(m.p[size_t(e)] - m.p[i], src(e) - src(int(i))); else if (i == MAIN_G || i == MAIN_D) au[i] = au[i - 1];   // la main suit l'avant-bras ; les pieds, à plat des deux côtés, gardent leur repos
     r.corr[i] = inverse(q[size_t(r.src[i])]) * au[i] * m.q[i]; }
   const float js = norme(src(TIBIA_G) - src(CUISSE_G)) + norme(src(PIED_G) - src(TIBIA_G)), jc = norme(a.t[TIBIA_G]) + norme(a.t[PIED_G]); if (js < 0.1f || jc < 0.1f) { err = "squelette : jambe sans longueur"; return false; }
   r.jambes = jc / js; r.chevilleSrc = src(PIED_G).y; r.chevilleCible = chevilleCible; sortie = r; return true;
@@ -131,7 +131,7 @@ PoseRecalee recaler(const Recalage& r, const Armature& a, const PoseMab& p) {
   // Le centre des hanches est commun ; le « bassin » de la cible est 14 cm au-dessus, celui de la source presque à leur niveau.
   const Point hs = (src(CUISSE_G) + src(CUISSE_D)) * 0.5f, hc = tourner(o.pose.q[0], a.t[HANCHE] + tourner(o.pose.q[HANCHE], (a.t[CUISSE_G] + a.t[CUISSE_D]) * 0.5f)), b = hs - tourner(inverse(c), hc);
   o.racine = {b.x, p.racine.y, b.z}; o.pose.bassin = {0, hauteur(hs.y) - hc.y, 0};
-  for (int k = 0; k < 2; ++k) { const int h = k ? CUISSE_D : CUISSE_G; Point but = tourner(c, src(h + 2) - b); but.y = hauteur(src(h + 2).y); o.manque[size_t(k)] = ikDeuxOs(a, o.pose, h, h + 1, h + 2, but); }
+  if (r.ik) for (int k = 0; k < 2; ++k) { const int h = k ? CUISSE_D : CUISSE_G; Point but = tourner(c, src(h + 2) - b); but.y = hauteur(src(h + 2).y); o.manque[size_t(k)] = ikDeuxOs(a, o.pose, h, h + 1, h + 2, but); }
   return o;
 }
 }  // namespace wr::wd2

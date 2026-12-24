@@ -1,0 +1,185 @@
+{
+ "_note": "Clips de Just Cause 4 (données locales, jamais commitées) : chemins relevés dans les archives. « projete » : le vol, la chute puis le relevé enchaînés par wr_havok_clips. Dans le jeu d'origine, back / front / left / right disent d'où vient le souffle ; ici, le nom dit où part le corps.",
+ "clips": [
+  {
+   "nom": "jc4_projete_arriere_1",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/enemy/private/death/explosion/enemy_death_explosion_front_var01.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_arriere_2",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/civilian/death/civ_male_death_explosion_front.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_arriere_3",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/civilian/death/civ_male_death_explosion_front_var01.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_arriere_4",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/enemy/private/death/explosion/enemy_death_explosion_front.ban"
+   ]
+  },
+  {
+   "nom": "jc4_bouscule_arriere",
+   "famille": "bouscule",
+   "fichiers": [
+    "animations/characters/enemy/private/reaction/lower/enemy_react_explosion_stand_rifle_front_lower.ban",
+    "animations/characters/enemy/private/reaction/torso/enemy_react_explosion_stand_rifle_front_torso.ban",
+    "animations/characters/enemy/private/reaction/head/enemy_react_explosion_stand_rifle_front_head.ban",
+    "animations/characters/enemy/private/reaction/arms/enemy_react_explosion_stand_rifle_front_arms.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_avant_1",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/enemy/private/death/explosion/enemy_death_explosion_back_var01.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_avant_2",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/civilian/death/civ_male_death_explosion_back.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_avant_3",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/civilian/death/civ_male_death_explosion_back_var01.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_avant_4",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/enemy/private/death/explosion/enemy_death_explosion_back.ban"
+   ]
+  },
+  {
+   "nom": "jc4_bouscule_avant",
+   "famille": "bouscule",
+   "fichiers": [
+    "animations/characters/enemy/private/reaction/lower/enemy_react_explosion_stand_rifle_back_lower.ban",
+    "animations/characters/enemy/private/reaction/torso/enemy_react_explosion_stand_rifle_back_torso.ban",
+    "animations/characters/enemy/private/reaction/head/enemy_react_explosion_stand_rifle_back_head.ban",
+    "animations/characters/enemy/private/reaction/arms/enemy_react_explosion_stand_rifle_back_arms.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_droite_1",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/enemy/private/death/explosion/enemy_death_explosion_left_var01.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_droite_2",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/civilian/death/civ_male_death_explosion_left.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_droite_3",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/civilian/death/civ_male_death_explosion_left_var01.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_droite_4",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/enemy/private/death/explosion/enemy_death_explosion_left.ban"
+   ]
+  },
+  {
+   "nom": "jc4_bouscule_droite",
+   "famille": "bouscule",
+   "fichiers": [
+    "animations/characters/enemy/private/reaction/lower/enemy_react_explosion_stand_rifle_left_lower.ban",
+    "animations/characters/enemy/private/reaction/torso/enemy_react_explosion_stand_rifle_left_torso.ban",
+    "animations/characters/enemy/private/reaction/head/enemy_react_explosion_stand_rifle_left_head.ban",
+    "animations/characters/enemy/private/reaction/arms/enemy_react_explosion_stand_rifle_left_arms.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_gauche_1",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/enemy/private/death/explosion/enemy_death_explosion_right_var01.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_gauche_2",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/civilian/death/civ_male_death_explosion_right.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_gauche_3",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/civilian/death/civ_male_death_explosion_right_var01.ban"
+   ]
+  },
+  {
+   "nom": "jc4_projete_gauche_4",
+   "famille": "projete",
+   "fichiers": [
+    "animations/characters/enemy/private/death/explosion/enemy_death_explosion_right.ban"
+   ]
+  },
+  {
+   "nom": "jc4_bouscule_gauche",
+   "famille": "bouscule",
+   "fichiers": [
+    "animations/characters/enemy/private/reaction/lower/enemy_react_explosion_stand_rifle_right_lower.ban",
+    "animations/characters/enemy/private/reaction/torso/enemy_react_explosion_stand_rifle_right_torso.ban",
+    "animations/characters/enemy/private/reaction/head/enemy_react_explosion_stand_rifle_right_head.ban",
+    "animations/characters/enemy/private/reaction/arms/enemy_react_explosion_stand_rifle_right_arms.ban"
+   ]
+  },
+  {
+   "nom": "jc4_releve_faceup",
+   "famille": "releve",
+   "fichiers": [
+    "animations/characters/enemy/private/misc/enemy_getup_faceup.ban"
+   ]
+  },
+  {
+   "nom": "jc4_releve_facedown",
+   "famille": "releve",
+   "fichiers": [
+    "animations/characters/enemy/private/misc/enemy_getup_facedown.ban"
+   ]
+  },
+  {
+   "nom": "jc4_releve_civil_faceup",
+   "famille": "releve",
+   "fichiers": [
+    "animations/characters/enemy/private/misc/gen_male_getup_faceup.ban"
+   ]
+  },
+  {
+   "nom": "jc4_releve_civil_facedown",
+   "famille": "releve",
+   "fichiers": [
+    "animations/characters/enemy/private/misc/gen_male_getup_facedown.ban"
+   ]
+  }
+ ]
+}

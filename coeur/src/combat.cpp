@@ -127,9 +127,24 @@ void Monde::rouvrirPont(int si) {   // assez solide pour rouler dessus : graphe 
 float Monde::souffleSurHomme(const Unite& u, double x, double y, double z, const Arme& a) {
   const bool bas = u.couche && u.pose > 0.5f; const double h = bas ? 0.25 : u.couvert ? 0.6 : 1.0, d = std::sqrt((u.x - x) * (u.x - x) + (u.y + h - y) * (u.y + h - y) + (u.z - z) * (u.z - z)); if (d > std::max({a.souffleM * 1.5f, a.eclatsM50 * 3.5f, 3.f})) return -1; bool abri = false;
   if (physique && d > 0.4) { const float dx = float(u.x - x), dy = float(u.y + h - y - 0.4), dz = float(u.z - z), l = std::sqrt(dx * dx + dy * dy + dz * dz); float r; int b; if (l > 0.1f) abri = physique->raycast(float(x), float(y + 0.4), float(z), dx / l, dy / l, dz / l, l - 0.2f, r, b); }
-  double mal = 0; const double P = surpression(d, a.tntKg) * (abri ? 0.5 : 1); if (P > 60) mal += (P - 60) * 0.32;                               // poumon : seuil vers 100 kPa, presque toujours mortel vers 400
+  abriSouffle_ = abri; double mal = 0; const double P = surpression(d, a.tntKg) * (abri ? 0.5 : 1); if (P > 60) mal += (P - 60) * 0.32;                               // poumon : seuil vers 100 kPa, presque toujours mortel vers 400
   if (!abri) { double n = eclatsRecus(a, d, bas ? 0.1 : u.couvert ? 0.25 : 0.5), s = 1; const double fin = dexp(-std::min(n, 40.0)); int k = 0; while (n > 0 && k < 6 && (s *= std::max(1e-9f, rng.unif())) > fin) ++k; for (int i = 0; i < k; ++i) mal += (25 + 75 * std::min(1.6, std::sqrt(energieEclat(a, d, rng.unif()) / 1500))) * (0.6 + 0.6 * rng.unif()); }
   return float(mal);
+}
+// Corps lancé. Vitesse : impulsion du souffle × surface / masse ; impulsion en m^(2/3)/R (forme de Held ; coefficient DÉCLARÉ, 200 Pa·s doublés par la réflexion, 0,6 m² de face, 85 kg équipé). Sous 2,6 m/s il chancelle, sous 0,8 rien.
+constexpr double RELEVE_S = 3.2;                                               // au sol, puis debout : durée des clips cuits (0,3 s couché + relevé)
+void Monde::projeter(Unite& u, double vx, double vy, double vz) {
+  if (u.vehicule >= 0 || u.macro || u.saut.t > 0 || (u.cac.geste && vivant(u))) return; const double h = std::min(11.0, dhypot(vx, vz)), v = dhypot(h, vy); if (v < 0.8 || (u.proj.genre == 1 && u.proj.t < u.proj.duree && u.proj.v > h)) return; u.cac = {}; auto& p = u.proj; p = {}; p.cap = float(datan2(vx, vz));
+  if (v < 2.6) { if (vivant(u) && !u.couche) { p.genre = 2; p.duree = 1.3f; u.renverse = std::max(u.renverse, 1.1f); } return; }
+  p.genre = 1; vy = std::clamp(vy, 1.2, 6.5); p.haut = float(vy * vy / 19.62); p.duree = float(std::clamp(2 * vy / 9.81 + 0.22, 0.55, 1.5)); p.v = float(h); if (vivant(u)) u.renverse = p.duree + float(RELEVE_S); u.couche = false; u.pose = 0; u.gv = {}; u.lancer = std::min(u.lancer, 0.f);
+}
+void Monde::souffler(Unite& u, double x, double y, double z, double tnt) {
+  const double corps = u.couche && u.pose > 0.5f ? 0.15 : u.couvert ? 0.55 : 1.0, dx = u.x - x, dy = u.y + 1 - y, dz = u.z - z, d = std::max(0.8, std::sqrt(dx * dx + dy * dy + dz * dz)), h = std::max(0.05, dhypot(dx, dz)); if (tnt <= 0 || d > 60) return;
+  const double v = 200 * 2 * dcbrt(tnt * tnt) / d * 0.6 / 85 * corps, pente = std::clamp(0.45 + 0.4 * std::max(0.0, dy) / d, 0.45, 0.85); projeter(u, dx / h * v * 0.85, v * pente, dz / h * v * 0.85);
+}
+void Monde::avancerProjection(Unite& u, double dt) {
+  auto& p = u.proj; if (!p.genre) return; p.t += float(dt); if (p.genre == 1 && u.vehicule < 0) { const float v = p.t < p.duree ? p.v : p.v * 0.35f * std::max(0.f, 1 - (p.t - p.duree) / 0.35f); u.vx = float(dsin(p.cap)) * v; u.vz = float(dcos(p.cap)) * v; if (v > 0.01f) deplacer(*this, u, u.vx, u.vz, dt); else u.vx = u.vz = 0; }   // il roule encore un peu à l'atterrissage
+  if (vivant(u) && p.t > (p.genre == 2 ? p.duree : p.duree + float(RELEVE_S))) p = {};
 }
 void Monde::explosion(double x, double y, double z, const Arme& a, int faction, int tireur) {
   int surface = 0; { const double sol = hauteur(x, z), dessus = y - sol; if (sol < D.scenario.niveauEau && y < D.scenario.niveauEau + 1.5) surface = 3; else { if (parc) for (const Vehicule& v : parc->V) { const V3 e = v.p - V3{x, y, z}; const double q = parc->cfg(v).L * 0.5 + 0.6; if (pt(e, e) < q * q) { surface = 2; break; } }   // 0 terre, 1 béton, 2 tôle, 3 eau, 4 en l'air : l'affichage choisit l'effet
@@ -138,7 +153,7 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
   if (parc) parc->souffle({x, y, z}, a, faction, tireur);
   for (auto& u : unites) {
     if (!vivant(u) || (u.vehicule >= 0 && parc->blinde(parc->V[size_t(u.vehicule)]))) continue; double d = std::sqrt((u.x - x) * (u.x - x) + (u.y + 1 - y) * (u.y + 1 - y) + (u.z - z) * (u.z - z));
-    if (a.tntKg > 0) { const float mal = souffleSurHomme(u, x, y, z, a); if (mal < 0) continue; const float avant = u.pv; u.suppression = std::min(1.f, u.suppression + 0.8f); if (ia) ia->souffle(u); if (mal > 0) { u.pv -= mal; u.jambe = std::min(1.f, u.jambe + mal * 0.004f); if (u.pv <= 0 && u.etat != EtatUnite::Mort) { u.etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(u.id) + ",\"par\":" + std::to_string(tireur) + "}"); if (u.humain) ralentir("joueur abattu"); } if (ia) ia->blesse(u, avant, tireur); } continue; }
+    if (a.tntKg > 0) { const float mal = souffleSurHomme(u, x, y, z, a); if (mal < 0) continue; const float avant = u.pv; u.suppression = std::min(1.f, u.suppression + 0.8f); if (ia) ia->souffle(u); if (mal > 0) { u.pv -= mal; u.jambe = std::min(1.f, u.jambe + mal * 0.004f); if (u.pv <= 0 && u.etat != EtatUnite::Mort) { u.etat = EtatUnite::Mort; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(u.id) + ",\"par\":" + std::to_string(tireur) + "}"); if (u.humain) ralentir("joueur abattu"); } if (ia) ia->blesse(u, avant, tireur); } if (!abriSouffle_) souffler(u, x, y, z, a.tntKg); continue; }
     if (d > a.rayonExplosion * 2) continue;
     const float avant = u.pv; u.suppression = std::min(1.f, u.suppression + 0.8f); if (ia) ia->souffle(u);
     if (d < a.rayonExplosion && a.delai > 0 && physique) {   // éclats : un mur arrête tout
@@ -151,7 +166,7 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
   }
   if (ia) ia->bruit(x, z, true);
   if (strat) strat->bombarde(x, z, a.rayonExplosion);
-  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; const double d = dhypot(dhypot(u.x - x, u.z - z), u.y + 1 - y); if (vivant(u) && a.tntKg > 0) { const float mal = souffleSurHomme(u, x, y, z, a); if (mal > 0) blesserCivil(int(i), mal, tireur, faction); continue; } if (!vivant(u) || d >= a.rayonExplosion) continue; const float dx = float(u.x - x), dy = float(u.y + 0.8 - y), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz);
+  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; const double d = dhypot(dhypot(u.x - x, u.z - z), u.y + 1 - y); if (vivant(u) && a.tntKg > 0) { const float mal = souffleSurHomme(u, x, y, z, a); if (mal > 0) blesserCivil(int(i), mal, tireur, faction); if (mal >= 0 && !abriSouffle_) souffler(civils[i], x, y, z, a.tntKg); continue; } if (!vivant(u) || d >= a.rayonExplosion) continue; const float dx = float(u.x - x), dy = float(u.y + 0.8 - y), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz);
     if (a.delai > 0 && l > 0.1f && physique && physique->raycast(float(x), float(y + 0.3), float(z), dx, dy, dz, l, r, b)) continue; const float k = float(1 - d / a.rayonExplosion); blesserCivil(int(i), a.degats * k * k, tireur, faction); }
   if (a.impulsion > 0) for (size_t i = 0; i < structures.size(); ++i) {
     const Structure& s = structures[i]; double d = std::max(0.0, dhypot(s.c.x - x, s.c.z - z) - std::max(s.c.l, s.c.p) * 0.5);
@@ -561,7 +576,7 @@ void Monde::tickCombat(double dt) {
   const Unite& J = unites[joueur]; nbDetaillees = nbMacro = 0;
   for (auto& u : unites) {
     if (!vivant(u) && u.cac.geste) { if (!u.cac.victime) u.cac = {}; else if (u.cac.t < wr::melee::timing(wr::melee::Move(u.cac.geste)).duration()) avancerCac(u, dt); }   // il finit de tomber
-    if (!vivant(u)) { u.chaleur = std::max(0.3f, u.chaleur - 0.002f * float(dt)); continue; }   // le corps refroidit
+    if (!vivant(u)) { if (u.proj.genre == 1 && u.proj.t < u.proj.duree + 0.6f) avancerProjection(u, dt); u.chaleur = std::max(0.3f, u.chaleur - 0.002f * float(dt)); continue; }   // le corps refroidit
     factions[u.faction].unitesVivantes++;
     u.chaleur += (0.85f - u.chaleur) * std::min(1.f, 0.2f * float(dt));
     bool macro = !u.humain && (ia ? !ia->detaillee(u) : dhypot(u.x - J.x, u.z - J.z) > D.reglages.bulleTps);
@@ -583,7 +598,8 @@ void Monde::tickCombat(double dt) {
     u.radio = std::max(0.f, u.radio - float(dt)); if (u.saut.t > 0) { avancerSaut(u, dt); if (mainsPrises(u) && !u.humain) continue; }
     if (u.vehicule >= 0) { if (u.humain) tickSac(dt); parc->aBord(u, dt); continue; }
     if (u.gv.quoi && wr::veh::leaving(wr::veh::Move(u.gv.quoi)) && u.gv.t < wr::veh::seated_s(wr::veh::Move(u.gv.quoi)) + 0.2f) { u.vx = u.vz = 0; if (u.humain) tickSac(dt); continue; }   // il sort : la portière, puis les pieds au sol
-    if (u.renverse > 0) { u.renverse -= float(dt); u.recharge = 0; deplacer(*this, u, 0, 0, dt * 0.5); continue; }   // au sol après un choc
+    if (u.renverse > 0) { u.renverse -= float(dt); u.recharge = 0; if (u.proj.genre) avancerProjection(u, dt); else deplacer(*this, u, 0, 0, dt * 0.5); continue; }   // il finit sa chute, puis se relève
+    u.proj = {};
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent

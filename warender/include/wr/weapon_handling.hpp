@@ -28,5 +28,6 @@ inline constexpr std::array<std::array<Clip, NB_ACTS>, NB_FAMILIES> CLIPS = {{
   if (est("mp40") || est("thompson") || est("ppsh") || est("uzi") || est("sten") || est("mat_49") || est("fbp") || est("skorpion")) return Family::Smg;
   return est("m16") || est("g3a3") || est("fal") ? Family::Rifle : Family::RockIn;
 }
+[[nodiscard]] constexpr float usual_weight(Family f) noexcept { return f == Family::Pistol ? 1.f : f == Family::Smg ? 3.6f : f == Family::MachineGun ? 9.f : f == Family::Launcher ? 6.5f : 4.2f; }   // kg, chargée ; DÉCLARÉ, pour une arme dont le poids n'est pas donné
 inline constexpr float DRAW_S = 0.55f;                     // DÉCLARÉ : durée affichée du geste « sortir » ; un tir l'abrège
 }  // namespace wr::handling

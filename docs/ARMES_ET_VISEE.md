@@ -52,6 +52,21 @@ Dans le `.blend`, chaque arme a sa collection ; ses niveaux 1 et 2 sont dans des
 
 Culasse qui recule, verrou manœuvré après le coup, chargeur retiré et porté par la main, roquette absente quand le tube est vide, douilles éjectées qui rebondissent, arme au dos avec sangle simulée (14 points, moins de 25 m). La sangle suit l'épaule et la poitrine, avec un peu de retard.
 
+## Mettre l'arme à l'épaule, l'en reprendre
+
+Table de fondus `warender/include/wr/sling_blend.hpp`, la même pour le joueur et pour l'IA. Une ligne par poids (2,8, 4,2, 9,5 kg, interpolées), une colonne par partie : arme, main droite, main gauche, bretelle, buste, épaule, tête.
+
+- **Le geste** : la tête s'efface, la main droite mène l'arme par le flanc droit, canon en l'air ; la gauche passe la bretelle par-dessus la tête, la pose sur l'épaule gauche, puis la tire sur la poitrine. La droite lâche avant la fin. L'arme bute contre le dos et ballotte. Pour la reprendre : l'inverse.
+- **Vitesse** : en cloche sur chaque trajet (secousse minimale), jamais constante. Lourde, l'arme part tard, après un élan du buste dans l'autre sens ; l'homme se tasse quand elle arrive.
+- **Circonstances**, qui se composent (`style_of`) : au calme × 1,25 ; sous le feu × 0,8, plus bas et plus brusque ; en courant × 1,12 ; accroupi × 1,08 ; couché × 1,35, la bretelle rase la tête. Poids : × 0,94 à 2,8 kg, × 1,24 à 9,5 kg.
+- **Durée du cœur** : `Monde::dureeChange` applique ces facteurs au changement d'arme (1,2 s, 0,75 s avec bretelle rapide, 0,55 s pour l'arme de poing). L'homme est donc réellement plus lent ou plus vif, pas seulement à l'écran.
+- **Deux armes longues** : la première est sur l'épaule quand il va chercher la seconde. **Arme de poing** : la main droite dégaine pendant que la gauche finit de passer le fusil.
+- **Caisse** : le geste se presse pour être fini quand les mains arrivent aux poignées ; après la pose, il attend que les mains soient libres. Tirer, recharger ou lancer le hâte.
+- **Coupé en route**, il repart de là où est l'arme.
+- La sangle simulée est la même des mains au dos ; la main gauche la tient (`Pieces::passe`, `tient`, `mainM`).
+
+Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand une arme est au dos, il remplace les clips « ranger » et « sortir » de GRAW 2. Limite : pendant un échange, les deux armes se recouvrent un instant dans le dos.
+
 ## Chargeurs et cartouches
 
 `chargeurs.py` : une cartouche modélisée par calibre, des chargeurs **creux** ouverts en haut, et pour chaque arme la liste des places, **du fond vers la bouche**. Le moteur garnit les places d'après les munitions : plein, les balles affleurent à la bouche ; presque vide, il n'en reste qu'au fond.

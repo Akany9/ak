@@ -23,7 +23,7 @@ bool Monde::utiliser(int quoi) {
 }
 bool Monde::changerArme(int s) {
   Unite& u = unites[size_t(joueur)]; if (s < 0 || s > 2 || s == sac.main || mode == Mode::Strategique || !mainsLibres(u)) return false; const WeaponRigSlot& w = sac.l.weapons[size_t(s)]; if (w.weapon_id < 0) return refuserSac(s == 2 ? "pas d'arme de poing" : "pas de seconde arme");
-  u.recharge = 0; sac.objet = 0; sac.arme = s; sac.tache = 0; sac.t = sac.duree = draw_time(s == 2 ? EquipAnchor::HolsterRight : EquipAnchor::BackSlingLeft, w.attachments); return true;   // le rechargement commencé est perdu
+  u.recharge = 0; sac.objet = 0; sac.arme = s; sac.tache = 0; sac.t = sac.duree = dureeChange(u, w.weapon_id, draw_time(s == 2 ? EquipAnchor::HolsterRight : EquipAnchor::BackSlingLeft, w.attachments)); return true;   // le rechargement commencé est perdu
 }
 bool Monde::ramasser() {   // l'arme d'un mort à portée de main : à la place de l'arme longue B, ou de celle en main si on en tient une longue et que B est prise
   Unite& u = unites[size_t(joueur)]; if (mode == Mode::Strategique || !mainsLibres(u)) return false; Unite* m = nullptr; double bd = 2; for (auto& o : unites) if (!vivantU(o) && o.id != u.id && (!o.depouille || !o.fouille || (conteneurs && conteneurs->butinDe(o.id) >= 0))) { const double d = dhypot(o.x - u.x, o.z - u.z); if (d < bd && std::fabs(o.y - u.y) < 1.5) { bd = d; m = &o; } }
@@ -32,6 +32,11 @@ bool Monde::ramasser() {   // l'arme d'un mort à portée de main : à la place 
   if (avant.weapon_id >= 0) { m->arme = avant.weapon_id; m->munitions = avant.ammo_in_mag; m->reserve = r; m->usure = 1 - avant.condition; } else m->depouille = true; if (s == sac.main || D.armes[size_t(u.arme)].id == "mains_nues") sortir(s); peser(); return true;
 }
 void Monde::ranger() { const Unite& u = unites[size_t(joueur)]; WeaponRigSlot& w = sac.l.weapons[size_t(sac.main)]; w.weapon_id = D.armes[size_t(u.arme)].id == "mains_nues" ? -1 : u.arme; w.ammo_in_mag = uint16_t(std::max(0, u.munitions)); w.condition = 1 - u.usure; sac.reserve[size_t(sac.main)] = u.reserve; sac.enraye[size_t(sac.main)] = u.enraye; sac.amel[size_t(sac.main)] = u.amel; }
+float Monde::poidsArme(int a) const { const Arme& q = D.armes[size_t(a) % D.armes.size()]; return q.poidsKg > 0 ? q.poidsKg : q.poing ? 1.f : wr::handling::usual_weight(wr::handling::family_of(q.id)); }
+// Changer d'arme : plus long en courant, accroupi, couché, au calme ou avec une arme lourde ; plus court sous le feu. Même règle pour le joueur et pour l'IA, et pour le geste affiché (wr/sling_blend.hpp).
+float Monde::dureeChange(const Unite& u, int vers, float base) const {
+  const bool poing = D.armes[size_t(vers) % D.armes.size()].poing; const wr::anim::SlingContext c{std::sqrt(u.vx * u.vx + u.vz * u.vz), std::max(u.stress, std::min(1.f, u.suppression)), u.couvert && u.pose < 0.5f ? 1.f : 0.f, u.pose, u.humain || u.alerte > 0, false}; return base * wr::anim::sling_tempo(c, poing ? 0.f : std::max(poidsArme(vers), poidsArme(u.arme)));
+}
 void Monde::sortir(int s) { Unite& u = unites[size_t(joueur)]; for (int k = 0; k < 3; ++k) sac.l.weapons[size_t(k)].anchor = k == s ? EquipAnchor::HandRight : k == 2 ? EquipAnchor::HolsterRight : k == 0 ? EquipAnchor::BackSlingRight : EquipAnchor::BackSlingLeft; const WeaponRigSlot& w = sac.l.weapons[size_t(s)]; u.arme = w.weapon_id; u.munitions = w.ammo_in_mag; u.reserve = sac.reserve[size_t(s)]; u.usure = 1 - w.condition; u.enraye = sac.enraye[size_t(s)]; u.amel = sac.amel[size_t(s)]; u.recharge = 0; sac.main = s; }
 // ---- soldats de l'IA : même matériel, en plus simple (pas de faim ni de poids)
 void Monde::doter(int k, bool chef) {

@@ -211,7 +211,7 @@ bool IaEscouade::equiper(Unite& u, const Soldat& s, double dt) {
     return q.geste != 2; }
   if (u.lancer != 0 || m_.mainsPrises(u) || s.intention.grenade || s.intention.geste == Geste::Fuir) return false; const Arme& a = m_.D.armes[size_t(u.arme) % m_.D.armes.size()]; KitView v; v.sidearm_out = q.enPoing; v.jammed = u.enraye; v.enemy_visible = vu; v.in_fight = s.alerte == wr::ai::Alerte::Combat; v.covered = s.aAbri || u.couvert || u.adosse; v.mag = u.munitions; v.reserve = u.reserve; v.bandages = q.pansements;
   if (q.arme >= 0) { v.other_mag = q.munitions; v.other_reserve = q.reserve; } if (vu) v.enemy_m = float(dhypot(c->pos.x - u.x, c->pos.z - u.z)); v.reload_s = u.recharge > 0 ? u.recharge : a.rechargement * (1 + u.bras); v.health = u.pv / 100; v.wound = std::max(u.jambe, u.bras); v.stress = s.stress;
-  switch (decide_kit(v)) { case KitAction::DrawSidearm: commencer(2, draw_time(EquipAnchor::HolsterRight, {})); return false; case KitAction::BackToLong: commencer(2, draw_time(EquipAnchor::BackSlingLeft, {})); return false; case KitAction::Bandage: commencer(1, use_time(ItemKind::MedBandage)); return true; default: break; }
+  switch (decide_kit(v)) { case KitAction::DrawSidearm: commencer(2, m_.dureeChange(u, q.arme, draw_time(EquipAnchor::HolsterRight, {}))); return false; case KitAction::BackToLong: commencer(2, m_.dureeChange(u, q.arme, draw_time(EquipAnchor::BackSlingLeft, {}))); return false; case KitAction::Bandage: commencer(1, use_time(ItemKind::MedBandage)); return true; default: break; }
   if (!vu && (q.enPoing ? q.munitions + q.reserve <= 0 : u.munitions + u.reserve <= 0)) if (const int k = corpsUtile(u, 1.6); k >= 0) { q.corps = k; commencer(3, 2.f); return true; }
   return false;
 }

@@ -73,8 +73,10 @@ Table de fondus `warender/include/wr/sling_blend.hpp`, la même pour le joueur e
   - MESURÉ : pendant le pivot le pied d'appui glisse deux fois moins (9,5 contre 18,5 m sur 48 départs).
   - **Demi-tours lancés** (au-delà de 112°, à plus de 1,8 m/s ; six clips `pes_volte_*` et leur miroir, EXTRAITS) : le cœur freine puis repart à accélération constante ; l'image suit la distance au point où il rebrousse, restante puis parcourue. Il freine d'abord dans sa foulée, et entre dans le clip quand ses pieds concordent.
   - Quand le regard se détourne en pleine course, le cap affiché attend 0,11 s au plus (DÉCLARÉ) pour savoir si c'est un demi-tour. Visée, tir, caisse, accroupi, repli face à l'ennemi ou arrêt : jamais de demi-tour.
-  - MESURÉ sur 64 demi-tours : 0,0 m parcouru à reculons contre 14,2 ; le pied d'appui glisse de 17 % de moins (il en reste à l'entrée du clip et à la reprise de la course).
-  - Pas faits : virages de 45 à 110° en pleine course et rotations sur place (les clips existent), demi-tours au pas, départs de côté et en arrière (foulée recalée seulement), course établie (elle glisse encore).
+  - MESURÉ sur 64 demi-tours : 0,2 m parcouru à reculons contre 14,2 ; le pied d'appui glisse de 17 % de moins (il en reste à l'entrée du clip et à la reprise de la course).
+  - **Virages lancés** (55 à 112°, à plus de 1,8 m/s ; quatre clips `pes_virage_*` à 90° et leur miroir, EXTRAITS) : même mécanique, calée sur la mi-virage par la longueur de l'arc. Le pied d'appui peut tomber jusqu'à 1 m avant ou après la mi-virage (DÉCLARÉ), là où ses pieds concordent. Un changement franc seulement : une courbe douce garde la foulée.
+  - MESURÉ sur 80 virages : glissement réduit de 15 % (110° nettement, 70° presque rien), main 0,085 m par image contre 0,205. Les clips à 45° ont été essayés puis retirés : ils patinaient deux fois plus que la foulée normale à 5,4 m/s.
+  - Pas faits : rotations sur place (les clips existent), virages et demi-tours au pas, départs de côté et en arrière (foulée recalée seulement), course établie (elle glisse encore).
 - La sangle simulée est la même des mains au dos ; la main gauche la tient (`Pieces::passe`, `tient`, `mainM`).
 
 Toutes les valeurs sont DÉCLARÉES : aucun clip local ne montre ce geste. Quand une arme est au dos, il remplace les clips « ranger » et « sortir » de GRAW 2. Contrôle sur les vrais personnages, en local : `wr_soldats_test assets/personnages`. Limite : pendant un échange, les deux armes se recouvrent un instant dans le dos.

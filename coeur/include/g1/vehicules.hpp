@@ -7,6 +7,7 @@
 #include <vector>
 #include "rng.hpp"
 #include <wr/cargo_manifest.hpp>
+#include <wr/vehicle_anim.hpp>
 #include <wr/vehicle_storage.hpp>
 
 namespace g1 {
@@ -24,6 +25,9 @@ struct Commande { char genre = 0; V3 p, axe, centre; float course = 0; int porte
 struct Decalque { std::string image, piece; V3 p, n, haut{0, 1, 0}; float largeur = 1, hauteur = 1, opacite = 1, usure = 0; bool miroir = false; };   // image PNG imprimée sur la carrosserie ; image « texte:MOT » : inscription. miroir : répétée sur l'autre flanc, dans le bon sens de lecture
 struct Peinture { float rugosite = 0.1f, rugositeVernis = 0.1f, reflectance = 0.33f, reflectanceVernis = 0.30f, vernis = 0.25f, metal = 0, paillettes = 0; };   // valeurs par défaut EXTRAITES de Watch Dogs 2 (matériau « Global_Paint »)
 struct Verre { float rugosite = 0.1f, reflectance = 0.5f, poussiere = 0; };   // EXTRAIT, même source, « Global_Glass »
+// Coffre ou rangement (outils/blender/coffres.py, ancres mesurées sur le modèle). Lacet d'une ancre : axe du canon, 0 vers l'avant du véhicule, l'arme couchée sur le flanc.
+struct Ancre { V3 p; float lacet = 0; };
+struct Soute { wr::inv::TrunkArchetype type = wr::inv::TrunkArchetype::None; bool fixe = false, expose = false, petit = false;   /* petit : arme de poing seulement */ float angle = 0; V3 acces, feu; std::vector<Ancre> ancres; int piece = 3; };   // piece : l'ouvrant qui la ferme (Coffre, ou Capot si le moteur est derrière) ; −1 : aucun
 struct VehiculeCfg {
   std::string id, nom, categorie, branche, carburant, source; Genre genre = Genre::Roues; double masse = 1200, L = 4.4, l = 1.7, h = 1.45, avant = 0.8, voie = 1.4, voieAv = -1, rayon = 0.31, kw = 60, trMax = 5000, vmax = 40, reservoir = 50, coffre = 300; char motrices = 'A';
   std::vector<double> essieux; double xRoue(int i, int parEssieu = 2) const { return (i & 1 ? -1 : 1) * 0.5 * (i < parEssieu && voieAv >= 0 ? voieAv : voie); }   /* voieAv : train avant d'aéronef, 0 = roulette unique dans l'axe */ std::array<float, 3> blindage{}; std::vector<int> armes; std::vector<V3> sieges; int places = 4; float radar = 5, rarete = 0;
@@ -32,7 +36,7 @@ struct VehiculeCfg {
   bool autoradio = false; double demult = 18;   // demult : tours de volant pour un tour de roue
   std::array<std::array<double, 3>, 4> cadrans{{{-2.2, 4.4, 180}, {-2.2, 4.4, 60}, {-0.9, 1.8, 1}, {-0.9, 1.8, 1}}};   // vitesse (km/h), compte-tours (×100), essence, eau : angle de repos, course (rad, sens horaire), valeur en bout de course ; écrits par outils/blender
   std::array<Ouvrant, 8> ouvrants{};   // rangés par Piece ; les blindés y mettent leurs écoutilles, les avions leur verrière
-  std::array<Commande, NB_BOUTONS> commandes{}; Peinture peinture; Verre verre;
+  std::array<Commande, NB_BOUTONS> commandes{}; std::vector<Soute> soutes; bool battants = false; std::array<float, 7> prise{};   /* prise : centre du volant, axe vers le conducteur, rayon ; axe nul : guidon ; MESURÉ */ double valeur1987 = 0; float cote = 1, barre = 0.9f, derive = 1, souple = 0.55f;   /* cote : rareté ; barre antiroulis, tenue de côté des pneus, hauteur de reprise des efforts (déduits) */   /* soutes : la principale, puis la fixe s'il y en a une ; battants : la porte arrière s'ouvre en deux (Coffre et PorteArG) */ Peinture peinture; Verre verre;
   int nbRoues() const { return int(essieux.size()) * (genre == Genre::DeuxRoues ? 1 : 2); }
 };
 constexpr int NX_DEF = 3, NY_DEF = 2, NZ_DEF = 5, NOEUDS_DEF = NX_DEF * NY_DEF * NZ_DEF;   // réseau de nœuds et de poutres de la carrosserie
@@ -51,6 +55,7 @@ struct Vehicule {
   std::array<float, 4> aiguilles{}; bool reserve = false;   // rotation de chaque aiguille depuis son repos, rad, sens horaire ; témoin de réserve
   std::array<float, 8> poignees{}; std::array<float, NB_BOUTONS> boutons{}; std::array<float, 4> glaces{}, glacesVoulues{}; int8_t cligno = 0; uint8_t essuie = 0; uint16_t actifs = 0; float essuieT = 0, clignoT = 0; bool clignoAllume = false, clignoArme = false;   // poignées tirées 0 à 1 ; boutons : position 0 à 1 (−1 à 1 pour le commodo) ; glaces : 0 fermée, 1 baissée ; actifs : bits de Bouton allumés ; essuieT : phase du balai
   uint32_t couleur2 = 0; bool couleur2Mise = false; Peinture peinture; Verre verre; std::vector<Decalque> decalques; uint32_t apparence = 0;   // apparence : augmente à chaque changement, le rendu ne relit que ce qui a bougé
+  double chargeM = 0; V3 chargeC; float chargeH = 0; std::string plaque; uint8_t finition = 0; bool vendu = false; float kit = 0;   // charge utile (fret, armes, passagers) : masse, et centre dans le repère du véhicule
   wr::econ::CargoManifest fret; float bidon = 0, demarreur = 0, hausse = 0, bloque = 0; V3 visePoint; bool pointe = false;
 };
 struct VehiculeScenario { std::string id; double x = 0, z = 0; float lacet = 0; int faction = -1; std::string pilote; double versX = 0, versZ = 0; bool vers = false; uint32_t couleur = 0; std::string attele; };
@@ -63,7 +68,13 @@ class Parc {
   int creer(int cfg, double x, double z, float lacet, int faction); int creer(const std::string& id, double x, double z, float lacet, int faction); void peupler();
   void tick(double dt); const VehiculeCfg& cfg(const Vehicule& v) const; V3 origine(const Vehicule& v) const; V3 siege(const Vehicule& v, int s) const; double vitesse(const Vehicule& v) const;   // m/s dans l'axe
   // joueur
-  int proche(const Unite& u, double max) const; bool interagir(); bool monter(Unite& u, int v, int siege); bool descendre(Unite& u, bool force = false); bool changerSiege(int sens); bool changerTube(); bool ranger(int emplacement, int nature, int place, bool deposer); void finirRangement(int quoi); void commander(Unite& u, double dt); void aBord(Unite& u, double dt);
+  int proche(const Unite& u, double max) const; bool interagir(); bool monter(Unite& u, int v, int siege); bool descendre(Unite& u, bool force = false); void entree(Unite& u, Vehicule& v, int siege, const V3& depart); void sortie(Unite& u, Vehicule& v, int siege); V3 contour(const Vehicule& v, const Unite& u, double* reste = nullptr) const; bool changerSiege(int sens); bool changerTube(); bool ranger(int emplacement, int nature, int place, bool deposer); void finirRangement(int quoi);
+  // coffres et gestes (soutes.cpp) : l'arme posée est à sa place, on la voit dès que le coffre s'ouvre
+  const Soute* soute(const Vehicule& v, int s) const; bool soutePortee(const Unite& u, const Vehicule& v, int s) const; void ouvrirSoute(Vehicule& v, int s, bool ouvre); bool souteVisible(const Vehicule& v, int s) const; struct ArmeRangee { int v = -1, nature = 0, place = 0, arme = -1, munitions = 0; float etat = 1; V3 p, canon, haut; bool visible = false; }; void armesRangees(std::vector<ArmeRangee>& r) const; bool armeEnVue(const Vehicule& v) const; int souteProche(int& s) const; bool echange(bool deposer);
+  void geste(Unite& u, int quoi, Vehicule& v, int siege, const V3& depart, int soute = -1, int place = -1); void gestes(double dt); wr::veh::Seat posture(const Unite& u) const; bool rangerIA(Unite& u, Vehicule& v, bool deposer); void charge(Vehicule& v) const;
+  // valeur et personnalisation (garage.cpp)
+  double valeur(const Vehicule& v) const; bool vendreVehicule(); bool acheterVehicule(const std::string& id); bool personnaliser(int quoi, int64_t valeur, const std::string& texte); int garage(const Unite& u) const;
+  void commander(Unite& u, double dt); void aBord(Unite& u, double dt);
   bool atteler(int tracteur);
   // portières, coffre, capot, écoutilles (ouvrants.cpp)
   int ouvrantProche(const Unite& u, int* vehicule) const; bool ouvrir(int piece = -1); int porteDuSiege(const Vehicule& v, int s) const; V3 poignee(const Vehicule& v, int piece) const; void ouvrants(Vehicule& v, double dt);

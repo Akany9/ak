@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include <wr/vehicle_anim.hpp>
 #include <wr/anim_scheduler.hpp>
 #include <wr/body_masks.hpp>
 #include <wr/melee.hpp>
@@ -75,6 +76,7 @@ struct Mouvements {
   Armature a; Tenue tenue; std::vector<Mouvement> clips;
   int trouver(const std::string& nom) const;
   int pes[4][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}}, nPes[4] = {}, mur = -1, saut[2] = {-1, -1}, cac[melee::NB_MOVES][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};   // avant, arrière, vers +x, vers −x : allures par vitesse croissante ; dos au mur
+  int veh[size_t(veh::Move::Count)], assis[size_t(veh::Seat::Count)]; Point vehBassin[size_t(veh::Move::Count)], assisBassin[size_t(veh::Seat::Count)];   // autour des véhicules, −1 : absent ; milieu des hanches une fois assis
   int man[handling::NB_FAMILIES][handling::NB_ACTS] = {};                     // gestes de Ghost Recon, −1 : absent
   float prise[handling::NB_FAMILIES][handling::NB_ACTS] = {}, prisEcart[handling::NB_FAMILIES][handling::NB_ACTS] = {};   // rechargements : image où la main gauche passe au plus près du chargeur encore en place, et à quelle distance (MESURÉ)
   Maniement maniement(int clip, float image) const;
@@ -94,6 +96,8 @@ struct EntreeSoldat {
   float saut = 0, sautCap = 0, sautAvant = VAULT_BEFORE_M; bool sautCourse = false, radio = false, poing = false; uint8_t soin = 0;   // poing : arme de poing en main ; soin : 1 se panse, 2 mange
   // franchissement : avancement (0 : aucun), cap, distance du départ à l'obstacle
   uint8_t cac = 0; bool cacVictime = false; float cacT = 0, cacX = 0, cacZ = 0, cacCap = 0;   // corps à corps : wr::melee::Move, temps, scène commune ; un mort garde la sienne
+  // véhicule : wr::veh::Move et son temps (< 0 : il en fait le tour, à pied), wr::veh::Seat ; hanches sur le siège et cap du véhicule ; où vont les mains : volant (centre, axe vers lui, rayon ; axe nul : guidon) et son angle, ou coffre
+  uint8_t vehGeste = 0, vehPosture = 0; float vehT = 0, vehCap = 0, volantAngle = 0, volantR = 0; Point siege, volant, volantAxe, vehMain;
   bool mort = false, accroupi = false, vise = false, arme = true, peur = false;   // peur : civil recroquevillé
   float couche = 0; bool atelier = false;                                     // 0 à 1 : à plat ventre ; atelier : il travaille des deux mains, accroupi
   int tirs = 0; uint8_t verrou = 0; float course = 0; Point puits, levier;    // coups partis depuis l'image précédente ; 1 : verrou, 2 : pompe, 3 : arme qu'on casse ; recul de la culasse, m ; puits du chargeur (nul : inconnu) et levier d'armement, repère de l'arme
@@ -123,6 +127,8 @@ class Soldat {
   void procedural(float dt, const EntreeSoldat& e, const Modele& m, const Reglages& r, PoseOs& p);
   bool sauter(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, PoseOs& p); void calerSaut(float dt, const EntreeSoldat& e, const Mouvements* M);
   bool luttant(float dt, const EntreeSoldat& e, const Mouvements* M, PoseOs& p); float rampe_ = 0; int cacClip_ = -1; float cacT_ = 0, cacErrCap_ = 0, dos_ = 0; Point cacErr_; Fade fCac_; PoseOs cacPose_, cacAvant_;
+  bool embarquer(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float k, Point avant, float cap0, PoseOs& p); void mainsVehicule(float dt, const EntreeSoldat& e, const Modele& m, PoseOs& p);   // wr_soldats_vehicules.cpp
+  int vehCle_ = -1; float vehT_ = 0, vehBoucle_ = 0, vehErrCap_ = 0, vehSol_ = 0, vehMains_ = 0; Point vehErr_, vehSiege_, vehCible_; Fade fVeh_; PoseOs vehPose_, vehAvant_;
   float saut_ = 0, sautDerniere_ = 0, sautCap_ = 0, sautDist_ = 0; Point sautPoint_; Fade fSaut_; HandPair mains_;
   uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
   int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;

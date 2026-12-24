@@ -564,6 +564,7 @@ void Monde::tickCombat(double dt) {
     if (u.cac.geste) { avancerCac(u, dt); if (u.humain) { u.cible = -1; } else u.etat = EtatUnite::Engagement; continue; }
     u.radio = std::max(0.f, u.radio - float(dt)); if (u.saut.t > 0) { avancerSaut(u, dt); if (mainsPrises(u) && !u.humain) continue; }
     if (u.vehicule >= 0) { if (u.humain) tickSac(dt); parc->aBord(u, dt); continue; }
+    if (u.gv.quoi && wr::veh::leaving(wr::veh::Move(u.gv.quoi)) && u.gv.t < wr::veh::seated_s(wr::veh::Move(u.gv.quoi)) + 0.2f) { u.vx = u.vz = 0; if (u.humain) tickSac(dt); continue; }   // il sort : la portière, puis les pieds au sol
     if (u.renverse > 0) { u.renverse -= float(dt); u.recharge = 0; deplacer(*this, u, 0, 0, dt * 0.5); continue; }   // au sol après un choc
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }

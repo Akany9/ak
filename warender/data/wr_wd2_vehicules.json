@@ -1,0 +1,26 @@
+{
+  "_doc": "Autour des véhicules, Watch Dogs 2 : portière, siège, moto, bateau, conduite. Scène centrée sur le véhicule du jeu source ; images utiles : wr/vehicle_anim.hpp. Aucun geste de coffre dans les archives.",
+  "squelette": "bf8ab221f3fc0d7b",
+  "appui_vitesse": 0.8,
+  "franchissements": false,
+  "clips": [
+    {"nom": "veh_enter_left", "famille": "vehicule", "chemin": "animations/locomotion/driving/b00-000-00_civilian-passengerbl-vehicle-enter-relaxed-agile_mcivi.mab", "couche": "contextuelle"},
+    {"nom": "veh_enter_right", "famille": "vehicule", "chemin": "animations/locomotion/driving/b00-000-00_civilian-passengerbr-vehicle-enter-relaxed-agile_mcivi.mab", "couche": "contextuelle"},
+    {"nom": "veh_exit_left", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_car-exit-driver-speed_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_exit_right", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_car-exit-passenger-agile_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_break_left", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_car-entry-driver-break-offroad_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_mount_left", "famille": "vehicule", "chemin": "animations/locomotion/driving/b00-000-00_enter-left-dirtbike_mplyr_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_mount_right", "famille": "vehicule", "chemin": "animations/locomotion/driving/b00-000-00_enter-right-dirtbike_mplyr_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_dismount", "famille": "vehicule", "chemin": "animations/locomotion/driving/b00-000-00_exit-left-dirtbike_mplyr_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_boat_enter", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_boat-entry-driver-boat_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_boat_exit", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_boat-exit-driver-boat_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_slide_right", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_driver-to-pass-agile_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_slide_left", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_pass-to-driver-speed_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_drive_low", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_driving-speed_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_drive_high", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_driving-one-handed-heavy_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_drive_reverse", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_driving-reverse-one-handed-agile_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_passenger", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_passengerfr-agile_male_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_ride", "famille": "vehicule", "chemin": "animations/locomotion/driving/b00-000-00_idle-dirtbike_mplyr_000f_norm_nowep.mab", "couche": "contextuelle"},
+    {"nom": "veh_boat", "famille": "vehicule", "chemin": "animations/locomotion/driving/a00-000-00_driving-boat_male_000f_norm_nowep.mab", "couche": "contextuelle"}
+  ]
+}

@@ -26,3 +26,10 @@ void RenduConteneurs::ajouter(RenduPersos& persos, const float* oeil, const std:
       float W[12]; fois(W, b[12] > 0 ? P : M, T); ++contenus; const AspectArme B{1, 0.25f, 0.3f}; if (z[0] == 1) armes.ajouter(mo, W, B, d, {chargee ? 0 : 1, 0, nullptr, 1}); else if (D == &armes) armes.morceau(mo, partie, W, B, d); else modeles.morceau(mo, partie, W, B, d); }
   }
 }
+// Une arme rangée est couchée sur le flanc, à la place mesurée sur le modèle du véhicule : le point donné est dessous, le canon et le viseur donnent l'orientation.
+void RenduConteneurs::coffres(RenduPersos& persos, const float* oeil, const std::function<bool(float, float, float, float)>& visible) {
+  rangees = 0; if (!persos.armes.pret()) return; const int n = g1_armes_rangees_count(); const float* A = g1_armes_rangees();
+  for (int i = 0; i < n; ++i) { const float* a = A + i * G1_STRIDE_RANGEE; if (a[15] < 0.5f) continue; const float d = std::hypot(a[6] - oeil[0], a[7] - oeil[1], a[8] - oeil[2]); if (d > CONTENU_M * 2 || !visible(a[6], a[7], a[8], 0.8f)) continue; const int mo = persos.modeleArme(int(a[3])); if (mo < 0) continue;
+    const RenduArmes::Modele& G = persos.armes.modele(mo); Vec lo = G.bas[0], hi = G.haut[0]; const bool chargee = a[4] > 0; if ((chargee || G.fixe) && G.lod[1][0].ni) { lo = {std::min(lo.x, G.bas[1].x), std::min(lo.y, G.bas[1].y), std::min(lo.z, G.bas[1].z)}; hi = {std::max(hi.x, G.haut[1].x), std::max(hi.y, G.haut[1].y), std::max(hi.z, G.haut[1].z)}; }
+    const Vec av{a[9], a[10], a[11]}, ha{a[12], a[13], a[14]}, x = vect(ha, av), g{x.y > 0 ? lo.x : hi.x, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f}, r = Vec{a[6], a[7], a[8]} - (x * g.x + ha * g.y + av * g.z); const float T[12] = {x.x, ha.x, av.x, r.x, x.y, ha.y, av.y, r.y, x.z, ha.z, av.z, r.z}; const AspectArme B{1, 0.25f, std::clamp(1 - a[5], 0.2f, 1.f)}; persos.armes.ajouter(mo, T, B, d, {chargee ? 0 : 1, 0, nullptr, 1}); ++rangees; }
+}

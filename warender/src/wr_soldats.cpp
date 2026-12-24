@@ -25,6 +25,9 @@ void Mouvements::lire(int clip, float image, bool boucle, PoseOs& p, Position* r
 void Mouvements::ranger() {
   static const char* const SENS[4] = {"pes_avant_", "pes_arriere_", "pes_cote_g_", "pes_cote_d_"}; mur = trouver("mgs2_mur_attente"); saut[0] = trouver("wd2_franchir_arret"); saut[1] = trouver("wd2_franchir_trot");
   for (int k = 1; k < melee::NB_MOVES; ++k) for (int v = 0; v < 2; ++v) { const int c = trouver("wd2_cac_" + std::to_string(k) + (v ? "_v" : "_a")); cac[k][v] = c >= 0 && clips[size_t(c)].images == melee::TIMINGS[k].last - melee::TIMINGS[k].first + 1 ? c : -1; }
+  const auto hanches = [&](int c, float image) { PoseOs p; lire(c, image, false, p); const Monde w = deployer(a, p); return (w.p[CUISSE_G] + w.p[CUISSE_D]) * 0.5f; };
+  for (size_t k = 0; k < size_t(veh::Move::Count); ++k) { const veh::Timing& t = veh::MOVES[k]; const int c = *t.clip ? trouver(t.clip) : -1; veh[k] = c >= 0 && clips[size_t(c)].images == int(t.last - t.first) + 1 ? c : -1; vehBassin[k] = veh[k] >= 0 ? hanches(c, veh::leaving(veh::Move(k)) ? 0.f : t.seated - t.first) : Point{}; }
+  for (size_t k = 0; k < size_t(veh::Seat::Count); ++k) { assis[k] = *veh::SEATS[k] ? trouver(veh::SEATS[k]) : -1; assisBassin[k] = assis[k] >= 0 ? hanches(assis[k], 0) : Point{}; }
   for (int s = 0; s < 4; ++s) { nPes[s] = 0; for (int k = 1; k <= 4; ++k) if (const int c = trouver(SENS[s] + std::to_string(k)); c >= 0 && clips[size_t(c)].vitesse > 0.3f && clips[size_t(c)].images > 2 && (!nPes[s] || clips[size_t(c)].vitesse > clips[size_t(pes[s][nPes[s] - 1])].vitesse)) pes[s][nPes[s]++] = c; }
   for (int f = 0; f < handling::NB_FAMILIES; ++f) for (int a = 0; a < handling::NB_ACTS; ++a) { const handling::Clip& h = handling::clip_of(handling::Family(f), handling::Act(a)); const int c = trouver(std::string(h.name)); man[f][a] = c >= 0 && clips[size_t(c)].images == h.t.frames && !clips[size_t(c)].main.empty() ? c : -1; 
     if (man[f][a] >= 0 && h.t.insert > 0) { const Point ch = maniement(c, float(h.t.insert)).paume; float d = 1e9f; for (int i = 0; i < h.t.take; ++i) if (const float x = norme(maniement(c, float(i)).paume - ch); x < d) { d = x; prise[f][a] = float(i); } prisEcart[f][a] = d; } }
@@ -227,7 +230,7 @@ Quat mainPour(const Modele& m, const Monde& w, int g, Poignet a) {
   return w.q[b - 1] * inverse(m.repos.q[b - 1]) * autour(A.bras, a.torsion) * (n > 1e-6f ? autour(v, n) : Quat{}) * m.repos.q[b];
 }
 // Pose une main par sa paume : centre, normale (vers ce qu'elle touche) et sens des doigts souhaité ; libre : part laissée à l'avant-bras, pour que le poignet reste droit.
-static void poserMain(const Modele& m, PoseOs& p, int g, Point centre, Point N, Point doigts, float libre) {
+void poserMain(const Modele& m, PoseOs& p, int g, Point centre, Point N, Point doigts, float libre) {
   const int b = g ? MAIN_D : MAIN_G; const Phalange& maj = m.doigts[size_t(g * 10 + 4)]; const Point base = maj.pivot - m.repos.p[size_t(b)], a0 = unite(base), n0 = unite(croix(maj.plier, a0)); N = unite(N);
   Point av; for (int k = 0; k < 3; ++k) {   // l'IK déplace le coude, donc la direction de l'avant-bras : on recommence depuis sa nouvelle place
     const Monde w = deployer(m.a, p); av = unite(centre - w.p[size_t(b - 1)]) * libre + doigts * (1 - libre); av = unite(av - N * dot(av, N)); ikDeuxOs(m.a, p, b - 2, b - 1, b, centre - av * (norme(base) * 0.8f) - N * 0.03f); }
@@ -248,7 +251,7 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
   if (!vu_ || std::fabs(e.x - ou_.x) > 20 || std::fabs(e.z - ou_.z) > 20) { ou_ = {e.x, e.y, e.z}; lacet_ = e.lacet; vitesse_ = {}; pv_ = e.pv; dejaMort = !vu_ && e.mort; vu_ = true; }
   const Point avant = ou_; const float l0 = lacet_; ou_ = {vers(ou_.x, e.x, k), vers(ou_.y, e.y, k), vers(ou_.z, e.z, k)}; lacet_ = angle(lacet_ + angle(e.lacet - lacet_) * k);
   if (e.saut > 0 || saut_ > 0) { const Point suivi = ou_; const float ls = lacet_; ou_ = avant; lacet_ = l0; calerSaut(dt, e, M); if (saut_ <= 0) { ou_ = suivi; lacet_ = ls; } }
-  PoseOs lutte = derniere_; const bool cac = M && (e.cac || fCac_.value > 0) && luttant(dt, e, M, lutte), scene = cac && cacClip_ >= 0; if (!e.cac) cacClip_ = -1;
+  PoseOs lutte = derniere_; const bool cac = M && (e.cac || fCac_.value > 0) && luttant(dt, e, M, lutte), abord = !cac && !e.mort && embarquer(dt, e, m, M, k, avant, l0, lutte), tirAssis = abord && M && e.arme && e.vise && e.vehPosture == uint8_t(veh::Seat::Passenger), scene = (cac && cacClip_ >= 0) || (abord && !tirAssis); if (!e.cac) cacClip_ = -1; if (e.mort) { fVeh_ = {}; vehCle_ = -1; }
   if (dt > 1e-4f) { const float kv = 1 - std::exp(-dt * 10); vitesse_ = vitesse_ + (Point{(ou_.x - avant.x) / dt, 0, (ou_.z - avant.z) / dt} - vitesse_) * kv; virage_ = vers(virage_, angle(lacet_ - l0) / dt, kv); }
   temps_ = std::fmod(temps_ + dt, 3600.f); const float v = std::hypot(vitesse_.x, vitesse_.z);
   if (dt > 1e-4f) { accel_ = vers(accel_, std::clamp((v - vAvant_) / dt, -5.f, 5.f), 1 - std::exp(-dt * 6)); vAvant_ = v; } fondus(dt, e, v, r);
@@ -282,14 +285,16 @@ void Soldat::pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouveme
 
   if (M) {
     if (mortClip_ >= 0) { const Mouvement& c = M->clips[size_t(mortClip_)]; M->lire(mortClip_, mort_ * c.fps, false, p, &racine); if (mort_ < mortDuree_) p = melanger(derniere_, p, ease(mortCourbe_, mort_ / mortDuree_)); }
-    else { if (scene) p = lutte; else { vivant(dt, e, *M, r, p); sauter(dt, e, m, M, p); if (cac) p = melanger(p, cacPose_, fCac_.value); } derniere_ = p; }
+    else { if (scene) p = lutte; else { vivant(dt, e, *M, r, p); sauter(dt, e, m, M, p); if (cac) p = melanger(p, cacPose_, fCac_.value); if (!cac && fVeh_.value > 0) p = melanger(p, vehPose_, fVeh_.value);
+        if (tirAssis) { p = blend_masked(p, lutte, LowerBody, 1); const Monde z = deployer(M->a, p); p.q[VENTRE] = normer(inverse(z.q[BASSIN_]) * lacetQ(std::clamp(angle(e.lacet - lacet_), -1.3f, 1.3f)) * z.q[VENTRE]); } } derniere_ = p; }
     // bassin : même hauteur relative des cuisses que dans le clip, à la taille de ce corps
     const Monde w = deployer(M->a, p); const Point c = (w.p[CUISSE_G] + w.p[CUISSE_D]) * 0.5f; PoseOs z = p; z.bassin = {}; const Monde u = deployer(m.a, z); const Point d = (u.p[CUISSE_G] + u.p[CUISSE_D]) * 0.5f;
     p.bassin = Point{c.x * m.echelle, m.cheville + m.echelle * (c.y - m.chevilleRef), c.z * m.echelle} - d;
-    if (r.pieds && mortClip_ < 0 && fSaut_.value <= 0 && !cac) verrouiller(dt, m, lacet_ + angle(mur_ - lacet_) * adosse_, p); else pied_[0] = pied_[1] = {};
-  } else { procedural(dt, e, m, r, p); if (!e.mort) sauter(dt, e, m, nullptr, p);
+    if (r.pieds && mortClip_ < 0 && fSaut_.value <= 0 && !cac && !abord && fVeh_.value <= 0) verrouiller(dt, m, lacet_ + angle(mur_ - lacet_) * adosse_, p); else pied_[0] = pied_[1] = {};
+  } else if (abord) { p = lutte; derniere_ = p; } else { procedural(dt, e, m, r, p); derniere_ = p; if (fVeh_.value > 0) p = melanger(p, vehPose_, fVeh_.value); if (!e.mort) sauter(dt, e, m, nullptr, p);
     if (e.mort) { const float t = std::min(1.f, mort_ / 0.7f), s = t * t; const Quat q = autour({1, 0, 0}, (graine_ & 1 ? 1.45f : -1.45f) * s); p.q[BASSIN_] = q * p.q[BASSIN_]; p.bassin = tourner(q, p.bassin); p.bassin.y = std::max(p.bassin.y, 0.14f); } }
 
+  if (!e.mort) mainsVehicule(dt, e, m, p);
   if (recul_ != 0 && !e.mort) { p.q[POITRINE] = p.q[POITRINE] * inverse(m.repos.q[POITRINE]) * autour({1, 0, 0}, -0.10f * recul_) * m.repos.q[POITRINE]; }
   Quat chQ; Point chP;
   // arme dans la main droite, main gauche sur le fût

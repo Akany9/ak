@@ -14,6 +14,7 @@ import traceback
 
 import bpy
 import numpy as np
+import coffres  # noqa: E402
 import commandes  # noqa: E402
 from mathutils.bvhtree import BVHTree
 
@@ -370,6 +371,7 @@ def finir(E, c):
     import garnissage
     garnissage.arriere(E, c)
     details.detailler(E, c)
+    coffres.equiper(E, c)
     if getattr(E, 'confiner', None) and 'interieur' in E.L:
         L = E.L['interieur'][0]
         for i in range(len(L)):

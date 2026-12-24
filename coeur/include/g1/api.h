@@ -99,11 +99,23 @@ G1_API const float* g1_vehicule_deformation(int v);  /* 30 × 3 : déplacement d
 G1_API const float* g1_vehicule_rangement(int v);    /* sièges, kg max, kg ; 3 + 3k siège k : arme (-1) chargeur occupé ; 15 + 3k coffre k : arme chargeur kg */
 /* autoradio : 0 allumer/éteindre, 1 et -1 canal suivant/précédent, 11 à 15 touche directe, 2 et -2 volume ; radios.json à donner avant g1_load */
 G1_API void g1_catalogue_radios(const char* json); G1_API int g1_vehicule_radio(int action); G1_API const char* g1_radio_nom(int canal); G1_API float g1_radio_mhz(int canal); G1_API int g1_radio_pistes(int canal); G1_API const char* g1_radio_piste(int canal, int i);
+/* coffres et gestes. g1_vehicule_ranger : nature 0 siège, 1 coffre principal, 2 rangement fixe (galerie, coffre latéral, caisse intérieure).
+   g1_armes_rangees : véhicule, nature, place, arme, munitions, état, x y z (dessous de l'arme couchée), axe du canon ×3, axe du viseur ×3, visible.
+   g1_unites_gestes, une ligne par unité : geste (wr::veh::Move), t (s ; < 0 : il fait le tour), posture (wr::veh::Seat), angle du volant, siège x y z, lacet du véhicule, départ x y z (repère du véhicule), lacet de départ, véhicule, cible de la main x y z, volant : centre x y z, axe vers le conducteur x y z (nul : guidon), rayon (0 : aucun), genre du véhicule
+   g1_vehicule_soutes : nombre, puis par rangement : archétype (wr::inv::TrunkArchetype), fixe, exposé, angle, visible, places, accès ×3, foyer ×3 */
+#define G1_STRIDE_RANGEE 16
+G1_API int g1_vehicule_soute_proche(int* laquelle);   /* véhicule dont le joueur atteint un rangement, −1 : aucun ; laquelle : 0 principal, 1 fixe */
+G1_API int g1_vehicule_echange(int deposer);           /* pose l'arme en main, ou reprend la première arme rangée */
+G1_API int g1_armes_rangees_count(void); G1_API const float* g1_armes_rangees(void); G1_API const float* g1_vehicule_soutes(int v);
+#define G1_STRIDE_GESTE 24
+G1_API const float* g1_unites_gestes(void);
+/* garage : quoi 0 teinte, 1 seconde teinte, 2 finition (0 à 5), 3 plaque, 4 inscription, 5 blindage de fortune, 6 moteur réglé */
+G1_API double g1_vehicule_valeur(int v); G1_API int g1_vehicule_vendre(void); G1_API int g1_vehicule_acheter(const char* id); G1_API int g1_vehicule_personnaliser(int quoi, int valeur, const char* texte); G1_API const char* g1_vehicule_plaque(int v);
 /* cargaisons : commodities_1987.json à donner avant g1_load ; quoi : 0 vendre 1 acheter 2 utiliser 3 livrer 4 transborder 5 jeter ; marchandise 1 à 12 */
 G1_API void g1_catalogue_marchandises(const char* json); G1_API int g1_marchandises(void); G1_API const char* g1_marchandise_nom(int id); G1_API float g1_marchandise_prix(int id); G1_API int g1_cargaison(int quoi, int marchandise, int quantite); G1_API int g1_cargaison_soudoyer(void); G1_API float g1_bourse(void);
 G1_API const float* g1_vehicule_cargaison(int v);    /* kg, kg max, valeur ici, litres du fût entamé ; 4 + 2k lot k : marchandise quantité */
 G1_API int g1_vehicule_proche(void); G1_API int g1_vehicule_interagir(void); G1_API int g1_vehicule_siege(int sens); G1_API int g1_vehicule_arme(void); G1_API int g1_vehicule_phares(void); G1_API int g1_vehicule_atteler(void);
-G1_API int g1_vehicule_ranger(int emplacement, int nature, int place, int deposer);   /* nature : 0 siège (de l'intérieur), 1 coffre (derrière le véhicule) */
+G1_API int g1_vehicule_ranger(int emplacement, int nature, int place, int deposer);   /* nature : 0 siège (de l'intérieur), 1 coffre, 2 rangement fixe */
 /* ouvrants, rangés comme les pièces (2 capot, 3 coffre, 4 à 7 portières avant g d, arrière g d ; écoutilles et verrières sur les mêmes rangs) */
 #define G1_OUVRANT 13            /* genre (0 absent, 1 tourne, 2 glisse) pivot xyz axe xyz course poignée xyz porté par la tourelle, ouverture 0 à 1 */
 G1_API const float* g1_vehicule_ouvrants(int v);     /* 8 × G1_OUVRANT */

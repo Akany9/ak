@@ -83,3 +83,20 @@ def detacher(E):
 def fiche(E):
     r = lambda v, k: [round(float(q), k) for q in v]
     return {n: [g, r(p, 3), r(x, 4), round(q, 3), r(c, 3), m] for n, (g, p, x, q, c, m) in getattr(E, 'commandes_', {}).items()}
+
+
+def prise(L, piv, axes, deux_roues):
+    """Où le conducteur pose les mains, repère du véhicule : [centre, axe vers lui, rayon de la jante] ; guidon : axe nul, rayon = demi-écart des poignées. MESURÉ sur le maillage."""
+    import numpy as np
+    f = lambda n: L[n][0][np.unique([i for q in L[n][1] for i in q])]
+    if deux_roues:
+        G = [f(n) for n in ('fourche', 'guidon') if n in L]
+        if not G:
+            return None
+        P = np.concatenate(G); P = P[P[:, 1] > P[:, 1].max() - .30]; x = np.abs(P[:, 0]).max(); B = P[np.abs(P[:, 0]) > x - .09]
+        return [0.0] + [round(float(v), 3) for v in np.median(B, 0)[1:]] + [0.0, 0.0, 0.0, round(float(x - .06), 3)]
+    if 'volant' not in L or 'volant' not in piv:
+        return None
+    c, a = np.asarray(piv['volant'], float), np.asarray(axes['volant'], float); a = a / np.linalg.norm(a); a = a if a[2] < 0 else -a
+    d = f('volant') - c; h = d @ a; r = np.linalg.norm(d - h[:, None] * a, axis=1); R = float(np.percentile(r, 99)); jante = r > R - .03; m = c + a * float(np.median(h[jante]))
+    return [round(float(v), 3) for v in (*m, *a, R - .012)]

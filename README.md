@@ -68,6 +68,8 @@ autonomes, à copier dans le dépôt du moteur Warender. `wr_combat`, l'IA de co
 
 Fabriquer, améliorer son arme, feu, fumée, bruit des tirs, position couchée : [`docs/ATELIER_ET_POSTURES.md`](docs/ATELIER_ET_POSTURES.md).
 
+Véhicules : coffres, gestes, conduite, garage : [`docs/VEHICULES.md`](docs/VEHICULES.md).
+
 ## Assets 3D (Cities: Skylines → glTF)
 
 `outils/crp2glb` convertit les paquets d'assets Cities: Skylines (`.crp`, format « Colossal Raw Package » décodé par

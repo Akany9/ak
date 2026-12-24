@@ -727,10 +727,11 @@ def galerie(E, C, d0, d1, y=None, charge=True, x=None):
         z = z0 + (z1 - z0) * i / n
         E.m('acier', 0).cyl((-x, y, z), (x, y, z), .010, n=5)
         E.cyl((x, y - .09 if i % 2 == 0 else y, z), (x, y + .14, z), .010, n=5, sym=True)
+    E.fixes_ = ('FixedRoofRack', (y + .010, -x + .05, x - .05, z1 + .05, z1 + .90, 2.0))
     if charge:
         g = np.random.default_rng(len(E.id) * 7)
         z = z0 - .28
-        while z > z1 + .25:
+        while z > z1 + 1.20:                                           # à l'arrière, 95 cm libres : storage_roof
             for u in (-.55, 0, .55):
                 h = .16 + .16 * g.random()
                 m = ('bache', 'garniture', 'bois', 'skai')[int(g.integers(4))]
@@ -1279,7 +1280,7 @@ def camion(c, genre):
                 bache(E, z0 - .02, z1 + .03, l / 2 - .05, yp + .72, 2.95)
             elif genre == 'mb1113':                                    # chargement : sacs
                 g = np.random.default_rng(3)
-                for a in range(7):
+                for a in range(5):                                     # l'arrière du plateau reste libre
                     for b in range(3):
                         for d in range(2):
                             E.p('caisse', 'garniture', 1).boite((-.72 + .72 * b + .03 * g.normal(), yp + .14 + .23 * d, z0 - .5 - (z0 - z1 - .9) * a / 6), (.66, .22, .50), .09, tourne=q.ry(.1 * g.normal()))

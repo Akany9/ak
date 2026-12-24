@@ -109,6 +109,8 @@ struct Unite {
   bool depouille = false, fouille = false;  // mort dont l'arme a été ramassée ; dont les poches ont été vidées
   int charge = -1;                          // conteneur dans les bras d'un soldat de l'IA (−1 : aucun)
   int vehicule = -1, siege = 0; float monte = 0, renverse = 0;   // à bord : véhicule et siège ; monte : s avant d'être installé ; renverse : s au sol après un choc
+  // geste autour d'un véhicule (wr::veh::Move) : t < 0, il en fait le tour jusqu'à la portière ; dx, dy, dz : d'où il part, dans le repère du véhicule ; depot : −1, ou véhicule × 8 + place où l'IA a laissé son arme de rechange
+  struct GesteVeh { uint8_t quoi = 0; bool prise = false; int vehicule = -1, siege = -1, soute = -1, place = -1; float t = 0, duree = 0, lacet = 0; double dx = 0, dy = 0, dz = 0, wx = 0, wz = 0; bool neuf = true; } gv; int depot = -1;
   bool couche = false; float pose = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)
   wr::inv::WeaponUpgradeLevels amel; int engin = -1;   // améliorations de l'arme en main ; engin : ce qu'il lance à la place de sa grenade (−1 : rien)
   // équipement d'un soldat de l'IA : l'arme qu'il n'a pas en main, ses pansements, le geste en cours (1 se panse, 2 change d'arme, 3 fouille un mort)

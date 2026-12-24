@@ -66,7 +66,7 @@ G1_API int g1_utiliser(int objet);               /* 1 caisse de cartouches, 2 ba
 G1_API int g1_changer_arme(int emplacement);     /* 0 à 2 */
 G1_API int g1_corps_a_corps(void);               /* ce que ferait la touche (g1_input, bit 128) : 0 rien, 1 et 2 de face, 3 par derrière, 4 étranglement, 6 parer */
 G1_API int g1_fabriquer(int recette);            /* 0 à 6, wr/crafting.hpp ; accroupi ; 0 : refusé, raison dans les événements */
-G1_API int g1_ameliorer(int quoi);               /* 0 chargeur, 1 recul, 2 recharge, 3 dégâts ; près d'un QG, avant-poste, dépôt ou caserne ami */
+G1_API int g1_ameliorer(int quoi);               /* 0 chargeur, 1 recul, 2 recharge, 3 dégâts, 4 remise en état (usure, arme passée au feu) ; près d'un QG, avant-poste, dépôt ou caserne ami */
 G1_API int g1_engin(int e);                      /* ce que lance G : 0 grenade, 1 Molotov, 2 fumigène */
 #define G1_STRIDE_NAPPE 7        /* x y z rayon feu(1)/fumée(0) âge(s) reste(s) */
 G1_API int g1_nappes_count(void); G1_API const float* g1_nappes(void);
@@ -96,12 +96,14 @@ G1_API const float* g1_vehicule_fiche(int i);
 G1_API int g1_vehicules_count(void); G1_API const float* g1_vehicules(void);
 G1_API const float* g1_vehicule_roues(int v);        /* 16 × 4 : enfoncement(m) angle glisse bits (1 crevée 2 perdue 4 au sol) */
 G1_API const float* g1_vehicule_deformation(int v);  /* 72 × 3 : déplacement des nœuds, x (gauche, milieu, droite) puis y (bas, milieu, haut) puis z (8 rangs, avant vers arrière) */
+G1_API const float* g1_vehicule_degats(int v);       /* 0:tôle noircie 1:flammes du chargement 2:s avant qu'il saute 3:vitres fêlées (bits) 4:fumée du moteur 5:impacts de balle à dessiner 6:impacts reçus ; 8 à 13:avant arrière gauche droite toit dessous, 0 intact 1 embouti 2 écrasé ; 16 + 7k:impact k, x y z, normale, rayon (repère du véhicule) */
+G1_API const float* g1_debris(void);                 /* 16 × 10 pièces arrachées : véhicule (−1 : libre) pièce âge x y z quaternion (w x y z) */
 G1_API const float* g1_vehicule_trains(int v);       /* 16 × 8 : centre de la roue x y z (repère du véhicule), pincement, carrossage relatif à la caisse, débattement (0 à 1), charge (N), genre de suspension ; pour poser roues et bras */
 G1_API const float* g1_vehicule_rangement(int v);    /* sièges, kg max, kg ; 3 + 3k siège k : arme (-1) chargeur occupé ; 15 + 3k coffre k : arme chargeur kg */
 /* autoradio : 0 allumer/éteindre, 1 et -1 canal suivant/précédent, 11 à 15 touche directe, 2 et -2 volume ; radios.json à donner avant g1_load */
 G1_API void g1_catalogue_radios(const char* json); G1_API int g1_vehicule_radio(int action); G1_API const char* g1_radio_nom(int canal); G1_API float g1_radio_mhz(int canal); G1_API int g1_radio_pistes(int canal); G1_API const char* g1_radio_piste(int canal, int i);
 /* coffres et gestes. g1_vehicule_ranger : nature 0 siège, 1 coffre principal, 2 rangement fixe (galerie, coffre latéral, caisse intérieure).
-   g1_armes_rangees : véhicule, nature, place, arme, munitions, état, x y z (dessous de l'arme couchée), axe du canon ×3, axe du viseur ×3, visible.
+   g1_armes_rangees : véhicule, nature, place, arme, munitions, état, x y z (dessous de l'arme couchée), axe du canon ×3, axe du viseur ×3, visible (+ 2 : noircie par le feu).
    g1_unites_gestes, une ligne par unité : geste (wr::veh::Move), t (s ; < 0 : il fait le tour), posture (wr::veh::Seat), angle du volant, siège x y z, lacet du véhicule, départ x y z (repère du véhicule), lacet de départ, véhicule, cible de la main x y z, volant : centre x y z, axe vers le conducteur x y z (nul : guidon), rayon (0 : aucun), genre du véhicule
    g1_vehicule_soutes : nombre, puis par rangement : archétype (wr::inv::TrunkArchetype), fixe, exposé, angle, visible, places, accès ×3, foyer ×3 */
 #define G1_STRIDE_RANGEE 16

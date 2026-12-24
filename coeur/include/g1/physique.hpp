@@ -12,7 +12,7 @@
 #include <vector>
 
 namespace g1 {
-struct Boite { float cx = 0, cy = 0, cz = 0, hx = 0.5f, hy = 0.5f, hz = 0.5f, lacet = 0; bool active = true; int groupe = -1; };   // centre, demi-tailles, lacet (rad) ; groupe : murs d'un même bâtiment, consécutifs (−1 : seule)
+struct Boite { float cx = 0, cy = 0, cz = 0, hx = 0.5f, hy = 0.5f, hz = 0.5f, lacet = 0; bool active = true; int groupe = -1; bool pont = false; float tablier = 0; };   // centre, demi-tailles, lacet (rad) ; groupe : murs d'un même bâtiment, consécutifs (−1 : seule) ; pont : les véhicules roulent sur `tablier`, pas sur le volume
 
 class IPhysicsWorld {
  public:

@@ -43,8 +43,8 @@ build_natif/g1_natif --scenario frontiere_1987         # couche stratégique : c
 build_natif/g1_natif --scenario cuba_1958 --headless 720   # AppState Headless : 30 jours sans fenêtre ni GPU
 build_natif/g1_natif --editeur                         # AppState Editor : sculpture du terrain (vue carte)
 
-# cœur avec l'adaptateur Jolt Physics (puis "physique": "jolt" dans coeur/data/reglages.json)
-cmake -G Ninja -S coeur -B build_coeur -DG1_JOLT=ON && ninja -C build_coeur && build_coeur/g1_tests coeur/data
+# cœur par CMake ; Jolt Physics (MIT) est téléchargé et compilé avec lui
+cmake -G Ninja -S coeur -B build_coeur && ninja -C build_coeur && build_coeur/g1_tests coeur/data
 
 # banc sans rendu (« Headless Server Run », équilibrage)
 coeur/build/g1_sim coeur/data cuba_1958.json 720 2 --evenements    # 30 jours en vue stratégique
@@ -207,7 +207,7 @@ Branchement provisoire, en attendant la vraie carte : une province est un secteu
 | Chantier 1 : streaming par chunks de 64 m | `monde.cpp`, `reglages.json` | fait (rayon d'action réglable) ; rendu par chunks de 32 × 32 cellules |
 | Chantier 2 : SimLOD | `combat.cpp` (`tickMacro`) | fait : hors de la bulle TPS (350 m), simulation 2D vectorielle et attrition, réinstanciation 3D en entrant dans la bulle |
 | Chantier 3 : FSM narrative scriptée en Lua (sol2) | `script.cpp`, `data/scripts/*.lua` | fait : module `r88` (`spawn_squad`, `set_weather`, `set_state`…), hooks `on_scenario_init` / `on_hour` / `on_event` ; erreurs Lua rattrapées |
-| Chantier 4 : physique / navigation | `physique.hpp` | `IPhysicsWorld` + adaptateurs **r88** (défaut), **Jolt** (testé : 395 / 400 rayons identiques à 5 cm près, terrain compris), **Havok** (squelette non compilé : SDK propriétaire absent). Navigation : graphe de zones + A* ; **Recast/Detour pas encore intégré** |
+| Chantier 4 : physique / navigation | `physique.hpp` | `IPhysicsWorld` + adaptateurs **Jolt** (défaut : véhicules, débris, rayons ; 391 / 400 rayons identiques à r88 à 5 cm près), **r88** (référence des tests, rayons seuls), **Havok** (squelette non compilé : SDK propriétaire absent). Navigation : graphe de zones + A* ; **Recast/Detour pas encore intégré** |
 | Rendu bgfx, shaderc | `natif/` | fait (OpenGL vérifié ; Vulkan / D3D / Metal compilés selon la plate-forme) |
 | Contour d'escouade à travers les murs (stencil + extrusion) | `vs_perso_contour.sc` | fait : escouade en bleu, ennemis repérés (brouillard d'information) en rouge |
 | Vision thermique FLIR (Ironbow, bruit capteur, vignettage) | `fs_thermal.sc` | fait : signatures thermiques simulées par le cœur (tir, cadavres qui refroidissent, incendies, moteurs) |

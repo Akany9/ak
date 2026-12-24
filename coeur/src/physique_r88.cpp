@@ -69,14 +69,12 @@ class PhysiqueR88 final : public IPhysicsWorld {
 }  // namespace
 
 std::unique_ptr<IPhysicsWorld> creerPhysiqueR88() { return std::make_unique<PhysiqueR88>(); }
-std::unique_ptr<IPhysicsWorld> creerPhysiqueJolt();    // physique_jolt.cpp (si G1_JOLT)
+std::unique_ptr<IPhysicsWorld> creerPhysiqueJolt();    // physique_jolt.cpp : le moteur du jeu
 std::unique_ptr<IPhysicsWorld> creerPhysiqueHavok();   // physique_havok.cpp (si R88_USE_HAVOK)
 
 std::unique_ptr<IPhysicsWorld> creerPhysique(const std::string& nom, std::string& avert) {
   std::unique_ptr<IPhysicsWorld> p;
-#if defined(G1_JOLT)
   if (nom == "jolt") p = creerPhysiqueJolt();
-#endif
 #if defined(R88_USE_HAVOK)
   if (nom == "havok") p = creerPhysiqueHavok();
 #endif

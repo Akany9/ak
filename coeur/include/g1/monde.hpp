@@ -101,7 +101,7 @@ class Monde {
   struct Sac { wr::inv::SoldierLoadout l; std::array<int, 4> reserve{}; std::array<bool, 4> enraye{}; std::array<wr::inv::WeaponUpgradeLevels, 4> amel{}; int main = 0, objet = 0, arme = -1, tache = 0, quoi = 0, engin = 0; float t = 0, duree = 0, pv = 100; } sac;
   void equiper(); bool utiliser(int objet); bool changerArme(int emplacement); bool ramasser(); void tickSac(double dt); void vivre(double heures); float allure() const; bool mainsLibres(const Unite& u) const;
   // atelier (atelier.cpp) ; sac.tache : 1 fabrique la recette `quoi`, 2 améliore l'arme en main (`quoi` : wr::inv::UpgradeKind) ; sac.engin : 0 grenade réglementaire, 1 Molotov, 2 fumigène
-  bool fabriquer(int recette); bool ameliorer(int quoi); bool presAtelier(const Unite& u) const; void finirTache(); bool choisirEngin(int e); bool fouillerPoches(Unite& mort); bool commencerTache(int tache, int quoi, float duree);
+  bool fabriquer(int recette); bool ameliorer(int quoi); static int piecesReparation(float usure); bool presAtelier(const Unite& u) const; void finirTache(); bool choisirEngin(int e); bool fouillerPoches(Unite& mort); bool commencerTache(int tache, int quoi, float duree);
   int chargeurDe(const Unite& u) const; float rechargeDe(const Unite& u) const;
   std::vector<Nappe> nappes; void poserNappe(double x, double y, double z, const Arme& a, int faction, int tireur); void tickNappes(double dt); bool enfume(double ax, double ay, double az, double bx, double by, double bz) const;   // vrai : plus d'un mètre et demi de fumée entre les deux points
   void bruler(Unite& u, float degats, int tireur);

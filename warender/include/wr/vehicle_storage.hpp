@@ -13,7 +13,7 @@ inline constexpr std::array<const char*, size_t(TrunkArchetype::Count)> TRUNK_NA
 [[nodiscard]] constexpr bool trunk_exposed(TrunkArchetype a) { return a == TrunkArchetype::PickupBed || a == TrunkArchetype::SaddleOrRack || a == TrunkArchetype::FixedOpenBed || a == TrunkArchetype::FixedRoofRack; }   // son contenu se voit de loin et prend les balles
 [[nodiscard]] constexpr bool trunk_small(TrunkArchetype a) { return a == TrunkArchetype::SaddleOrRack || a == TrunkArchetype::FixedInternalBox; }   // une arme de poing, pas davantage
 enum class VehicleSlotKind : uint8_t { UnoccupiedSeat, TrunkOrBed, FixedStorage };           // siège libre : à portée de main depuis l'intérieur, visible ; coffre ou benne : de l'extérieur, caché
-struct VehicleWeaponSlot { VehicleSlotKind kind = VehicleSlotKind::UnoccupiedSeat; int32_t weapon_id = -1; uint16_t ammo = 0; bool occupied_by_pax = false; int32_t reserve = 0; float condition = 1.f, weight_kg = 0; };
+struct VehicleWeaponSlot { VehicleSlotKind kind = VehicleSlotKind::UnoccupiedSeat; int32_t weapon_id = -1; uint16_t ammo = 0; bool occupied_by_pax = false; int32_t reserve = 0; float condition = 1.f, weight_kg = 0; bool fire_damaged = false; };
 struct VehicleStorage {
   uint8_t seat_slots_total = 0;                                                // sièges où l'on peut poser une arme, 4 au plus ; deux-roues : 0
   float max_cargo_kg = 0, current_cargo_kg = 0; std::array<VehicleWeaponSlot, 4> seat_weapons{}, trunk_weapons{}, fixed_weapons{};   // fixed_weapons : le second rangement (galerie, coffre latéral, caisse intérieure)

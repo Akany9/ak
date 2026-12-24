@@ -22,30 +22,46 @@ Les mains tiennent la jante du volant ou le guidon mesurés sur le modèle. À f
 
 **Aucun clip de coffre n'a été trouvé** (358 candidats mesurés) : ranger une arme est un geste calculé, buste penché et mains guidées vers la poignée puis l'ancre.
 
+## Physique : qui fait quoi
+
+| Jolt Physics v5.3.0, pas fixe de 1/60 s (`parc_jolt.cpp`, `physique_jolt.cpp`) | C++ déterministe du jeu |
+|---|---|
+| collisions, roues, suspensions, attelages, pièces arrachées, lancers de rayon | tôle, pièces, vitres, moteur, feu, cargaison, usure, argent |
+
+Entre les deux, une file fixe de 8 chocs (`wr/crash_budget.hpp`), remplie pendant le pas et vidée en une passe juste après. Aucune allocation ni aucun tirage dans les rappels de Jolt.
+Couches : décor, volume des ponts (rayons seuls), tablier, véhicule, débris. Un débris ne touche que le décor.
+Même partie au bit près avec GCC et Clang, chocs compris (`tests/determinisme.sh`, et la suite véhicules comparée à la main). Windows n'a pas été essayé.
+
 ## Conduite
 
-Réglage entre Watch Dogs 2 (obéit vite), GTA IV (la caisse vit) et BeamNG (le comportement vient des pièces). Mesuré en berline : 0,7 g de côté, 5 à 6,5° de roulis, 18 à 19 m pour s'arrêter depuis 60 km/h.
-
-`coeur/src/vehicule_trains.cpp` :
-- chaque roue pèse et bouge seule, entre son pneu et la caisse : ressort, amortisseur (plus ferme en détente), frottement, barre antiroulis, butées ;
-- sept suspensions (lames, essieu à ressorts, McPherson, triangles, bras semi-tirés, demi-essieux oscillants, bras tirés), une par train : champ `suspension` de `vehicules_1987.json`. Types DÉDUITS de l'architecture connue des modèles, chiffres DÉCLARÉS ;
-- pneu : il tient en glissant un peu, passe par un maximum, puis perd 20 % ; freiner et tourner se partagent la même prise ; différentiel libre ; frein à main sur l'arrière.
-
-Deux-roues et chenilles gardent l'ancien modèle, plus simple.
+Mesuré en berline : 0,75 g de côté, 3 à 5° de roulis, 20 m pour s'arrêter depuis 60 km/h. Plusieurs véhicules restent 5 à 35 % sous leur vitesse de pointe de fiche (504 : 136 pour 155 km/h ; Ratel : 69 pour 105).
+Sept suspensions (`vehicule_trains.cpp`) donnent à Jolt ses ressorts, amortisseurs, barres et centres de roulis. Types DÉDUITS, chiffres DÉCLARÉS. Freiner et tourner se partagent la même prise.
 
 ## Déformation
 
-`coeur/src/vehicule_souple.cpp`. Le véhicule roule en corps rigide. Juste avant un choc à plus de 2,2 m/s, il devient souple : 72 nœuds pesants, plusieurs centaines de poutres qui plient, se tassent ou se rompent, 2 000 pas par seconde. Quand la tôle ne plie plus, il redevient rigide, déformé.
+`vehicule_souple.cpp`. Au-dessus de 3,5 m/s, la tôle cède : 72 nœuds s'enfoncent de ce que la force du choc impose, partagée entre les deux véhicules. En dessous, ou pour un blindé, Jolt règle seul un choc rigide. Un même choc ne compte de nouveau qu'après 0,15 s.
 
-| Contre un mur à 50 km/h | Avant enfoncé de |
+| Contre un mur à 50 km/h | Avant enfoncé de (moyenne des nœuds) |
 |---|---|
-| Peugeot 504, Coccinelle, Land Rover | 45 à 46 cm |
-| Hiace, Mercedes 1113 | 52 cm |
-| Casspir | 3 cm |
+| Peugeot 504, Coccinelle, Land Rover, Mercedes 1113 | 41 à 45 cm |
+| Hiace | 36 cm |
+| Casspir | 1 cm |
 
-Conséquences : encombrement raccourci, vitres, pare-chocs, capot, portières coincées, moteur, radiateur, blessés, roues reculées ou voilées. Un train faussé tire : 5 m d'écart en 4 s à 50 km/h, volant droit. Petites bosses, souffles et deux-roues : `vehicule_degats.cpp`.
-Coût mesuré : environ 1,2 ms par tick et par véhicule en plein choc, sur la machine de développement ; quatre au plus à la fois, les suivants prennent l'enfoncement simplifié.
-Pour le rendu : `g1_vehicule_deformation` (nœuds) et `g1_vehicule_trains` (position, pincement et carrossage des roues).
+Coût des conséquences, machine de développement : 0,04 ms au pire à 2 voitures, 0,15 à 0,32 ms à 10. Tick complet avec un choc entre deux voitures : 0,2 à 0,4 ms. **Pas mesuré sur un Ryzen 5 5600H.**
+
+## Armes contre carrosserie
+
+`wr/vehicle_panel_detach.hpp`, `vehicule_degats.cpp`. Chaque pièce a une tenue, usée selon la famille d'arme : pistolet et PM × 0,35, fusil × 1, fusil à pompe × 1,65, explosif × 3,5. Sous 45 % elle bâille, à zéro elle part (vitesse du véhicule + 4,5 m/s vers le dehors).
+Portière de 504 : intacte après 12 coups de pistolet, partie au 8e coup d'AKM, au 2e coup de fusil à pompe. Vitre : un petit calibre l'étoile, le suivant la casse. Pneu : deux balles au plus. Portière partie ou ouverte : plus de protection. 32 derniers impacts gardés pour le rendu ; 16 débris au plus, le plus ancien est repris.
+
+## Chargement en feu
+
+`wr/cargo_fire_chain.hpp`. Fûts et explosifs prennent feu, puis sautent une seule fois après 4,5 s (moins d'une seconde si une charge explosive touche des explosifs). Ensuite :
+- cartouches et marchandises sèches : intactes ; fûts, explosifs, roquettes et grenades rangées : perdus ;
+- armes à feu : noircies, état réduit de 35 à 70 points, jamais sous 12 % ; elles s'enrayent davantage ;
+- l'épave se fouille quand le feu est éteint. À l'atelier, 1 à 7 pièces remettent l'arme en état ; une caisse de pièces en donne 12.
+
+Pour le rendu : `g1_vehicule_degats` (tôle noircie, flammes, fumée, zones, impacts), `g1_debris`, `g1_vehicule_deformation`, `g1_vehicule_trains`.
 
 ## Garage
 

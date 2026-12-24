@@ -25,11 +25,14 @@ bool Monde::presAtelier(const Unite& u) const {   // établi : QG, avant-poste, 
   return false;
 }
 bool Monde::ameliorer(int q) {
-  Unite& u = unites[size_t(joueur)]; if (mode == Mode::Strategique || q < 0 || q >= NB_UPGRADES || !mainsLibres(u)) return false; if (!presAtelier(u)) return refuserSac("il faut un atelier : QG, avant-poste, dépôt ou caserne");
+  Unite& u = unites[size_t(joueur)]; if (mode == Mode::Strategique || q < 0 || q > NB_UPGRADES || !mainsLibres(u)) return false; if (!presAtelier(u)) return refuserSac("il faut un atelier : QG, avant-poste, dépôt ou caserne");
+  if (q == NB_UPGRADES) { if (u.usure < 0.05f) return refuserSac("elle n'a rien"); if (count(sac.l, ItemKind::WeaponPart) < piecesReparation(u.usure)) return refuserSac("pas assez de pièces"); return commencerTache(2, q, 6.f + 8.f * u.usure); }   // remettre en état une arme usée ou passée au feu
   const Arme& a = D.armes[size_t(u.arme) % D.armes.size()]; if (a.unique || (q == int(UpgradeKind::Capacity) && a.chargeur <= 1)) return refuserSac("cette arme ne s'améliore pas ainsi"); const int n = level_of(u.amel, UpgradeKind(q)); if (n >= UPGRADE_MAX) return refuserSac("palier maximal"); if (count(sac.l, ItemKind::WeaponPart) < upgrade_part_cost(n)) return refuserSac("pas assez de pièces"); return commencerTache(2, q, 6.f + 2.f * float(n));
 }
+int Monde::piecesReparation(float usure) { return 1 + int(usure * 6); }   // DÉCLARÉ : de 1 à 7 pièces ; une caisse de pièces d'armes en donne 12
 void Monde::finirTache() {
   Unite& u = unites[size_t(joueur)]; const int t = sac.tache, q = sac.quoi; sac.tache = 0; if (t == 3) { if (parc) parc->finirRangement(q); return; } if (t == 4) { if (parc) parc->finirNegoce(); return; } if (t == 5) { if (conteneurs) conteneurs->finir(q); return; } if (t == 1) { if (craft(sac.l, q)) emettre("{\"type\":\"inventaire\",\"nature\":\"fabrique\",\"recette\":" + std::to_string(q) + "}"); return; }
+  if (q == NB_UPGRADES) { const int p = piecesReparation(u.usure); if (count(sac.l, ItemKind::WeaponPart) < p) return; for (int k = 0; k < p; ++k) take(sac.l, ItemKind::WeaponPart); u.usure = 0; u.enraye = false; ranger(); emettre("{\"type\":\"inventaire\",\"nature\":\"reparation\",\"pieces\":" + std::to_string(p) + "}"); return; }
   uint8_t& n = level_of(u.amel, UpgradeKind(q)); const int prix = upgrade_part_cost(n); if (n >= UPGRADE_MAX || count(sac.l, ItemKind::WeaponPart) < prix) return; for (int k = 0; k < prix; ++k) take(sac.l, ItemKind::WeaponPart); ++n; sac.amel[size_t(sac.main)] = u.amel;
   emettre("{\"type\":\"inventaire\",\"nature\":\"amelioration\",\"quoi\":" + std::to_string(q) + ",\"palier\":" + std::to_string(int(n)) + "}");
 }

@@ -291,7 +291,8 @@ void Combat::pas(float dt) {
   for (size_t i = 0; i < file_.size();) if (file_[i].livreA <= temps) { const Message m = file_[i]; file_.erase(file_.begin() + long(i)); livrer(m); } else ++i;
   for (size_t i = 0; i < B.size(); ++i) if (B[i].actif && temps >= B[i].prochain) { commander(B[i], int(i)); B[i].prochain = temps + 2; }
   for (size_t i = 0; i < E.size(); ++i) if (temps >= E[i].prochain) { conduire(E[i], int(i)); E[i].prochain = temps + 0.4f; }
-  for (size_t i = 0; i < S.size(); ++i) { Soldat& s = S[i]; if (!s.present() || temps < s.prochain) continue; const float d = dist(s.pos, camera), h = temps - s.avant; s.avant = temps;
+  const long r0 = compteurs.rayons; const size_t n = S.size(), debut = reprise_ < n ? reprise_ : 0; reprise_ = 0;   // au-delà du budget de rayons, les suivants attendent le pas d'après, et passent alors les premiers
+  for (size_t k = 0; k < n; ++k) { const size_t i = (debut + k) % n; Soldat& s = S[i]; if (!s.present() || temps < s.prochain) continue; if (compteurs.rayons - r0 >= rayonsParPas) { reprise_ = i; break; } const float d = dist(s.pos, camera), h = temps - s.avant; s.avant = temps;
     percevoir(int(i), h); ressentir(int(i), h); if (!s.joueur) decider(int(i), h); s.prochain = temps + (d < R.lodProche ? 0.1f : d < R.lodMoyen ? 0.2f : 0.5f); }
 }
 

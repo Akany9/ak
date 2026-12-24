@@ -17,7 +17,7 @@
   "inflation_inertie": 0.92,
   "fmi_seuil": -200000,     "fmi_pret": 1000000,
   "suspicion_montee": 0.08, "suspicion_descente": 0.03, "_suspicion": "par seconde : ~12 s exposé et armé avant d'être démasqué",
-  "physique": "r88",        "_physique": "adaptateur IPhysicsWorld : r88 (défaut, déterministe), jolt (natif, option G1_JOLT), havok (option R88_USE_HAVOK)",
+  "physique": "jolt",       "_physique": "adaptateur IPhysicsWorld : jolt (défaut : collisions, véhicules, débris, rayons ; pas fixe de 1/60 s), r88 (rayons seuls, référence des tests ; les véhicules restent immobiles), havok (option R88_USE_HAVOK)",
   "ia": "wr",               "_ia": "IA des unités de la bulle TPS : wr (wr_combat, dossier warender) ou simple (Monde::tickIA)",
   "combat": { "marche": 1.6, "portee": 180 }, "_combat": "écarts aux valeurs de warender/data/wr_declares.json (mêmes noms). marche : celle d'ici ; portee : m, bornée ensuite à 70 % de la portée de l'arme. vue_max vient de perception",
   "strategie": {

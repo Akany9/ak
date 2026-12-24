@@ -2,12 +2,16 @@
 // Repère d'un véhicule : x vers la gauche, y vers le haut, z vers l'avant ; origine au sol, au milieu des essieux. Lacet : comme partout, avant = (sin, cos).
 #pragma once
 #include <array>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
 #include "rng.hpp"
+#include <wr/cargo_fire_chain.hpp>
 #include <wr/cargo_manifest.hpp>
+#include <wr/crash_budget.hpp>
 #include <wr/vehicle_anim.hpp>
+#include <wr/vehicle_panel_detach.hpp>
 #include <wr/vehicle_storage.hpp>
 
 namespace g1 {
@@ -18,7 +22,7 @@ enum class Genre : uint8_t { Roues, Chenilles, DeuxRoues, Bateau, Avion, Helico,
 struct Marchandise { std::string id, nom, usage, visuel; wr::econ::CommodityDef def; };   // data/commodities_1987.json, rangées par CommodityId − 1
 struct CanalRadio { std::string id, nom; double mhz = 88; std::vector<std::string> pistes; }; constexpr int NB_CANAUX = 5;
 enum class Negoce : int { Vendre, Acheter, Utiliser, Livrer, Transborder, Jeter };
-struct Ouvrant { char genre = 0; V3 p, axe, poignee; float course = 0; bool tourelle = false; };   // genre r : tourne de `course` rad autour de (p, axe) ; g : se déboîte de 7 cm selon p puis glisse de `course` m selon axe ; 0 : absent. Écrits par outils/blender/ouvrants.py
+struct Ouvrant { char genre = 0; V3 p, axe, poignee; float course = 0; bool tourelle = false; V3 milieu() const { return genre == 'g' ? poignee : (p + poignee) * 0.5; } double demi() const { return genre == 'g' ? 0.5 : std::fabs(p.z - poignee.z) * 0.5 + 0.1; } };   // genre r : tourne de `course` rad autour de (p, axe) ; g : se déboîte de 7 cm selon p puis glisse de `course` m selon axe ; 0 : absent. Écrits par outils/blender/ouvrants.py
 // Commandes que la main actionne (habitacle.cpp). Mêmes rangs que NOMS dans outils/blender/commandes.py
 enum Bouton : int { Cle, Feux, FeuxRoute, Clignotant, EssuieGlace, LaveGlace, Starter, AllumeCigare, Detresse, Degivrage, Brouillard, Ventilateur, LevierVitesses, FreinMain, GlaceAvG, GlaceAvD, GlaceArG, GlaceArD, TireAvG, TireAvD, TireArG, TireArD, PoigneeAvG, PoigneeAvD, PoigneeArG, PoigneeArD, NB_BOUTONS };
 struct Commande { char genre = 0; V3 p, axe, centre; float course = 0; int porteuse = -1; };   // genre r : tourne de `course` rad ; g : coulisse de `course` m ; 0 : absente du modèle ; porteuse : pièce ouvrante qui l'emporte
@@ -43,10 +47,8 @@ struct VehiculeCfg {
   int nbRoues() const { return int(essieux.size()) * (genre == Genre::DeuxRoues ? 1 : 2); }
 };
 constexpr int NX_DEF = 3, NY_DEF = 3, NZ_DEF = 8, NOEUDS_DEF = NX_DEF * NY_DEF * NZ_DEF;   // réseau de nœuds et de poutres de la carrosserie
-struct Poutre { uint16_t a = 0, b = 0; double l = 1, k = 0, f = 0, c = 0; };   // longueur, raideur (N/m), effort où elle plie (N), amortissement
-struct alignas(16) Lot { float il[4], k[4], f[4], c[4], rupture[4]; double ma[4], mb[4]; uint16_t a[4], b[4]; };   // quatre poutres calculées ensemble
-struct Peau { std::array<uint16_t, 4> n{}; std::array<double, 4> w{}; V3 p, retrait; double inv = 0; };   // point de contact porté par quatre nœuds
-struct Reseau { std::array<V3, NOEUDS_DEF> r{}; std::array<double, NOEUDS_DEF> m{}; std::vector<Poutre> poutres; std::vector<Lot> lots; std::vector<Peau> peau; double cabAv = 1, cabAr = -1, rayon = 0.17; };   // un par modèle ; r dans le repère du véhicule ; cabAv, cabAr : bouts de l'habitacle
+struct Poutre { uint16_t a = 0, b = 0; double l = 1; };
+struct Reseau { std::array<V3, NOEUDS_DEF> r{}; std::vector<Poutre> poutres; double cabAv = 1, cabAr = -1; };   // un par modèle ; r dans le repère du véhicule ; cabAv, cabAr : bouts de l'habitacle
 struct Rect { double x, z, hx, hz, c, s; };   // vu de dessus ; axe x local : (c, −s) ; axe z local : (s, c)
 bool recouvre(const Rect& a, const Rect& b, double& nx, double& nz, double& prof, double& px, double& pz);
 enum Piece : int { PareChocsAv, PareChocsAr, Capot, Coffre, PorteAvG, PorteAvD, PorteArG, PorteArD, NB_PIECES };
@@ -54,12 +56,12 @@ enum Vitre : int { PareBrise, Lunette, VitresG, VitresD, PhareG, PhareD, FeuG, F
 enum class Pilote : uint8_t { Aucun, Trafic, Patrouille, Garde, Ronde };       // Ronde : aéronef sur orbite
 struct Vehicule {
   int cfg = 0, id = 0, faction = -1; V3 p, v, w; double q[4] = {1, 0, 0, 0};   // p : centre de gravité ; q : w x y z
-  struct Roue { float comp = 0, omega = 0, angle = 0, charge = 0, glisse = 0, pv = 1; bool sol = false, crevee = false, perdue = false; float vz = 0, cote = 0, tilt = 0, dx = 0, dz = 0, pince = 0, carrossage = 0; }; std::vector<Roue> roues;   // vz : vitesse de débattement ; cote : effort latéral du pneu, qui met du temps à venir ; tilt : inclinaison sur le sol ; dx dz pince carrossage : train faussé par un choc
+  struct Roue { float comp = 0, omega = 0, angle = 0, charge = 0, glisse = 0, pv = 1; bool sol = false, crevee = false, perdue = false; float dx = 0, dz = 0, pince = 0, carrossage = 0; }; std::vector<Roue> roues;   // dx dz pince carrossage : train faussé par un choc
   float gaz = 0, volant = 0, monte = 0; bool freinMain = true, klaxon = false, phares = false; float braquage = 0, tr = 0, bascule = 0, puissance = 0; int rapport = 1; bool marche = false, cale = false;   // bascule : s restantes du changement de rapport ; puissance : 0 à 1, pour le son et l'échappement
   float essence = 30, fuite = 0, temperature = 20, moteur = 1, caisse = 1, feu = 0, minuterie = 0, salete = 0.1f; double km = 0; bool epave = false, chute = false;   // feu : s depuis l'inflammation (0 : aucun) ; minuterie : s avant l'explosion
-  std::array<V3, NOEUDS_DEF> def{}; std::vector<float> longueurs; std::array<float, 4> gabarit{}; std::array<float, 5> ecrase{}; std::vector<int> voisines;   /* longueurs : au repos, de chaque poutre ; −1 rompue ; vide : jamais heurté. gabarit : x et z extrêmes de la tôle. ecrase : m rentrés, avant arrière gauche droite toit. voisines : murs proches */
-  struct Choc { bool actif = false, contact = false, touche = false; float calme = 0, duree = 0, vite = 0, dv = 0; int structure = -1, plis = 0; V3 v0, p, v, w, impact; std::vector<V3> x, u; } choc;   // pendant le choc : nœuds dans le monde
-  std::array<float, 8> ouverture{}; uint32_t faussees = 0; uint32_t detachees = 0, ouvertes = 0, vitres = 0, portes = 0; bool deforme = false;   // ouverture : 0 fermé, 1 grand ouvert ; ouvertes : l'état voulu ; faussées : serrures arrachées par un choc ; bits de Piece, bits de Vitre (cassées) ; portes : sièges dont la portière bouge
+  std::array<V3, NOEUDS_DEF> def{}; std::array<float, 4> gabarit{}; std::array<float, 5> ecrase{};   /* def : déplacement de chaque nœud. gabarit : x et z extrêmes de la tôle. ecrase : m rentrés, avant arrière gauche droite toit. */
+  struct Choc { bool actif = false; float calme = 0, vite = 0, dv = 0, recharge = 0; V3 v0; std::array<float, 6> enfonce{}, fait{}; } choc;   // en cours : la tôle cède ; vite : m/s au premier contact ; v0 : vitesse d'avant ; dv : vitesse perdue ; enfonce : m, par zone, depuis le début ; fait : pendant ce pas ; recharge : s avant qu'un choc de corps rigide compte de nouveau
+  std::array<float, 8> ouverture{}; uint32_t faussees = 0; uint32_t detachees = 0, ouvertes = 0, vitres = 0, felees = 0, portes = 0; wr::veh::VehicleBodyPanels panneaux; wr::veh::CargoFireState feuFret; bool deforme = false;   // ouverture : 0 fermé, 1 grand ouvert ; ouvertes : l'état voulu ; faussées : serrures arrachées par un choc ; bits de Piece, bits de Vitre (cassées ; fêlées : un impact de petit calibre, la suivante casse) ; panneaux : tenue de chaque pièce sous les balles et 32 derniers impacts ; feuFret : incendie du chargement ; portes : sièges dont la portière bouge
   std::vector<int> occupants; wr::inv::VehicleStorage rangement; struct Tube { int arme = 0, munitions = 0; float cadence = 0, recharge = 0; }; std::vector<Tube> tubes; int tube = 0; float azimut = 0, site = 0, recul = 0; double viseAz = 0, viseSite = 0; bool vise = false;
   Pilote pilote = Pilote::Aucun; int equipage = 0; float pvEquipage = 0; std::vector<int> chemin; int etape = 0; double vCible = 0, pannique = 0, repos = 0, cx = 0, cz = 0, rayonOrbite = 600; int cible = -1, cibleV = -1, attele = -1; float voitDepuis = 0;   // équipage abstrait des véhicules de l'IA et des civils
   bool dormant = false, loin = false; float calme = 0; uint32_t couleur = 0xffffff; int controle = -1; float tControle = 0; uint8_t etatControle = 0; int laissez = -1; float chaleur = 0.2f, bruitMoteur = 0; V3 vAvant; float porteT = 0, coffreT = 0; int porteSiege = -1; bool radioMarche = false; uint8_t radioCanal = 0; float radioVolume = 0.6f, angleVolant = 0, tremble = 0;   // angleVolant : rad, positif vers la droite, tremblement compris
@@ -75,13 +77,13 @@ struct Axes { V3 g, h, a; V3 versMonde(const V3& l) const { return g * l.x + h *
 Axes axesDe(const Vehicule& v);
 class Parc {
  public:
-  explicit Parc(Monde& m); std::vector<Vehicule> V; Rng alea; int traficMax = 0; long explosions = 0, renverses = 0, fouilles = 0; double coutUs = 0;
+  explicit Parc(Monde& m); std::vector<Vehicule> V; Rng alea; int traficMax = 0; long explosions = 0, renverses = 0, fouilles = 0; double coutUs = 0, usCrash = 0;   // µs du dernier tick ; usCrash : la part des chocs, jamais lue par la simulation
   int creer(int cfg, double x, double z, float lacet, int faction); int creer(const std::string& id, double x, double z, float lacet, int faction); void peupler();
   void tick(double dt); const VehiculeCfg& cfg(const Vehicule& v) const; V3 origine(const Vehicule& v) const; V3 siege(const Vehicule& v, int s) const; double vitesse(const Vehicule& v) const;   // m/s dans l'axe
   // joueur
   int proche(const Unite& u, double max) const; bool interagir(); bool monter(Unite& u, int v, int siege); bool descendre(Unite& u, bool force = false); void entree(Unite& u, Vehicule& v, int siege, const V3& depart); void sortie(Unite& u, Vehicule& v, int siege); V3 contour(const Vehicule& v, const Unite& u, double* reste = nullptr) const; bool changerSiege(int sens); bool changerTube(); bool ranger(int emplacement, int nature, int place, bool deposer); void finirRangement(int quoi);
   // coffres et gestes (soutes.cpp) : l'arme posée est à sa place, on la voit dès que le coffre s'ouvre
-  const Soute* soute(const Vehicule& v, int s) const; bool soutePortee(const Unite& u, const Vehicule& v, int s) const; void ouvrirSoute(Vehicule& v, int s, bool ouvre); bool souteVisible(const Vehicule& v, int s) const; struct ArmeRangee { int v = -1, nature = 0, place = 0, arme = -1, munitions = 0; float etat = 1; V3 p, canon, haut; bool visible = false; }; void armesRangees(std::vector<ArmeRangee>& r) const; bool armeEnVue(const Vehicule& v) const; int souteProche(int& s) const; bool echange(bool deposer);
+  const Soute* soute(const Vehicule& v, int s) const; bool soutePortee(const Unite& u, const Vehicule& v, int s) const; void ouvrirSoute(Vehicule& v, int s, bool ouvre); bool souteVisible(const Vehicule& v, int s) const; struct ArmeRangee { int v = -1, nature = 0, place = 0, arme = -1, munitions = 0; float etat = 1; V3 p, canon, haut; bool visible = false, noircie = false; }; void armesRangees(std::vector<ArmeRangee>& r) const; bool armeEnVue(const Vehicule& v) const; int souteProche(int& s) const; bool echange(bool deposer);
   void geste(Unite& u, int quoi, Vehicule& v, int siege, const V3& depart, int soute = -1, int place = -1); void gestes(double dt); wr::veh::Seat posture(const Unite& u) const; bool rangerIA(Unite& u, Vehicule& v, bool deposer); void charge(Vehicule& v) const;
   // valeur et personnalisation (garage.cpp)
   double valeur(const Vehicule& v) const; bool vendreVehicule(); bool acheterVehicule(const std::string& id); bool personnaliser(int quoi, int64_t valeur, const std::string& texte); int garage(const Unite& u) const;
@@ -95,16 +97,18 @@ class Parc {
   const wr::econ::CommodityDef* marchandise(wr::econ::CommodityId id) const; bool charger(Vehicule& v, wr::econ::CommodityId id, int n); int decharger(Vehicule& v, wr::econ::CommodityId id, int n); void garnir(Vehicule& v); wr::econ::Province profil(double x, double z, int* structure = nullptr) const; double prix(wr::econ::CommodityId id, double x, double z) const;
   bool radio(int action); bool negocier(Negoce quoi, int marchandise, int quantite); void finirNegoce(); bool soudoyer(); double potDeVin(const Vehicule& v) const; bool contrebandeVisible(const Vehicule& v) const; void saisirConvoi(const Convoi& c); void convoiPerdu(const Convoi& c); void marche(double heures); std::vector<float> tension; double bourse = 250;   // tension : par structure, ce que la pénurie ajoute aux prix
   // dégâts
-  bool rayon(const Vehicule& v, const V3& o, const V3& d, double max, double& t) const; void impact(int v, Projectile& p, const Touche& t); void souffle(const V3& c, const Arme& a, int faction, int tireur); void choc(Vehicule& v, const V3& pl, const V3& dirl, double dv); void enflammer(Vehicule& v); void exploser(Vehicule& v); void crever(Vehicule& v, int roue); void casser(Vehicule& v, int vitre); void detacher(Vehicule& v, int piece); void abandonner(Vehicule& v);
+  bool rayon(const Vehicule& v, const V3& o, const V3& d, double max, double& t) const; void impact(int v, Projectile& p, const Touche& t); void souffle(const V3& c, const Arme& a, int faction, int tireur); void choc(Vehicule& v, const V3& pl, const V3& dirl, double dv); void enflammer(Vehicule& v); void exploser(Vehicule& v); void crever(Vehicule& v, int roue); void casser(Vehicule& v, int vitre); void detacher(Vehicule& v, int piece, const V3& ejecte = {}); void frapper(Vehicule& v, int piece, wr::veh::WeaponHitType t, float base, const V3& ejecte); int pieceEn(const VehiculeCfg& c, const V3& l) const; void enflammerFret(Vehicule& v); void incendieFret(const Vehicule& v, bool& explosif, bool& carburant) const; void abandonner(Vehicule& v);
   void repousser(double& x, double& z, double y, double r) const; void coupDeFeu(double x, double z, double portee); void epaveConvoi(const Convoi& c); int modeleConvoi(const Convoi& c) const;
   int accrocher(const V3& o, const V3& d, double portee, double cosCone) const; void tirerTube(Vehicule& v, int tireur, bool force = false);
-  void pas(Vehicule& v, double h); void instruments(Vehicule& v, double h); void deformer(Vehicule& v, const V3& pl, const V3& dirl, double ecrase); bool blinde(const Vehicule& v) const; std::string nom(const Vehicule& v) const; void evenement(const Vehicule& v, const char* nature, double force = 0, int quoi = -1);
- const Reseau& reseau(int cfg) const; V3 champ(const Vehicule& v, const V3& p) const; Rect rectDe(const Vehicule& v) const; void activer(Vehicule& v, double vite);   // structure souple (vehicule_souple.cpp)
+  void pas(Vehicule& v, double h); void instruments(Vehicule& v, double h); void deformer(Vehicule& v, const V3& pl, const V3& dirl, double ecrase, double demi = 0); bool blinde(const Vehicule& v) const; std::string nom(const Vehicule& v) const; void evenement(const Vehicule& v, const char* nature, double force = 0, int quoi = -1);
+  const Reseau& reseau(int cfg) const; V3 champ(const Vehicule& v, const V3& p) const; Rect rectDe(const Vehicule& v) const;   // vehicule_souple.cpp
+  static constexpr size_t NB_DEBRIS = 16; struct Debris { bool actif = false; int vehicule = -1, piece = 0; float age = 0; V3 p; double q[4] = {1, 0, 0, 0}; }; std::array<Debris, NB_DEBRIS> debris{};   // pièces arrachées qui volent et roulent (parc_jolt.cpp)
  private:
-  mutable std::vector<std::shared_ptr<Reseau>> reseaux_; bool souplePossible(const Vehicule& v) const; void prevoir(double h); void chocs(double h); void recaler(Vehicule& v); void contourer(Vehicule& v); void fixer(Vehicule& v); void suites(Vehicule& v); void alignerTrains(Vehicule& v); static V3 pointPeau(const Vehicule& v, const Reseau& R, size_t k, const Axes& A); void rouler(Vehicule& v, double h, V3& F, V3& T);
+  struct Liaison; std::shared_ptr<Liaison> jolt_; void ouvrirMonde(); void creerCorps(const Vehicule& v); void synchroniser(double h); void commander3D(Vehicule& v, double h, const V3& F, const V3& T); void avancer3D(double h); double roueMoyenne(const Vehicule& v) const; void regler3D(const Vehicule& v, double couple, double frein, double roulement, double mu); wr::veh::CrashEventQueue& fileChocs(); void refaireForme(const Vehicule& v); void lacher(const Vehicule& v, int piece, const V3& ejecte); void suivreDebris(double dt); static bool cede(const VehiculeCfg& c); friend struct Liaison;
+  mutable std::vector<std::shared_ptr<Reseau>> reseaux_; void consequences(double h); void encaisser(const wr::veh::CrashEvent& e, double h); bool souplePossible(const Vehicule& v) const; void contourer(Vehicule& v); void suites(Vehicule& v); void alignerTrains(Vehicule& v);
   Monde& m_; std::vector<int> ponts_; struct Negociation { Negoce quoi = Negoce::Vendre; int v = -1, autre = -1, structure = -1, n = 0; wr::econ::CommodityId id = wr::econ::CommodityId::None; } nego_; void chargerConvoi(Vehicule& v, const Convoi& c); struct ACreer { int cfg; double x, z; float lacet; int faction; bool detruit; std::shared_ptr<Convoi> convoi; }; std::vector<ACreer> aCreer_; int exclu_ = -1; struct Mat { double mu = 0.9, roul = 0.015; bool eau = false; }; Mat sol(double x, double z) const; double hauteurSol(double x, double z) const; V3 normale(double x, double z) const;
-  void moteur(Vehicule& v, double h, double vRoue, double& force, double& frein); void impulsion(Vehicule& v, const V3& j, const V3& point); void contactsCaisse(Vehicule& v, double h, V3& F, V3& T); void vol(Vehicule& v, double h, V3& F, V3& T); void flotter(Vehicule& v, double h, V3& F, V3& T);
-  void heurts(Vehicule& v); void heurtsEntre(); void pietons(Vehicule& v); void resoudre(Vehicule& a, Vehicule* b, const V3& n, double prof, const V3& point); void usure(Vehicule& v, double dt); void trafic(double dt); void conduire(Vehicule& v, double dt); void loinDuJoueur(Vehicule& v, double dt); void tourelle(Vehicule& v, double dt); void viserIA(Vehicule& v, double dt); void rondeAerienne(Vehicule& v, double dt); void controles(double dt); void remorque(Vehicule& v, double dt); void roquettes(); bool ennemi(int fa, int fb) const; bool ennemiUnite(int fa, const Unite& u) const; int suivant(int noeud, int avant); double obstacleDevant(const Vehicule& v, double portee) const;
+  void moteur(Vehicule& v, double h, double vRoue, double& force, double& frein); void impulsion(Vehicule& v, const V3& j, const V3& point); void vol(Vehicule& v, double h, V3& F, V3& T); void flotter(Vehicule& v, double h, V3& F, V3& T);
+  void pietons(Vehicule& v); void usure(Vehicule& v, double dt); void trafic(double dt); void conduire(Vehicule& v, double dt); void loinDuJoueur(Vehicule& v, double dt); void tourelle(Vehicule& v, double dt); void viserIA(Vehicule& v, double dt); void rondeAerienne(Vehicule& v, double dt); void controles(double dt); void remorque(Vehicule& v); void roquettes(); bool ennemi(int fa, int fb) const; bool ennemiUnite(int fa, const Unite& u) const; int suivant(int noeud, int avant); double obstacleDevant(const Vehicule& v, double portee) const;
 };
 void deduire(VehiculeCfg& c); Train trainDe(Suspension t, const VehiculeCfg& c, bool avant);
 }  // namespace g1

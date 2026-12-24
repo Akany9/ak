@@ -144,12 +144,13 @@ class Combat {
   float visibilite = 1;                                                                    // part de la portée de vue : nuit, brume
   int camps = 0; std::vector<char> hostiles;                                               // camps × camps, écrit par le jeu ; vide : tout autre camp est ennemi
   bool ennemis(int a, int b) const { return a != b && (hostiles.empty() || hostiles[size_t(a) * size_t(camps) + size_t(b)]); }
-  struct Compteurs { long rayons = 0, chemins = 0, messages = 0, perdus = 0, tirsRetenus = 0, corpsTrouves = 0, piecesClaires = 0, grenades = 0; } compteurs;
+  struct Compteurs { long rayons = 0, chemins = 0, messages = 0, perdus = 0, tirsRetenus = 0, corpsTrouves = 0, piecesClaires = 0, grenades = 0; } compteurs; long rayonsParPas = 30;   // 10 par image à 60 Hz, le combat avançant à 20 Hz
+ 
 
  private:
   const Terrain& T; Reglages R; uint32_t alea_; std::vector<Message> file_; std::unordered_map<int64_t, int> reserve_;
   std::unordered_map<int64_t, std::vector<int>> grille_, morts_; std::vector<Abri> tmpAbris_; std::vector<Point> tmpRoute_; float grilleA_ = -1; int cheminsPas_ = 0;
-  bool vue(Point a, Point b); void regrouper(); Contact* place(Soldat& s, int cible, Point pos);
+  bool vue(Point a, Point b); size_t reprise_ = 0; void regrouper(); Contact* place(Soldat& s, int cible, Point pos);
   void recevoir(int id, const Contact& c, Origine o, float marge); void annoncer(int id, const Contact& c); void livrer(const Message& m);
   void percevoir(int id, float dt); void ressentir(int id, float dt); void decider(int id, float dt); void conduire(Escouade& e, int ie); void commander(Bataillon& b, int ib);
   bool chercherAbri(int id, Point centre, float rayon, Point menace, bool tirer); void lacherAbri(Soldat& s);

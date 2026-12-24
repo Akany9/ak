@@ -280,19 +280,17 @@ int main(int argc, char** argv) {
     Monde m(d); m.tick();
     VERIFIER(m.nbMacro > 0 && m.nbDetaillees > 0, "SimLOD : %d unités détaillées dans la bulle de %.0f m, %d en simulation vectorielle", m.nbDetaillees, d.reglages.bulleTps, m.nbMacro);
   }
-  {  // IPhysicsWorld : l'adaptateur r88 répond comme l'ancien lancer de rayon ; Jolt (si compilé) concorde avec lui
+  {  // IPhysicsWorld : Jolt, en service, concorde avec r88, notre lancer de rayon de référence
     Monde m(d); int hits = 0, dTerr = 0, accord = 0, comp = 0; double ecartMax = 0; Rng r(7);
-    auto jolt = []() { std::string av; auto p = creerPhysique("jolt", av); return std::make_pair(std::move(p), av.empty()); }();
-    if (jolt.second) { jolt.first->set_heightfield(m.h.data(), m.n + 1, m.n + 1, float(m.cell)); std::vector<Boite> b; for (auto& s : m.structures) b.push_back(m.boiteDe(s)); jolt.first->set_boites(b); }
+    std::string av; const auto ref = creerPhysique("r88", av); ref->set_heightfield(m.h.data(), m.n + 1, m.n + 1, float(m.cell)); { std::vector<Boite> b; for (auto& s : m.structures) b.push_back(m.boiteDe(s)); ref->set_boites(b); }
     for (int k = 0; k < 400; ++k) {
       float ox = r.sym() * 900, oz = r.sym() * 900, oy = float(m.hauteur(ox, oz)) + 1.5f + r.unif() * 30, a = r.unif() * 6.2832f, e = -0.05f - r.unif() * 0.3f;
       float dx = std::cos(a) * std::cos(e), dy = std::sin(e), dz = std::sin(a) * std::cos(e), d1, d2; int b1, b2;
       bool t1 = m.physique->raycast(ox, oy, oz, dx, dy, dz, 3000, d1, b1); hits += t1; dTerr += t1 && b1 < 0;
-      if (jolt.second) { bool t2 = jolt.first->raycast(ox, oy, oz, dx, dy, dz, 3000, d2, b2); if (t1 != t2) ++comp; else if (t1 && t2) { ++comp; ecartMax = std::max(ecartMax, double(std::fabs(d1 - d2))); accord += std::fabs(d1 - d2) < 0.05f && b1 == b2; } }
+      const bool t2 = ref->raycast(ox, oy, oz, dx, dy, dz, 3000, d2, b2); if (t1 != t2) ++comp; else if (t1 && t2) { ++comp; ecartMax = std::max(ecartMax, double(std::fabs(d1 - d2))); accord += std::fabs(d1 - d2) < 0.05f && b1 == b2; }
     }
     VERIFIER(hits > 300 && dTerr > 0 && hits - dTerr > 0, "physique « %s » : %d rayons sur 400 touchent (%d terrain, %d bâtiments)", m.physique->nom(), hits, dTerr, hits - dTerr);
-    if (jolt.second) VERIFIER(accord * 100 >= comp * 97, "Jolt contre r88 : %d / %d impacts identiques à 5 cm près (écart max %.3f m)", accord, comp, ecartMax);
-    else std::printf("—      Jolt non compilé dans cette cible (option CMake G1_JOLT)\n");
+    VERIFIER(std::string(m.physique->nom()) != ref->nom() && accord * 100 >= comp * 97, "Jolt contre r88 : %d / %d impacts identiques à 5 cm près (écart max %.3f m)", accord, comp, ecartMax);
   }
   {  // affichage : l'arme qu'on range est annoncée, puis l'autre est en main ; chargeur vide signalé
     g1_load(lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/frontiere_1987.json").c_str(), lire(D_ + "/reglages.json").c_str()); g1_mode(0); for (int t = 0; t < 5; ++t) g1_tick();

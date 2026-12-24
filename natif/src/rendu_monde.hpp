@@ -11,6 +11,7 @@
 #include <vector>
 #include "render/frustum_culling.hpp"
 #include "rendu_persos.hpp"
+#include "rendu_conteneurs.hpp"
 #include "effets.hpp"
 #include <map>
 #include "scene/scene_graph.hpp"
@@ -34,7 +35,7 @@ class RenduMonde {
   float joueur[4] = {0, 0, 0, 0};                           // position lissée du joueur (x, y, z, lacet)
   int tirsJoueur = 0, armeJoueur = -1;                       // coups partis dans l'image, rang de son arme dans persos.armes
   int batimentsVisibles = 0, batimentsCulles = 0, chunksVisibles = 0, chunksMisAJour = 0;
-  RenduPersos persos; Effets effets;
+  RenduPersos persos; Effets effets; RenduConteneurs conteneurs;
   static constexpr bgfx::ViewId VUE_SCENE = 0, VUE_CONTOUR = 1, VUE_POST = 2;
  private:
   struct Chunk { bgfx::DynamicVertexBufferHandle vb = BGFX_INVALID_HANDLE; uint32_t n = 0; int i0, j0, i1, j1; float cx, cz, rayon; };

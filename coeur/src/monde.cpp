@@ -41,7 +41,7 @@ Monde::Monde(const Donnees& d) : D(d), rng(d.scenario.graine) {
   }
   joueur = creerUnite(s.factionJoueur, s.joueurX, s.joueurZ, D.arme(s.armeJoueur), true);
   if (statut == Statut::Commandant) suspicion = 1;
-  equiper(); strat = std::make_unique<Strategie>(*this); divisions = std::make_unique<Divisions>(*this);
+  equiper(); strat = std::make_unique<Strategie>(*this); divisions = std::make_unique<Divisions>(*this); conteneurs = std::make_unique<Conteneurs>(*this);
   if (D.reglages.ia == "wr") { std::string av; ia = std::make_unique<IaEscouade>(*this, D.reglages.combat, av); if (!av.empty()) emettre("{\"type\":\"avertissement\",\"texte\":\"" + av + "\"}"); }
   origineX = std::round(s.joueurX / TUILE) * TUILE; origineZ = std::round(s.joueurZ / TUILE) * TUILE;
   tickStreaming(); tickBrouillard(); parc->peupler();

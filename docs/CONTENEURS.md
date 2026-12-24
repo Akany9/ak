@@ -1,0 +1,71 @@
+# Conteneurs militaires (1987)
+
+Huit conteneurs que l'on ouvre, vide, remplit, porte et charge dans un véhicule. Toutes les cotes, masses, durées et garnitures sont **DÉCLARÉES** : aucune dotation réelle n'est affirmée.
+
+| Conteneur | Archétype | Ancres | Triangles (près / 12 m / 40 m) | Masse vide |
+|---|---|---|---|---|
+| `caisse_armes` | TopLidChest | 4 fusils à plat | 9 564 / 3 672 / 780 | 24 kg |
+| `boite_munitions` | TopLidChest | 2 tas | 4 005 / 1 596 / 500 | 3,2 kg |
+| `caisse_explosifs` | TopLidChest | 6 alvéoles | 5 600 / 2 136 / 442 | 7,5 kg |
+| `caisse_rpg7` | TopLidChest | 1 lanceur, 4 roquettes | 9 876 / 4 068 / 1 024 | 19 kg |
+| `cantine` | TopLidChest | 4 au fond, 2 sur le plateau | 8 213 / 3 392 / 834 | 13 kg |
+| `casier` | HingedDoorSingle | 6 | 5 410 / 2 036 / 494 | 38 kg |
+| `ratelier` | OpenShelfOrRack | 6 fusils debout | 5 052 / 1 976 / 316 | 21 kg |
+| `coffre_fort` | SafeVault | 6 | 7 380 / 2 412 / 796 | 310 kg |
+
+## Fabriquer
+
+```bash
+sh outils/blender/photos.sh photos
+ARMES_PHOTOS=photos python outils/blender/conteneurs.py -- --sortie assets/conteneurs/conteneurs.wrar --fiches coeur/data/conteneurs_1987.json --blend conteneurs.blend --glb glb
+```
+
+- `volumes.py` : pièces de menuiserie et de tôlerie, trois niveaux de détail construits exprès (chanfreins, rivets et inscriptions au premier seulement). `conteneurs.py` : les modèles. `garnitures.py` : ce qu'ils renferment, par camp, et où on les trouve.
+- `conteneurs.wrar` a le format des armes (WRAR v2). Pièce 0 : la boîte ; 1 : le couvercle ou la porte ; 2 : le plateau de la cantine. 512², BC1/BC5/BC4, avec mips.
+- Dans le `.blend`, la propriété `ouverture` (0 à 1) de `<id>_corps` ouvre le couvercle. Les empties `loot_anchor_01` à `loot_anchor_06` y sont suivis du nom du conteneur, car Blender n'accepte pas deux objets du même nom ; dans chaque `.glb`, le nom est exact.
+- Ancre : position, `avant` (canon), `haut`, et `appui`, qui dit quel point du contenu vient dessus (−1 bas, 0 milieu, 1 haut ; 2 : axe du canon).
+
+## Affichage
+
+`rendu_conteneurs.cpp`. La boîte se dessine jusqu'à 220 m. Le contenu n'est envoyé que si l'ouverture dépasse 0,05 (ou sur un râtelier) et à moins de 45 m ; les armes sont celles d'`armes.wrar`, dans les mêmes lots que celles des soldats. Les cartouches ne sont jamais modélisées une à une : un seul maillage par tas, `ammo_stack_full` (plus de 66 %), `_half`, `_low` (moins de 33 %), et de même `ammo_belt_*` pour les bandes.
+
+Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2` (Ouest), `-1` (fermés).
+
+## Jeu
+
+`coeur/src/conteneurs.cpp`, appelé seulement si l'hôte a donné le catalogue (`g1_catalogue_conteneurs`) avant `g1_load`. Rien n'apparaît avant 1965.
+
+| Touche | Geste |
+|---|---|
+| U | ouvrir, fermer (coffre-fort d'un autre camp : 5 s pour forcer la serrure) |
+| E | prendre ce que montre la caméra : 0,7 s au râtelier, 1,2 s dans une caisse |
+| Y | déposer l'arme en main |
+| B | porter, poser ; derrière un véhicule, charger au coffre ou dans la benne ; à côté, poser sur un siège passager ; les mains vides, décharger |
+
+- En caisse, une arme n'est pas chargée et a deux chargeurs à côté ; au râtelier ou au casier, elle est prête.
+- On porte jusqu'à 45 kg, plus lentement et sans pouvoir tirer. Coffre-fort et casier se font glisser dans un véhicule tout proche (8 s).
+- Coffre et benne : largeur, longueur, hauteur et charge utile comptent. Siège : un petit conteneur sur un siège, un long sur toute la banquette arrière ; la place est alors refusée aux passagers. Véhicule détruit : chargement perdu.
+- Barrage : arme, munitions ou explosifs trouvés dans un conteneur font tomber la couverture. Fouiller chez les autres sous les yeux d'un garde rend suspect.
+- Emplacement : contre les murs des salles si le bâtiment s'ouvre, contre sa façade sinon. Le tirage est séparé de celui de la partie.
+
+## Les soldats de l'IA
+
+`coeur/src/ia_conteneurs.cpp`, avec l'IA `"wr"` seulement. Distances et durées **DÉCLARÉES**.
+
+- **Se servir** : moins de deux chargeurs, plus d'arme utilisable, blessé sans soins, sans grenade ou sans roquette, un homme va à la caisse la plus proche (30 m, 60 m à sec), chez les siens, chez un allié ou chez l'ennemi. S'il prend une arme, il laisse la sienne à la place. Une caisse à portée passe avant le ravitaillement d'office ; à sec sous le feu, l'ancien reste.
+- **Voler la caisse entière** : jusqu'à 45 kg, à une faction en guerre ou à personne. Portée à bras jusqu'à la base la plus proche, ou chargée dans un véhicule de son camp s'il est plus près. Elle change de camp à l'arrivée.
+- **Voler le contenu** : caisse trop lourde (coffre-fort forcé en 5 s, casier, râtelier) ou presque vide. Sac de 4 cases et 20 kg. À la base, les armes vont dans les places libres des conteneurs, les cartouches au stock du bâtiment, l'argent au trésor.
+- **Dans un véhicule** : coffre, benne et siège, s'il est arrêté et sans personne à bord.
+- **Coup de main** : une fois toutes les 150 s au plus par faction, un ou deux hommes d'une escouade d'au moins quatre, au calme, vont jusqu'à 900 m. Il faut une caisse avec un garde au plus à 60 m, et un chemin que ni hommes ni blindés ne tiennent. Simplification : l'IA connaît ces positions sans les avoir repérées.
+- Un ennemi en vue ou une blessure, et la caisse tombe où elle est ; les siens peuvent venir la rechercher. Voleur abattu : son sac se fouille avec E, une chose à la fois.
+- Le chef d'escouade, les rondes et les hommes sous les ordres du joueur ne volent pas. Deux voleurs au plus par escouade.
+- Un bâtiment capturé l'est avec ses caisses.
+
+## Limites
+
+- L'hôte `natif` n'affiche pas les véhicules : le chargement est vérifié par les tests du cœur, pas à l'écran.
+- Dans `frontiere_1987`, aucun bâtiment ne s'ouvre : les conteneurs sont tous contre les façades. Il faut `"interieur"` sur les structures, et la caserne (50 m) dépasse la taille permise (40 m).
+- Les balles traversent les conteneurs, les explosifs n'explosent pas quand on tire dessus.
+- Un voleur qui sort de la zone détaillée (350 m autour du joueur, ou près d'un combat) pose sa caisse. Les civils ne volent pas. L'IA charge un camion mais ne le conduit pas pour autant jusqu'à la base.
+- Le porteur a l'arme au dos, mais ses bras ne se referment pas encore sur la caisse.
+- Ni boutique ni marché noir : écartés à la demande de l'auteur.

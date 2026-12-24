@@ -75,7 +75,7 @@ bgfx_compile_shaders(TYPE FRAGMENT SHADERS shaders/fs_imgui.sc
   VARYING_DEF ${CMAKE_CURRENT_SOURCE_DIR}/shaders/varying_imgui.def.sc OUTPUT_DIR ${SHADERS_OUT} OUT_FILES_VAR SH_FI ${SH_INC} AS_HEADERS)
 
 # ---------------------------------------------------------------- application
-add_executable(g1_natif src/main.cpp src/interface.cpp src/rendu_monde.cpp src/rendu_persos.cpp src/rendu_armes.cpp src/effets.cpp src/visee.cpp src/ecran.cpp src/imgui_bgfx.cpp ${SH_VS} ${SH_FS} ${SH_VI} ${SH_FI})
+add_executable(g1_natif src/main.cpp src/interface.cpp src/rendu_monde.cpp src/rendu_persos.cpp src/rendu_armes.cpp src/rendu_conteneurs.cpp src/effets.cpp src/visee.cpp src/ecran.cpp src/imgui_bgfx.cpp ${SH_VS} ${SH_FS} ${SH_VI} ${SH_FI})
 target_include_directories(g1_natif PRIVATE src ${SHADERS_OUT} ../coeur/third_party)
 target_link_libraries(g1_natif PRIVATE bgfx bx bimg imgui g1_coeur wr_personnages SDL3::SDL3-static)
 if(MINGW)

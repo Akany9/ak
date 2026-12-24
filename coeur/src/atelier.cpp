@@ -29,7 +29,7 @@ bool Monde::ameliorer(int q) {
   const Arme& a = D.armes[size_t(u.arme) % D.armes.size()]; if (a.unique || (q == int(UpgradeKind::Capacity) && a.chargeur <= 1)) return refuserSac("cette arme ne s'améliore pas ainsi"); const int n = level_of(u.amel, UpgradeKind(q)); if (n >= UPGRADE_MAX) return refuserSac("palier maximal"); if (count(sac.l, ItemKind::WeaponPart) < upgrade_part_cost(n)) return refuserSac("pas assez de pièces"); return commencerTache(2, q, 6.f + 2.f * float(n));
 }
 void Monde::finirTache() {
-  Unite& u = unites[size_t(joueur)]; const int t = sac.tache, q = sac.quoi; sac.tache = 0; if (t == 3) { if (parc) parc->finirRangement(q); return; } if (t == 4) { if (parc) parc->finirNegoce(); return; } if (t == 1) { if (craft(sac.l, q)) emettre("{\"type\":\"inventaire\",\"nature\":\"fabrique\",\"recette\":" + std::to_string(q) + "}"); return; }
+  Unite& u = unites[size_t(joueur)]; const int t = sac.tache, q = sac.quoi; sac.tache = 0; if (t == 3) { if (parc) parc->finirRangement(q); return; } if (t == 4) { if (parc) parc->finirNegoce(); return; } if (t == 5) { if (conteneurs) conteneurs->finir(q); return; } if (t == 1) { if (craft(sac.l, q)) emettre("{\"type\":\"inventaire\",\"nature\":\"fabrique\",\"recette\":" + std::to_string(q) + "}"); return; }
   uint8_t& n = level_of(u.amel, UpgradeKind(q)); const int prix = upgrade_part_cost(n); if (n >= UPGRADE_MAX || count(sac.l, ItemKind::WeaponPart) < prix) return; for (int k = 0; k < prix; ++k) take(sac.l, ItemKind::WeaponPart); ++n; sac.amel[size_t(sac.main)] = u.amel;
   emettre("{\"type\":\"inventaire\",\"nature\":\"amelioration\",\"quoi\":" + std::to_string(q) + ",\"palier\":" + std::to_string(int(n)) + "}");
 }

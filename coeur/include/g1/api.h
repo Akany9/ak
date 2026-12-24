@@ -17,7 +17,7 @@ extern "C" {
 #define G1_STRIDE_UNITE 50      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
                                    stress(0..1) alerte(0 calme, 1 doute ou recherche, 2 combat) adosse(1 : debout, dos à un mur) mur(cap qui tourne le dos au mur)
                                    saut(0 : aucun, sinon avancement jusqu'à 1) saut_cap saut_avant(m du départ à l'obstacle) saut_course(1 : lancé) radio(1 : combiné en main) ; 29 arme de poing en main ; 30 geste : 1 se panse, 2 mange, 3 change d'arme, 4 fouille un mort ; corps à corps : 31 geste (wr::melee::Move, + 8 pour la victime ; un mort garde le sien)
-                                   32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée ; 38 usure de l'arme en main (0 à 1) ; 39 arme portée au dos ou à l'étui (−1 : aucune) ; 40 couché (0 à 1, transition comprise) ; 41 véhicule (−1 : à pied) 42 place dans ce véhicule 43 geste d'atelier en cours (1) ; 48 part du chargeur en place (0 à 1) ; 49 part de celui qui le remplacera (la réserve peut manquer) */
+                                   32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée ; 38 usure de l'arme en main (0 à 1) ; 39 arme portée au dos ou à l'étui (−1 : aucune) ; 40 couché (0 à 1, transition comprise) ; 41 véhicule (−1 : à pied) 42 place dans ce véhicule 43 geste d'atelier en cours (1) ; 47 porte une caisse à bras (1) ; 48 part du chargeur en place (0 à 1) ; 49 part de celui qui le remplacera (la réserve peut manquer) */
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
 #define G1_STRIDE_MUR 9         /* x y z (centre) l h p lacet materiau structure : murs des rez-de-chaussée ouverts */
 #define G1_STRIDE_PROJECTILE 8  /* x y z vx vy vz explosif (2 : grenade) arme */
@@ -172,6 +172,19 @@ G1_API int g1_divisions_count(void); G1_API const float* g1_divisions(void);   /
 G1_API const float* g1_itineraire(int division, int* points);   /* 4 par point : x z (repère local) durée depuis le précédent (s de jeu) étape posée par le joueur */
 G1_API int g1_deplacer(int division, float x, float z, int ajouter, int attaque);   /* Commandant. ajouter : à la suite des étapes déjà posées ; attaque : poursuivre au contact */
 G1_API void g1_annuler_itineraire(int division);
+/* conteneurs (caisses, coffres, casiers, râteliers) : conteneurs_1987.json à donner avant g1_load ; sans lui, la partie n'en a pas. Repère : x vers la gauche du conteneur, y haut, z vers celui qui l'ouvre */
+G1_API void g1_catalogue_conteneurs(const char* json); G1_API int g1_conteneur_modeles(void); G1_API const char* g1_conteneur_modele_id(int i); G1_API const char* g1_conteneur_modele_nom(int i);
+#define G1_ANCRE 13              /* position xyz avant xyz haut xyz ; appui par axe (-1 bas, 0 milieu, 1 haut du contenu ; 2 : axe du canon) ; 1 : posée sur le plateau */
+#define G1_CONTENEUR_FICHE (16 + 6 * G1_ANCRE)   /* archétype (0 couvercle, 1 porte, 2 ouvert, 3 coffre-fort) L h l masse 5:charnière xyz axe xyz course(rad) 12:levée du plateau xyz 15:nombre d'ancres, puis les ancres */
+G1_API const float* g1_conteneur_fiche(int i);
+G1_API int g1_conteneur_objets(void); G1_API const char* g1_conteneur_objet_id(int i); G1_API const char* g1_conteneur_objet_nom(int i); G1_API int g1_conteneur_objet_pile(int i);   /* id : nom du modèle ; pile : lui ajouter _full (> 66 %), _half ou _low (< 33 %) */
+#define G1_STRIDE_CONTENEUR 42   /* modèle x y z lacet ouverture(0 à 1) où (0 sol, 1 porté, 2 coffre ou benne, 3 siège, 4 perdu) véhicule faction kg contenu_visible ouvert ; puis 6 × 5 : genre (0 vide, 1 arme, 2 objet) numéro nombre plein cartouches dans l'arme */
+G1_API int g1_conteneurs_count(void); G1_API const float* g1_conteneurs(void);
+G1_API int g1_conteneur_proche(int* place);      /* celui qu'on a sous la main, -1 : aucun ; place : ce que montre la caméra dedans, -1 : rien */
+G1_API int g1_conteneur_porte(void);             /* celui que le joueur porte, -1 : aucun */
+G1_API int g1_conteneur_ouvrir(void); G1_API int g1_conteneur_prendre(void); G1_API int g1_conteneur_deposer(void);
+G1_API int g1_conteneur_porter(void);            /* soulève, pose, charge dans le coffre (derrière) ou sur un siège (à côté), décharge ; 0 : refusé, raison dans les événements */
+G1_API int g1_conteneur_creer(const char* id, const char* camp, float x, float z, float lacet); G1_API void g1_conteneur_etat(int i, int ouvert);   /* essais et captures */
 G1_API unsigned g1_hash(void);                 /* empreinte de l'état (déterminisme) */
 
 #ifdef __cplusplus

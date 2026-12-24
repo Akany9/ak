@@ -310,7 +310,7 @@ void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
       nx = s.c.x + lx * c + lz * sn; nz = s.c.z - lx * sn + lz * c;
     }
   }
-  if (m.parc) m.parc->repousser(nx, nz, u.y, RAYON_CORPS);
+  if (m.parc) m.parc->repousser(nx, nz, u.y, RAYON_CORPS); if (m.conteneurs) m.conteneurs->repousser(nx, nz, u.y, RAYON_CORPS);
   double lim = m.taille * 0.5 - 2; u.x = std::clamp(nx, -lim, lim); u.z = std::clamp(nz, -lim, lim); u.y = surPont ? sol : m.hauteur(u.x, u.z);
 }
 
@@ -348,7 +348,7 @@ static wr::anim::ActiveClipState enCours(const Unite& u) {
   using wr::anim::AnimPriority; if (!vivant(u)) return {0, AnimPriority::Terminal, 0, 1}; if (u.saut.t > 0) return {1, AnimPriority::Contextual, u.saut.t, rythme(u).cancel_from}; if (u.lancer > 0) return {2, AnimPriority::Contextual, 0, 1};   // bras armé : la grenade part d'abord
   return {0, u.recharge > 0 ? AnimPriority::UpperLayer : AnimPriority::Locomotion, 0, 1};
 }
-bool Monde::mainsPrises(const Unite& u) const { wr::anim::AnimRequest r; r.priority = wr::anim::AnimPriority::UpperLayer; return u.cac.geste || (u.saut.t > 0 && !wr::anim::can_preempt(enCours(u), r)); }
+bool Monde::mainsPrises(const Unite& u) const { wr::anim::AnimRequest r; r.priority = wr::anim::AnimPriority::UpperLayer; return u.cac.geste || u.charge >= 0 || (u.humain && conteneurs && conteneurs->porte >= 0) || (u.saut.t > 0 && !wr::anim::can_preempt(enCours(u), r)); }
 bool Monde::franchir(Unite& u, double dx, double dz) {
   using namespace wr::anim; AnimRequest demande; demande.state = Stance::Vault; demande.source = ClipSource::WD2; demande.priority = AnimPriority::Contextual;
   if (u.jambe > 0.5f || u.couche || u.pose > 0.1f || u.saut.t > 0 || u.cac.geste || !can_preempt(enCours(u), demande)) return false; const double L = dhypot(dx, dz); if (L < 1e-6) return false; dx /= L; dz /= L;
@@ -568,7 +568,7 @@ void Monde::tickCombat(double dt) {
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent
-  tickProjectiles(dt); tickNappes(dt); if (parc) parc->tick(dt);
+  tickProjectiles(dt); tickNappes(dt); if (parc) parc->tick(dt); if (conteneurs) conteneurs->tick(dt);
 }
 
 }  // namespace g1

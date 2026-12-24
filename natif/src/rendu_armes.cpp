@@ -61,8 +61,9 @@ Vec RenduArmes::oculaire(int o) const {   // axe et bord arrière : cotes des re
 }
 void RenduArmes::debut() { for (auto& l : lots_) l.second.clear(); rubanS_.clear(); rubanI_.clear(); ++image_; if (image_ % 256 == 0) std::erase_if(sangles_, [&](const auto& s) { return s.second.image + 256 < image_; }); }
 
+static constexpr int PORTE = 1 << 20;
 void RenduArmes::piece(int arme, int partie, const float* m, const AspectArme& a, int niveau) {
-  if (!modeles_[size_t(arme)].lod[partie][niveau].ni) return; Inst i; std::memcpy(i.m, m, sizeof i.m); i.c[0] = a.clarte; i.c[1] = a.chaleur; i.c[2] = a.usure; i.c[3] = 0; lots_[arme * 9 + partie * 3 + niveau].push_back(i);
+  if (!modeles_[size_t(arme)].lod[partie][niveau].ni) return; Inst i; std::memcpy(i.m, m, sizeof i.m); i.c[0] = a.clarte; i.c[1] = a.chaleur; i.c[2] = a.usure; i.c[3] = 0; lots_[(a.porte ? PORTE : 0) + arme * 9 + partie * 3 + niveau].push_back(i);
 }
 void RenduArmes::ajouter(int arme, const float* m, const AspectArme& a, float distance, const TenueArme& t) {
   if (arme < 0 || arme >= nombre()) return; const Modele& M = modeles_[size_t(arme)]; const int l = distance < 12 ? 0 : distance < 40 ? 1 : 2;   // paliers DÉCLARÉS, m
@@ -102,10 +103,10 @@ void RenduArmes::sangle(uint32_t cle, int arme, const float* m, const float* tor
   for (int i = 0; i + 1 < N; ++i) for (int f = 0; f < 2; ++f) { const uint16_t v = uint16_t(base + i * 4 + f * 2); for (int k : {0, 1, 4, 1, 5, 4}) rubanI_.push_back(uint16_t(v + k)); } (void)a;
 }
 
-void RenduArmes::dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes) {
+void RenduArmes::dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes, uint32_t stencilPorte) {
   if (!pret()) return; triangles = 0; const float u[4] = {float(genres_.size() - 2), float(genres_.size() - 1), 0, 0};
-  const auto poser = [&](const Inst* v, uint32_t n) { bgfx::InstanceDataBuffer b; bgfx::allocInstanceDataBuffer(&b, n, sizeof(Inst)); std::memcpy(b.data, v, n * sizeof(Inst)); uniformes(); bgfx::setUniform(u_, u); for (int k = 0; k < 3; ++k) bgfx::setTexture(uint8_t(k), s_[k], t_[k]); bgfx::setInstanceDataBuffer(&b); bgfx::setState(etat); bgfx::setStencil(stencil); bgfx::submit(vue, prog_); };
-  for (const auto& [k, v] : lots_) { const uint32_t n = uint32_t(v.size()); if (!n || bgfx::getAvailInstanceDataBuffer(n, sizeof(Inst)) < n) continue; const auto& l = modeles_[size_t(k / 9)].lod[k / 3 % 3][k % 3]; bgfx::setVertexBuffer(0, vb_); bgfx::setIndexBuffer(ib_, l.i0, l.ni); triangles += int(l.ni / 3 * n); poser(v.data(), n); }
-  const uint32_t ns = uint32_t(rubanS_.size()), ni = uint32_t(rubanI_.size()); if (ns && bgfx::getAvailTransientVertexBuffer(ns, l_) >= ns && bgfx::getAvailTransientIndexBuffer(ni) >= ni && bgfx::getAvailInstanceDataBuffer(1, sizeof(Inst)) >= 1) {
+  uint32_t tampon = stencil; const auto poser = [&](const Inst* v, uint32_t n) { bgfx::InstanceDataBuffer b; bgfx::allocInstanceDataBuffer(&b, n, sizeof(Inst)); std::memcpy(b.data, v, n * sizeof(Inst)); uniformes(); bgfx::setUniform(u_, u); for (int k = 0; k < 3; ++k) bgfx::setTexture(uint8_t(k), s_[k], t_[k]); bgfx::setInstanceDataBuffer(&b); bgfx::setState(etat); bgfx::setStencil(tampon); bgfx::submit(vue, prog_); };
+  for (const auto& [cle, v] : lots_) { const int k = cle % PORTE; tampon = cle >= PORTE && stencilPorte ? stencilPorte : stencil; const uint32_t n = uint32_t(v.size()); if (!n || bgfx::getAvailInstanceDataBuffer(n, sizeof(Inst)) < n) continue; const auto& l = modeles_[size_t(k / 9)].lod[k / 3 % 3][k % 3]; bgfx::setVertexBuffer(0, vb_); bgfx::setIndexBuffer(ib_, l.i0, l.ni); triangles += int(l.ni / 3 * n); poser(v.data(), n); }
+  tampon = stencil; const uint32_t ns = uint32_t(rubanS_.size()), ni = uint32_t(rubanI_.size()); if (ns && bgfx::getAvailTransientVertexBuffer(ns, l_) >= ns && bgfx::getAvailTransientIndexBuffer(ni) >= ni && bgfx::getAvailInstanceDataBuffer(1, sizeof(Inst)) >= 1) {
     bgfx::TransientVertexBuffer tv; bgfx::TransientIndexBuffer ti; bgfx::allocTransientVertexBuffer(&tv, ns, l_); bgfx::allocTransientIndexBuffer(&ti, ni); std::memcpy(tv.data, rubanS_.data(), ns * sizeof(Som)); std::memcpy(ti.data, rubanI_.data(), ni * 2); bgfx::setVertexBuffer(0, &tv); bgfx::setIndexBuffer(&ti); const Inst i{{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}, {1, 0.35f, 0.4f, 0}}; poser(&i, 1); }
 }

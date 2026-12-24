@@ -14,6 +14,7 @@
 #include <wr/vehicle_anim.hpp>
 #include <wr/anim_scheduler.hpp>
 #include <wr/body_masks.hpp>
+#include <wr/lift_blend.hpp>
 #include <wr/melee.hpp>
 #include <wr/contextual_blend.hpp>
 #include <wr/weapon_handling.hpp>
@@ -102,6 +103,9 @@ struct EntreeSoldat {
   float couche = 0; bool atelier = false;                                     // 0 à 1 : à plat ventre ; atelier : il travaille des deux mains, accroupi
   int tirs = 0; uint8_t verrou = 0; float course = 0; Point puits, levier;    // coups partis depuis l'image précédente ; 1 : verrou, 2 : pompe, 3 : arme qu'on casse ; recul de la culasse, m ; puits du chargeur (nul : inconnu) et levier d'armement, repère de l'arme
   int dosId = -1; bool dosPoing = false; float dosRaideur = 65;               // arme portée au dos ou à l'étui ; raideur de sa bretelle (tubes lourds : moins)
+  float leve = 0;                                                             // caisse ramassée (avancement, 0 à 1) ou reposée (−1 à 0) ; 0 : portée, ou rien
+  float leveS = 1.5f, caisseKg = 10, caisseLoin = 0.5f;                       // durée du geste, s ; masse ; distance de son bord proche au centre de l'homme, m
+  Point caisse;                                                               // caisse portée à deux bras : largeur, hauteur, profondeur, m ; nulle : aucune (l'arme est alors au dos : arme = false)
   int armeId = -1; handling::Family famille = handling::Family::Rifle; bool vide = false; float change = 0;   // quelle arme, et de quelle sorte ; vide : chargeur vide ou arme enrayée ; change : s avant d'en tenir une autre
 };
 struct Reglages {                                                             // DÉCLARÉS
@@ -117,9 +121,11 @@ class Soldat {
   void pas(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* mv, float echelle, float* matrices, const Reglages& r = {});
   Point position() const { return ou_; }
   float lacet() const { return lacet_; }
-  // Pièces de l'arme en main, matrices 3 × 4 du monde. chargeur : 0 en place, 1 absent, 2 dans la main gauche (chargeurM) ; culasse : part de sa course ; neuf : le chargeur montré est celui qui arrive.
-  struct Pieces { int chargeur = 0; float culasse = 0; bool dos = false, neuf = false; float chargeurM[12] = {}, dosM[12] = {}, torse[12] = {}; }; const Pieces& pieces() const { return pieces_; } Pieces& pieces() { return pieces_; }
+  // Pièces de l'arme en main, matrices 3 × 4 du monde. chargeur : 0 en place, 1 absent, 2 dans la main gauche (chargeurM) ; culasse : part de sa course ; neuf : le chargeur montré est celui qui arrive. caisseM : caisse portée, origine au milieu de son fond, sa face avant (z) vers le porteur.
+  struct Pieces { int chargeur = 0; float culasse = 0; bool dos = false, neuf = false, caisse = false; float caisseM[12] = {}; float chargeurM[12] = {}, dosM[12] = {}, torse[12] = {}; }; const Pieces& pieces() const { return pieces_; } Pieces& pieces() { return pieces_; }
   HandPair mains() const { return mains_; } Poignet poignetDe(int main) const { return poignet_[main]; }
+  const LiftBlend& geste() const { return porte_; }
+  Point penche() const { return penche_; }                                    // de combien la tête a bougé parce qu'il se baisse, axes du monde
   const Monde& monde() const { return monde_; }                               // repère du personnage, au sol
  private:
   void verrouiller(float dt, const Modele& m, float cap, PoseOs& p); void fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r); float jambesPes(const Mouvements& M, float vm, PoseOs& p);
@@ -130,7 +136,7 @@ class Soldat {
   bool embarquer(float dt, const EntreeSoldat& e, const Modele& m, const Mouvements* M, float k, Point avant, float cap0, PoseOs& p); void mainsVehicule(float dt, const EntreeSoldat& e, const Modele& m, PoseOs& p);   // wr_soldats_vehicules.cpp
   int vehCle_ = -1; float vehT_ = 0, vehBoucle_ = 0, vehErrCap_ = 0, vehSol_ = 0, vehMains_ = 0; Point vehErr_, vehSiege_, vehCible_; Fade fVeh_; PoseOs vehPose_, vehAvant_;
   float saut_ = 0, sautDerniere_ = 0, sautCap_ = 0, sautDist_ = 0; Point sautPoint_; Fade fSaut_; HandPair mains_;
-  uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
+  uint32_t graine_; bool vu_ = false; Point ou_, vitesse_; float lacet_ = 0, virage_ = 0, phase_ = 0, vise_ = 0, accroupi_ = 0, adosse_ = 0, jambes_ = 0, temps_ = 0, pv_ = 100, choc_ = 1, mort_ = -1, geste_ = 0, rechargeMax_ = 0, main_ = 1, poing_ = 0, soin_ = 0,  hisse_ = 0, loin_ = 0.5f, dosPris_ = 1; bool arme_ = true; std::array<Quat, 6> ecartBras_{}, finBras_{}, trajetBras_{}; Point caisse_, penche_; LiftBlend porte_; uint8_t soinQuoi_ = 1; std::array<FingerAngles, 2> doigts_{}; Poignet poignet_[2];
   int gesteClip_ = -1, mortClip_ = -1, armeId_ = -1; float gesteT_ = 0, sortir_ = 0, changeMax_ = 0, gesteFondu_ = 1; PoseOs gestePose_, gesteDe_, brasFin_, brasDe_; float brasFondu_ = 1; bool recule_ = false; PoseOs derniere_; Monde monde_;
   Stance posture_ = Stance::Calm; Fade fVise_, fAccroupi_, fMur_, fGeste_, fMain_; float sens_ = 0, sensDe_ = 0, sensT_ = 1, sensDuree_ = 0.12f, mur_ = 0, mortDuree_ = 0.15f, vAvant_ = 0, accel_ = 0; BlendCurve sensCourbe_ = BlendCurve::Linear, mortCourbe_ = BlendCurve::Linear; Buste buste_;
   Pieces pieces_; float recul_ = 0, reculV_ = 0, cycle_ = 9, verrouT_ = 9, balance_[2] = {}, balanceV_[2] = {};   // recul ; s depuis le dernier coup ; geste du verrou ; ballant de l'arme au dos (rad)

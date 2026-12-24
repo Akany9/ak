@@ -61,11 +61,27 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
 - Le chef d'escouade, les rondes et les hommes sous les ordres du joueur ne volent pas. Deux voleurs au plus par escouade.
 - Un bâtiment capturé l'est avec ses caisses.
 
+## Porter à bras, à l'écran
+
+`Soldat::pas` (warender) reçoit les dimensions de la caisse et rend sa matrice (`Pieces::caisseM`). Gestes **DÉCLARÉS**, aucun clip local ne les montre.
+
+- Moins de 0,95 m de large : une main sous chaque bout. Au-delà : les deux paumes dessous.
+- La caisse suit le bassin (pas, accroupissement), jamais plus bas que n'atteignent les bras du modèle ; le dos se redresse, l'arme passe au dos.
+- Ramasser et poser : le geste suit une table de fondus, `warender/include/wr/lift_blend.hpp`. Une ligne par poids (5, 20, 45 kg, interpolées), une colonne par partie du corps : hanches, dos, tête, chaque main, caisse, pas, cambrure.
+  - Aucune partie ne va à vitesse constante : profil à secousse minimale (Flash et Hogan, 1985), vitesse en cloche, nulle aux deux bouts, avec un pic plus tôt ou plus tard selon la table.
+  - Ordre : le regard, puis les hanches et les bras, la main droite un peu avant la gauche. Un pied avance, l'autre talon se lève. Lourd : il s'installe plus bas, pousse des jambes, redresse le dos ensuite, se cambre puis se tasse.
+  - Durée, comptée par la simulation (DÉCLARÉE) : prendre 1,3 s plus 0,025 s par kg, poser 1 s plus 0,012 s par kg. Il finit de se rétablir après, plus vite s'il marche ou tire. Coupé en route, il repart d'où il est. Lâchée sous le feu, elle tombe sans geste.
+  - Instants DÉCLARÉS, réglés à l'œil : aucune capture de mouvement.
+- Le joueur se tourne vers la caisse qu'il ramasse, puis elle suit son regard ; en vue subjective, l'œil descend avec la tête.
+- Même pose pour le joueur : en vue subjective, il voit la caisse et ses mains en baissant les yeux.
+- `g1_unites`, champ 47 : rang de la caisse portée + 1 ; 50 : avancement du geste (positif, il ramasse ; négatif, il repose) ; 51 : rang + 1 de cette caisse ; 52 : durée du geste, s.
+- `wr_soldats_test` : paumes à moins de 5 cm des cinq caisses portables, sans y entrer de plus de 2 cm, poignets dans leurs limites, sans à-coup.
+
 ## Limites
 
 - L'hôte `natif` n'affiche pas les véhicules : le chargement est vérifié par les tests du cœur, pas à l'écran.
 - Dans `frontiere_1987`, aucun bâtiment ne s'ouvre : les conteneurs sont tous contre les façades. Il faut `"interieur"` sur les structures, et la caserne (50 m) dépasse la taille permise (40 m).
 - Les balles traversent les conteneurs, les explosifs n'explosent pas quand on tire dessus.
 - Un voleur qui sort de la zone détaillée (350 m autour du joueur, ou près d'un combat) pose sa caisse. Les civils ne volent pas. L'IA charge un camion mais ne le conduit pas pour autant jusqu'à la base.
-- Le porteur a l'arme au dos, mais ses bras ne se referment pas encore sur la caisse.
+- Charger ou décharger un véhicule : pas de geste propre, la caisse glisse en 0,3 s jusqu'aux bras.
 - Ni boutique ni marché noir : écartés à la demande de l'auteur.

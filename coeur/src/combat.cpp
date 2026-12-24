@@ -374,9 +374,9 @@ void Monde::tickJoueur(Unite& u, double dt) {
   double mx = s * e.avant - c * e.cote, mz = c * e.avant + s * e.cote, L = dhypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
   if (e.visee && parc && D.armes[size_t(u.arme) % D.armes.size()].antiaerien) { const int k = parc->accrocher({e.camX, e.camY, e.camZ}, {dsin(e.lacetCam) * dcos(e.tangageCam), dsin(e.tangageCam), dcos(e.lacetCam) * dcos(e.tangageCam)}, D.armes[size_t(u.arme) % D.armes.size()].portee, 0.99); if (k >= 0 && k == autodirecteur.cible) { const bool avant = autodirecteur.t >= 0.8f; autodirecteur.t += float(dt); if (!avant && autodirecteur.t >= 0.8f) emettre("{\"type\":\"vehicule\",\"nature\":\"accroche\",\"nom\":\"" + parc->nom(parc->V[size_t(k)]) + "\"}"); } else autodirecteur = {k, 0}; } else autodirecteur = {};
   if (e.franchir) franchir(u, L > 0.1 ? mx : s, L > 0.1 ? mz : c);
-  deplacer(*this, u, float(mx * vit), float(mz * vit), dt); u.couvert = e.accroupi || u.couche;
+  const bool auVehicule = conteneurs && conteneurs->approcher(u, dt); if (!auVehicule) deplacer(*this, u, float(mx * vit), float(mz * vit), dt); u.couvert = e.accroupi || u.couche;
   int prise = -1; const bool ramasse = conteneurs && conteneurs->geste(u, prise) > 0, charge = conteneurs && conteneurs->porte >= 0;   // face à la caisse qu'il ramasse ; ensuite, elle suit son regard
-  if (ramasse || charge) { double cap = e.lacetCam; if (ramasse) { const Conteneur& q = conteneurs->C[size_t(prise)]; cap = dhypot(q.x - u.x, q.z - u.z) > 0.2 ? datan2(q.x - u.x, q.z - u.z) : u.lacet; } u.lacet = float(u.lacet + ang(cap - u.lacet) * std::min(1.0, dt * 10)); }
+  if (auVehicule) {} else if (ramasse || charge) { double cap = e.lacetCam; if (ramasse) { const Conteneur& q = conteneurs->C[size_t(prise)]; cap = dhypot(q.x - u.x, q.z - u.z) > 0.2 ? datan2(q.x - u.x, q.z - u.z) : u.lacet; } u.lacet = float(u.lacet + ang(cap - u.lacet) * std::min(1.0, dt * 10)); }
   else if (e.visee || e.tir) u.lacet = e.lacetCam;
   else if (L > 0.1) u.lacet = float(u.lacet + ang(datan2(mx, mz) - u.lacet) * std::min(1.0, dt * 10));
   u.tangage = e.tangageCam;

@@ -74,14 +74,19 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
   - Instants DÉCLARÉS, réglés à l'œil : aucune capture de mouvement.
 - Le joueur se tourne vers la caisse qu'il ramasse, puis elle suit son regard ; en vue subjective, l'œil descend avec la tête.
 - Même pose pour le joueur : en vue subjective, il voit la caisse et ses mains en baissant les yeux.
+- **Charger dans un véhicule, en sortir** (`LOAD_BLEND`, `UNLOAD_BLEND`) : l'homme va au bord du coffre, de la benne ou de la portière, en face de la place de la caisse, et se tourne vers elle. Pour charger, il l'amène d'abord à hauteur, puis l'avance par-dessus le rebord et la pousse ; pour décharger, il la saisit au bord, la tire à lui, puis la prend contre sa poitrine. Plus le plancher est haut, moins il se baisse (tête à 71, 84 et 96 % de sa hauteur pour 0,45, 0,65 et 1,25 m). Le plancher est celui mesuré sur chaque modèle (`outils/blender/coffres.py`). Même geste pour l'IA.
+- Durée : 1,9 s + 0,02 s par kg (DÉCLARÉ). Le hayon se referme 1,2 s après, quand il s'est relevé.
+- `g1_unites`, champs 53 à 57 : où (0 sol, 1 coffre ou benne, 2 siège), point du bord où passe la caisse, cap de l'homme.
 - `g1_unites`, champ 47 : rang de la caisse portée + 1 ; 50 : avancement du geste (positif, il ramasse ; négatif, il repose) ; 51 : rang + 1 de cette caisse ; 52 : durée du geste, s.
 - `wr_soldats_test` : paumes à moins de 5 cm des cinq caisses portables, sans y entrer de plus de 2 cm, poignets dans leurs limites, sans à-coup.
 
 ## Limites
 
-- L'hôte `natif` n'affiche pas les véhicules : le chargement est vérifié par les tests du cœur, pas à l'écran.
+- L'hôte `natif` n'affiche pas les véhicules : on y voit l'homme et la caisse, pas la voiture. Le film du geste a été tourné avec un affichage provisoire, hors du dépôt, sur les modèles sortis d'`outils/blender/vehicules.py`.
 - Dans `frontiere_1987`, aucun bâtiment ne s'ouvre : les conteneurs sont tous contre les façades. Il faut `"interieur"` sur les structures, et la caserne (50 m) dépasse la taille permise (40 m).
 - Les balles traversent les conteneurs, les explosifs n'explosent pas quand on tire dessus.
 - Un voleur qui sort de la zone détaillée (350 m autour du joueur, ou près d'un combat) pose sa caisse. Les civils ne volent pas. L'IA charge un camion mais ne le conduit pas pour autant jusqu'à la base.
-- Charger ou décharger un véhicule : pas de geste propre, la caisse glisse en 0,3 s jusqu'aux bras.
+- Au treuil (coffre-fort, casier, 8 s), personne ne porte la caisse : pas de geste.
+- Dans un break à trois rangs, la caisse prend la place du dernier.
+- Un hayon levé peut effleurer la tête de l'homme : rien ne l'en écarte.
 - Ni boutique ni marché noir : écartés à la demande de l'auteur.

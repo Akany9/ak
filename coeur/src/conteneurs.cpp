@@ -1,13 +1,14 @@
 // Conteneurs militaires : où ils sont, ce qu'ils renferment, ce qu'on en fait. Durées, seuils de poids et chances DÉCLARÉS.
 #include <algorithm>
 #include <cmath>
+#include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 #include "g1/strategie.hpp"
 
 namespace g1 {
 using namespace wr::inv;
 namespace {
-constexpr double PORTEE = 1.25, ECART = 0.04; constexpr float PORTABLE_KG = 45, OUVRE_S = 0.8f, OUVRE_COFFRE_S = 1.6f, FORCE_S = 5, CHARGE_S = 2.2f, TREUIL_S = 8; constexpr size_t NB_MAX = 72, PLANQUES_MAX = 5; constexpr float PLANQUE = 0.12f, PLEINE = 0.85f;
+constexpr double PORTEE = 1.25, ECART = 0.04; constexpr float PORTABLE_KG = 45, OUVRE_S = 0.8f, OUVRE_COFFRE_S = 1.6f, FORCE_S = 5, TREUIL_S = 8, REFERME_S = 1.2f; constexpr size_t NB_MAX = 72, PLANQUES_MAX = 5; constexpr float PLANQUE = 0.12f, PLEINE = 0.85f;
 uint32_t hache(double x, double z, uint32_t k) { uint32_t v = uint32_t(int64_t(std::floor(x * 4))) * 73856093u ^ uint32_t(int64_t(std::floor(z * 4))) * 19349663u ^ (k + 101) * 83492791u; v ^= v >> 13; v *= 0x5bd1e995u; return v ^ v >> 15; }   // hors du tirage de la partie : les conteneurs ne changent pas le reste
 float part(uint32_t v) { return float(v & 0xffffu) / 65536.f; }
 ItemKind objetDe(const std::string& e) {
@@ -89,8 +90,8 @@ void Conteneurs::repousser(double& x, double& z, double y, double rayon) const {
 bool Conteneurs::rangees(const Vehicule& v, const Conteneur* plus, int cherche, V3* ou, float* lacet, const char** refus) const {
   const VehiculeCfg& c = m_.parc->cfg(v); const bool benne = ouverte(c); const auto dire = [&](const char* r) { if (refus) *refus = r; return false; };
   if (c.genre == Genre::DeuxRoues || c.genre == Genre::Affut || v.rangement.max_cargo_kg <= 0) return dire("rien ne s'y charge");
-  double z1 = c.zAvant; for (const V3& s : c.sieges) { z1 = std::min(z1, s.z); if (benne) break; } z1 -= benne ? 0.7 : 0.45; if (c.sieges.empty()) z1 = c.zAvant - 0.2; const double z0 = std::min(c.zArriere + 0.08, z1 - 0.75), larg = c.l - 0.24, haut = benne ? 3 : c.h > 1.7 ? 1.2 : 0.55;
-  const double sol = benne && c.sieges.size() > 2 ? c.sieges[2].y - 0.42 : benne ? std::max(0.55, c.garde + 0.35) : c.garde + 0.3;
+  double z1 = c.zAvant; for (const V3& s : c.sieges) { z1 = std::min(z1, s.z); if (benne) break; } z1 -= benne ? 0.7 : 0.45; if (c.sieges.empty()) z1 = c.zAvant - 0.2; const double z0 = c.zArriere + 0.08; z1 = std::max(z1, z0 + 0.75); const double larg = c.l - 0.24, haut = benne ? 3 : c.h > 1.7 ? 1.2 : 0.55;
+  double sol = benne && c.sieges.size() > 2 ? c.sieges[2].y - 0.42 : benne ? std::max(0.55, c.garde + 0.35) : c.garde + 0.36; for (const Soute& s : c.soutes) if (!s.fixe && s.acces.z < 0 && !s.ancres.empty()) { sol = 9; for (const Ancre& a : s.ancres) sol = std::min(sol, a.p.y - 0.01); break; }   // plancher MESURÉ sur le modèle (outils/blender/coffres.py) ; sinon DÉDUIT
   double z = z1, x = -larg / 2, fond = 0; const auto met = [&](const Conteneur& k, V3& p, float& la) { const ConteneurCfg& f = cfg(k); const bool travers = f.L <= larg; const double a = travers ? f.L : f.l, b = travers ? f.l : f.L; if (a > larg) return dire("trop large"); if (f.h > haut) return dire("trop haut pour ce coffre"); if (x + a > larg / 2 + 1e-6) { z -= fond + 0.03; x = -larg / 2; fond = 0; }
     if (z - b < z0) return dire("plus de place dans ce coffre"); p = {x + a / 2, sol, z - b / 2}; la = travers ? 3.14159265f : -1.5707963f; x += a + 0.03; fond = std::max(fond, b); return true; };
   for (const Conteneur& k : C) if (k.ou == Lieu::Coffre && k.vehicule == v.id) { V3 p; float la; if (!met(k, p, la)) p = {0, sol, z0 + 0.4}, la = 0; if (k.id == cherche) { *ou = p; *lacet = la; return true; } }
@@ -108,6 +109,20 @@ void Conteneurs::placer(const Conteneur& c, V3& p, float& lacet) const {
   const Vehicule& v = m_.parc->V[size_t(c.vehicule)]; const Axes A = axesDe(v); V3 l; float la = 0; if (c.ou == Lieu::Coffre) rangees(v, nullptr, c.id, &l, &la, nullptr);
   else { int n = 0; const auto& S = m_.parc->cfg(v).sieges; for (size_t s = 0; s < S.size() && s < 32; ++s) if (c.sieges >> s & 1) { l += S[s]; ++n; } l = l * (1.0 / std::max(1, n)); l.y -= 0.12; la = 0; }
   p = m_.parc->origine(v) + A.versMonde(l); lacet = float(datan2(A.a.x, A.a.z)) + la;
+}
+// Où se fait le geste de charger ou de décharger : la caisse passe par le bord du coffre, de la benne ou de la portière, en face de sa place.
+bool Conteneurs::depot(const Unite& u, Depot& d) const {
+  float s = 0; int i = -1; const float g = geste(u, i, &s); if (g == 0 || !m_.parc) return false; const Conteneur& c = C[size_t(i)]; const bool sort = g > 0; int k = -1, genre = 0;
+  if (sort) { if (c.ou != Lieu::Coffre && c.ou != Lieu::Siege) return false; k = c.vehicule; genre = c.ou == Lieu::Coffre ? 1 : 2; }
+  else if (u.humain) { const int op = m_.sac.quoi & 15; if (op != Charger && op != Asseoir) return false; k = m_.parc->proche(u, 3.5); genre = op == Charger ? 1 : 2; } else { k = affaires[size_t(u.id)].vehicule; genre = 1; }
+  if (k < 0 || size_t(k) >= m_.parc->V.size() || m_.parc->V[size_t(k)].epave) return false; const Vehicule& v = m_.parc->V[size_t(k)]; const VehiculeCfg& f = m_.parc->cfg(v); const Axes A = axesDe(v); const V3 o = m_.parc->origine(v); const double prof = cfg(c).l; V3 l, p;
+  if (genre == 1) { float la = 0; if (!rangees(v, sort ? nullptr : &c, sort ? c.id : -1, &l, &la, nullptr)) return false; const double x = std::clamp(l.x, -f.l * 0.5 + 0.3, f.l * 0.5 - 0.3); p = {x, 0, f.zArriere - 0.5}; l = {x, l.y, std::min(l.z, f.zArriere + 0.1 + prof * 0.5)}; d.cap = float(datan2(A.a.x, A.a.z)); }
+  else { const char* r = ""; const uint32_t b = sort ? c.sieges : banquette(v, c, u, &r); if (!b) return false; int n = 0; for (size_t q = 0; q < f.sieges.size() && q < 32; ++q) if (b >> q & 1) { l += f.sieges[q]; ++n; } l = l * (1.0 / std::max(1, n)); const double cote = A.versLocal(V3{u.x, u.y, u.z} - o).x < 0 ? -1 : 1; p = {cote * (f.l * 0.5 + 0.5), 0, l.z}; l = {cote * std::max(std::fabs(l.x), f.l * 0.5 - 0.1 - prof * 0.5), l.y - 0.12, l.z}; d.cap = float(datan2(-cote * A.g.x, -cote * A.g.z)); }
+  d.genre = genre; d.bord = o + A.versMonde(l); d.poste = o + A.versMonde(p); return true;
+}
+bool Conteneurs::approcher(Unite& u, double dt) {
+  Depot d; if (!depot(u, d)) return false; const double x = d.poste.x - u.x, z = d.poste.z - u.z, n = dhypot(x, z), v = n < 0.03 ? 0 : std::min(1.3, n * 5) / n; deplacer(m_, u, float(x * v), float(z * v), dt);
+  u.lacet = float(u.lacet + std::remainder(d.cap - u.lacet, 6.2831853f) * std::min(1.0, dt * 7)); u.tangage = 0; return true;
 }
 bool Conteneurs::derriere(const Vehicule& v, const Unite& u) const { const VehiculeCfg& c = m_.parc->cfg(v); const V3 l = axesDe(v).versLocal(V3{u.x, u.y, u.z} - v.p); return l.z < c.zArriere + 0.6; }
 void Conteneurs::perdus(int v) { for (Conteneur& c : C) if (c.vehicule == v && (c.ou == Lieu::Coffre || c.ou == Lieu::Siege)) c.ou = Lieu::Perdu; }
@@ -154,15 +169,15 @@ bool Conteneurs::deposable(const Unite& u, const Conteneur& c, double& x, double
 }
 bool Conteneurs::porter() {
   Unite& u = m_.unites[size_t(m_.joueur)]; if (m_.mode == Mode::Strategique || u.vehicule >= 0 || !Monde::vivantU(u) || m_.sac.t > 0) return false; const int kv = m_.parc ? m_.parc->proche(u, 1.7) : -1; Vehicule* v = kv >= 0 && !m_.parc->V[size_t(kv)].epave ? &m_.parc->V[size_t(kv)] : nullptr; const char* r = "pas la place ici";
-  const auto roule = [&] { return dhypot(v->v.x, v->v.z) > 0.6; }; const auto coffre = [&] { v->ouvertes |= 1u << Coffre; v->porteT = 3; };
+  const auto roule = [&] { return dhypot(v->v.x, v->v.z) > 0.6; }; const auto coffre = [&] { v->ouvertes |= 1u << Coffre; v->porteT = 3; v->coffreT = 0; }; const auto portiere = [&](uint32_t bits, float s) { int k = 0; while (k < 31 && !(bits >> k & 1)) ++k; v->porteSiege = k; v->porteT = s + 0.4f; };
   if (porte >= 0) { const int k = porte; const Conteneur& c = C[size_t(k)]; if (!v) { double x, z; if (!deposable(u, c, x, z)) return m_.refuserSac(r); return tache(Poser, k, 0, dureePose(masse(c))); } if (roule()) return m_.refuserSac("il roule encore");
-    if (derriere(*v, u)) { if (!rangees(*v, &c, -1, nullptr, nullptr, &r)) return m_.refuserSac(r); coffre(); return tache(Charger, k, 0, CHARGE_S); } if (!banquette(*v, c, u, &r)) return m_.refuserSac(r); return tache(Asseoir, k, 0, 1.8f); }
+    if (derriere(*v, u)) { if (!rangees(*v, &c, -1, nullptr, nullptr, &r)) return m_.refuserSac(r); coffre(); return tache(Charger, k, 0, dureeCharge(masse(c))); } const uint32_t b = banquette(*v, c, u, &r); if (!b) return m_.refuserSac(r); portiere(b, dureeCharge(masse(c))); return tache(Asseoir, k, 0, dureeCharge(masse(c))); }
   if (!m_.mainsLibres(u)) return false; const int k = vise(u, nullptr);
   if (k >= 0) { Conteneur& c = C[size_t(k)]; const float kg = masse(c); if (kg <= PORTABLE_KG && cfg(c).h < 1) { surprendre(c); return tache(Soulever, k, 0, dureePrise(kg)); }
     if (!v) { int proche = m_.parc ? m_.parc->proche(u, 3.5) : -1; if (proche >= 0 && !m_.parc->V[size_t(proche)].epave) v = &m_.parc->V[size_t(proche)]; } if (!v) return m_.refuserSac(cfg(c).h < 1 && cfg(c).masse < PORTABLE_KG ? "trop lourd : videz-le, ou approchez un véhicule" : "trop lourd : approchez un véhicule"); if (roule()) return m_.refuserSac("il roule encore");   // un coffre-fort se fait glisser jusqu'au plateau
     if (!rangees(*v, &c, -1, nullptr, nullptr, &r)) return m_.refuserSac(r); surprendre(c); coffre(); return tache(Charger, k, 1, TREUIL_S); }
   if (!v || roule()) return false; int pris = -1; const bool ar = derriere(*v, u); double bd = 1e30; for (const Conteneur& c : C) if (c.vehicule == v->id && c.ou == (ar ? Lieu::Coffre : Lieu::Siege)) { const double d = ar ? -double(c.id) * 1e-6 + dhypot(c.x - u.x, c.z - u.z) : dhypot(c.x - u.x, c.z - u.z); if (d < bd) { bd = d; pris = c.id; } }
-  if (pris < 0) return false; if (ar) coffre(); const float kg = masse(C[size_t(pris)]); return tache(Decharger, pris, 0, kg > PORTABLE_KG || cfg(C[size_t(pris)]).h >= 1 ? TREUIL_S : CHARGE_S);
+  if (pris < 0) return false; const float kg = masse(C[size_t(pris)]); if (ar) coffre(); else portiere(C[size_t(pris)].sieges, dureeCharge(kg)); return tache(Decharger, pris, 0, kg > PORTABLE_KG || cfg(C[size_t(pris)]).h >= 1 ? TREUIL_S : dureeCharge(kg));
 }
 void Conteneurs::finir(int q) {
   const int op = q & 15, k = q >> 4 & 7, i = q >> 7; if (i < 0 || size_t(i) >= C.size()) return; Conteneur& c = C[size_t(i)]; Case& s = c.cases[size_t(std::min(k, NB_CASES - 1))]; Unite& u = m_.unites[size_t(m_.joueur)]; auto& S = m_.sac; const auto& K = m_.D.conteneurs; const int mains = m_.D.arme("mains_nues");
@@ -171,9 +186,9 @@ void Conteneurs::finir(int q) {
   if (op == Soulever) { if (c.ou != Lieu::Sol) return; c.ouvert = false; c.ou = Lieu::Porte; c.porteur = c.structure = -1; c.joueur = true; c.vole = c.pille = false; c.faction = u.faction; porte = i; m_.peser(); evenement(c, "porte"); return; }
   if (op == Poser) { double x, z; if (porte != i) return; if (!deposable(u, c, x, z)) { m_.refuserSac("pas la place ici"); return; } porte = -1; auSol(x, z); evenement(c, "pose"); return; }
   if (op == Charger || op == Asseoir) { if (c.ou != Lieu::Sol && porte != i) return; c.joueur = true; c.vole = c.pille = false; c.faction = u.faction;   // un voleur a pu passer avant
-    if (!v) { m_.refuserSac(r); return; } if (op == Charger) { v->ouvertes &= ~(1u << Coffre); if (!rangees(*v, &c, -1, nullptr, nullptr, &r)) { m_.refuserSac(r); return; } v->rangement.current_cargo_kg += masse(c); c.ou = Lieu::Coffre; } else { const uint32_t b = banquette(*v, c, u, &r); if (!b) { m_.refuserSac(r); return; } c.ou = Lieu::Siege; c.sieges = b; }
+    if (!v) { m_.refuserSac(r); return; } if (op == Charger) { v->coffreT = REFERME_S; if (!rangees(*v, &c, -1, nullptr, nullptr, &r)) { m_.refuserSac(r); return; } v->rangement.current_cargo_kg += masse(c); c.ou = Lieu::Coffre; } else { const uint32_t b = banquette(*v, c, u, &r); if (!b) { m_.refuserSac(r); return; } c.ou = Lieu::Siege; c.sieges = b; }
     c.ouvert = false; c.vehicule = v->id; c.structure = -1; c.dedans = false; if (porte == i) porte = -1; evenement(c, op == Charger ? "charge" : "siege"); return; }
-  if (op == Decharger) { if (!v || c.vehicule != v->id) { m_.refuserSac(r); return; } if (c.ou == Lieu::Coffre) { v->rangement.current_cargo_kg = std::max(0.f, v->rangement.current_cargo_kg - masse(c)); v->ouvertes &= ~(1u << Coffre); } c.vehicule = -1; c.sieges = 0;
+  if (op == Decharger) { if (!v || c.vehicule != v->id) { m_.refuserSac(r); return; } if (c.ou == Lieu::Coffre) { v->rangement.current_cargo_kg = std::max(0.f, v->rangement.current_cargo_kg - masse(c)); v->coffreT = REFERME_S; } c.vehicule = -1; c.sieges = 0;
     if (masse(c) <= PORTABLE_KG && cfg(c).h < 1) { c.ou = Lieu::Porte; porte = i; } else { const Axes A = axesDe(*v); const V3 p = m_.parc->origine(*v) + A.a * (m_.parc->cfg(*v).zArriere - cfg(c).l * 0.5 - 0.35); auSol(p.x, p.z); c.lacet = float(datan2(-A.a.x, -A.a.z)); } evenement(c, "decharge"); return; }
   if (c.ou != Lieu::Sol) return; m_.ranger();
   if (op == Deposer) {

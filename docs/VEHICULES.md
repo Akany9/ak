@@ -105,3 +105,13 @@ Contrôle à l'image : `--vehicule id,avant,côté,lacet --monter --premiere --c
 - Ce n'est pas BeamNG entier : hors choc la caisse est rigide, et la transmission, les bras ou les pneus ne sont pas faits de nœuds.
 - Rien n'a été vérifié sur un vrai GPU, sous Windows, ni avec une vraie manette.
 - Coccinelle et boîtes à gants : armes de poing seulement. Sur trois camions, la deuxième arme du rangement fixe repose sur la première.
+
+## Hitbox : volumes de touche
+
+Chaque véhicule porte ses `volumes`, **mesurés** sur le maillage par `outils/volumes_vehicules.py` (hors ligne) et rangés dans `coeur/data/vehicules_1987.json`. Un volume est un morceau convexe entre 21 paires de plans parallèles (mm). La coque, la tourelle, le canon, chaque chenille et chaque ouvrant sont découpés séparément, en 2 à 5 tranches là où le volume perdu baisse le plus.
+
+- **Balles et obus** (`Parc::rayon`) : ils passent là où il n'y a pas de tôle (au-dessus du capot, à côté du nez, sous la poutre de queue). L'angle et la face de blindage se lisent dans le repère de l'ensemble touché : une tourelle tournée présente bien sa face avant à qui se trouve devant elle.
+- **Tourelle, canon, portières, capot et coffre** suivent leur mouvement. Une portière ouverte arrête une balle.
+- **Piétons** (`heurte`, `repousser`) : ils butent sur la vraie forme.
+- **Jolt** : les engins indéformables reçoivent ces enveloppes. Les voitures gardent leurs deux boîtes, sur lesquelles l'écrasement a été calibré.
+- **Roues** : des cylindres, calculés par le cœur. Rotors et hélices ne sont pas dans les volumes.

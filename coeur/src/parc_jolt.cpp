@@ -3,6 +3,7 @@
 #include "jolt_monde.hpp"
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
@@ -46,11 +47,16 @@ struct Parc::Liaison {
 };
 void Parc::ouvrirMonde() { if (jolt_) return; if (auto* w = dynamic_cast<JoltWorld*>(m_.physique.get())) jolt_ = std::make_shared<Liaison>(*w); }
 
-// La forme de collision : bas de caisse et habitacle, à la taille de la tôle telle qu'elle est.
+// La forme de collision : les volumes mesurés, sans le canon (un char ne s'accroche pas à un mur par sa volée), et rien sous la garde au sol, où les roues travaillent. Une carrosserie qui se froisse garde ses deux boîtes, à la taille de sa tôle : l'écrasement est calé sur elles.
+static bool coques(const Parc& P, const Vehicule& v, JPH::StaticCompoundShapeSettings& s) {
+  const VehiculeCfg& c = P.cfg(v); if (c.volumes.size() < 2 && !c.bouchesLues) return false; const float bas = float(c.genre == Genre::Bateau ? 0.05 : c.genre == Genre::Affut ? c.rayon * 0.6 : c.garde); int n = 0;
+  for (const Volume& w0 : c.volumes) { if (w0.quoi == CANON || w0.quoi >= OUVRANT || (w0.quoi == TOURELLE && (v.arrachees & 1))) continue; Volume w = P.volumeActuel(v, w0); w.lo[1] = std::max(w.lo[1], bas); if (w.hi[0] - w.lo[0] < 0.05f || w.hi[1] - w.lo[1] < 0.05f || w.hi[2] - w.lo[2] < 0.05f) continue; const std::vector<V3> S = sommets(w); if (S.size() < 4) continue; JPH::Array<Vec3> pts; Vec3 m = Vec3::sZero(); for (const V3& q : S) m += J(q); m /= float(S.size()); for (const V3& q : S) pts.push_back(J(q) - m); JPH::ConvexHullShapeSettings h(pts, 0.03f); const auto r = h.Create(); if (r.HasError()) continue; s.AddShape(m - Vec3(0, float(c.hcg), 0), Quat::sIdentity(), r.Get()); ++n; }
+  return n > 0;
+}
 static JPH::Ref<JPH::Shape> forme(const Parc& P, const Vehicule& v) {
   const VehiculeCfg& c = P.cfg(v); const bool g = v.deforme && v.gabarit[1] > v.gabarit[0]; double x0 = g ? v.gabarit[0] : -c.l * 0.5, x1 = g ? v.gabarit[1] : c.l * 0.5, z0 = g ? v.gabarit[2] : c.zArriere, z1 = g ? v.gabarit[3] : c.zAvant, y0 = c.garde, y1 = c.h * 0.95; JPH::StaticCompoundShapeSettings s;
   const auto boite = [&](double ax, double bx, double ay, double by, double az, double bz) { const Vec3 d(float(std::max(0.06, (bx - ax) * 0.5)), float(std::max(0.06, (by - ay) * 0.5)), float(std::max(0.06, (bz - az) * 0.5))); s.AddShape(Vec3(float((ax + bx) * 0.5), float((ay + by) * 0.5 - c.hcg), float((az + bz) * 0.5)), Quat::sIdentity(), new JPH::BoxShape(d, 0.03f)); };
-  if (c.genre == Genre::DeuxRoues) boite(-0.16, 0.16, std::max(0.2, c.rayon * 0.9), c.h * 0.9, c.zArriere * 0.85, c.zAvant * 0.85);
+  if (c.genre != Genre::DeuxRoues && !Parc::cede(c) && coques(P, v, s)) {} else if (c.genre == Genre::DeuxRoues) boite(-0.16, 0.16, std::max(0.2, c.rayon * 0.9), c.h * 0.9, c.zArriere * 0.85, c.zAvant * 0.85);
   else if (c.genre == Genre::Avion || c.genre == Genre::Helico) { const double w = std::min(1.3, c.l * 0.5); boite(-w, w, c.garde, c.h * 0.7, c.zArriere, c.zAvant); }
   else if (c.genre == Genre::Affut) boite(-c.l * 0.4, c.l * 0.4, c.rayon * 0.6, c.h * 0.7, c.zArriere * 0.9, c.zAvant * 0.9);
   else if (c.genre != Genre::Roues) boite(x0, x1, c.genre == Genre::Bateau ? 0.05 : y0, y1, z0, z1);

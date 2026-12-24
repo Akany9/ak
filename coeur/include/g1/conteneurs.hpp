@@ -23,6 +23,7 @@ struct Butin { int unite = -1, source = -1; std::vector<Case> cases; };         
 struct Affaire { enum : uint8_t { Rien, Servir, Vider, Emporter, Rapporter, Livrer }; uint8_t quoi = 0; int c = -1, vehicule = -1, refus = -1, essais = 0; float t = 0, duree = 0, depuis = 0, pv = 0, repos = 0, refusA = 0, bloque = 0; double x = 0, z = 0; bool but = false, ouvre = false, raid = false, besoin = false, reserve = false; };   // ce qu'un soldat de l'IA fait d'un conteneur ; refus : celui qu'il n'a pas pu atteindre, jusqu'à refusA ; raid : parti loin de son escouade ; reserve : une caisse à portée a de quoi le servir
 class Conteneurs {
  public:
+  static float dureePrise(float kg) { return 1.3f + kg * 0.025f; } static float dureePose(float kg) { return 1 + kg * 0.012f; }   // s, DÉCLARÉS : se baisser, saisir, se relever ; plus lourd, plus lent
   enum Op : int { Prendre, Deposer, Soulever, Poser, Charger, Asseoir, Decharger, Forcer };   // gestes du joueur qui prennent du temps
   explicit Conteneurs(Monde& m); std::vector<Conteneur> C; int porte = -1;                // porte : celui que le joueur a dans les bras
   int creer(int cfg, double x, double z, float lacet, int faction, const std::string& camp); void peupler(); void tick(double dt);
@@ -31,7 +32,7 @@ class Conteneurs {
   bool ouvrir(); bool prendre(); bool deposer(); bool porter(); void finir(int quoi); void lacher();   // touches du joueur ; porter : soulève, pose, charge ou décharge selon le cas
   bool siegePris(int vehicule, int siege) const; bool fouille(int vehicule, bool vue) const;   // fouille : de quoi se faire arrêter ; vue : sans rien ouvrir
   void repousser(double& x, double& z, double y, double rayon) const; void perdus(int vehicule);
-  float geste(const Unite& u, int& c) const;                                              // caisse qu'il ramasse (avancement, 0 à 1) ou repose (−1 à 0) à cet instant ; 0 : ni l'un ni l'autre. Pour l'affichage
+  float geste(const Unite& u, int& c, float* duree = nullptr) const;                                              // caisse qu'il ramasse (avancement, 0 à 1) ou repose (−1 à 0) à cet instant ; 0 : ni l'un ni l'autre. Pour l'affichage
   // soldats de l'IA (ia_conteneurs.cpp)
   std::vector<Butin> butins; std::vector<Affaire> affaires; long servis = 0; std::vector<float> raidA;   // raidA : par faction, heure du prochain coup de main
   bool utile(const Unite& u, const Case& q) const; void servir(Unite& u, Case& q); int valeur(const Case& q) const; float poids(const Case& q) const; int butinDe(int unite) const; int meilleure(const Conteneur& c, int unite) const; void ensacher(Conteneur& c, int k, const Unite& u); void livrer(const Unite& u); bool rendre(int mort);

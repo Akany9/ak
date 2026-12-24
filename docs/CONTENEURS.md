@@ -67,10 +67,14 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
 
 - Moins de 0,95 m de large : une main sous chaque bout. Au-delà : les deux paumes dessous.
 - La caisse suit le bassin (pas, accroupissement), jamais plus bas que n'atteignent les bras du modèle ; le dos se redresse, l'arme passe au dos.
-- Ramasser et poser : il se baisse, pieds en place, saisit la caisse au sol, se relève avec ; il la repose de même. Le geste dure ce que la simulation compte déjà : 0,9 s plus 0,02 s par kg pour prendre, 0,7 s pour poser. Il descend plus bas si les bras du modèle sont courts. Lâchée sous le feu, elle tombe sans geste.
+- Ramasser et poser : le geste suit une table de fondus, `warender/include/wr/lift_blend.hpp`. Une ligne par poids (5, 20, 45 kg, interpolées), une colonne par partie du corps : hanches, dos, tête, chaque main, caisse, pas, cambrure.
+  - Aucune partie ne va à vitesse constante : profil à secousse minimale (Flash et Hogan, 1985), vitesse en cloche, nulle aux deux bouts, avec un pic plus tôt ou plus tard selon la table.
+  - Ordre : le regard, puis les hanches et les bras, la main droite un peu avant la gauche. Un pied avance, l'autre talon se lève. Lourd : il s'installe plus bas, pousse des jambes, redresse le dos ensuite, se cambre puis se tasse.
+  - Durée, comptée par la simulation (DÉCLARÉE) : prendre 1,3 s plus 0,025 s par kg, poser 1 s plus 0,012 s par kg. Il finit de se rétablir après, plus vite s'il marche ou tire. Coupé en route, il repart d'où il est. Lâchée sous le feu, elle tombe sans geste.
+  - Instants DÉCLARÉS, réglés à l'œil : aucune capture de mouvement.
 - Le joueur se tourne vers la caisse qu'il ramasse, puis elle suit son regard ; en vue subjective, l'œil descend avec la tête.
 - Même pose pour le joueur : en vue subjective, il voit la caisse et ses mains en baissant les yeux.
-- `g1_unites`, champ 47 : rang de la caisse portée + 1 ; 50 : avancement du geste (positif, il ramasse ; négatif, il repose) ; 51 : rang + 1 de cette caisse.
+- `g1_unites`, champ 47 : rang de la caisse portée + 1 ; 50 : avancement du geste (positif, il ramasse ; négatif, il repose) ; 51 : rang + 1 de cette caisse ; 52 : durée du geste, s.
 - `wr_soldats_test` : paumes à moins de 5 cm des cinq caisses portables, sans y entrer de plus de 2 cm, poignets dans leurs limites, sans à-coup.
 
 ## Limites

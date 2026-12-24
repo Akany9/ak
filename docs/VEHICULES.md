@@ -31,7 +31,7 @@ Les mains tiennent la jante du volant ou le guidon mesurés sur le modèle. À f
 | collisions, roues, suspensions, attelages, pièces arrachées, lancers de rayon | tôle, pièces, vitres, moteur, feu, cargaison, usure, argent |
 
 Entre les deux, une file fixe de 8 chocs (`wr/crash_budget.hpp`), remplie pendant le pas et vidée en une passe juste après. Aucune allocation ni aucun tirage dans les rappels de Jolt.
-Couches : décor, volume des ponts (rayons seuls), tablier, véhicule, débris. Un débris ne touche que le décor.
+Couches : décor, volume des ponts (rayons seuls), tablier, véhicule, débris, débris lourd. Une tôle, une roue ou un rotor ne touche que le décor ; une tourelle, une aile, une queue ou un nez heurte aussi les véhicules, sauf celui d'où il sort tant qu'il ne l'a pas quitté.
 Même partie au bit près avec GCC et Clang, chocs compris (`tests/determinisme.sh`, et la suite véhicules comparée à la main). Windows n'a pas été essayé.
 
 ## Conduite
@@ -54,7 +54,7 @@ Coût des conséquences, machine de développement : 0,04 ms au pire à 2 voitur
 ## Armes contre carrosserie
 
 `wr/vehicle_panel_detach.hpp`, `vehicule_degats.cpp`. Chaque pièce a une tenue, usée selon la famille d'arme : pistolet et PM × 0,35, fusil × 1, fusil à pompe × 1,65, explosif × 3,5. Sous 45 % elle bâille, à zéro elle part (vitesse du véhicule + 4,5 m/s vers le dehors).
-Portière de 504 : intacte après 12 coups de pistolet, partie au 8e coup d'AKM, au 2e coup de fusil à pompe. Vitre : un petit calibre l'étoile, le suivant la casse. Pneu : deux balles au plus. Portière partie ou ouverte : plus de protection. 32 derniers impacts gardés pour le rendu ; 16 débris au plus, le plus ancien est repris.
+Portière de 504 : intacte après 12 coups de pistolet, partie au 8e coup d'AKM, au 2e coup de fusil à pompe. Vitre : un petit calibre l'étoile, le suivant la casse. Pneu : deux balles au plus. Portière partie ou ouverte : plus de protection. 32 derniers impacts gardés pour le rendu ; 48 débris au plus, le plus ancien est repris.
 
 ## Chargement en feu
 
@@ -115,3 +115,20 @@ Chaque véhicule porte ses `volumes`, **mesurés** sur le maillage par `outils/v
 - **Piétons** (`heurte`, `repousser`) : ils butent sur la vraie forme.
 - **Jolt** : les engins indéformables reçoivent ces enveloppes. Les voitures gardent leurs deux boîtes, sur lesquelles l'écrasement a été calibré.
 - **Roues** : des cylindres, calculés par le cœur. Rotors et hélices ne sont pas dans les volumes.
+
+## Éclatement
+
+`exploser` arrache des morceaux (`arracher`, bits de `arrachees`) ; chances, vitesses et masses sont DÉCLARÉES.
+
+| Engin | Ce qui part |
+|---|---|
+| char, blindé à tourelle de plus de 5 t | tourelle et canon (70 % sur chenilles, 45 % sur roues) |
+| avion | ailes 70 % chacune, queue 85 %, nez 50 % |
+| hélicoptère | rotor toujours, queue 80 % |
+| voiture, camion | portières, capot, coffre, pare-chocs, roues (aussi sur un choc violent) |
+
+- Une aile, une queue ou un nez est la vraie caisse, taillée à une boîte (`boiteDe`) : l'emplanture vient de la largeur MESURÉE du fuselage, la coupe de la queue et du nez d'une part DÉCLARÉE de la longueur. Le shader déchire le bord.
+- Volumes de touche, forme Jolt et image perdent le même morceau : une balle passe où il était.
+- Au sol, un débris de 60 kg ou plus arrête les balles et les hommes. En vol, tout débris rapide blesse, selon sa masse et sa vitesse (DÉCLARÉ).
+- Un avion qui roule renverse aussi les hommes ; ils passent toujours sous une aile haute.
+- Limites : les ailes ne se plient pas avant de rompre ; un débris lourd ne bloque pas un autre débris ; `g1_debris` : 48 × 20 valeurs.

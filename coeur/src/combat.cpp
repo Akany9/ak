@@ -86,6 +86,7 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
     double t, sortie; if (rayonOBB(s, ox, oy, oz, dx, dy, dz, t, sortie) && t < best) { best = t; touche = true; res = Touche{}; res.convoi = int(i); }
   }
   if (parc) for (const Vehicule& v : parc->V) { double t; if (v.id != sansVehicule && parc->rayon(v, {ox, oy, oz}, {dx, dy, dz}, best, t) && t < best) { best = t; touche = true; res = Touche{}; res.vehicule = v.id; } }
+  if (double t; parc && parc->rayonDebris({ox, oy, oz}, {dx, dy, dz}, best, t)) { best = t; touche = true; res = Touche{}; }
   if (!touche) return false;
   res.t = best; res.x = ox + dx * best; res.y = oy + dy * best; res.z = oz + dz * best; return true;
 }

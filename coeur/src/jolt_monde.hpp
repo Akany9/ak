@@ -13,16 +13,16 @@
 #include "g1/physique.hpp"
 
 namespace g1 {
-// DECOR : arrête tout ; VOLUME : volume d'un pont, plus haut que sa chaussée, pour les rayons seulement ; TABLIER : la chaussée, pour ce qui roule. Les débris ignorent véhicules et débris.
-namespace Couche { constexpr JPH::ObjectLayer DECOR = 0, VOLUME = 1, TABLIER = 2, VEHICULE = 3, DEBRIS = 4, NB = 5; }
+// DECOR : arrête tout ; VOLUME : volume d'un pont, plus haut que sa chaussée, pour les rayons seulement ; TABLIER : la chaussée, pour ce qui roule. DEBRIS : pièce légère, elle n'arrête ni véhicule ni débris ; LOURD : tourelle, aile, queue, elle heurte les véhicules.
+namespace Couche { constexpr JPH::ObjectLayer DECOR = 0, VOLUME = 1, TABLIER = 2, VEHICULE = 3, DEBRIS = 4, LOURD = 5, NB = 6; }
 struct BPCouches final : JPH::BroadPhaseLayerInterface {
   JPH::uint GetNumBroadPhaseLayers() const override { return 2; } JPH::BroadPhaseLayer GetBroadPhaseLayer(JPH::ObjectLayer c) const override { return JPH::BroadPhaseLayer(c >= Couche::VEHICULE ? 1 : 0); }
 #if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
   const char* GetBroadPhaseLayerName(JPH::BroadPhaseLayer c) const override { return c == JPH::BroadPhaseLayer(0) ? "fixe" : "mobile"; }
 #endif
 };
-struct FiltreOO final : JPH::ObjectLayerPairFilter { bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override { if (a > b) std::swap(a, b); return b == Couche::VEHICULE ? a != Couche::VOLUME : b == Couche::DEBRIS && (a == Couche::DECOR || a == Couche::TABLIER); } };
-struct FiltreOBP final : JPH::ObjectVsBroadPhaseLayerFilter { bool ShouldCollide(JPH::ObjectLayer a, JPH::BroadPhaseLayer b) const override { return b == JPH::BroadPhaseLayer(0) || a == Couche::VEHICULE; } };
+struct FiltreOO final : JPH::ObjectLayerPairFilter { bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override { if (a > b) std::swap(a, b); return b == Couche::VEHICULE ? a != Couche::VOLUME : a == Couche::DECOR || a == Couche::TABLIER ? b >= Couche::DEBRIS : a == Couche::VEHICULE && b == Couche::LOURD; } };
+struct FiltreOBP final : JPH::ObjectVsBroadPhaseLayerFilter { bool ShouldCollide(JPH::ObjectLayer a, JPH::BroadPhaseLayer b) const override { return b == JPH::BroadPhaseLayer(0) || a == Couche::VEHICULE || a == Couche::LOURD; } };
 
 class JoltWorld final : public IPhysicsWorld {
  public:

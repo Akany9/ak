@@ -88,6 +88,6 @@ void Parc::suites(Vehicule& v) {
 }
 void Parc::alignerTrains(Vehicule& v) {   // les roues suivent les points d'ancrage : reculées, écartées, ouvertes ou couchées
   const VehiculeCfg& c = cfg(v); if (c.genre != Genre::Roues) return; for (size_t i = 0; i < v.roues.size(); ++i) { auto& r = v.roues[i]; const double x = c.xRoue(int(i)), z = c.essieux[i / 2], cote = x > 0 ? 1 : -1; const V3 b = champ(v, {x * 0.75, c.rayon, z}), h = champ(v, {x * 0.75, c.rayon + 0.45, z}), av = champ(v, {x * 0.75, c.rayon, z + 0.5}); r.dx = float(borne(b.x * 0.9, -0.35, 0.35)); r.dz = float(borne(b.z * 0.9, -0.6, 0.6)); r.pince = float(borne((av.x - b.x) * 0.7 - b.z * cote * 0.35, -0.4, 0.4)); r.carrossage = float(borne((h.x - b.x) * 0.9 - std::fabs(b.z) * cote * 0.15, -0.4, 0.4));
-    const double e = std::sqrt(b.x * b.x + b.z * b.z); if (e > 0.24) crever(v, int(i)); if (e > 0.46 && !r.perdue) { r.perdue = true; evenement(v, "roue", v.choc.dv, int(i)); } }
+    const double e = std::sqrt(b.x * b.x + b.z * b.z); if (e > 0.24) crever(v, int(i)); if (e > 0.46 && !r.perdue) perdreRoue(v, int(i), {}); }
 }
 }  // namespace g1

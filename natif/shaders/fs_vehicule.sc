@@ -23,6 +23,7 @@ float ggx(float nh, float nl, float nv, float rug) { float a = max(rug * rug, 0.
 void main() {
   float couche = floor(v_splat.z + 0.5), occ = v_splat.x, arete = v_splat.y, alt = v_splat.w, drap = floor(v_perso.x + 0.5), froisse = v_perso.y;
   vec3 vue = u_oeil.xyz - v_monde; float dist = length(vue), brume = 1.0 - exp(-dist * u_params.z); vec4 V = etat(72.0), Pe = etat(76.0), Ve = etat(77.0); if (drap > 255.5 && couche < 200.0 && length(v_local - v_color0.xyz) > v_perso.z) discard;   // rotor lancé : ses pales sont peintes floues par fs_rotor.sc, il ne reste que le moyeu ; v_color0 : pivot, v_perso.z : rayon du moyeu
+  if (couche < 200.0 && v_perso.w < 0.5) { vec3 lo = etat(78.0).xyz, hi = etat(79.0).xyz, q = v_local + (vec3(bruit(v_local * 5.0), bruit(v_local * 5.0 + 7.0), bruit(v_local * 5.0 + 19.0)) - 0.5) * 0.35; if (any(lessThan(q, lo)) || any(greaterThan(q, hi))) discard; }   // morceau d'appareil : la tôle déchirée au bord de sa boîte
   // saleté, brûlé, âge, motif
   if (couche > 200.0 && couche < 220.0) {   // impact de balle : trou, bord de métal nu, peinture éclatée
     float r = length(v_uv), a = atan2(v_uv.y, v_uv.x), b = 0.62 + 0.16 * sin(a * 5.0 + drap) + 0.10 * sin(a * 11.0 + drap * 2.3); if (u_mode.x > 0.5 || r > b) discard; float trou = 1.0 - smoothstep(0.20, 0.27, r), nu = 1.0 - smoothstep(0.42, 0.50, r), lum = 0.35 + 0.65 * max(dot(normalize(v_normale), normalize(u_soleil.xyz)), 0.0);

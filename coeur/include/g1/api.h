@@ -97,14 +97,17 @@ G1_API const float* g1_vehicule_fiche(int i);
 G1_API int g1_vehicules_count(void); G1_API const float* g1_vehicules(void);
 G1_API const float* g1_vehicule_roues(int v);        /* 16 × 4 : enfoncement(m) angle glisse bits (1 crevée 2 perdue 4 au sol) */
 G1_API const float* g1_vehicule_deformation(int v);  /* 72 × 3 : déplacement des nœuds, x (gauche, milieu, droite) puis y (bas, milieu, haut) puis z (8 rangs, avant vers arrière) */
-G1_API const float* g1_vehicule_degats(int v);       /* 0:tôle noircie 1:flammes du chargement 2:s avant qu'il saute 3:vitres fêlées (bits) 4:fumée du moteur 5:impacts de balle à dessiner 6:impacts reçus ; 8 à 13:avant arrière gauche droite toit dessous, 0 intact 1 embouti 2 écrasé ; 16 + 7k:impact k, x y z, normale, rayon (repère du véhicule) */
+#define G1_DEGATS 248
+G1_API const float* g1_vehicule_degats(int v);       /* 0:tôle noircie 1:flammes du chargement 2:s avant qu'il saute 3:vitres fêlées (bits) 4:fumée du moteur 5:impacts de balle à dessiner 6:impacts reçus ; 8 à 13:avant arrière gauche droite toit dessous, 0 intact 1 embouti 2 écrasé ; 16 + 7k:impact k, x y z, normale, rayon (repère du véhicule) ; 240:boîte de ce qui reste de la caisse, x0 y0 z0 x1 y1 z1 246:morceaux partis (bits : tourelle, rotor, anticouple, aile gauche, aile droite, queue, nez) */
 /* armement de bord. g1_munition_fiche : calibre(mm) masse(kg) TNT(kg) effet (1 balle 2 perforant 3 perforant explosif 4 sous-calibré 5 flèche 6 charge creuse 7 écrasement 8 explosif 9 perforant incendiaire 10 explosif incendiaire 11 missile 12 fumigène) traceuse bombe poussée(s) guidage freinée portée(m)
    g1_vehicule_emports : nombre, puis par point : munition, porteur (0 pylône 1 rail 2 rail double 3 bout d'aile 4 UB-16 5 UB-32 6 Matra), restants, emport complet, x y z (sous l'aile, repère du véhicule)
    g1_vehicule_viseur (joueur) : 0 rien 1 point d'impact calculé ; x y z ; durée(s) ; bombe ; accrochage 0 à 1 (−1 : pas d'autodirecteur) ; cible x y z ; facteur de charge ; incidence(rad) ; tremblement ; vitesse(m/s) ; hauteur(m) ; masse(kg) ; arme choisie ; nombre d'armes ; coups de la sorte choisie ; coups en tout ; rechargement(s) ; axe de l'arme x y z */
 G1_API int g1_munitions_count(void); G1_API const char* g1_munition_modele(int i); G1_API const char* g1_munition_nom(int i); G1_API const float* g1_munition_fiche(int i);
 G1_API const float* g1_vehicule_emports(int v); G1_API const float* g1_vehicule_viseur(void); G1_API const char* g1_vehicule_arme_dite(int v); G1_API int g1_vehicule_charge(int sens);
 G1_API int g1_convoi_modele(int i);                  /* modèle du camion d'un convoi, -1 : pas de catalogue */
-G1_API const float* g1_debris(void);                 /* 16 × 10 pièces arrachées : véhicule (−1 : libre) pièce âge x y z quaternion (w x y z) */
+#define G1_DEBRIS 20
+#define G1_NB_DEBRIS 48
+G1_API const float* g1_debris(void);                 /* G1_NB_DEBRIS × G1_DEBRIS pièces arrachées : véhicule (−1 : libre), pièce (0 à 7 tôle, 8 + morceau, 16 + roue), âge, x y z, quaternion (w x y z), son centre dans le véhicule, boîte où la caisse se taille, vitesse */
 G1_API const float* g1_vehicule_trains(int v);       /* 16 × 8 : centre de la roue x y z (repère du véhicule), pincement, carrossage relatif à la caisse, débattement (0 à 1), charge (N), genre de suspension ; pour poser roues et bras */
 G1_API const float* g1_vehicule_rangement(int v);    /* sièges, kg max, kg ; 3 + 3k siège k : arme (-1) chargeur occupé ; 15 + 3k coffre k : arme chargeur kg */
 /* autoradio : 0 allumer/éteindre, 1 et -1 canal suivant/précédent, 11 à 15 touche directe, 2 et -2 volume ; radios.json à donner avant g1_load */

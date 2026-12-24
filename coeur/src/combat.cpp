@@ -348,7 +348,7 @@ static wr::anim::ActiveClipState enCours(const Unite& u) {
   using wr::anim::AnimPriority; if (!vivant(u)) return {0, AnimPriority::Terminal, 0, 1}; if (u.saut.t > 0) return {1, AnimPriority::Contextual, u.saut.t, rythme(u).cancel_from}; if (u.lancer > 0) return {2, AnimPriority::Contextual, 0, 1};   // bras armé : la grenade part d'abord
   return {0, u.recharge > 0 ? AnimPriority::UpperLayer : AnimPriority::Locomotion, 0, 1};
 }
-bool Monde::mainsPrises(const Unite& u) const { wr::anim::AnimRequest r; r.priority = wr::anim::AnimPriority::UpperLayer; return u.cac.geste || (u.humain && conteneurs && conteneurs->porte >= 0) || (u.saut.t > 0 && !wr::anim::can_preempt(enCours(u), r)); }
+bool Monde::mainsPrises(const Unite& u) const { wr::anim::AnimRequest r; r.priority = wr::anim::AnimPriority::UpperLayer; return u.cac.geste || u.charge >= 0 || (u.humain && conteneurs && conteneurs->porte >= 0) || (u.saut.t > 0 && !wr::anim::can_preempt(enCours(u), r)); }
 bool Monde::franchir(Unite& u, double dx, double dz) {
   using namespace wr::anim; AnimRequest demande; demande.state = Stance::Vault; demande.source = ClipSource::WD2; demande.priority = AnimPriority::Contextual;
   if (u.jambe > 0.5f || u.couche || u.pose > 0.1f || u.saut.t > 0 || u.cac.geste || !can_preempt(enCours(u), demande)) return false; const double L = dhypot(dx, dz); if (L < 1e-6) return false; dx /= L; dz /= L;

@@ -48,9 +48,24 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
 - Barrage : arme, munitions ou explosifs trouvés dans un conteneur font tomber la couverture. Fouiller chez les autres sous les yeux d'un garde rend suspect.
 - Emplacement : contre les murs des salles si le bâtiment s'ouvre, contre sa façade sinon. Le tirage est séparé de celui de la partie.
 
+## Les soldats de l'IA
+
+`coeur/src/ia_conteneurs.cpp`, avec l'IA `"wr"` seulement. Distances et durées **DÉCLARÉES**.
+
+- **Se servir** : moins de deux chargeurs, plus d'arme utilisable, blessé sans soins, sans grenade ou sans roquette, un homme va à la caisse la plus proche (30 m, 60 m à sec), chez les siens, chez un allié ou chez l'ennemi. S'il prend une arme, il laisse la sienne à la place. Une caisse à portée passe avant le ravitaillement d'office ; à sec sous le feu, l'ancien reste.
+- **Voler la caisse entière** : jusqu'à 45 kg, à une faction en guerre ou à personne. Portée à bras jusqu'à la base la plus proche, ou chargée dans un véhicule de son camp s'il est plus près. Elle change de camp à l'arrivée.
+- **Voler le contenu** : caisse trop lourde (coffre-fort forcé en 5 s, casier, râtelier) ou presque vide. Sac de 4 cases et 20 kg. À la base, les armes vont dans les places libres des conteneurs, les cartouches au stock du bâtiment, l'argent au trésor.
+- **Dans un véhicule** : coffre, benne et siège, s'il est arrêté et sans personne à bord.
+- **Coup de main** : une fois toutes les 150 s au plus par faction, un ou deux hommes d'une escouade d'au moins quatre, au calme, vont jusqu'à 900 m. Il faut une caisse avec un garde au plus à 60 m, et un chemin que ni hommes ni blindés ne tiennent. Simplification : l'IA connaît ces positions sans les avoir repérées.
+- Un ennemi en vue ou une blessure, et la caisse tombe où elle est ; les siens peuvent venir la rechercher. Voleur abattu : son sac se fouille avec E, une chose à la fois.
+- Le chef d'escouade, les rondes et les hommes sous les ordres du joueur ne volent pas. Deux voleurs au plus par escouade.
+- Un bâtiment capturé l'est avec ses caisses.
+
 ## Limites
 
 - L'hôte `natif` n'affiche pas les véhicules : le chargement est vérifié par les tests du cœur, pas à l'écran.
 - Dans `frontiere_1987`, aucun bâtiment ne s'ouvre : les conteneurs sont tous contre les façades. Il faut `"interieur"` sur les structures, et la caserne (50 m) dépasse la taille permise (40 m).
-- Les balles traversent les conteneurs, les explosifs n'explosent pas quand on tire dessus. Les soldats de l'IA ne s'en servent pas.
+- Les balles traversent les conteneurs, les explosifs n'explosent pas quand on tire dessus.
+- Un voleur qui sort de la zone détaillée (350 m autour du joueur, ou près d'un combat) pose sa caisse. Les civils ne volent pas. L'IA charge un camion mais ne le conduit pas pour autant jusqu'à la base.
+- Le porteur a l'arme au dos, mais ses bras ne se referment pas encore sur la caisse.
 - Ni boutique ni marché noir : écartés à la demande de l'auteur.

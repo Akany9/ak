@@ -107,6 +107,7 @@ struct Unite {
   // corps à corps (corps_a_corps.cpp) : geste wr::melee::Move, 0 : aucun ; t : s ; x, z, cap : la scène, commune aux deux hommes ; ax, az, lacet : d'où il part ; porte : le dernier coup est parti
   struct Cac { uint8_t geste = 0; bool victime = false, porte = false; int autre = -1; float t = 0, cap = 0, lacet = 0; double x = 0, z = 0, ax = 0, az = 0; } cac; float cacRepos = 0;
   bool depouille = false, fouille = false;  // mort dont l'arme a été ramassée ; dont les poches ont été vidées
+  int charge = -1;                          // conteneur dans les bras d'un soldat de l'IA (−1 : aucun)
   int vehicule = -1, siege = 0; float monte = 0, renverse = 0;   // à bord : véhicule et siège ; monte : s avant d'être installé ; renverse : s au sol après un choc
   bool couche = false; float pose = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)
   wr::inv::WeaponUpgradeLevels amel; int engin = -1;   // améliorations de l'arme en main ; engin : ce qu'il lance à la place de sa grenade (−1 : rien)

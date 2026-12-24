@@ -43,7 +43,7 @@ void Conteneurs::garnir(Conteneur& c, const std::string& camp, uint32_t graine) 
   }
 }
 int Conteneurs::creer(int k, double x, double z, float lacet, int faction, const std::string& camp) {
-  if (k < 0 || size_t(k) >= m_.D.conteneurs.cfgs.size()) return -1; Conteneur c; c.cfg = k; c.id = int(C.size()); c.faction = faction; c.x = x; c.z = z; c.y = m_.hauteur(x, z); c.lacet = lacet; int s = 0; if (const Interieur* r = m_.interieurDe(x, z, s)) { c.dedans = true; c.structure = r->structure; } garnir(c, camp.empty() ? campDe(faction) : camp, 0); C.push_back(c); return c.id;
+  if (k < 0 || size_t(k) >= m_.D.conteneurs.cfgs.size()) return -1; Conteneur c; c.cfg = k; c.id = int(C.size()); c.faction = c.origine = faction; c.x = x; c.z = z; c.y = m_.hauteur(x, z); c.lacet = lacet; int s = 0; if (const Interieur* r = m_.interieurDe(x, z, s)) { c.dedans = true; c.structure = r->structure; } garnir(c, camp.empty() ? campDe(faction) : camp, 0); C.push_back(c); return c.id;
 }
 // Le long d'un mur de `s` : dans ses salles si l'on peut y entrer, contre sa façade sinon ; jamais devant une porte.
 void Conteneurs::mur(int si) {
@@ -71,10 +71,10 @@ void Conteneurs::peupler() {
 // ---- chaque tick : couvercles, conteneur porté, conteneurs en route
 void Conteneurs::tick(double dt) {
   if (C.empty()) return; const Unite& u = m_.unites[size_t(m_.joueur)]; if (porte >= 0 && (!Monde::vivantU(u) || u.vehicule >= 0 || u.couche)) lacher();
-  const bool sol = m_.ticks % 20 == 0;
+  const bool sol = m_.ticks % 20 == 0; for (Unite& q : m_.unites) if (q.charge >= 0 && (!Monde::vivantU(q) || q.macro || q.vehicule >= 0 || q.cac.geste || q.renverse > 0)) tomber(q);   // porteur tué, bousculé, ou trop loin du joueur pour être suivi en détail
   for (Conteneur& c : C) { if (c.ou == Lieu::Perdu) continue; const float v = float(dt) / (cfg(c).archetype == Archetype::SafeVault ? OUVRE_COFFRE_S : OUVRE_S); c.ouverture = c.ouvert ? std::min(1.f, c.ouverture + v) : std::max(0.f, c.ouverture - v);
-    if (c.ou == Lieu::Sol) { if (sol) { c.y = m_.hauteur(c.x, c.z); if (c.dedans && c.structure >= 0 && m_.structures[size_t(c.structure)].etat == 2) c.ou = Lieu::Perdu; } }   // enseveli avec le bâtiment
-    else if (c.ou == Lieu::Porte) { const double d = cfg(c).l * 0.5 + 0.28; c.x = u.x + dsin(u.lacet) * d; c.z = u.z + dcos(u.lacet) * d; c.y = u.y + std::max(0.15, 0.95 - cfg(c).h * 0.6); c.lacet = u.lacet + 3.14159265f; }
+    if (c.ou == Lieu::Sol) { if (sol) { c.y = m_.hauteur(c.x, c.z); if (c.structure >= 0 && !c.joueur && !c.vole && m_.structures[size_t(c.structure)].c.faction >= 0) c.faction = m_.structures[size_t(c.structure)].c.faction; if (c.dedans && c.structure >= 0 && m_.structures[size_t(c.structure)].etat == 2) c.ou = Lieu::Perdu; } }   // un bâtiment pris l'est avec ses caisses ; détruit, il les ensevelit
+    else if (c.ou == Lieu::Porte) { const Unite& p = c.porteur >= 0 ? m_.unites[size_t(c.porteur)] : u; const double d = cfg(c).l * 0.5 + 0.28; c.x = p.x + dsin(p.lacet) * d; c.z = p.z + dcos(p.lacet) * d; c.y = p.y + std::max(0.15, 0.95 - cfg(c).h * 0.6); c.lacet = p.lacet + 3.14159265f; }
     else if (size_t(c.vehicule) >= m_.parc->V.size() || m_.parc->V[size_t(c.vehicule)].epave) c.ou = Lieu::Perdu; else { V3 p; placer(c, p, c.lacet); c.x = p.x; c.y = p.y; c.z = p.z; } }
 }
 void Conteneurs::lacher() { if (porte < 0) return; const Unite& u = m_.unites[size_t(m_.joueur)]; Conteneur& c = C[size_t(porte)]; porte = -1; c.ou = Lieu::Sol; double x, z; if (!deposable(u, c, x, z)) { x = u.x; z = u.z; } c.x = x; c.z = z; c.y = m_.hauteur(x, z); int s = 0; const Interieur* r = m_.interieurDe(x, z, s); c.dedans = r; c.structure = r ? r->structure : -1; evenement(c, "lache"); }
@@ -141,10 +141,13 @@ bool Conteneurs::prendre() {
   Unite& u = m_.unites[size_t(m_.joueur)]; if (m_.mode == Mode::Strategique || porte >= 0 || u.vehicule >= 0 || !m_.mainsLibres(u)) return false; int q = -1; const int k = vise(u, &q); if (k < 0 || q < 0) return false; const Conteneur& c = C[size_t(k)];
   if (c.cases[size_t(q)].genre == 2) { const std::string& e = m_.D.conteneurs.objets[size_t(c.cases[size_t(q)].quoi)].effet; if (e == "decor" || e == "objet") return m_.refuserSac("rien d'utile là"); } return tache(Prendre, k, q, c.cases[size_t(q)].genre == 1 && cfg(c).archetype != Archetype::OpenShelfOrRack ? 1.2f : 0.7f);
 }
+int Conteneurs::place(const Conteneur& c, const Arme& a) const {   // une ancre libre faite pour cette arme
+  const auto va = [&](const std::string& g) { return a.poing ? g == "arme de poing" || g == "divers" || g == "precieux" : a.id.rfind("rpg", 0) == 0 ? g == "lanceur" : g == "arme longue"; };
+  for (size_t i = 0; i < cfg(c).ancres.size() && i < size_t(NB_CASES); ++i) if (!c.cases[i].genre && va(cfg(c).ancres[i].genre)) return int(i); return -1;
+}
 bool Conteneurs::deposer() {
   Unite& u = m_.unites[size_t(m_.joueur)]; if (m_.mode == Mode::Strategique || porte >= 0 || u.vehicule >= 0 || !m_.mainsLibres(u)) return false; const int k = vise(u, nullptr); if (k < 0) return false; const Conteneur& c = C[size_t(k)]; const Arme& a = m_.D.armes[size_t(u.arme) % m_.D.armes.size()]; if (a.id == "mains_nues") return m_.refuserSac("rien en main"); { int n = 0; for (int e = 0; e < 3; ++e) n += e != m_.sac.main && m_.sac.l.weapons[size_t(e)].weapon_id >= 0; if (!n && m_.D.armes[size_t(m_.D.arme("mains_nues"))].id != "mains_nues") return m_.refuserSac("gardez au moins une arme"); } if (cfg(c).archetype != Archetype::OpenShelfOrRack && c.ouverture < 0.6f) return m_.refuserSac("ouvrez-le d'abord");
-  const auto va = [&](const std::string& g) { return a.poing ? g == "arme de poing" || g == "divers" || g == "precieux" : a.id.rfind("rpg", 0) == 0 ? g == "lanceur" : g == "arme longue"; };
-  for (size_t i = 0; i < cfg(c).ancres.size() && i < size_t(NB_CASES); ++i) if (!c.cases[i].genre && va(cfg(c).ancres[i].genre)) return tache(Deposer, k, int(i), 0.9f); return m_.refuserSac("pas de place pour cette arme");
+  if (const int i = place(c, a); i >= 0) return tache(Deposer, k, i, 0.9f); return m_.refuserSac("pas de place pour cette arme");
 }
 bool Conteneurs::deposable(const Unite& u, const Conteneur& c, double& x, double& z) const {   // devant soi, sans traverser un mur
   const double d = cfg(c).l * 0.5 + 0.5, s = dsin(u.lacet), q = dcos(u.lacet), bout = d + cfg(c).l * 0.5; x = u.x + s * d; z = u.z + q * d; float t; int b; for (double e : {-0.4, 0.0, 0.4}) { const double w = e * cfg(c).L; if (m_.physique && m_.physique->raycast(float(u.x + q * w), float(u.y + 0.35), float(u.z - s * w), float(s), 0, float(q), float(bout), t, b)) return false; }
@@ -166,9 +169,9 @@ void Conteneurs::finir(int q) {
   const int op = q & 15, k = q >> 4 & 7, i = q >> 7; if (i < 0 || size_t(i) >= C.size()) return; Conteneur& c = C[size_t(i)]; Case& s = c.cases[size_t(std::min(k, NB_CASES - 1))]; Unite& u = m_.unites[size_t(m_.joueur)]; auto& S = m_.sac; const auto& K = m_.D.conteneurs; const int mains = m_.D.arme("mains_nues");
   const int kv = m_.parc ? m_.parc->proche(u, 3.5) : -1; Vehicule* v = kv >= 0 && !m_.parc->V[size_t(kv)].epave ? &m_.parc->V[size_t(kv)] : nullptr; const char* r = "le véhicule est reparti"; const auto auSol = [&](double x, double z) { c.ou = Lieu::Sol; c.vehicule = -1; c.sieges = 0; c.x = x; c.z = z; c.y = m_.hauteur(x, z); int a = 0; const Interieur* I = m_.interieurDe(x, z, a); c.dedans = I; c.structure = I ? I->structure : -1; };
   if (op == Forcer) { c.force = c.ouvert = true; evenement(c, "force"); return; }
-  if (op == Soulever) { if (c.ou != Lieu::Sol) return; c.ouvert = false; c.ou = Lieu::Porte; porte = i; m_.peser(); evenement(c, "porte"); return; }
+  if (op == Soulever) { if (c.ou != Lieu::Sol) return; c.ouvert = false; c.ou = Lieu::Porte; c.porteur = c.structure = -1; c.joueur = true; c.vole = c.pille = false; c.faction = u.faction; porte = i; m_.peser(); evenement(c, "porte"); return; }
   if (op == Poser) { double x, z; if (porte != i) return; if (!deposable(u, c, x, z)) { m_.refuserSac("pas la place ici"); return; } porte = -1; auSol(x, z); evenement(c, "pose"); return; }
-  if (op == Charger || op == Asseoir) {
+  if (op == Charger || op == Asseoir) { if (c.ou != Lieu::Sol && porte != i) return; c.joueur = true; c.vole = c.pille = false; c.faction = u.faction;   // un voleur a pu passer avant
     if (!v) { m_.refuserSac(r); return; } if (op == Charger) { v->ouvertes &= ~(1u << Coffre); if (!rangees(*v, &c, -1, nullptr, nullptr, &r)) { m_.refuserSac(r); return; } v->rangement.current_cargo_kg += masse(c); c.ou = Lieu::Coffre; } else { const uint32_t b = banquette(*v, c, u, &r); if (!b) { m_.refuserSac(r); return; } c.ou = Lieu::Siege; c.sieges = b; }
     c.ouvert = false; c.vehicule = v->id; c.structure = -1; c.dedans = false; if (porte == i) porte = -1; evenement(c, op == Charger ? "charge" : "siege"); return; }
   if (op == Decharger) { if (!v || c.vehicule != v->id) { m_.refuserSac(r); return; } if (c.ou == Lieu::Coffre) { v->rangement.current_cargo_kg = std::max(0.f, v->rangement.current_cargo_kg - masse(c)); v->ouvertes &= ~(1u << Coffre); } c.vehicule = -1; c.sieges = 0;
@@ -178,17 +181,23 @@ void Conteneurs::finir(int q) {
     WeaponRigSlot& w = S.l.weapons[size_t(S.main)]; if (s.genre || w.weapon_id < 0) return; s = {1, w.weapon_id, 1, 1, w.ammo_in_mag, S.reserve[size_t(S.main)], 1 - w.condition, S.amel[size_t(S.main)]}; w.weapon_id = -1; w.ammo_in_mag = 0; w.condition = 1; S.reserve[size_t(S.main)] = 0; S.enraye[size_t(S.main)] = false; S.amel[size_t(S.main)] = {}; evenement(c, "depose", m_.D.armes[size_t(s.quoi)].nom);
     int autre = -1; for (int e : {0, 1, 2}) if (S.l.weapons[size_t(e)].weapon_id >= 0) { autre = e; break; } if (autre >= 0) m_.sortir(autre); else { u.arme = mains; u.munitions = u.reserve = 0; u.enraye = false; u.usure = 0; u.amel = {}; } m_.peser(); return; }
   if (op != Prendre || !s.genre) return; surprendre(c);
-  if (s.genre == 1) {
-    const Arme& a = m_.D.armes[size_t(s.quoi)]; for (int e = 0; e < 3; ++e) if (S.l.weapons[size_t(e)].weapon_id == s.quoi) { if (s.munitions + s.reserve <= 0) { m_.refuserSac("vous avez déjà cette arme"); return; } S.reserve[size_t(e)] += s.munitions + s.reserve; if (e == S.main) u.reserve = S.reserve[size_t(e)]; s.munitions = s.reserve = 0; evenement(c, "cartouches", a.nom); return; }   // la même : ses cartouches seulement
-    const int e = a.poing ? 2 : S.l.weapons[0].weapon_id < 0 ? 0 : S.l.weapons[1].weapon_id < 0 ? 1 : S.main == 2 ? 1 : S.main; WeaponRigSlot& w = S.l.weapons[size_t(e)]; const bool echange = w.weapon_id >= 0; const Case neuve = s;
-    if (echange) s = {1, w.weapon_id, 1, 1, w.ammo_in_mag, S.reserve[size_t(e)], 1 - w.condition, S.amel[size_t(e)]}; else s = {}; w.weapon_id = neuve.quoi; w.ammo_in_mag = uint16_t(neuve.munitions); w.condition = 1 - neuve.usure; w.attachments = {}; S.reserve[size_t(e)] = neuve.reserve; S.enraye[size_t(e)] = false; S.amel[size_t(e)] = neuve.amel;
-    if (e == S.main || m_.D.armes[size_t(u.arme)].id == "mains_nues") m_.sortir(e); m_.peser(); evenement(c, echange ? "echange" : "prend", a.nom); return; }
-  const ObjetCfg& o = K.objets[size_t(s.quoi)]; const std::string& e = o.effet; int pris = 0;
-  if (const ItemKind g = objetDe(e); g != ItemKind::Empty) { pris = store(S.l, g, o.pile.empty() ? s.n : 1); if (!pris) { m_.refuserSac("plus de place"); return; } }
-  else if (e == "grenade") { if (u.grenades >= 6) { m_.refuserSac("assez de grenades"); return; } ++u.grenades; pris = s.n; }
-  else if (e == "roquette") { int l = -1; for (int w = 0; w < 2; ++w) if (S.l.weapons[size_t(w)].weapon_id >= 0 && m_.D.armes[size_t(S.l.weapons[size_t(w)].weapon_id)].id == "rpg7") l = w; if (l < 0) { m_.refuserSac("il faut le lanceur"); return; } if (S.reserve[size_t(l)] >= 4) { m_.refuserSac("assez de roquettes"); return; } ++S.reserve[size_t(l)]; if (l == S.main) u.reserve = S.reserve[size_t(l)]; pris = s.n; }
-  else if (e == "argent") { if (!m_.parc) return; m_.parc->bourse += s.n; pris = s.n; }
-  else if (e == "renseignement") { for (const Structure& t : m_.structures) { if (t.c.faction != c.faction || t.etat == 2 || !*roleDe(t.c.role)) continue; for (int a = 0; a < m_.n; ++a) for (int b = 0; b < m_.n; ++b) { const double x = -m_.taille * 0.5 + (b + 0.5) * m_.cell - t.c.x, z = -m_.taille * 0.5 + (a + 0.5) * m_.cell - t.c.z; if (x * x + z * z < 150.0 * 150) m_.connaissance[size_t(a) * size_t(m_.n) + size_t(b)] = 0; } } pris = s.n; }   // ses positions apparaissent sur la carte
-  if (pris) { s.n -= pris; if (s.n <= 0) s = {}; evenement(c, "prend", o.nom); }
+  std::string nom; const int r2 = recevoir(s, c.origine, nom, true); if (r2) evenement(c, r2 == 3 ? "cartouches" : r2 == 2 ? "echange" : "prend", nom);
 }
+// Une case passe dans le sac du joueur. 0 : refusé, 1 : pris, 2 : échangé, 3 : cartouches seules. echanger : sans place libre, il laisse l'arme qu'il tient.
+int Conteneurs::recevoir(Case& s, int source, std::string& nom, bool echanger) {
+  Unite& u = m_.unites[size_t(m_.joueur)]; auto& S = m_.sac; const auto& K = m_.D.conteneurs;
+  if (s.genre == 1) {
+    const Arme& a = m_.D.armes[size_t(s.quoi)]; for (int e = 0; e < 3; ++e) if (S.l.weapons[size_t(e)].weapon_id == s.quoi) { if (s.munitions + s.reserve <= 0) { m_.refuserSac("vous avez déjà cette arme"); return 0; } S.reserve[size_t(e)] += s.munitions + s.reserve; if (e == S.main) u.reserve = S.reserve[size_t(e)]; s.munitions = s.reserve = 0; nom = a.nom; return 3; }   // la même : ses cartouches seulement
+    const int e = a.poing ? 2 : S.l.weapons[0].weapon_id < 0 ? 0 : S.l.weapons[1].weapon_id < 0 ? 1 : S.main == 2 ? 1 : S.main; WeaponRigSlot& w = S.l.weapons[size_t(e)]; const bool echange = w.weapon_id >= 0; if (echange && !echanger) { m_.refuserSac("plus de place pour cette arme"); return 0; } const Case neuve = s;
+    if (echange) s = {1, w.weapon_id, 1, 1, w.ammo_in_mag, S.reserve[size_t(e)], 1 - w.condition, S.amel[size_t(e)]}; else s = {}; w.weapon_id = neuve.quoi; w.ammo_in_mag = uint16_t(neuve.munitions); w.condition = 1 - neuve.usure; w.attachments = {}; S.reserve[size_t(e)] = neuve.reserve; S.enraye[size_t(e)] = false; S.amel[size_t(e)] = neuve.amel;
+    if (e == S.main || m_.D.armes[size_t(u.arme)].id == "mains_nues") m_.sortir(e); m_.peser(); nom = a.nom; return echange ? 2 : 1; }
+  const ObjetCfg& o = K.objets[size_t(s.quoi)]; const std::string& e = o.effet; int pris = 0;
+  if (const ItemKind g = objetDe(e); g != ItemKind::Empty) { pris = store(S.l, g, o.pile.empty() ? s.n : 1); if (!pris) { m_.refuserSac("plus de place"); return 0; } }
+  else if (e == "grenade") { if (u.grenades >= 6) { m_.refuserSac("assez de grenades"); return 0; } ++u.grenades; pris = s.n; }
+  else if (e == "roquette") { int l = -1; for (int w = 0; w < 2; ++w) if (S.l.weapons[size_t(w)].weapon_id >= 0 && m_.D.armes[size_t(S.l.weapons[size_t(w)].weapon_id)].id == "rpg7") l = w; if (l < 0) { m_.refuserSac("il faut le lanceur"); return 0; } if (S.reserve[size_t(l)] >= 4) { m_.refuserSac("assez de roquettes"); return 0; } ++S.reserve[size_t(l)]; if (l == S.main) u.reserve = S.reserve[size_t(l)]; pris = s.n; }
+  else if (e == "argent") { if (!m_.parc) return 0; m_.parc->bourse += s.n; pris = s.n; }
+  else if (e == "renseignement") { devoiler(source); pris = s.n; }   // ses positions apparaissent sur la carte
+  if (pris) { nom = o.nom; s.n -= pris; if (s.n <= 0) s = {}; } return pris > 0;
+}
+void Conteneurs::devoiler(int f) { for (const Structure& t : m_.structures) { if (t.c.faction != f || t.etat == 2 || !*roleDe(t.c.role)) continue; for (int a = 0; a < m_.n; ++a) for (int b = 0; b < m_.n; ++b) { const double x = -m_.taille * 0.5 + (b + 0.5) * m_.cell - t.c.x, z = -m_.taille * 0.5 + (a + 0.5) * m_.cell - t.c.z; if (x * x + z * z < 150.0 * 150) m_.connaissance[size_t(a) * size_t(m_.n) + size_t(b)] = 0; } } }
 }  // namespace g1

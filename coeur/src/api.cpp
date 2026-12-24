@@ -109,7 +109,7 @@ float g1_libre(float x0, float y0, float z0, float x1, float y1, float z1) {
   if (!pret() || !g_m->physique) return 1; const float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = std::sqrt(dx * dx + dy * dy + dz * dz); float d; int b; if (l < 1e-4f) return 1;
   return g_m->physique->raycast(float(x0 + g_m->origineX), y0, float(z0 + g_m->origineZ), dx, dy, dz, l, d, b) ? d / l : 1.f;
 }
-static int portee(const Monde::Sac& s) { for (int k : {0, 1, 2}) if (k != s.main && s.l.weapons[size_t(k)].weapon_id >= 0) return s.l.weapons[size_t(k)].weapon_id; return -1; }   // la première qu'il ne tient pas
+static int portee(const Monde::Sac& s) { if (s.t > 0 && !s.objet && !s.tache && s.arme >= 0) return s.l.weapons[size_t(s.arme)].weapon_id; for (int k : {0, 1, 2}) if (k != s.main && s.l.weapons[size_t(k)].weapon_id >= 0) return s.l.weapons[size_t(k)].weapon_id; return -1; }   // celle qu'il va prendre, sinon la première qu'il ne tient pas
 int g1_unites_count(void) { return pret() ? int(g_m->unites.size()) : 0; }
 const float* g1_unites(void) {
   if (!pret()) return nullptr; const auto& U = g_m->unites; b_unites.resize(U.size() * G1_STRIDE_UNITE);
@@ -120,6 +120,7 @@ const float* g1_unites(void) {
     o[24] = u.saut.t; o[25] = float(datan2(u.saut.bx - u.saut.ax, u.saut.bz - u.saut.az)); o[26] = u.saut.avant; o[27] = u.saut.course; o[28] = u.radio > 0;
     o[31] = u.cac.geste + (u.cac.victime ? 8 : 0); o[32] = u.cac.t; o[33] = float(u.cac.x - g_m->origineX); o[34] = float(u.cac.z - g_m->origineZ); o[35] = u.cac.cap;
     o[36] = u.macro ? 0.f : u.humain ? (g_m->sac.t > 0 && !g_m->sac.objet && !g_m->sac.tache ? g_m->sac.t : 0.f) : u.poche.geste == 2 ? std::max(0.f, u.poche.t) : 0.f; o[37] = u.enraye || u.munitions <= 0; o[38] = u.usure; o[39] = float(u.humain ? portee(g_m->sac) : u.poche.arme); o[40] = u.pose; o[41] = float(u.vehicule); o[42] = float(u.siege); o[43] = u.humain && g_m->sac.t > 0 && g_m->sac.tache; o[44] = u.monte; o[45] = std::max(0.f, u.renverse); o[46] = u.vehicule >= 0 ? float(g_m->parc->cfg(g_m->parc->V[size_t(u.vehicule)]).genre) : -1; o[47] = float((u.humain ? g_m->conteneurs->porte : u.charge) + 1); { int k = -1; float s = 0; o[50] = g_m->conteneurs->geste(u, k, &s); o[51] = float(k + 1); o[52] = s; Depot d; if (o[50] != 0 && g_m->conteneurs->depot(u, d)) { o[53] = float(d.genre); o[54] = float(d.bord.x - g_m->origineX); o[55] = float(d.bord.y); o[56] = float(d.bord.z - g_m->origineZ); o[57] = d.cap; } else o[53] = o[54] = o[55] = o[56] = o[57] = 0; } { const float c = float(std::max(1, g_m->chargeurDe(u))); o[48] = std::clamp(float(u.munitions) / c, 0.f, 1.f); o[49] = std::clamp(float(u.munitions + u.reserve) / c, 0.f, 1.f); }
+    o[58] = g_m->poidsArme(u.arme); o[59] = o[39] >= 0 ? g_m->poidsArme(int(o[39])) : 0.f; o[60] = 0; if (u.humain) for (const auto& w : g_m->sac.l.weapons) if (w.weapon_id >= 0 && w.weapon_id == int(o[39])) o[60] = (w.attachments.flags & 8) != 0;   // bretelle à dégrafage rapide
     const auto& S = g_m->sac; const int obj = u.humain && S.t > 0 ? S.objet : 0; o[29] = g_m->D.armes[size_t(u.arme) % g_m->D.armes.size()].poing; o[30] = u.humain ? (obj == 2 || obj == 3 ? 1.f : obj == 4 ? 2.f : S.t > 0 && S.tache ? 1.f : S.t > 0 ? 3.f : 0.f) : u.poche.t > 0 && !u.macro ? (u.poche.geste == 1 ? 1.f : float(u.poche.geste + 1)) : 0.f;
   }
   return b_unites.data();

@@ -13,6 +13,8 @@
 #include "vehicules.hpp"
 #include "conteneurs.hpp"
 #include <wr/inventory_rig.hpp>
+#include <wr/sling_blend.hpp>
+#include <wr/weapon_handling.hpp>
 
 namespace g1 {
 class IaEscouade;   // ia_escouade.hpp : wr_combat branché sur le Monde
@@ -108,6 +110,7 @@ class Monde {
   static double hauteurCorps(const Unite& u); static double hauteurCanon(const Unite& u); void tickPose(Unite& u, double dt);
   void appliquer(wr::inv::ItemKind k); void ranger(); void sortir(int emplacement); void peser(); bool refuserSac(const char* raison); static bool vivantU(const Unite& u) { return u.etat != EtatUnite::Mort; }
   void doter(int u, bool chef);   // arme de poing réglementaire : chefs, mitrailleurs, tireurs de roquettes
+  float poidsArme(int a) const; float dureeChange(const Unite& u, int vers, float base) const;   // kg ; s, selon ce qu'il est en train de vivre
   void echangerArme(Unite& u); void fouiller(Unite& u, Unite& mort); struct { long pansements = 0, degaines = 0, fouilles = 0; } gestes;
   bool feuMacro(Unite& u); long renforts = 0;
   bool franchir(Unite& u, double dx, double dz);              // enjambe l'appui de fenêtre qu'il a juste devant lui, dans ce sens ; faux : rien à enjamber, ou pas maintenant

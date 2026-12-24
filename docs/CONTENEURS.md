@@ -66,7 +66,7 @@ Contrôle visuel : `g1_natif --scenario frontiere_1987 --conteneurs 1` (Est), `2
 `Soldat::pas` (warender) reçoit les dimensions de la caisse et rend sa matrice (`Pieces::caisseM`). Gestes **DÉCLARÉS**, aucun clip local ne les montre.
 
 - Moins de 0,95 m de large : une main sous chaque bout. Au-delà : les deux paumes dessous.
-- La caisse suit le bassin (pas, accroupissement), jamais plus bas que n'atteignent les bras du modèle ; le dos se redresse, l'arme passe au dos.
+- La caisse suit le bassin (pas, accroupissement), jamais plus bas que n'atteignent les bras du modèle ; le dos se redresse, l'arme passe à l'épaule par sa bretelle (`docs/ARMES_ET_VISEE.md`).
 - Ramasser et poser : le geste suit une table de fondus, `warender/include/wr/lift_blend.hpp`. Une ligne par poids (5, 20, 45 kg, interpolées), une colonne par partie du corps : hanches, dos, tête, chaque main, caisse, pas, cambrure.
   - Aucune partie ne va à vitesse constante : profil à secousse minimale (Flash et Hogan, 1985), vitesse en cloche, nulle aux deux bouts, avec un pic plus tôt ou plus tard selon la table.
   - Ordre : le regard, puis les hanches et les bras, la main droite un peu avant la gauche. Un pied avance, l'autre talon se lève. Lourd : il s'installe plus bas, pousse des jambes, redresse le dos ensuite, se cambre puis se tasse.

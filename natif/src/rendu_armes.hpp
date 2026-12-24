@@ -31,7 +31,7 @@ class RenduArmes {
   void debut();
   void ajouter(int arme, const float* m, const AspectArme& a, float distance, const TenueArme& t = {});                              // arme entière, viseur compris ; m : 3 × 4 par lignes
   void chargeur(int arme, const float* m, const AspectArme& a, float distance, float balles);                                        // chargeur seul et ses cartouches, objets à part ; m : repère de l'arme. Magasin fixe : lame et cartouches
-  void sangle(uint32_t cle, int arme, const float* m, const float* torse, bool dos, float dt, const AspectArme& a);                 // personnages proches seulement
+  void sangle(uint32_t cle, int arme, const float* m, const float* torse, float dos, float tient, const float* main, float dt, const AspectArme& a);                 // personnages proches seulement
   void dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes, uint32_t stencilPorte = 0);   // stencilPorte : pour ce qu'un personnage porte, tenu pour une part de lui (son contour ne le traverse pas)
   Vec oculaire(int optique) const;                                                                                                 // centre de l'œilleton, repère du viseur
   void monter(int arme, int optique) { if (arme >= 0 && arme < nombre()) modeles_[size_t(arme)].optique = optique; }
@@ -39,7 +39,7 @@ class RenduArmes {
   int triangles = 0;
  private:
   struct Inst { float m[12], c[4]; }; struct Som { float p[3]; int8_t n[4]; uint16_t uv[2]; uint8_t a[4]; };
-  struct Sangle { std::array<Vec, 14> p, q; int arme = -1; bool dos = false; float repos = 0; uint32_t image = 0; };
+  struct Sangle { std::array<Vec, 14> p, q; int arme = -1; float repos = 0; uint32_t image = 0; };
   void garnir(int arme, const float* m, const AspectArme& a, float distance, float balles);
   void piece(int arme, int partie, const float* m, const AspectArme& a, int niveau);
   std::vector<Modele> modeles_; std::vector<uint8_t> genres_; std::map<int, std::vector<Inst>> lots_; std::map<uint32_t, Sangle> sangles_; std::vector<Som> rubanS_; std::vector<uint16_t> rubanI_; uint32_t image_ = 0;

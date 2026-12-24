@@ -15,7 +15,7 @@
 using namespace g1;
 namespace {
 Donnees g_d; std::unique_ptr<Monde> g_m; std::string g_err, g_warn, g_ev, g_tmp;
-std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_ponts, b_strat(7), b_div, b_iti, b_veh, b_vdef, b_vroues, b_vfiche; std::string g_catalogue, g_marchandises, g_radios;
+std::vector<float> b_unites, b_struct, b_murs, b_civils, b_proj, b_conv, b_routes, b_fac, b_rel, b_cell, b_heat, b_tuiles, b_etat(G1_TAILLE_ETAT), b_strates, b_decrets, b_esc, b_vise(3), b_sect, b_pist, b_zones, b_ponts, b_strat(7), b_div, b_iti, b_veh, b_cont, b_vdef, b_vroues, b_vfiche; std::string g_catalogue, g_marchandises, g_radios, g_conteneurs;
 bool pret() { return g_m != nullptr; }
 std::string echapper(const std::string& s) { std::string r; for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; } return r; }
 }
@@ -27,9 +27,10 @@ void g1_free(void* p) { std::free(p); }
 void g1_catalogue_vehicules(const char* json) { g_catalogue = json ? json : ""; }
 void g1_catalogue_marchandises(const char* json) { g_marchandises = json ? json : ""; }
 void g1_catalogue_radios(const char* json) { g_radios = json ? json : ""; }
+void g1_catalogue_conteneurs(const char* json) { g_conteneurs = json ? json : ""; }
 int g1_load(const char* mat, const char* armes, const char* scen, const char* reg) {
   g_m.reset();
-  if (!chargerDonnees(g_d, mat, armes, scen, reg, g_err, g_catalogue.empty() ? nullptr : g_catalogue.c_str(), g_marchandises.empty() ? nullptr : g_marchandises.c_str(), g_radios.empty() ? nullptr : g_radios.c_str())) return 0;
+  if (!chargerDonnees(g_d, mat, armes, scen, reg, g_err, g_catalogue.empty() ? nullptr : g_catalogue.c_str(), g_marchandises.empty() ? nullptr : g_marchandises.c_str(), g_radios.empty() ? nullptr : g_radios.c_str(), g_conteneurs.empty() ? nullptr : g_conteneurs.c_str())) return 0;
   g_m = std::make_unique<Monde>(g_d);
   g_warn = "["; for (size_t i = 0; i < g_d.avertissements.size(); ++i) g_warn += (i ? ",\"" : "\"") + echapper(g_d.avertissements[i]) + "\""; g_warn += "]";
   return 1;
@@ -314,6 +315,33 @@ int g1_vehicule_atteler(void) { if (!pret()) return 0; const int k = g_m->unites
 int g1_vehicule_creer(const char* id, float x, float z, float lacet) { return pret() ? g_m->parc->creer(std::string(id ? id : ""), x + g_m->origineX, z + g_m->origineZ, lacet, g_m->D.scenario.factionJoueur) : -1; }
 void g1_vehicule_essai(int i, int quoi, float force) { if (!pret() || i < 0 || size_t(i) >= g_m->parc->V.size()) return; auto& P = *g_m->parc; Vehicule& v = P.V[size_t(i)]; if (quoi == 0) P.exploser(v); else if (quoi == 1) P.enflammer(v); else if (quoi == 2) P.choc(v, {0.3, 0.6, P.cfg(v).zAvant}, {0, 0, -1}, force); else if (quoi == 3) P.choc(v, {P.cfg(v).l * 0.5, 0.7, 0.2}, {-1, 0, 0}, force); }
 int g1_autodirecteur(void) { return pret() && g_m->autodirecteur.cible >= 0 ? (g_m->autodirecteur.t >= 0.8f ? 2 : 1) : 0; }
+int g1_conteneur_modeles(void) { return int(g_d.conteneurs.cfgs.size()); }
+static const ConteneurCfg* modeleC(int i) { return i >= 0 && size_t(i) < g_d.conteneurs.cfgs.size() ? &g_d.conteneurs.cfgs[size_t(i)] : nullptr; }
+const char* g1_conteneur_modele_id(int i) { const auto* c = modeleC(i); return c ? c->id.c_str() : ""; }
+const char* g1_conteneur_modele_nom(int i) { const auto* c = modeleC(i); return c ? c->nom.c_str() : ""; }
+const float* g1_conteneur_fiche(int i) {
+  static float o[G1_CONTENEUR_FICHE]; const auto* c = modeleC(i); if (!c) return nullptr; std::fill(std::begin(o), std::end(o), 0.f); const float t[] = {float(c->archetype), float(c->L), float(c->h), float(c->l), c->masse, float(c->charniere.x), float(c->charniere.y), float(c->charniere.z), float(c->axe.x), float(c->axe.y), float(c->axe.z), c->course, float(c->plateau.x), float(c->plateau.y), float(c->plateau.z), float(c->ancres.size())}; std::copy(std::begin(t), std::end(t), o);
+  for (size_t k = 0; k < c->ancres.size(); ++k) { const AncreCfg& a = c->ancres[k]; const float q[G1_ANCRE] = {float(a.p.x), float(a.p.y), float(a.p.z), float(a.avant.x), float(a.avant.y), float(a.avant.z), float(a.haut.x), float(a.haut.y), float(a.haut.z), float(a.appui[0]), float(a.appui[1]), float(a.appui[2]), a.plateau ? 1.f : 0.f}; std::copy(std::begin(q), std::end(q), o + 16 + k * G1_ANCRE); } return o;
+}
+int g1_conteneur_objets(void) { return int(g_d.conteneurs.objets.size()); }
+static const ObjetCfg* objetC(int i) { return i >= 0 && size_t(i) < g_d.conteneurs.objets.size() ? &g_d.conteneurs.objets[size_t(i)] : nullptr; }
+const char* g1_conteneur_objet_id(int i) { const auto* o = objetC(i); return o ? (o->pile.empty() ? o->id.c_str() : o->pile.c_str()) : ""; }
+const char* g1_conteneur_objet_nom(int i) { const auto* o = objetC(i); return o ? o->nom.c_str() : ""; }
+int g1_conteneur_objet_pile(int i) { const auto* o = objetC(i); return o && !o->pile.empty(); }
+int g1_conteneurs_count(void) { return pret() ? int(g_m->conteneurs->C.size()) : 0; }
+const float* g1_conteneurs(void) {
+  if (!pret()) return nullptr; const auto& P = *g_m->conteneurs; b_cont.assign(P.C.size() * G1_STRIDE_CONTENEUR + 1, 0.f);
+  for (size_t i = 0; i < P.C.size(); ++i) { const Conteneur& c = P.C[i]; float* o = &b_cont[i * G1_STRIDE_CONTENEUR]; const float t[] = {float(c.cfg), float(c.x - g_m->origineX), float(c.y), float(c.z - g_m->origineZ), c.lacet, c.ouverture, float(int(c.ou)), float(c.vehicule), float(c.faction), P.masse(c), P.visible(c) ? 1.f : 0.f, c.ouvert ? 1.f : 0.f}; std::copy(std::begin(t), std::end(t), o);
+    for (int k = 0; k < NB_CASES; ++k) { const Case& q = c.cases[size_t(k)]; float* e = o + 12 + k * 5; e[0] = float(q.genre); e[1] = float(q.quoi); e[2] = float(q.n); e[3] = float(q.plein); e[4] = float(q.munitions); } } return b_cont.data();
+}
+int g1_conteneur_proche(int* place) { if (place) *place = -1; if (!pret() || g_m->conteneurs->C.empty() || g_m->mode == Mode::Strategique) return -1; const Unite& u = g_m->unites[size_t(g_m->joueur)]; return u.vehicule >= 0 || g_m->conteneurs->porte >= 0 || u.etat == EtatUnite::Mort ? -1 : g_m->conteneurs->vise(u, place); }
+int g1_conteneur_porte(void) { return pret() ? g_m->conteneurs->porte : -1; }
+int g1_conteneur_ouvrir(void) { return pret() && g_m->conteneurs->ouvrir(); }
+int g1_conteneur_prendre(void) { return pret() && g_m->conteneurs->prendre(); }
+int g1_conteneur_deposer(void) { return pret() && g_m->conteneurs->deposer(); }
+int g1_conteneur_porter(void) { return pret() && g_m->conteneurs->porter(); }
+int g1_conteneur_creer(const char* id, const char* camp, float x, float z, float lacet) { return pret() && id && camp ? g_m->conteneurs->creer(g_m->D.conteneurs.cfg(id), x + g_m->origineX, z + g_m->origineZ, lacet, g_m->D.scenario.factionJoueur, camp) : -1; }
+void g1_conteneur_etat(int i, int ouvert) { if (!pret() || i < 0 || size_t(i) >= g_m->conteneurs->C.size()) return; Conteneur& c = g_m->conteneurs->C[size_t(i)]; c.ouvert = ouvert != 0; c.force = true; }
 unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au mm / centime pour rester portable)
   if (!pret()) return 0; uint32_t h = 2166136261u; auto mix = [&](int64_t v) { for (int k = 0; k < 8; ++k) { h ^= uint8_t(v >> (8 * k)); h *= 16777619u; } };
   for (auto& u : g_m->unites) { mix(std::llround(u.x * 1000)); mix(std::llround(u.z * 1000)); mix(std::llround(u.pv * 100)); mix(int(u.etat)); mix(u.cac.geste * 4096 + std::llround(u.cac.t * 100)); mix(u.arme * 64 + u.poche.pansements * 8 + u.poche.geste); mix(std::llround(u.pose * 100) * 1024 + u.amel.packed()); }
@@ -326,6 +354,7 @@ unsigned g1_hash(void) {   // FNV-1a sur les grandeurs principales (arrondies au
   for (auto& c : g_m->convois) { mix(std::llround(c.x * 1000)); mix(std::llround(c.z * 1000)); mix(c.etat); }
   for (auto& v : g_m->parc->V) { mix(std::llround(v.p.x * 1000)); mix(std::llround(v.p.y * 1000)); mix(std::llround(v.p.z * 1000)); mix(std::llround(v.q[2] * 1e5)); mix(std::llround(v.caisse * 1e4)); mix(std::llround(v.essence * 100)); mix(v.vitres * 65536 + v.detachees); }
   { const auto& S = g_m->sac; mix(S.main); mix(std::llround(S.t * 1000)); mix(std::llround(S.l.hunger_ration * 1e4)); for (auto& i : S.l.items) mix(int64_t(i.kind) * 256 + i.quantity); }
+  for (auto& c : g_m->conteneurs->C) { mix(std::llround(c.x * 1000)); mix(std::llround(c.z * 1000)); mix(std::llround(c.ouverture * 1000) * 16 + int(c.ou)); for (auto& q : c.cases) mix(((int64_t(q.quoi) * 8 + q.genre) * 100000 + q.n) * 4096 + q.munitions + q.reserve); }
   mix(int64_t(g_m->ticks)); return h;
 }
 }  // extern "C"

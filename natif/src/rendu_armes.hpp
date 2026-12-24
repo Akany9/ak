@@ -25,8 +25,8 @@ class RenduArmes {
  public:
   enum { BOUCHE, EJECTION, CHARGEUR, LEVIER, LUNETTE, ANNEAU_AV, ANNEAU_AR, TUYERE, NB_POINTS };
   struct Place { Vec p; float tangage = 0; };
-  struct Modele { std::string id; float taille = 1, course = 0; int verrou = 0; Vec p[NB_POINTS]; struct { uint32_t i0 = 0, ni = 0; } lod[3][3]; int optique = -1, douille = -1; bool cuir = false; Vec cran, guidon; int cartouche = -1, lame = -1; bool fixe = false, ouvert = false; std::vector<Place> places; };   // cran et guidon : ligne de mire, MESURÉE sur le modèle
-  void init(const std::string& assets); void shutdown(); bool pret() const { return !modeles_.empty(); } int nombre() const { return int(modeles_.size()); }
+  struct Modele { std::string id; float taille = 1, course = 0; int verrou = 0; Vec p[NB_POINTS]; struct { uint32_t i0 = 0, ni = 0; } lod[3][3]; int optique = -1, douille = -1; bool cuir = false; Vec cran, guidon; int cartouche = -1, lame = -1; bool fixe = false, ouvert = false; std::vector<Place> places; Vec bas[3], haut[3]; };   // cran et guidon : ligne de mire, MESURÉE sur le modèle
+  void init(const std::string& assets, const char* fichier = "armes/armes.wrar"); void shutdown(); bool pret() const { return !modeles_.empty(); } int nombre() const { return int(modeles_.size()); }
   int trouver(const std::string& id) const; const Modele& modele(int i) const { return modeles_[size_t(i)]; }
   void debut();
   void ajouter(int arme, const float* m, const AspectArme& a, float distance, const TenueArme& t = {});                              // arme entière, viseur compris ; m : 3 × 4 par lignes
@@ -35,6 +35,7 @@ class RenduArmes {
   void dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes);
   Vec oculaire(int optique) const;                                                                                                 // centre de l'œilleton, repère du viseur
   void monter(int arme, int optique) { if (arme >= 0 && arme < nombre()) modeles_[size_t(arme)].optique = optique; }
+  void morceau(int arme, int partie, const float* m, const AspectArme& a, float distance) { if (arme >= 0 && arme < nombre()) piece(arme, partie, m, a, distance < 12 ? 0 : distance < 40 ? 1 : 2); }   // une seule pièce : couvercle d'un conteneur, roquette
   int triangles = 0;
  private:
   struct Inst { float m[12], c[4]; }; struct Som { float p[3]; int8_t n[4]; uint16_t uv[2]; uint8_t a[4]; };

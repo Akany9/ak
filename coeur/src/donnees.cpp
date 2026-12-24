@@ -58,7 +58,7 @@ int Donnees::faction(const std::string& id) const {
   return -1;
 }
 
-bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char* tScen, const char* tReg, std::string& erreur, const char* tVeh, const char* tMar, const char* tRad) {
+bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char* tScen, const char* tReg, std::string& erreur, const char* tVeh, const char* tMar, const char* tRad, const char* tCon) {
   d = Donnees{}; erreur.clear();
   J jm = analyser(tMat, "materiaux.json", erreur), ja = analyser(tArmes, "armes.json", erreur),
     js = analyser(tScen, "scenario", erreur), jr = analyser(tReg, "reglages.json", erreur);
@@ -159,6 +159,18 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
     }
     L.opt(js, "trafic", s.trafic); L.opt(js, "stationnes", s.stationnes);
     for (auto& e : js["vehicules"]) { VehiculeScenario x; double p[2]; if (!L.vec(e, "pos", p)) continue; L.str(e, "id", x.id); x.x = p[0]; x.z = p[1]; L.opt(e, "lacet", x.lacet); x.faction = fac(e); L.str(e, "pilote", x.pilote); L.str(e, "attele", x.attele); if (L.vec(e, "vers", p)) { x.versX = p[0]; x.versZ = p[1]; x.vers = true; } if (e.contains("couleur")) x.couleur = couleur(e); s.vehicules.push_back(x); }
+  }
+
+  if (tCon && *tCon) {   // caisses, coffres et râteliers
+    J jc = analyser(tCon, "conteneurs_1987.json", erreur); if (!erreur.empty()) return false; CatalogueConteneurs& K = d.conteneurs; L.ctx = "conteneurs"; L.opt(jc, "depuis", K.depuis); const auto vec = [&](const J& o, const char* k, V3& v) { double p[3] = {v.x, v.y, v.z}; const bool ok = L.vec(o, k, p); v = {p[0], p[1], p[2]}; return ok; };
+    for (auto& o : jc["conteneurs"]) { ConteneurCfg c; L.str(o, "id", c.id); L.ctx = "conteneurs." + c.id; L.str(o, "nom", c.nom); c.archetype = enumParNom(o, "archetype", {"TopLidChest", "HingedDoorSingle", "OpenShelfOrRack", "SafeVault"}, Archetype::TopLidChest); double dim[3] = {c.L, c.h, c.l}; L.vec(o, "dim", dim); c.L = dim[0]; c.h = dim[1]; c.l = dim[2]; L.num(o, "masse", c.masse); vec(o, "plateau", c.plateau);
+      if (auto q = o.find("charniere"); q != o.end() && q->is_object()) { vec(*q, "p", c.charniere); vec(*q, "axe", c.axe); L.opt(*q, "course", c.course); }
+      if (auto q = o.find("ancres"); q != o.end() && q->is_array()) for (auto& e : *q) { if (c.ancres.size() >= size_t(NB_CASES)) break; AncreCfg a; double ap[3] = {0, 0, 0}; if (!vec(e, "p", a.p) || !vec(e, "avant", a.avant) || !vec(e, "haut", a.haut)) { d.avertissements.push_back(L.ctx + " : ancre incomplète"); continue; } L.vec(e, "appui", ap); for (size_t k = 0; k < 3; ++k) a.appui[k] = int(ap[k]); L.str(e, "genre", a.genre); L.boolean(e, "plateau", a.plateau); L.boolean(e, "chargeur", a.chargeur); c.ancres.push_back(a); }
+      if (c.id.empty() || c.ancres.empty() || !(c.L > 0 && c.h > 0 && c.l > 0 && c.masse > 0)) { d.avertissements.push_back(L.ctx + " : conteneur ignoré"); continue; } K.cfgs.push_back(c); }
+    for (auto& o : jc["objets"]) { ObjetCfg b; L.ctx = "conteneurs.objets"; L.str(o, "id", b.id); L.str(o, "nom", b.nom); L.str(o, "effet", b.effet); L.str(o, "pile", b.pile); L.opt(o, "n", b.n); L.opt(o, "kg", b.kg); if (!b.id.empty() && b.n > 0) K.objets.push_back(b); }
+    const auto liste = [](const J& q) { std::vector<std::string> r; if (q.is_array()) for (auto& e : q) if (e.is_string()) r.push_back(e.get<std::string>()); return r; };
+    for (auto& [id, q] : jc["garnitures"].items()) if (q.is_object()) for (auto& [camp, l] : q.items()) { auto& g = K.garnitures[id][camp] = liste(l); for (auto& e : g) if (!e.empty() && e[0] != '@' && K.objet(e) < 0 && d.armes[size_t(d.arme(e))].id != e) { d.avertissements.push_back("conteneurs." + id + " : contenu inconnu " + e); e.clear(); } }
+    for (auto& [r, l] : jc["lieux"].items()) { K.lieux[r] = liste(l); for (auto& e : K.lieux[r]) if (K.cfg(e) < 0) d.avertissements.push_back("conteneurs.lieux." + r + " : inconnu " + e); } for (auto& [c, l] : jc["camps"].items()) K.camps[c] = liste(l);
   }
 
   Reglages& g = d.reglages; L.ctx = "reglages";

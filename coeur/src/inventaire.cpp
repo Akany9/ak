@@ -43,7 +43,7 @@ void Monde::fouiller(Unite& u, Unite& m) {   // même arme : ses cartouches ; si
   if (m.poche.enPoing) echangerArme(m); if (u.poche.enPoing) echangerArme(u); if (m.arme == u.arme) { u.reserve += m.munitions + m.reserve; m.munitions = m.reserve = 0; } else { std::swap(u.arme, m.arme); std::swap(u.munitions, m.munitions); std::swap(u.reserve, m.reserve); std::swap(u.usure, m.usure); std::swap(u.enraye, m.enraye); std::swap(u.amel, m.amel); u.recharge = 0; }
   if (m.poche.pansements && u.poche.pansements < 2) { --m.poche.pansements; ++u.poche.pansements; } ++gestes.fouilles;
 }
-float Monde::allure() const { float v = speed_factor(sac.l.total_weight, sac.l.hunger_ration); if (sac.t > 0 && sac.tache) v = 0; else if (sac.t > 0 && sac.objet) v *= access_of(rule_of(ItemKind(sac.objet)).container).speed; return v; }
+float Monde::allure() const { float v = speed_factor(sac.l.total_weight, sac.l.hunger_ration); if (sac.t > 0 && sac.tache) v = 0; else if (sac.t > 0 && sac.objet) v *= access_of(rule_of(ItemKind(sac.objet)).container).speed; if (conteneurs && conteneurs->porte >= 0) v *= std::max(0.35f, 0.8f - conteneurs->masse(conteneurs->C[size_t(conteneurs->porte)]) * 0.01f); return v; }
 void Monde::tickSac(double dt) {   // à chaque tick du combat détaillé
   Unite& u = unites[size_t(joueur)]; SoldierLoadout& l = sac.l; l.health = u.pv / 100; if (!vivantU(u)) { sac.t = 0; return; }
   if (sac.t > 0) { const AccessRule a = sac.tache ? access_of(CarryContainer::Backpack) : access_of(rule_of(ItemKind(sac.objet)).container); const bool saute = u.saut.t > 0, touche = (sac.objet || sac.tache) && a.interruptible && u.pv < sac.pv - 0.5f, leve = ((sac.objet && a.crouched) || sac.tache == 1) && !u.couvert;

@@ -23,13 +23,13 @@ static const char* douilleDe(const std::string& s) {   // calibre, DÉCLARÉ ; r
   return est({"akm", "type_56", "vz_58", "sks", "rpd", "carbine"}) ? "douille_762x39" : "douille_762x51";
 }
 
-void RenduArmes::init(const std::string& assets) {
-  const fs::path f = fs::path(assets) / "armes" / "armes.wrar"; if (assets.empty() || !fs::exists(f)) { std::printf("armes : modèles simples (assets/armes/armes.wrar absent)\n"); return; }
+void RenduArmes::init(const std::string& assets, const char* fichier) {
+  const fs::path f = fs::path(assets) / fichier; if (assets.empty() || !fs::exists(f)) { std::printf("armes : modèles simples (assets/%s absent)\n", fichier); return; }
   std::ifstream e(f, std::ios::binary); const std::vector<uint8_t> o(std::istreambuf_iterator<char>(e), {}); size_t c = 0; bool bon = true;
   const auto lire = [&](void* d, size_t n) { if (!bon || n > o.size() - c) { bon = false; std::memset(d, 0, n); return; } std::memcpy(d, o.data() + c, n); c += n; };
-  uint32_t t[7]; lire(t, sizeof t); const uint32_t cote = t[2], couches = t[3], bc1 = t[4], bc5 = t[5], armes = t[6]; if (!bon || std::memcmp(t, "WRAR", 4) || t[1] < 1 || t[1] > 2 || couches < 3 || couches > 64 || cote > 4096 || armes > 4096) { std::fprintf(stderr, "armes.wrar illisible\n"); return; }
+  uint32_t t[7]; lire(t, sizeof t); const uint32_t cote = t[2], couches = t[3], bc1 = t[4], bc5 = t[5], armes = t[6]; if (!bon || std::memcmp(t, "WRAR", 4) || t[1] < 1 || t[1] > 2 || couches < 3 || couches > 64 || cote > 4096 || armes > 4096) { std::fprintf(stderr, "%s illisible\n", fichier); return; }
   std::vector<float> g(couches); lire(g.data(), couches * 4); for (float x : g) { const int k = std::clamp(int(x * 0.5f), 0, 15); genres_.push_back(uint8_t(k * 16 + int(std::clamp(x - 2.f * float(k), 0.f, 1.f) * 15 + 0.5f))); }
-  const size_t tex = c; if (size_t(bc1) + bc5 + bc5 / 2 > o.size() - c) { std::fprintf(stderr, "armes.wrar tronqué\n"); genres_.clear(); return; } c += size_t(bc1) + bc5 + bc5 / 2;
+  const size_t tex = c; if (size_t(bc1) + bc5 + bc5 / 2 > o.size() - c) { std::fprintf(stderr, "%s tronqué\n", fichier); genres_.clear(); return; } c += size_t(bc1) + bc5 + bc5 / 2;
   std::vector<Som> S; std::vector<uint32_t> I; std::vector<Modele> L; std::vector<std::array<std::string, 2>> noms;
   for (uint32_t a = 0; a < armes && bon; ++a) {
     Modele m; char id[25] = {}; float x[2]; uint32_t y[2]; lire(id, 24); lire(x, 8); lire(y, 8); m.id = id; m.taille = x[0]; m.course = x[1]; m.verrou = int(y[0]); lire(m.p, sizeof m.p); noms.push_back({});
@@ -38,13 +38,13 @@ void RenduArmes::init(const std::string& assets) {
       uint32_t n[2]; lire(n, 8); if (n[0] > 65535 || n[1] > 1u << 22) { bon = false; break; } const uint32_t base = uint32_t(S.size()); m.lod[p][l] = {uint32_t(I.size()), n[1]};
       struct { int16_t p[3]; int8_t n[2]; uint16_t uv[2]; uint8_t a[4]; } b; static_assert(sizeof b == 16);
       for (uint32_t k = 0; k < n[0] && bon; ++k) { lire(&b, 16); Som s{}; for (int q = 0; q < 3; ++q) s.p[q] = float(b.p[q]) / 32767 * m.taille; float u = float(b.n[0]) / 127, v = float(b.n[1]) / 127; const float w = 1 - std::fabs(u) - std::fabs(v); if (w < 0) { const float u0 = u; u = (1 - std::fabs(v)) * (u0 >= 0 ? 1.f : -1.f); v = (1 - std::fabs(u0)) * (v >= 0 ? 1.f : -1.f); }
-        const Vec d = unitaire({u, v, w}); s.n[0] = int8_t(std::lround(d.x * 127)); s.n[1] = int8_t(std::lround(d.y * 127)); s.n[2] = int8_t(std::lround(d.z * 127)); s.uv[0] = b.uv[0]; s.uv[1] = b.uv[1]; s.a[0] = b.a[0]; s.a[1] = b.a[1]; s.a[2] = b.a[2]; s.a[3] = genres_[std::min<size_t>(b.a[2], couches - 1)]; S.push_back(s); }
+        const Vec d = unitaire({u, v, w}); s.n[0] = int8_t(std::lround(d.x * 127)); s.n[1] = int8_t(std::lround(d.y * 127)); s.n[2] = int8_t(std::lround(d.z * 127)); s.uv[0] = b.uv[0]; s.uv[1] = b.uv[1]; s.a[0] = b.a[0]; s.a[1] = b.a[1]; s.a[2] = b.a[2]; s.a[3] = genres_[std::min<size_t>(b.a[2], couches - 1)]; S.push_back(s); if (l == 0) { Vec &lo = m.bas[p], &hi = m.haut[p]; const Vec q{s.p[0], s.p[1], s.p[2]}; if (!k) lo = hi = q; lo = {std::min(lo.x, q.x), std::min(lo.y, q.y), std::min(lo.z, q.z)}; hi = {std::max(hi.x, q.x), std::max(hi.y, q.y), std::max(hi.z, q.z)}; } }
       std::vector<uint16_t> i(n[1]); lire(i.data(), size_t(n[1]) * 2); if (n[1] & 1) { uint16_t z; lire(&z, 2); } for (uint16_t k : i) { if (k >= n[0]) { bon = false; break; } I.push_back(base + k); } }
     if (const auto& c0 = m.lod[0][0]; c0.ni) { const float zb = m.p[BOUCHE].z; const auto haut = [&](float a0, float a1) { Vec r{0, -1, 0}; for (int g = 0; g < 3; ++g) if (const auto& c0 = m.lod[g][0]; g != 1 || m.p[CHARGEUR].z == 0) for (uint32_t k = c0.i0; k < c0.i0 + c0.ni; ++k) { const float* q = S[I[k]].p; if (std::fabs(q[0]) < 0.0125f && q[2] >= a0 && q[2] <= a1 && q[1] > r.y) r = {0, q[1], q[2]}; } return r; };
       m.guidon = haut(zb * 0.6f, zb + 0.02f); m.cran = haut(-0.09f, zb * 0.42f); if (m.guidon.y > 0 && (m.cran.y < 0 || std::fabs(m.guidon.y - m.cran.y) > 0.07f * (m.guidon.z - m.cran.z))) m.cran = {0, m.guidon.y - 0.003f, std::min(m.cran.y < 0 ? 0.02f : m.cran.z, m.guidon.z - 0.10f)};   // hausse rabattue ou à l'écart de l'axe : ligne parallèle au canon
       if (m.cran.y < 0 || m.guidon.y < 0) m.cran = m.guidon = {}; if (std::getenv("G1_MIRE")) std::printf("mire %-20s bouche %.3f  cran y %.4f z %.3f  guidon y %.4f z %.3f  optique %d\n", m.id.c_str(), zb, m.cran.y, m.cran.z, m.guidon.y, m.guidon.z, m.optique); }
     L.push_back(std::move(m)); }
-  if (!bon || S.empty()) { std::fprintf(stderr, "armes.wrar tronqué ou incohérent\n"); genres_.clear(); return; }
+  if (!bon || S.empty()) { std::fprintf(stderr, "%s tronqué ou incohérent\n", fichier); genres_.clear(); return; }
   modeles_ = std::move(L);
   for (size_t i = 0; i < modeles_.size(); ++i) { modeles_[i].cartouche = trouver(noms[i][0]); modeles_[i].lame = trouver(noms[i][1]); }
   for (Modele& m : modeles_) { m.douille = trouver(douilleDe(m.id)); m.optique = trouver(m.id == "svd_dragunov" ? "opt_pso1" : m.id == "rpg7" ? "opt_pgo7" : m.id == "hunting_bolt_308" ? "opt_chasse4x" : ""); m.cuir = m.id == "kar98k" || m.id == "gewehr_98" || m.id == "mg42" || m.id == "mp40" || m.id == "hunting_bolt_308" || m.id == "smle_mk3"; }
@@ -52,7 +52,7 @@ void RenduArmes::init(const std::string& assets) {
   vb_ = bgfx::createVertexBuffer(bgfx::copy(S.data(), uint32_t(S.size() * sizeof(Som))), l_); ib_ = bgfx::createIndexBuffer(bgfx::copy(I.data(), uint32_t(I.size() * 4)), BGFX_BUFFER_INDEX32);
   const bgfx::TextureFormat::Enum F[3] = {bgfx::TextureFormat::BC1, bgfx::TextureFormat::BC5, bgfx::TextureFormat::BC4}; const uint32_t n[3] = {bc1, bc5, bc5 / 2}; const char* N[3] = {"s_armeCouleur", "s_armeNormale", "s_armeRugosite"}; size_t d = tex;
   for (int k = 0; k < 3; ++k) { t_[k] = bgfx::createTexture2D(uint16_t(cote), uint16_t(cote), true, uint16_t(couches), F[k], BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC, bgfx::copy(o.data() + d, n[k])); d += n[k]; s_[k] = bgfx::createUniform(N[k], bgfx::UniformType::Sampler); }
-  u_ = bgfx::createUniform("u_arme", bgfx::UniformType::Vec4); prog_ = g1shaders::programme("vs_arme", "fs_arme"); std::printf("armes : %zu modèles, %zu triangles, %u matières\n", modeles_.size(), I.size() / 3, couches);
+  u_ = bgfx::createUniform("u_arme", bgfx::UniformType::Vec4); prog_ = g1shaders::programme("vs_arme", "fs_arme"); std::printf("%s : %zu modèles, %zu triangles, %u matières\n", fichier, modeles_.size(), I.size() / 3, couches);
 }
 void RenduArmes::shutdown() { const auto d = [](auto h) { if (bgfx::isValid(h)) bgfx::destroy(h); }; d(vb_); d(ib_); for (auto h : t_) d(h); for (auto h : s_) d(h); d(u_); d(prog_); }
 int RenduArmes::trouver(const std::string& id) const { if (id.empty()) return -1; for (size_t i = 0; i < modeles_.size(); ++i) if (modeles_[i].id == id) return int(i); return -1; }

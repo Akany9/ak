@@ -51,7 +51,7 @@ bgfx::TextureHandle couche(uint32_t graine, const float base[3], const float var
 }  // namespace
 
 void RenduMonde::init(const std::string& assets) {
-  persos.init(assets); effets.init();
+  persos.init(assets); conteneurs.init(assets); effets.init();
   lTerrain_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Color1, 4, bgfx::AttribType::Uint8, true).end();
   lPos_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float).end();
   lCouleur_.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true).end();
@@ -77,7 +77,7 @@ void RenduMonde::init(const std::string& assets) {
 }
 
 void RenduMonde::shutdown() {
-  persos.shutdown(); effets.shutdown();
+  persos.shutdown(); conteneurs.modeles.shutdown(); effets.shutdown();
   for (auto& c : chunks_) if (bgfx::isValid(c.vb)) bgfx::destroy(c.vb);
   for (auto h : {uMonde_, uSoleil_, uCouleurSoleil_, uCiel_, uSol_, uBrouillard_, uOeil_, uParams_, uMode_, uContour_, uThermique_, sChaleur_, sInc_, sCouches_[0], sCouches_[1], sCouches_[2], sCouches_[3], sGBuffer_, sBruit_}) bgfx::destroy(h);
   for (auto t : tCouches_) bgfx::destroy(t);
@@ -254,6 +254,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
       const Vec X{ca, 0, -sa}, av{-sa, 0, -ca}, Y = Vec{av.x * st, ct, av.z * st} * s, Z = vect(X * -1, Y) * 1.f, x = vect(Y, Z), c = m.p[RenduArmes::CHARGEUR]; Vec q{o.eye[0] + sa * d + ca * g, o.eye[1] + h, o.eye[2] + ca * d - sa * g}; q = q - x * c.x - Y * c.y - Z * c.z; const float M[12] = {x.x, Y.x, Z.x, q.x, x.y, Y.y, Z.y, q.y, x.z, Y.z, Z.z, q.z}; persos.armes.chargeur(G[j], M, {1, 0.3f, 0.3f}, 1, k == 0 ? 1.f : k == 1 ? 0.5f : 0.1f); } }
   if (o.armurerie && persos.armes.pret()) { const int n = persos.armes.nombre(), L = 8; const float a = joueur[3];   // contrôle visuel : tous les modèles accrochés devant le joueur, de profil
     for (int i = 0; i < n; ++i) { const RenduArmes::Modele& m = persos.armes.modele(i); const float g = (float(i % L) - 3.5f) * 1.05f, h = 0.35f + float(i / L) * 0.42f, d = 6.5f, k = m.taille < 0.45f ? std::min(8.f, 0.4f / m.taille) : 1.f, sa = std::sin(a), ca = std::cos(a), M[12] = {k * sa, 0, k * ca, joueur[0] + sa * d + ca * g, 0, k, 0, hauteur(joueur[0], joueur[2]) + h, k * ca, 0, -k * sa, joueur[2] + ca * d - sa * g}; persos.armes.ajouter(i, M, {1, 0.3f, 0.5f}, 1); } }
+  if (!o.toutesTuiles) conteneurs.ajouter(persos, o.eye, [&](float x, float y, float z, float r) { return culler_.test_aabb({{x - r, y - r, z - r}, {x + r, y + 2 * r, z + r}}); });
   // grenades en vol : le modèle, qui tourne sur lui-même
   { const float* P = g1_projectiles(); for (int i = 0; i < g1_projectiles_count(); ++i) { const float* p = P + i * G1_STRIDE_PROJECTILE; const int m = p[6] > 0 ? persos.modeleArme(int(p[7])) : -1; if (m < 0) continue; const bool main = p[6] > 1.5f; const float v = std::sqrt(p[3] * p[3] + p[4] * p[4] + p[5] * p[5]); if (!main) continue; const float t = v > 0.6f ? o.temps * 9 : 1.2f, c = std::cos(t), s = std::sin(t), l = std::atan2(p[3], p[5]), cl = std::cos(l), sl = std::sin(l), M[12] = {cl, sl * s, sl * c, p[0], 0, c, -s, p[1] + 0.03f, -sl, cl * s, cl * c, p[2]}; persos.armes.ajouter(m, M, {1, 0.3f, 0.3f}, std::hypot(p[0] - o.eye[0], p[1] - o.eye[1], p[2] - o.eye[2])); } }
   if (o.nappe) { const float a = joueur[3], x = joueur[0] + std::sin(a) * 9 - std::cos(a) * 1.5f, z = joueur[2] + std::cos(a) * 9 + std::sin(a) * 1.5f; effets.nappe({x, hauteur(x, z), z}, o.nappe == 1 ? 3.f : 7.f, o.nappe == 1, 3 + o.temps, 20, o.dt, [&](float u, float v) { return hauteur(u, v); }); }   // contrôle visuel
@@ -262,7 +263,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
   effets.pas(o.dt, [&](float x, float z) { return hauteur(x, z); }, persos.armes, o.eye);
   persos.envoyer(); const auto u1 = [&] { uniformes(o.eye, E, th); float p[4] = {2.5f, 0, 0, 0}; bgfx::setUniform(uContour_, p); };
   const uint32_t stencilEcrit = BGFX_STENCIL_TEST_ALWAYS | BGFX_STENCIL_FUNC_REF(1) | BGFX_STENCIL_FUNC_RMASK(0xff) | BGFX_STENCIL_OP_FAIL_S_KEEP | BGFX_STENCIL_OP_FAIL_Z_KEEP | BGFX_STENCIL_OP_PASS_Z_REPLACE;
-  persos.dessiner(VUE_SCENE, opaque, stencilEcrit, u1);
+  persos.dessiner(VUE_SCENE, opaque, stencilEcrit, u1); conteneurs.modeles.dessiner(VUE_SCENE, opaque, BGFX_STENCIL_NONE, u1);
   const uint32_t stencilContour = BGFX_STENCIL_TEST_NOTEQUAL | BGFX_STENCIL_FUNC_REF(1) | BGFX_STENCIL_FUNC_RMASK(0xff) | BGFX_STENCIL_OP_FAIL_S_KEEP | BGFX_STENCIL_OP_FAIL_Z_KEEP | BGFX_STENCIL_OP_PASS_Z_KEEP;
   if (!o.flir) persos.contours(VUE_CONTOUR, BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_GREATER | BGFX_STATE_BLEND_ALPHA, stencilContour, u1);
   // ---- camions

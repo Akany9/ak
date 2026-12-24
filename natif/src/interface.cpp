@@ -112,6 +112,7 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   if (t == "enrayement") return "Arme enrayée : R pour dégager";
   if (t == "ralenti") return "Retour au temps réel : " + texteDe(e, "raison");
   if (t == "vehicule") { static const char* PIECE[8] = {"", "", "capot", "coffre", "porte avant gauche", "porte avant droite", "porte arrière gauche", "porte arrière droite"}; const std::string n = texteDe(e, "nature"); const int q = int(nombre(e, "quoi", -1)); if ((n == "ouvre" || n == "ferme") && q >= 2 && q < 8) return texteDe(e, "nom") + " : " + PIECE[q] + (n == "ouvre" ? " : ouverture" : " : fermeture"); return ""; }
+  if (t == "conteneur") { const std::string n = texteDe(e, "nature"), c = texteDe(e, "nom"), o = texteDe(e, "objet"); return n == "prend" ? "Pris : " + o : n == "echange" ? "Arme échangée : " + o : n == "cartouches" ? "Cartouches récupérées : " + o : n == "depose" ? "Déposé (" + c + ") : " + o : n == "force" ? "Serrure ouverte : " + c : n == "charge" ? "Chargé au coffre : " + c : n == "siege" ? "Posé sur un siège : " + c : n == "decharge" ? "Déchargé : " + c : n == "lache" ? "Lâché : " + c : ""; }
   if (t == "refus") return "Refusé : " + texteDe(e, "raison");
   if (t == "traite") return std::string(nombre(e, "accord") > 0 ? "Traité signé : " : "Traité rejeté : ") + texteDe(e, "texte");
   if (t == "terraformation") return "Terrassement de " + texteDe(e, "volume_m3") + " m³, coût " + texteDe(e, "cout") + ", " + texteDe(e, "ressources_detruites_t") + " t de ressources détruites";

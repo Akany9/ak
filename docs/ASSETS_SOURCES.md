@@ -48,6 +48,11 @@ Scans CC0 lus à la construction, non livrés : [Poly Haven](https://polyhaven.c
 
 - **fourgonnettes 2CV et R4** : [citroen 2cv fourgonnette](https://sketchfab.com/3d-models/none-9fff0fa83188449097c9bb3469770705) (maxipub) ; [Renault 4 F4 fourgonnette](https://sketchfab.com/3d-models/none-f5534ffdad14499baf44bb07b3331ebb) (maxipub), vignettes seulement
 
+## Conteneurs militaires
+
+- **vignettes seulement, aucun maillage copié** : [Rifle Box (Low Poly)](https://sketchfab.com/3d-models/none-aaa6d521741944359a6b5a6b67a0bee7) (Berk Gedik, CC BY) ; [Military Ammo Crate](https://sketchfab.com/3d-models/none-78503426bd1f4824a5b451a2a2d45de3) (FraxionFx, CC BY) ; [Metal Ammo Box](https://sketchfab.com/3d-models/none-124c8eab5a5046699d29aa1d84c75137) (TheoClarke, licence non affichée) ; [Vietnam Footlocker/Chest](https://sketchfab.com/3d-models/none-e65c75628a1b48fca75a00e0226b6f1e) (TierneyV3, CC BY-NC) ; [Old Foot Locker/Trunk](https://sketchfab.com/3d-models/none-ddbfa8424d3b439e9eb545dd15b814fa) (Sukh Singh, CC BY) ; [Gun Rack](https://sketchfab.com/3d-models/none-394e6e2958e04c3bbc8bc7c305e48f4c) (Javier_Fernandez, CC BY) ; [Free Pack - Weapon Crate](https://sketchfab.com/3d-models/none-456c961cee2240ba99deccfdf97e1bcb) (PolyOne Studio, CC BY) ; [Military style grenade crate](https://sketchfab.com/3d-models/none-702157b863c24bc68591a5e989540c7d) (Sousinho, CC BY) ; [Metal Cabinet (Low Poly)](https://sketchfab.com/3d-models/none-1053729ad9d24d71a578622251f76deb) (Berk Gedik, CC BY)
+- **textures (CC0)** : `green_metal_rust`, `raw_plank_wall` ([Poly Haven](https://polyhaven.com/textures)) ; `Wood092`, `Wood049`, `PaintedWood005`, `PaintedMetal002`, `PaintedMetal012`, `Cardboard004` ([ambientCG](https://ambientcg.com/)), et celles des armes.
+
 ## Plans, brochures et cotes
 
 - Plans : [Drawing Database](https://drawingdatabase.com/).

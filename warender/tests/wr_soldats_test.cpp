@@ -168,7 +168,7 @@ static void osEtGenoux(const Modele& m, const Mouvements* M, const std::string& 
         const Quat t1 = w.q[A + 1] * inverse(m.repos.q[A + 1]), p1 = w.q[A + 2] * inverse(m.repos.q[A + 2]); const Point d = tourner(inverse(t1) * p1, Point{0, 0, 1}); const float c = std::atan2(-d.y, d.z) * DEG; haut = std::min(haut, c); bas = std::max(bas, c); }
       if (vu) for (size_t b : {size_t(BASSIN_), size_t(CUISSE_G), size_t(TIBIA_G), size_t(PIED_G), size_t(CUISSE_D), size_t(TIBIA_D), size_t(PIED_D)}) { const Quat d = w.q[b] * inverse(av.q[b]); saute = std::max(saute, 2 * std::acos(std::min(1.f, std::fabs(d.w))) * DEG); } av = w; vu = true; } }
   std::printf("  %-10s squelette, %d images : genou %.1f° au moins, %.1f° de travers au plus ; cheville %.0f à %.0f° ; os étirés de %.4f m ; un os de jambe tourne de %.1f° par image au plus\n", n.c_str(), images, double(envers), double(travers), double(haut), double(bas), double(os), double(saute));
-  verifier(os < 1e-3f, n + " : les os gardent leur longueur");   // le reste est affiché, pas imposé : c'est la marche des acteurs, on n'y touche pas
+  verifier(os < 1e-3f, n + " : les os gardent leur longueur"); verifier(envers > -1, n + " : un genou ne plie jamais à l'envers");   // le reste est affiché, pas imposé : c'est la marche des acteurs, on n'y touche pas
 }
 // Bras droit et enveloppe du corps, pendant que l'arme va au dos et en revient : poignet, paume, jointures et avant-bras restent dehors.
 static void mainEtDos(const Modele& m, const Mouvements* M, const std::string& n) {

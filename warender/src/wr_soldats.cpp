@@ -267,6 +267,14 @@ void Soldat::pencher(float dt, const Modele& m, bool libre, PoseOs& p) {
   for (const int a : {CUISSE_G, CUISSE_D}) { ikDeuxOs(m.a, p, a, a + 1, a + 2, w.p[size_t(a + 2)]); p.q[size_t(a + 2)] = normer(inverse(deployer(m.a, p).q[size_t(a + 1)]) * w.q[size_t(a + 2)]); }
   const Monde z = deployer(m.a, p); p.q[COU] = normer(inverse(z.q[size_t(m.a.parent[COU])]) * autour({0, 0, 1}, incl_ * 0.6f) * z.q[COU]);
 }
+// Un genou presque tendu n'a plus de sens de pli : un raccord ou un virage le faisait passer derrière, et l'IK gardait ce côté une ou deux images. Tant que le pli reste devant, à ECART près, rien ne change ; au-delà il est ramené devant, sans tourner la cuisse. L'IK repose ensuite le pied où il était.
+static void plierDevant(const Modele& m, PoseOs& p, size_t A) {
+  constexpr float ECART = 0.6f;   // rad de part et d'autre de l'avant de la cuisse (DÉCLARÉ)
+  const Monde w = deployer(m.a, p); const Point U = unite(w.p[A + 1] - w.p[A]), F = unite(w.p[A + 2] - w.p[A + 1]), x = tourner(w.q[A] * inverse(m.repos.q[A]), Point{1, 0, 0}), ax = unite(x - U * dot(x, U)), av = croix(ax, U);
+  const float c = dot(F, ax), d = dot(F, av), cote = std::atan2(c, d), loin = std::fabs(cote); if (loin <= ECART) return;
+  const float but = std::copysign(ECART * (PI - loin) / (PI - ECART), cote), pli = std::max(0.02f, std::atan2(std::hypot(c, d), dot(F, U))); const Quat tibia = normer(arc(F, U * std::cos(pli) + (av * std::cos(but) + ax * std::sin(but)) * std::sin(pli)) * w.q[A + 1]);
+  p.q[A + 1] = normer(inverse(w.q[A]) * tibia); p.q[A + 2] = normer(inverse(tibia) * w.q[A + 2]);
+}
 void Soldat::verrouiller(float dt, const Modele& m, float cap, const Reglages& r, PoseOs& p) {
   constexpr float TALON = -0.05f, AVANT = 0.15f, LACHE = 0.07f, GARDE = 0.035f, VITE_BAS = 0.03f, PRISE_V = 0.7f;   // m devant la cheville ; demi-vie du relâchement, s ; m : le pied qui repasse devant ne racle pas ; s : le bassin descend
   const Quat Y = lacetQ(cap); const float l = norme(m.a.t[TIBIA_G]) + norme(m.a.t[PIED_G]) - 2e-3f, v = std::hypot(vitesse_.x + murV_.x, vitesse_.z + murV_.z), taille = m.echelle, oubli = std::exp(-0.6931f * dt / LACHE); const bool debout = v < 0.15f; const float capV = capPiedVu_ && dt > 1e-4f && debout ? std::clamp(angle(cap - capPied_) / dt, -12.f, 12.f) : decalV_; capPied_ = cap; capPiedVu_ = true; const float vire = std::min(1.f, std::fabs(capV) / 2.5f); Monde w = deployer(m.a, p);   // vire : il se tourne vers le mur ou le quitte, à petits pas vifs
@@ -290,7 +298,7 @@ void Soldat::verrouiller(float dt, const Modele& m, float cap, const Reglages& r
   for (int k = 0; k < 2; ++k) { const int a = k ? CUISSE_D : CUISSE_G; const Point h = w.p[size_t(a)]; Point q = but[k]; const float dy = q.y - h.y, dh = std::hypot(q.x - h.x, q.z - h.z), mx0 = std::sqrt(std::max(0.f, l * l - dy * dy)); float mx = mx0; pied_[k].loin = v > 0.15f && dh > mx + 0.03f;
     if (v > 0.15f && dh > mx) { const float y = h.y - std::sqrt(std::max(0.f, l * l - dh * dh)); q.y += std::clamp(y - q.y, 0.f, 0.07f * taille); const float z = q.y - h.y; mx = std::sqrt(std::max(0.f, l * l - z * z)); }   // au bout de sa jambe, le pied se décolle ; il ne racle pas le sol
     if (dh > mx && dh > 1e-4f) { q.x = h.x + (q.x - h.x) * mx / dh; q.z = h.z + (q.z - h.z) * mx / dh; }
-    ikDeuxOs(m.a, p, a, a + 1, a + 2, q); if (pl > 1e-3f || std::fabs(pied_[k].tord) > 1e-3f) { const Monde z = deployer(m.a, p); p.q[size_t(a + 2)] = normer(inverse(z.q[size_t(a + 1)]) * pieds[k]); } }
+    plierDevant(m, p, size_t(a)); ikDeuxOs(m.a, p, a, a + 1, a + 2, q); if (pl > 1e-3f || std::fabs(pied_[k].tord) > 1e-3f) { const Monde z = deployer(m.a, p); p.q[size_t(a + 2)] = normer(inverse(z.q[size_t(a + 1)]) * pieds[k]); } }
 }
 // Un corps ne saute pas d'une pose à l'autre. Quand la pose voulue casse (changement de clip, d'état, d'allure), l'écart avec ce qu'on montrait, vitesse comprise, est gardé puis s'éteint : les jambes d'abord, puis le tronc (les bras ont leurs propres trajets). Tant que rien ne casse, cette couche ne fait rien.
 void Soldat::absorber(float dt, const Modele& m, PoseOs& p) {

@@ -108,7 +108,7 @@ class Monde {
   int chargeurDe(const Unite& u) const; float rechargeDe(const Unite& u) const;
   std::vector<Nappe> nappes; void poserNappe(double x, double y, double z, const Arme& a, int faction, int tireur); void tickNappes(double dt); bool enfume(double ax, double ay, double az, double bx, double by, double bz) const;   // vrai : plus d'un mètre et demi de fumée entre les deux points
   void bruler(Unite& u, float degats, int tireur);
-  static double hauteurCorps(const Unite& u); static double hauteurCanon(const Unite& u); void tickPose(Unite& u, double dt);
+  static double hauteurCorps(const Unite& u); static double hauteurCanon(const Unite& u); float libreDevant(const Unite& u, float max = 2.6f) const;   /* m entre l'axe du corps et le premier mur ou battant, dans la direction du canon */ void tickPose(Unite& u, double dt);
   void appliquer(wr::inv::ItemKind k); void ranger(); void sortir(int emplacement); void peser(); bool refuserSac(const char* raison); static bool vivantU(const Unite& u) { return u.etat != EtatUnite::Mort; }
   void doter(int u, bool chef);   // arme de poing réglementaire : chefs, mitrailleurs, tireurs de roquettes
   float poidsArme(int a) const; float dureeChange(const Unite& u, int vers, float base) const;   // kg ; s, selon ce qu'il est en train de vivre

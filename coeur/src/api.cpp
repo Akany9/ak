@@ -112,6 +112,7 @@ const float* g1_murs(void) {   // bâtiment détruit : dimensions nulles
   return b_murs.data();
 }
 int g1_marches(float x, float y, float z, float* o) { return pret() ? g_m->marchesDe(x + g_m->origineX, z + g_m->origineZ, y, o) : 0; }
+float g1_canon_libre(int i) { return pret() && i >= 0 && size_t(i) < g_m->unites.size() ? g_m->libreDevant(g_m->unites[size_t(i)]) : 2.6f; }
 float g1_libre(float x0, float y0, float z0, float x1, float y1, float z1) {
   if (!pret() || !g_m->physique) return 1; const float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = std::sqrt(dx * dx + dy * dy + dz * dz); float d; int b; if (l < 1e-4f) return 1;
   return g_m->physique->raycast(float(x0 + g_m->origineX), y0, float(z0 + g_m->origineZ), dx, dy, dz, l, d, b) ? d / l : 1.f;

@@ -154,6 +154,7 @@ G1_API int g1_autodirecteur(void);                   /* missile du joueur : 0 ri
 /* entités */
 G1_API int g1_structures_count(void);  G1_API const float* g1_structures(void); G1_API int g1_civils_count(void);  G1_API const float* g1_civils(void);  G1_API int g1_murs_count(void);  G1_API const float* g1_murs(void);
 G1_API int g1_marches(float x, float y, float z, float* sur6);   /* escalier sous ses pieds ou tout près : nombre de marches (0 : aucun), puis giron, hauteur d'une marche, distance depuis la première, hauteur au-dessus du palier du bas, sens de la montée x z */
+G1_API float g1_canon_libre(int unite);   /* m devant l'axe du corps avant un mur ou un battant, dans la direction du canon ; 2,6 au plus */
 G1_API float g1_libre(float x0, float y0, float z0, float x1, float y1, float z1);   /* part du segment (0 à 1) sans terrain ni mur : recul de la caméra */
 G1_API int g1_unites_count(void);      G1_API const float* g1_unites(void);
 G1_API int g1_projectiles_count(void); G1_API const float* g1_projectiles(void);

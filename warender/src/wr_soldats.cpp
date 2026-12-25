@@ -187,7 +187,9 @@ bool Soldat::luttant(float dt, const EntreeSoldat& e, const Mouvements* M, PoseO
 }
 // Posture → règle → durée. Chaque poids part de sa valeur du moment : une transition coupée en route ne saute pas.
 void Soldat::fondus(float dt, const EntreeSoldat& e, float v, const Reglages& r) {
-  const bool occupe = vise_ < 0.5f && ((sang_[0].moving && !sang_[0].back && sang_[0][SlingChannel::Weapon] > 0.2f) || porte_[LiftChannel::Hips] > 0.3f), vise = e.vise && e.arme && !occupe && !e.mort && !e.adosse && !e.muret && v < 4.8f, bas = (e.accroupi || e.peur) && !e.mort, mur = e.adosse && !e.mort; BlendContext c; c.speed_mps = v; c.armed = e.arme; c.alert = e.alerte; c.stress = e.stress; c.obstacle_m = mur ? 0.f : 1e9f; c.support_foot = v < 0.25f ? -1 : phase_ - std::floor(phase_) < 0.5f ? 0 : 1; c.cancellable = !e.mort;
+  // un mur ou un battant là où irait le canon : il baisse l'arme et la serre contre lui, d'autant plus tôt qu'il avance vite ; elle ne remonte qu'avec 12 cm de marge
+  { const float long_ = e.bout + (e.poing ? 0.45f : 0.11f - (e.prise ? e.prise->talon.z : -0.3f)); const float vers_ = presse_ > 0 ? 0.f : std::max(0.f, vitesse_.x * std::sin(lacet_) + vitesse_.z * std::cos(lacet_)); gene_ = e.arme && !e.mort && e.libre < long_ + 0.35f * vers_ + (gene_ ? 0.12f : 0.f); const float but = gene_ ? 1.f : 0.f; etroit_ += std::clamp(but - etroit_, -dt * 3, dt * 3); }
+  const bool occupe = vise_ < 0.5f && ((sang_[0].moving && !sang_[0].back && sang_[0][SlingChannel::Weapon] > 0.2f) || porte_[LiftChannel::Hips] > 0.3f), vise = e.vise && e.arme && !gene_ && !occupe && !e.mort && !e.adosse && !e.muret && v < 4.8f, bas = (e.accroupi || e.peur) && !e.mort, mur = e.adosse && !e.mort; BlendContext c; c.speed_mps = v; c.armed = e.arme; c.alert = e.alerte; c.stress = e.stress; c.obstacle_m = mur ? 0.f : e.libre; c.support_foot = v < 0.25f ? -1 : phase_ - std::floor(phase_) < 0.5f ? 0 : 1; c.cancellable = !e.mort;
   const Stance s = e.mort ? Stance::Dead : mur ? Stance::Cover : vise ? Stance::Aiming : v > 0.25f ? Stance::Moving : Stance::Calm; const bool alerte = e.alerte == Alertness::Combat;
   bool touche = true; const auto regle = [&](Stance de, Stance a, float angle, BlendCurve& k) { if (!r.circonstances) { k = BlendCurve::Linear; return r.fondu; } BlendContext q = c; q.turn_deg = angle; const BlendRule R = resolve_blend_rule(de, a, q); k = R.curve; touche = R.warp_to_contact; return compute_circumstantial_duration(R, v, e.stress, alerte); };
   BlendCurve k; float d = regle(posture_, s, 0, k); if (s == Stance::Dead && posture_ != Stance::Dead) { mortDuree_ = d; mortCourbe_ = k; }
@@ -439,7 +441,8 @@ void Soldat::vivant(float dt, const EntreeSoldat& e, const Mouvements& M, const 
   else jambes_ = vers(jambes_, 0, std::min(1.f, dt * r.reponse));
   jambes_ = std::clamp(jambes_, -r.torsionMax * 1.3f, r.torsionMax * 1.3f);
   // allures : repos, marche, trot, course ; sous la marche, le mélange avec le repos raccourcit le pas
-  struct Allure { int c, j; }; const int trot = clip("wd2_trot_tactique"), course = clip("wd2_course_combat"), fuite = clip("wd2_civil_fuite"), libre = clip("wd2_marche_libre"), pas = e.arme ? clip("wd2_marche_fusil") : libre >= 0 && !e.peur ? libre : clip("wd2_civil_marche"); const Allure A[3] = {{pas, pas}, {e.arme ? trot : fuite, trot}, {e.arme ? course : fuite, course}};   // j : ses jambes ; dans la fuite du civil la vitesse du pied posé saute toutes les 4 images (MESURÉ), il court donc sur les jambes du soldat et garde ses bras
+  struct Allure { int c, j; }; const int trot = clip("wd2_trot_tactique"), course = clip("wd2_course_combat"), fuite = clip("wd2_civil_fuite"), libre = clip("wd2_marche_libre"), pas = e.arme ? clip("wd2_marche_fusil") : libre >= 0 && !e.peur ? libre : clip("wd2_civil_marche"); Allure A[4] = {{pas, pas}, {e.arme ? trot : fuite, trot}, {e.arme ? course : fuite, course}}; int nA = 3;   // j : ses jambes ; dans la fuite du civil la vitesse du pied posé saute toutes les 4 images (MESURÉ), il court donc sur d'autres jambes et garde ses bras
+  if (!e.arme) if (const int c2 = clip("pes_avant_2"), c3 = clip("pes_avant_3"), c4 = clip("pes_avant_4"); c2 >= 0 && c3 >= 0 && c4 >= 0) { const int k[3] = {c2, c3, c4}; for (int i = 0; i < 3; ++i) A[i + 1] = {e.peur ? fuite : k[i], k[i]}; nA = 4; }   // mains vides : la course d'un homme droit qui balance ses bras ; le trot tactique, bassin bas sous un buste de fuyard, faisait le canard
   const float pietine = v < 0.25f && !r.pieds ? std::min(0.45f, std::max(0.f, std::fabs(virage_) - 0.5f) * 0.4f) : 0; pietine_ += (pietine - pietine_) * (1 - std::exp(-dt * 12));   // tourne sur place, sans pieds verrouillés : petits pas ; avec, ils sont dans verrouiller
   const float vm = std::max(v, pietine_) / std::max(0.1f, echelle); float cadence = 0; PoseOs x, y; const float repos = temps_ * 30;
   M.lire(clip(e.arme ? "wd2_repos_calme" : "wd2_civil_repos"), repos + float(graine_ % 300), true, p);
@@ -452,7 +455,7 @@ void Soldat::vivant(float dt, const EntreeSoldat& e, const Mouvements& M, const 
   const PoseOs repose = p; const auto boucle = [&](PoseOs& p) { p = repose; float cadence = 0;   // l'allure du moment, à la foulée phase_
   if (vm > 0.05f) {
     if (vm <= vit(0)) { allure(0, x); p = melanger(p, x, vm / vit(0)); cadence = rythme(0); }
-    else { const int k = vm > vit(1), s = k + 1; const float w = std::clamp((vm - vit(k)) / std::max(0.1f, vit(s) - vit(k)), 0.f, 1.f);
+    else { int k = 0; while (k + 2 < nA && vm > vit(k + 1)) ++k; const int s = k + 1; const float w = std::clamp((vm - vit(k)) / std::max(0.1f, vit(s) - vit(k)), 0.f, 1.f);
       allure(k, x); allure(s, y); p = melanger(x, y, w); cadence = vm / vers(longueur(k), longueur(s), w); }
     if (vm < 0.30f) p = melanger(repose, p, ease(BlendCurve::Smooth, (vm - 0.05f) / 0.25f)); }   // les bras aussi quittent le repos sans claquer
   if (pes && vm > 0.05f) { const PoseOs lent = p; cadence = jambesPes(M, vm, p); if (vm < 0.30f) p = melanger(lent, p, ease(BlendCurve::Smooth, (vm - 0.05f) / 0.25f)); } return cadence; };   // presque arrêté, les jambes rejoignent le repos sans claquer
@@ -490,7 +493,8 @@ void Soldat::vivant(float dt, const EntreeSoldat& e, const Mouvements& M, const 
   if (r.buste) {   // micro-couche : le buste penche dans le virage et respire ; un pivot sur place compte comme un pas lent
     EntreeBuste b; b.vitesse = std::max(v, 0.8f); b.lacetVitesse = std::clamp(virage_, -6.f, 6.f); b.acceleration = accel_; b.visee = vise_; b.souffle = (1 - marche) * std::max(adosse_, vise_ * 0.5f); static const ReglagesBuste R; buste_.tick(dt, b, R);
     const Quat q = p.q[BASSIN_]; p.q[VENTRE] = normer(inverse(q) * buste_.rotation() * q * p.q[VENTRE]); }
-  dresser(M.a, p, (1 - std::clamp((vm - 2.f) / 1.5f, 0.f, 1.f)) * (1 - terre), (1 - accroupi_) * (1 - dansMuret()) * (e.arme ? 1.f : 1 - marche));   // en marchant aussi ; en courant, le clip penche comme il veut
+  dresser(M.a, p, (1 - std::clamp((vm - 2.f) / 1.5f, 0.f, 1.f)) * (1 - terre), (1 - accroupi_) * (1 - dansMuret()) * (e.arme ? 1.f : 1 - marche));   // en marchant aussi
+  limiterPenche(M.a, p, (1 - accroupi_) * (1 - dansMuret()) * (1 - geste_));
 }
 
 // Le dos : une courbe régulière du bassin à la nuque. Les clips cassent tout à la taille, bassin droit ; ici les hanches prennent leur part de la flexion, le reste se partage en deux,
@@ -502,6 +506,12 @@ void Soldat::dresser(const Armature& a, PoseOs& p, float poids, float debout) { 
   const float nb = ab + 0.35f * std::max(0.f, d), nt = ab + d, moy = (lb + lt) * 0.5f * (1 - 0.6f * debout), dl = (lt - lb) * 0.2f; const auto haut = [](float tangue, float cote) { return Point{std::sin(cote), std::cos(cote) * std::cos(tangue), std::cos(cote) * std::sin(tangue)}; };
   const Quat B2 = slerp(B, arc(b, haut(nb, moy - dl)) * B, poids), T2 = slerp(T, arc(t, haut(nt, moy + dl)) * T, poids), V2 = slerp(w.q[VENTRE] * inverse(rv), slerp(B2, T2, 0.5f), poids);
   p.q[BASSIN_] = normer(B2 * rb); p.q[HANCHE] = normer(inverse(p.q[BASSIN_]) * w.q[HANCHE]); const Quat qv = V2 * rv, qt = T2 * rt; p.q[VENTRE] = normer(inverse(p.q[BASSIN_]) * qv); p.q[POITRINE] = normer(inverse(qv) * qt); p.q[COU] = normer(inverse(qt) * w.q[COU]);
+}
+// Personne ne court plié en deux : au-delà de 14° le buste résiste, 25° au plus ; le bassin en rend une part, la tête et les jambes restent où elles sont. Watch Dogs 2 montait à 47° (MESURÉ) ; limites DÉCLARÉES.
+void Soldat::limiterPenche(const Armature& a, PoseOs& p, float poids) {
+  constexpr float L = 0.24f, K = 0.19f; if (poids <= 0.001f) return; PoseOs droit; droit.q = a.repos; const Monde w = deployer(a, p), z = deployer(a, droit); const Point t = tourner(w.q[POITRINE] * inverse(z.q[POITRINE]), {0, 1, 0}); const float at = std::atan2(t.z, t.y); if (at <= L) return;
+  const float x = (at - L - K * std::tanh((at - L) / K)) * poids; const auto leve = [&](float k, size_t o) { return normer(autour({1, 0, 0}, -k * x) * w.q[o]); }; const Quat B = leve(0.35f, BASSIN_), V = leve(0.7f, VENTRE), T = leve(1, POITRINE);
+  p.q[BASSIN_] = B; p.q[HANCHE] = normer(inverse(B) * w.q[HANCHE]); p.q[VENTRE] = normer(inverse(B) * V); p.q[POITRINE] = normer(inverse(V) * T); p.q[COU] = normer(inverse(T) * w.q[COU]);
 }
 // Le bassin vit : le poids passe d'une jambe à l'autre par pauses inégales (minimum-jerk), la hanche libre descend, il tourne un peu, il respire, et il accompagne les gestes. Pieds immobiles (IK),
 // poitrine presque immobile : le ventre absorbe. tour, pousse : ce que demande le geste en cours (rad vers sa gauche, m vers sa gauche). Amplitudes DÉCLARÉES, dans celles d'un homme debout (2 à 4 cm).
@@ -624,8 +634,11 @@ void Soldat::epauler(const EntreeSoldat& e, const Modele& m, PoseOs& p, Quat& q,
     if (!P.lanceur && G.fait()) for (int i = 0; i < 2; ++i) { w = deployer(m.a, p); const Point y1 = oeil(w), r = y1 - w.p[COU]; Point d = o + Y * mire - y1; d = (d - Z * dot(d, Z)) * vise; const float n = norme(d); if (n < 1e-3f) break; const float a = std::min(n / std::max(0.05f, norme(r)), 0.26f); const Quat T = autour(unite(croix(r, d)), a);
         const Quat C = w.q[CRANE]; p.q[COU] = normer(inverse(w.q[size_t(m.a.parent[COU])]) * T * w.q[COU]); const Monde z = deployer(m.a, p); p.q[CRANE] = normer(inverse(z.q[COU]) * slerp(z.q[CRANE], C, 0.4f)); } }   // le cou s'incline et la tête avec lui, joue sur la crosse ; elle ne se redresse qu'en partie
   // arme au repos, dite basse : crosse au creux de l'épaule, un peu descendue, canon vers le sol à gauche, coudes le long du corps (FM 3-22.9 : « butt […] in the pocket of the shoulder », canon à 45° vers le bas). En courant, elle suit le clip.
-  if (basse_ > 0.001f && P.crosse) { w = deployer(m.a, p); const Quat T = w.q[POITRINE] * inverse(m.repos.q[POITRINE]); const Point z = unite(Point{0.52f, -0.62f, 0.60f}), h = unite(Point{0.22f, 1, 0}), y = unite(h - z * dot(h, z)); const Quat a = arc({0, 0, 1}, z); const Point y1 = tourner(a, {0, 1, 0}); const Quat g = T * autour(z, std::atan2(dot(croix(y1, y), z), dot(y1, y))) * a;
-    q = normer(slerp(q, g, basse_)); o = o + (w.p[BRAS_D_] + tourner(T, {0.04f, -0.14f, 0.09f}) - tourner(g, P.talon) - o) * basse_; }
+  // Contre un mur, plus la place : elle passe en travers de la poitrine, canon en haut à gauche (« port arms », FM 3-21.5) ; de biais, son buste ramènerait le canon vers le mur, il se compte donc droit devant lui.
+  if (basse_ > 0.001f && P.crosse) { w = deployer(m.a, p); const float etroit = etroit_ * etroit_ * (3 - 2 * etroit_); const Quat T = w.q[POITRINE] * inverse(m.repos.q[POITRINE]);
+    const auto oriente = [&](Point z, Point h) { z = unite(z); const Point y = unite(h - z * dot(h, z)); const Quat a = arc({0, 0, 1}, z); const Point y1 = tourner(a, {0, 1, 0}); return autour(z, std::atan2(dot(croix(y1, y), z), dot(y1, y))) * a; };
+    const Quat g = slerp(T * oriente({0.52f, -0.62f, 0.60f}, {0.22f, 1, 0}), oriente({0.80f, 0.59f, 0.10f}, {-0.6f, 0.8f, 0}), etroit); const Point bas = w.p[BRAS_D_] + tourner(T, {0.04f, -0.14f, 0.09f}) - tourner(g, P.talon), travers = w.p[POITRINE] + tourner(slerp(T, Quat{}, 0.5f), {-0.12f, 0, 0.18f});
+    q = normer(slerp(q, g, basse_)); o = o + (bas + (travers - bas) * etroit - o) * basse_; }
   if (!e.poing && vise < 1) { w = deployer(m.a, p); const Point E = w.p[BRAS_G_]; const float L = 0.96f * (norme(w.p[AVANT_BRAS_G] - E) + norme(w.p[MAIN_G] - w.p[AVANT_BRAS_G])); const Point d = o + tourner(q, P.autourDuFut(facon_, P.glisseMin * 0.5f).p) - E; if (const float n = norme(d); n > L) o = o - d * ((1 - vise) * main_ * std::min(0.09f, n - L) / n); }   // arme basse : portée assez près pour que la main gauche atteigne le fût
   if (G.fait()) { w = deployer(m.a, p); const Reperes R = reperes(m, w); for (int i = 0; i < 4; ++i) { Point pire; const auto essai = [&](Point c, float marge) { const Point a = o + tourner(q, c), s = G.repousser(R, a, marge, Gabarit::TORSE) - a; if (dot(s, s) > dot(pire, pire)) pire = s; }; essai(P.p[1], 0.03f); if (P.crosse) for (float k : {0.35f, 0.7f, 1.f}) for (float h : {-0.8f, 0.8f}) essai(P.talon * k + Point{0, h * k * P.talonDemi, 0}, 0.022f * (1 - vise)); if (P.lanceur && vise < 0.5f) for (float z = -0.6f; z < 0.31f; z += 0.1f) if (z > P.talon.z) essai({0, P.talon.y, z}, (P.talonDemi + 0.01f) * (1 - vise * 2)); if (dot(pire, pire) < 1e-7f) break; o = o + pire; } }
 }

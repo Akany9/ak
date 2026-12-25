@@ -445,7 +445,8 @@ void Monde::tickJoueur(Unite& u, double dt) {
   if (e.recharger && sac.t <= 0 && !mainsPrises(u) && u.recharge <= 0 && (u.munitions < chargeurDe(u) || u.enraye) && u.reserve > 0) u.recharge = rechargeDe(u);
   if (e.grenade && u.lancer == 0 && sac.t <= 0) {   // là où regarde la caméra, à portée de bras
     double x = 0, z = 0; if (!pointVise(x, z)) { x = u.x + dsin(e.lacetCam) * 40; z = u.z + dcos(e.lacetCam) * 40; } if (armerGrenade(u, x, z) && statut != Statut::Commandant) suspicion = 1; }
-  if (e.tir && u.lancer <= 0 && sac.t <= 0) {   // visée TPS : le rayon de la caméra donne le point visé, l'arme tire de l'épaule vers ce point
+  if (e.tir && u.lancer <= 0 && sac.t <= 0 && libreDevant(u) < (D.armes[size_t(u.arme) % D.armes.size()].poing ? 0.55f : 0.85f)) { if (ticks % 20 == 0) refuserSac("pas la place de lever l'arme"); }   // le canon toucherait le mur ou la porte : l'arme reste baissée (longueurs DÉCLARÉES)
+  else if (e.tir && u.lancer <= 0 && sac.t <= 0) {   // visée TPS : le rayon de la caméra donne le point visé, l'arme tire de l'épaule vers ce point
     double dx = dsin(e.lacetCam) * dcos(e.tangageCam), dy = dsin(e.tangageCam), dz = dcos(e.lacetCam) * dcos(e.tangageCam);
     Touche T; double portee = D.armes[size_t(u.arme) % D.armes.size()].portee;
     double px = e.camX + dx * portee, py = e.camY + dy * portee, pz = e.camZ + dz * portee;

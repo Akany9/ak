@@ -42,7 +42,7 @@ using namespace sq;
 struct Click { float x, y; int frame; bool right; float x2 = -1, y2 = -1; int mods = 0; };   // x2/y2 : glisser ; mods : 1 Ctrl, 2 Maj
 static std::vector<Click> gClicks;
 
-namespace sq { void applyPatch(Track& t, const Patch& pt); extern int gBrowserTab; }
+namespace sq { void applyPatch(Track& t, const Patch& pt); extern int gBrowserTab; void beginClipCurveEdit(App& A, const std::string& tid, const std::string& rid, const std::string& target); }
 static void runTest(const std::string& script, ImVec2* hover) {
     std::stringstream ss(script);
     std::string cmd;
@@ -202,6 +202,8 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "auto") sq::automationTestAction(a, v);
         if (k == "export" || k == "exportopt") sq::exportTestAction(a, k, v);
         if (k == "prlane") a.ed.prLane = v;
+        if (k == "clipcurve")   // édition sur place d'une courbe sur le premier clip de la piste choisie
+            if (sq::Track* t = a.doc.P.track(a.doc.selTrack); t && !t->regions.empty()) sq::beginClipCurveEdit(a, t->id, t->regions[0].id, v);
         if (k == "fxpreset") sq::fxpresets::applyPreset(a, a.doc.selTrack, std::atoi(v.c_str()));   // préréglage d'effet sur la piste choisie
         if (k == "browsertab") sq::gBrowserTab = std::atoi(v.c_str());
         if (k == "rhythmtest") {   // région sélectionnée remplacée par un échantillon de rythmes (ligatures)

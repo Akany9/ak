@@ -768,27 +768,58 @@ bool clipVolumeBusy() { return gK.mode != 0; }
 
 // Courbes d'automation visibles sur les clips (hors volume, qui a sa propre ligne jaune) : chaque courbe dans sa
 // couleur, translucide, avec ses keyframes ; double-clic sur une courbe : l'ouvrir dans l'éditeur de courbes.
-void clipCurvesOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb) {
+// Courbe d'un clip en cours d'édition sur la piste (mécanique After Effects complète : curveEdit)
+struct ClipEdit { std::string tid, rid, target; };
+ClipEdit gCE;
+
+bool clipCurveEditing(const std::string& tid, const std::string& rid) { return gCE.tid == tid && gCE.rid == rid && !gCE.target.empty(); }
+
+void beginClipCurveEdit(App& A, const std::string& tid, const std::string& rid, const std::string& target) {
+    gCE = {tid, rid, target};
+    gA.track = tid;
+    gA.target = target;
+    A.doc.selTrack = tid;
+    gC.owner = ownerOf(tid, target);
+    gC.keys.clear();
+}
+
+bool clipCurvesOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb) {
     auto L = lanesOf(T);
-    if (L.empty() || b.y - a.y < 14) return;
+    if (b.y - a.y < 14) return false;
     const float s = theme().scale;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 mp = ImGui::GetIO().MousePos;
-    const bool inClip = mp.x >= a.x && mp.x <= b.x && mp.y >= a.y && mp.y <= b.y;
+    ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 mp = io.MousePos;
+    const bool inClip = ImGui::IsMouseHoveringRect(a, b) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+                        !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     float y0 = a.y + 3 * s, y1 = b.y - 3 * s;
     auto Y = [&](float v) { return y1 - v * (y1 - y0); };
+    const bool editing = clipCurveEditing(T.id, r.id);
+    // fin de l'édition sur place : clic hors du clip, Entrée, ou Échap quand aucune clé n'est sélectionnée
+    if (editing) {
+        const bool outside = ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseHoveringRect(a, b) && ImGui::IsWindowHovered();
+        const bool noSel = gC.owner != ownerOf(T.id, gCE.target) || gC.keys.empty();
+        if (outside || ImGui::IsKeyPressed(ImGuiKey_Enter, false) || (noSel && ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
+            gCE = {};
+            return false;
+        }
+    }
+    std::string pick;   // courbe cliquée : passe en édition sur place
     for (auto& l : L) {
-        if (l.target == "vol" || l.keys.empty()) continue;
+        if (l.keys.empty()) continue;
+        if (editing && l.target == gCE.target) continue;   // dessinée et éditée par curveEdit
+        if (l.target == "vol" && !(editing || !A.ed.clipKf)) continue;   // volume : ligne jaune du clip (clipVolumeOverlay)
         const float dv = staticNorm(T, l.target);
-        const int al = l.on ? 150 : 60;
+        const int al = editing ? 70 : l.on ? 150 : 60;
         std::vector<ImVec2> pts;
         float xa = std::max(a.x, dl->GetClipRectMin().x), xb = std::min(b.x, dl->GetClipRectMax().x);
         for (float x = xa; x <= xb + 2 * s; x += 3 * s) pts.push_back(ImVec2(std::min(x, xb), Y(autom::eval(l, double(x - x0) / ppb, dv))));
         if (pts.size() < 2) continue;
         // voile coloré sous la courbe, puis le trait
         for (size_t i = 0; i + 1 < pts.size(); ++i)
-            dl->AddQuadFilled(pts[i], pts[i + 1], ImVec2(pts[i + 1].x, y1), ImVec2(pts[i].x, y1), laneColor(l.target, l.on ? 22 : 8));
+            dl->AddQuadFilled(pts[i], pts[i + 1], ImVec2(pts[i + 1].x, y1), ImVec2(pts[i].x, y1), laneColor(l.target, editing ? 6 : l.on ? 22 : 8));
         dl->AddPolyline(pts.data(), int(pts.size()), laneColor(l.target, al), 0, 1.5f * s);
+        bool nearKey = false;
         for (auto& k : l.keys) {
             if (k.b < r.s - 1e-9 || k.b > r.s + r.len + 1e-9) continue;
             ImVec2 c(x0 + float(k.b) * ppb, Y(k.v));
@@ -796,18 +827,53 @@ void clipCurvesOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2
             ImVec2 d[4] = {ImVec2(c.x, c.y - rr), ImVec2(c.x + rr, c.y), ImVec2(c.x, c.y + rr), ImVec2(c.x - rr, c.y)};
             dl->AddConvexPolyFilled(d, 4, laneColor(l.target, std::min(255, al + 60)));
             dl->AddPolyline(d, 4, IM_COL32(0, 0, 0, 120), ImDrawFlags_Closed, 1.f);
+            if (std::hypot(mp.x - c.x, mp.y - c.y) < 6 * s) nearKey = true;
         }
-        if (inClip && std::fabs(Y(autom::eval(l, double(mp.x - x0) / ppb, dv)) - mp.y) < 4 * s) {
-            ImGui::SetTooltip("%s : %s — double-clic : ouvrir dans l'éditeur de courbes", labelOf(T, l.target).c_str(),
+        const bool nearLine = std::fabs(Y(autom::eval(l, double(mp.x - x0) / ppb, dv)) - mp.y) < 4 * s;
+        if (inClip && (nearLine || nearKey) && pick.empty()) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            ImGui::SetTooltip("%s : %s\nClic : éditer ici (clics After Effects) · double-clic : éditeur de courbes", labelOf(T, l.target).c_str(),
                               fmtValue(l.target, autom::eval(l, double(mp.x - x0) / ppb, dv)).c_str());
             if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                 gA.track = T.id;
                 gA.target = l.target;
                 A.doc.selTrack = T.id;
                 A.panels.show(P_Automation);
+                gCE = {};
+                return true;
             }
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) pick = l.target;
         }
     }
+    if (!pick.empty()) {
+        beginClipCurveEdit(A, T.id, r.id, pick);
+        return true;
+    }
+    if (!clipCurveEditing(T.id, r.id)) return false;
+    // édition sur place : la zone du clip devient l'éditeur de la courbe (sélection, rectangle, Ctrl+clic linéaire / Bézier,
+    // poignées, Alt, F9 Easy Ease, J/K, Ctrl+C/V, Suppr), comme une propriété dépliée dans After Effects
+    dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 70), 4 * s);
+    dl->AddRect(a, b, laneColor(gCE.target, 200), 4 * s, 0, 1.5f * s);
+    CurveGeom g;
+    g.a = a;
+    g.b = b;
+    g.x0 = x0;
+    g.ppb = ppb;
+    g.y0 = y0;
+    g.y1 = y1;
+    g.compact = true;
+    curveEdit(A, T.id, gCE.target, g);
+    {   // pastille : courbe éditée et sortie
+        std::string nm = labelOf(T, gCE.target);
+        if (size_t k = nm.rfind(" · "); k != std::string::npos) nm = nm.substr(k + 3 + 1 - 1);
+        std::string lab = nm + "  ·  Entrée : terminer";
+        ImFont* f = theme().f.tiny;
+        ImVec2 ts = f->CalcTextSizeA(f->FontSize, FLT_MAX, 0, lab.c_str());
+        ImVec2 p(std::max(a.x, dl->GetClipRectMin().x) + 4 * s, a.y + 2 * s);
+        dl->AddRectFilled(p, ImVec2(p.x + ts.x + 8 * s, p.y + ts.y + 2 * s), laneColor(gCE.target, 210), 3 * s);
+        dl->AddText(f, f->FontSize, ImVec2(p.x + 4 * s, p.y + 1 * s), IM_COL32(20, 20, 22, 255), lab.c_str());
+    }
+    return true;
 }
 
 bool clipVolumeOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb) {

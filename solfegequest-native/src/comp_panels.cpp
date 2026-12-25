@@ -33,7 +33,7 @@ namespace sq {
 
 bool clipVolumeBusy();
 bool clipVolumeOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb);
-void clipCurvesOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb);
+bool clipCurvesOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb);
 
 namespace {
 
@@ -850,8 +850,10 @@ void App::playlistPanel() {
                             ellipsize(bf, nm, std::max(8 * s, x1 - x0 - 12 * s)).c_str());
             }
             montage_ui::regionBadges(*this, dl, r, ImVec2(x0, y0), ImVec2(std::min(x1, wp.x + ws.x - 8 * s), y1));   // motif lié, hauteur du clip
-            clipCurvesOverlay(*this, t, r, ImVec2(x0 + 1, y0 + theme().f.small->FontSize + 4 * s), ImVec2(x1 - 1, y1), o.x, ppb);   // keyframes visibles sur la piste
-            if (ed.clipKf)
+            // courbes et keyframes sur le clip ; un clic sur une courbe l'édite sur place (clics After Effects)
+            const bool curveGrab = clipCurvesOverlay(*this, t, r, ImVec2(x0 + 1, y0 + theme().f.small->FontSize + 4 * s), ImVec2(x1 - 1, y1), o.x, ppb);
+            clipGrab = curveGrab || clipGrab;
+            if (ed.clipKf && !curveGrab)
                 clipGrab = clipVolumeOverlay(*this, t, r, ImVec2(x0 + 1, y0 + theme().f.small->FontSize + 4 * s), ImVec2(x1 - 1, y1), o.x, ppb) || clipGrab;
             ImGui::PopClipRect();
             if (mp.x >= x0 && mp.x <= x1 && mp.y >= y0 && mp.y <= y1) {

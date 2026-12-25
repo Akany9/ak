@@ -107,6 +107,24 @@ void Soldat::mainsPortiere(float dt, const EntreeSoldat& e, const Modele& m, Pos
     ikDeuxOs(m.a, p, int(b) - 2, int(b) - 1, int(b), w.p[b] + (but - w.p[b]) * ka); const Monde z = deployer(m.a, p); p.q[b] = normer(inverse(z.q[b - 1]) * slerp(w.q[b], main, ka)); PoseOs t = p; poignet_[porteMain_] = ajusterPoignet(m, t, porteMain_, poignet_[porteMain_], ka < 0.05f ? 10.f : 12 * dt); const float k = std::clamp(ka, 0.f, 1.f); for (size_t j : {b - 1, b}) p.q[j] = normer(slerp(p.q[j], t.q[j], k)); }
 }
 
+// Assis à côté d'une portière, bras et jambes restent dans l'habitacle : ni la main ni le pied ne sortent de la garniture, et le coude ou le genou tourne autour de la ligne épaule-poignet ou hanche-cheville, du plus petit angle qui le rentre. La main ne lâche rien.
+// Le battant est là où il est vraiment : tant qu'il est ouvert, rien n'est corrigé. Rayons DÉCLARÉS.
+void Soldat::resterDedans(float dt, const EntreeSoldat& e, const Modele& m, PoseOs& p) {
+  using veh::Move; if (!e.garniture || vehCle_ < 0) { coudeTour_ = {}; coudeCote_ = {}; return; } const Move g = Move(e.vehGeste); if (veh::stowing(g)) return; float poids = 1;
+  if (vehCle_ < 100) poids = veh::leaving(g) ? 1 - doux((vehT_ - veh::handle_s(g)) / 0.35f) : doux((vehT_ - veh::seated_s(g)) / 0.18f); if (poids <= 0.001f) return;
+  constexpr float POIGNET = 0.035f, COUDE = 0.07f; const auto corps = [&](Point q) { return tourner(inverse(lacetQ(lacet_)), q); }; const Point O = corps(e.garnitureOu - ou_), N = unite(corps(e.garnitureN));
+  {   // voiture très étroite (Coccinelle, 2CV) : c'est l'épaule qui touche ; il penche un peu le buste vers le milieu, la tête reste droite et les mains où elles sont
+    const Monde w = deployer(m.a, p); float manque = 0; for (const size_t b : {size_t(MAIN_G), size_t(MAIN_D)}) manque = std::max(manque, 0.075f - dot(w.p[b - 2] - O, N)); if (const float a = std::min(0.22f, manque / 0.45f) * poids; a > 0.002f) { const Point axe = unite(croix({0, 1, 0}, N)); tournerOs(m.a, p, VENTRE, autour(axe, a)); tournerOs(m.a, p, COU, autour(axe, -a * 0.8f));
+      for (const size_t b : {size_t(MAIN_G), size_t(MAIN_D)}) { ikDeuxOs(m.a, p, int(b) - 2, int(b) - 1, int(b), w.p[b]); const Monde z = deployer(m.a, p); p.q[b] = normer(inverse(z.q[b - 1]) * w.q[b]); } } }
+  for (int k = 0; k < 4; ++k) { const bool jambe = k > 1; const size_t b = k == 0 ? MAIN_G : k == 1 ? MAIN_D : k == 2 ? PIED_G : PIED_D; const float BOUT = jambe ? 0.075f : POIGNET, PLI = jambe ? 0.085f : COUDE; /* la semelle et le genou sont plus larges */ Monde w = deployer(m.a, p); const Quat main = w.q[b]; const float dp = dot(w.p[b] - O, N); const bool sort = dp < BOUT; if (!sort && dot(w.p[b - 1] - O, N) >= PLI && std::fabs(coudeTour_[size_t(k)]) < 0.01f) { coudeTour_[size_t(k)] = 0; coudeCote_[size_t(k)] = 0; continue; }
+    if (sort) { ikDeuxOs(m.a, p, int(b) - 2, int(b) - 1, int(b), w.p[b] + N * ((BOUT - dp) * poids)); w = deployer(m.a, p); }
+    const Point S = w.p[b - 2], u = unite(w.p[b] - S), C = S + u * dot(w.p[b - 1] - S, u), v = w.p[b - 1] - C; const float A = dot(v, N), B = dot(croix(u, v), N), R = std::hypot(A, B), K = PLI - dot(C - O, N);
+    int8_t& cote = coudeCote_[size_t(k)]; float f = 0; if (A < K && R > 1e-4f) { float f0 = std::atan2(B, A); if (!cote) { cote = f0 > 0 ? 1 : -1; if (!jambe && std::fabs(f0) > 1.6f) cote = dot(croix(u, v), Point{0, -1, 0}) > 0 ? 1 : -1; }   // au départ le plus court, ou par le bas s'il est droit dehors ; ensuite il garde ce côté
+      if (f0 * float(cote) < -0.6f) f0 += 2 * PI * float(cote); f = f0 - float(cote) * std::acos(std::clamp(K / R, -1.f, 1.f)); } else cote = 0;
+    float& tour = coudeTour_[size_t(k)]; tour += std::clamp(f * poids - tour, -14 * dt, 14 * dt); tournerOs(m.a, p, int(b) - 2, autour(u, tour));
+    const Monde z = deployer(m.a, p); p.q[b] = normer(inverse(z.q[b - 1]) * main); }
+}
+
 // Mains : au volant tant qu'il conduit, au guidon, ou au coffre (poignée, puis emplacement) avec le buste qui se penche.
 void Soldat::mainsVehicule(float dt, const EntreeSoldat& e, const Modele& m, PoseOs& p) {
   using veh::Move; using veh::Seat; const Move g = Move(e.vehGeste); const bool coffre = veh::stowing(g), conduit = !coffre && vehCle_ >= 0 && e.volantR > 0 && (vehCle_ >= 100 ? e.vehPosture != uint8_t(Seat::Passenger) : !veh::leaving(g) && vehT_ > veh::seated_s(g));

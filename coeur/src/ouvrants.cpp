@@ -19,6 +19,11 @@ V3 Parc::poignee(const Vehicule& v, int k) const {
 V3 Parc::tirant(const Vehicule& v, int k) const {
   const Ouvrant& o = cfg(v).ouvrants[size_t(k)]; if (o.genre != 'r') return poignee(v, k); V3 l = o.p + (o.poignee - o.p) * 0.55; l.y = o.poignee.y - 0.08; l.x -= (o.poignee.x < 0 ? -1 : 1) * 0.07; return origine(v) + axesDe(v).versMonde(o.p + tourner(l - o.p, o.axe, v.ouverture[size_t(k)] * o.course));
 }
+// la garniture du battant à côté du siège, dans le monde : un point et le sens de l'habitacle ; même épaisseur que le tirant, 7 cm DÉCLARÉ
+bool Parc::garniture(const Vehicule& v, int s, V3& p, V3& n) const {
+  const int k = porteDuSiege(v, s); if (k < 0) return false; const Ouvrant& o = cfg(v).ouvrants[size_t(k)]; if (o.genre != 'r' || o.tourelle || std::fabs(o.axe.y) < 0.7 || std::fabs(o.poignee.x) < 0.3) return false;
+  const double a = v.ouverture[size_t(k)] * o.course, c = o.poignee.x < 0 ? 1 : -1; const Axes A = axesDe(v); p = tirant(v, k); const double x = o.poignee.x - o.p.x, z = o.poignee.z - o.p.z, l = std::max(0.1, dhypot(x, z)), sg = z * c < 0 ? -1 : 1; n = A.versMonde(tourner({z / l * sg, 0, -x / l * sg}, o.axe, a)); return true;   /* perpendiculaire au battant, qui n'est pas tout à fait dans l'axe de la voiture */
+}
 int Parc::porteDuSiege(const Vehicule& v, int s) const {   // au rang avant, la portière avant de son côté ; derrière, la portière arrière s'il y en a une ; sinon la plus proche
   const VehiculeCfg& c = cfg(v); if (s < 0 || size_t(s) >= c.sieges.size()) return -1; const V3& q = c.sieges[size_t(s)]; const auto la = [&](int i) { return c.ouvrants[size_t(i)].genre != 0; };
   const bool civil = c.genre == Genre::Roues && !blinde(v), avant = civil && std::fabs(q.z - c.sieges[0].z) < 0.3; if (avant && std::fabs(q.x) > 0.15) { const int p = q.x > 0 ? PorteAvG : PorteAvD; if (la(p)) return v.detachees >> p & 1 ? -1 : p; }

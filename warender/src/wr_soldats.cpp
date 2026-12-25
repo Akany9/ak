@@ -912,7 +912,7 @@ void Soldat::pasUn(float dt, const EntreeSoldat& e, const Modele& m, const Mouve
   } else if (abord) { p = lutte; derniere_ = p; } else { procedural(dt, e, m, r, p); derniere_ = p; if (fVeh_.value > 0) p = melanger(p, vehPose_, fVeh_.value); if (!e.mort) sauter(dt, e, m, nullptr, p);
     if (e.mort) { const float t = std::min(1.f, mort_ / 0.7f), s = t * t; const Quat q = autour({1, 0, 0}, (graine_ & 1 ? 1.45f : -1.45f) * s); p.q[BASSIN_] = q * p.q[BASSIN_]; p.bassin = tourner(q, p.bassin); p.bassin.y = std::max(p.bassin.y, 0.14f); } }
 
-  if (!e.mort) { mainsVehicule(dt, e, m, p); mainsPortiere(dt, e, m, p); }
+  if (!e.mort) { mainsVehicule(dt, e, m, p); mainsPortiere(dt, e, m, p); resterDedans(dt, e, m, p); }
   if (recul_ != 0 && !e.mort) { p.q[POITRINE] = p.q[POITRINE] * inverse(m.repos.q[POITRINE]) * autour({1, 0, 0}, -0.10f * recul_) * m.repos.q[POITRINE]; }
   if (const float c = part(LiftChannel::Brace); c > 0) p.q[POITRINE] = p.q[POITRINE] * inverse(m.repos.q[POITRINE]) * autour({1, 0, 0}, -0.11f * c) * m.repos.q[POITRINE];   // le poids en avant : le dos se redresse
   if (const auto c = [&](SlingChannel k) { return (A[k] + B[k]) * tenueB_; }; A.moving || B.moving) { const auto tourne = [&](size_t b, Quat R) { p.q[b] = p.q[b] * inverse(m.repos.q[b]) * R * m.repos.q[b]; }; const float t = c(SlingChannel::Torso) * styleB_.twist, h = c(SlingChannel::Shoulder), d = c(SlingChannel::Head) * styleB_.dip;   // le buste ouvre le flanc droit, l'épaule gauche va chercher la bretelle, la tête s'efface à droite sans quitter l'avant des yeux

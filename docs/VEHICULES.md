@@ -177,4 +177,17 @@ Un passant en fuite qui sait conduire (un peu plus d'un sur deux, tiré une fois
 
 Côté données : `Vehicule::civil` est le numéro du passant (−1 : personne) ; il n'est jamais dans `occupants`, qui ne compte que des unités. L'affichage lit `g1_civils_gestes()`, mêmes colonnes que `g1_unites_gestes()`.
 
-Distances, délais et proportions : DÉCLARÉS. Limites : un seul passant par voiture ; une fois au volant il ne s'arrête plus de rouler, sauf s'il est chassé ; les deux-roues ne sont pas pris ; quand il referme la portière, son coude dépasse un instant de la tôle (défaut commun aux soldats).
+Distances, délais et proportions : DÉCLARÉS. Limites : un seul passant par voiture ; une fois au volant il ne s'arrête plus de rouler, sauf s'il est chassé ; les deux-roues ne sont pas pris.
+
+## Bras et jambes dans l'habitacle
+
+`Parc::garniture` (`coeur/src/ouvrants.cpp`) donne la face intérieure de la portière à côté du siège, là où le battant est vraiment (colonnes 45 à 51 de `g1_unites_gestes`, `g1_civils_gestes`). `Soldat::resterDedans` (`warender/src/wr_soldats_vehicules.cpp`) s'en sert pour tous, soldats, joueur et passants, au volant ou passagers :
+
+- **Main et pied** : ramenés du bon côté de la garniture s'ils la passent.
+- **Coude et genou** : tournés autour de la ligne épaule-poignet ou hanche-cheville, du plus petit angle qui les rentre. La main ne lâche ni le tirant ni le volant. Le côté choisi est gardé jusqu'au bout.
+- **Voiture très étroite** (Coccinelle, 2CV fourgonnette) : c'est l'épaule qui touche ; le buste penche vers le milieu, 13° au plus, la tête reste droite.
+- **Portière ouverte** : rien n'est corrigé tant que le membre ne touche pas le battant.
+
+Les passants posent aussi la main sur la portière qu'ils ouvrent et referment (colonnes 52 à 63), comme les soldats.
+
+MESURÉ (test `coude`, corps `kaki_1`, portière gauche, au volant) : coude 11,6 cm au-delà de la garniture avant, 7 cm en deçà après ; 27 cm au-delà avant dans le cas Coccinelle. Épaisseur de portière (7 cm) et rayons des membres : DÉCLARÉS. Limites : la garniture est un plan, pas la forme exacte de la portière ; portières coulissantes et tourelles ne sont pas concernées. Dans la Coccinelle, un bout de chaussure dépasse encore au passage de roue avant, une fois au volant (déjà le cas avant).

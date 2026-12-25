@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Panhard AML-90",
+ "com_haut": 0.02,
+ "com_avant": 0,
+ "compression": 0.8,
+ "detente": 1.3,
+ "cote": 0.95,
+ "cote_glisse": 0.82,
+ "long_glisse": 0.84,
+ "derive_deg": 10,
+ "frein": 0.96,
+ "moteur_avant": 0.4
+}

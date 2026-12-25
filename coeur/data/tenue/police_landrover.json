@@ -1,0 +1,15 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Police Land Rover Series III",
+ "com_haut": 0.03,
+ "com_avant": 0,
+ "compression": 0.75,
+ "detente": 1.25,
+ "cote": 0.95,
+ "cote_glisse": 0.83,
+ "long_glisse": 0.86,
+ "derive_deg": 10,
+ "frein_avant": 0.54,
+ "frein": 0.96,
+ "moteur_avant": 0.45
+}

@@ -287,6 +287,24 @@ Assaut d'un bâtiment de deux pièces, 6 contre 2 défenseurs actifs, 200 partie
 
 **Limites.** Contour de pièce convexe : découper une pièce en L. Une porte par entrée, ni grenade lancée ni porte à ouvrir. Le banc remplace Jolt et le jeu par des boîtes et des balles simples : l'équilibrage se fera en jeu. Le temps de la navigation n'est pas compté. Les hommes fuient les grenades mais n'en lancent pas. Pas encore de fumigènes, de véhicules ni d'étages.
 
+## Tempéraments, relations, blessures (`personality.hpp`)
+
+- **`PersonalityProfile`** : cinq curseurs de 0 à 1 (`bravery`, `aggression`, `cover_affinity`, `panic_threshold`, `alert_radius`), huit archétypes et un neutre ; un tirage semé écarte chacun de son archétype. Le neutre garde l'ancien comportement.
+- **Relations** : `Combat::relation(a, b)` donne allié, neutre ou hostile. L'alerte passe aux escouades alliées voisines (`cri_voisin` 25 m, `cri_pause` 6 s) ; un officier appelle du renfort (`renfort_rayon` 130 m, `renfort_pause` 25 s).
+- **Blessures** (`injury_state`, `gait_scale`) : il boite, rampe si la jambe ne porte plus, dégaine si le bras ne tient plus l'arme longue. L'arme longue reste à sa sangle, elle ne tombe pas au sol.
+- **Agent sous couverture** : mettre un garde en joue fait monter un doute de 0 à 1 ; il fait face, recule, puis donne l'alerte. À 9 m : 1,5 s (MESURÉ au test). Arme baissée à temps, le doute retombe.
+
+## Passants (`wr_foule.cpp`, `coeur/src/civils.cpp`)
+
+- Trottoirs et passages, vitrines, discussions à deux, attente des voitures, abri sous la pluie. Quatre niveaux de panique ; la peur se transmet de proche en proche (12 à 18 m) en s'usant.
+- États affichés : doute, recul, figé, mains en l'air, recroquevillé, fuite. Gestes : clips de Watch Dogs 2.
+- MESURÉ (banc sans rendu, 1 200 civils) : 0,6 ms par pas au calme, 1,0 ms sous les tirs. 94 à 98 % des marcheurs hors de la chaussée, passages exclus.
+- Pas fait : appeler la police, fuir en prenant une voiture, s'éviter les uns les autres dans la fuite.
+
+## Rôles (`npc_roles.hpp`)
+
+`NpcRoleMeta` (6 octets) est séparé de l'apparence : 42 rôles, 14 armés. Un rôle de mineur ne peut pas être combattant : le compilateur refuse la table sinon.
+
 ## Scores de `wr_ai`
 
 Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.

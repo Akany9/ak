@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -20,6 +21,7 @@ int main(int argc, char** argv) {
   std::string d = argv[1], sc = argv[2]; if (sc.find('/') == std::string::npos) sc = d + "/scenarios/" + sc;
   double heures = argc > 3 ? std::atof(argv[3]) : 1; int mode = argc > 4 ? std::atoi(argv[4]) : 0; bool ev = argc > 5 && !std::strcmp(argv[5], "--evenements"), ordres = argc > 5 && !std::strcmp(argv[5], "--ordres"), pont = argc > 5 && !std::strcmp(argv[5], "--pont"), itin = argc > 5 && !std::strcmp(argv[5], "--itineraires");
   auto t0 = std::chrono::steady_clock::now();
+  { std::error_code ec; for (const auto& f : std::filesystem::directory_iterator(d + "/tenue", ec)) if (f.path().extension() == ".json") g1_tenue_vehicule(f.path().stem().string().c_str(), lire(f.path().string()).c_str()); }
   g1_catalogue_vehicules(lire(d + "/vehicules_1987.json").c_str()); g1_catalogue_marchandises(lire(d + "/commodities_1987.json").c_str()); g1_catalogue_radios(lire(d + "/radios.json").c_str()); g1_catalogue_conteneurs(lire(d + "/conteneurs_1987.json").c_str());
   if (!g1_load(lire(d + "/materiaux.json").c_str(), lire(d + "/armes.json").c_str(), lire(sc).c_str(), lire(d + "/reglages.json").c_str())) { std::fprintf(stderr, "erreur : %s\n", g1_error()); return 1; }
   if (*g1_script_nom() && !g1_script(lire(d + "/scripts/" + g1_script_nom()).c_str(), g1_script_nom())) { std::fprintf(stderr, "script : %s\n", g1_error()); return 1; }

@@ -1,0 +1,15 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Ambulance UAZ-452 (Buchanka)",
+ "com_haut": 0.03,
+ "com_avant": 0,
+ "compression": 0.75,
+ "detente": 1.3,
+ "cote": 0.97,
+ "cote_glisse": 0.78,
+ "long_glisse": 0.8,
+ "derive_deg": 8.5,
+ "frein_avant": 0.55,
+ "frein": 1,
+ "moteur_avant": 0.4
+}

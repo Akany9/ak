@@ -1,0 +1,15 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Jeep Wrangler (YJ, 1986-87)",
+ "com_haut": 0.02,
+ "com_avant": 0,
+ "compression": 0.7,
+ "detente": 1.3,
+ "cote": 0.97,
+ "cote_glisse": 0.84,
+ "long_glisse": 0.86,
+ "derive_deg": 10,
+ "frein_avant": 0.54,
+ "frein": 1,
+ "moteur_avant": 0.45
+}

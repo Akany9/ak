@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Bus Saviem SC10 / Berliet PR100",
+ "com_haut": 0.02,
+ "com_avant": 0,
+ "compression": 0.8,
+ "detente": 1.26,
+ "cote": 0.94,
+ "cote_glisse": 0.78,
+ "long_glisse": 0.78,
+ "derive_deg": 9.5,
+ "frein_avant": 0.53,
+ "frein": 0.95
+}

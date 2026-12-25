@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Gbaka (Mercedes-Benz L508D)",
+ "com_haut": 0.05,
+ "com_avant": -0.06,
+ "compression": 0.8,
+ "detente": 1.12,
+ "cote": 0.94,
+ "cote_glisse": 0.78,
+ "long_glisse": 0.78,
+ "derive_deg": 9.5,
+ "frein_avant": 0.54,
+ "frein": 0.92
+}

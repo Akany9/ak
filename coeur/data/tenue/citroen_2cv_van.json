@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Citroën 2CV Fourgonnette / C15",
+ "com_haut": 0.0,
+ "com_avant": 0,
+ "compression": 0.5,
+ "detente": 1.35,
+ "cote": 0.95,
+ "cote_glisse": 0.84,
+ "long_glisse": 0.84,
+ "derive_deg": 10,
+ "frein_avant": 0.6,
+ "frein": 0.93
+}

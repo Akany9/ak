@@ -29,6 +29,7 @@ void deduire(VehiculeCfg& c) {
   (void)roues;
   // Tenue de route DÉCLARÉE, entre Watch Dogs 2 (obéit vite), GTA IV (la caisse vit) et BeamNG (elle vient des pièces) : pneus de 1987, environ 0,75 g de côté en berline ; suspensions longues et souples. Trains : vehicule_trains.cpp
   c.derive = c.genre != Genre::Roues ? 1.f : lourd ? 0.92f : 0.90f; if (c.genre == Genre::Roues || c.genre == Genre::Remorque) { const double e = c.essieux.size() > 1 ? c.essieux.front() - c.essieux.back() : 0; c.zcg = e * (c.genre == Genre::Remorque ? 0 : c.moteurArriere ? -0.09 : c.motrices == 'V' ? 0.11 : lourd ? 0.05 : 0.04); for (size_t t = 0; t < 2; ++t) c.trains[t] = trainDe(c.trains[t].type, c, t == 0); }
+  { const double q = c.essieux.empty() ? 1 : 1.0 / double(c.essieux.size()); if (c.tenue.freinAvant <= 0) c.tenue.freinAvant = q; if (c.tenue.moteurAvant <= 0) c.tenue.moteurAvant = q; } c.hcg += c.tenue.comHaut; c.zcg += c.tenue.comAvant;
   const Ouvrant &og = c.ouvrants[PorteArG], &oc = c.ouvrants[Coffre]; c.battants = og.genre == 'r' && oc.genre == 'r' && std::fabs(og.p.z - oc.p.z) < 0.2 && og.p.x * oc.p.x < 0 && std::fabs(oc.axe.y) > 0.5;
   for (Soute& s : c.soutes) { s.piece = s.fixe ? -1 : c.id == "vw_beetle" ? int(Capot) : int(Coffre); if (s.piece >= 0 && !c.ouvrants[size_t(s.piece)].genre) s.piece = -1; }
 }

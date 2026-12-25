@@ -54,6 +54,7 @@ void Combat::livrer(const Message& m) {
   if (m.type == TypeMessage::Corps || m.type == TypeMessage::Fouille) { apprendre(m); return; }
   Escouade& e = E[size_t(m.escouade)];
   if (m.type == TypeMessage::Ordre) { if (e.chef >= 0 && S[size_t(e.chef)].vivant()) { e.ordre = m.ordre; e.ordre.accuse = true; e.bondDepuis = temps; e.piece = -1; e.phase = 0; e.phaseA = temps; }  else ++compteurs.perdus; return; }
+  if (m.cri && m.contact.confirme && temps - e.criA > R.criPause) { const Soldat& d = S[size_t(m.de)]; e.criA = temps; for (size_t k = 0; k < S.size(); ++k) if (Soldat& v = S[k]; v.present() && v.escouade != m.escouade && relation(d.camp, v.camp) == Relation::Allied && dist(v.pos, d.pos) < R.criVoisin * d.t.senses(0.8f, 1.2f)) { Contact c = m.contact; c.cible = -1; c.confirme = false; recevoir(int(k), c, Origine::Son, 4); ++compteurs.criVoisins; } }   // les escouades amies à portée de voix savent qu'il se passe quelque chose par là, pas qui
   for (int k : e.membres) if (k != m.de && S[size_t(k)].vivant() && (!m.cri || dist(S[size_t(k)].pos, S[size_t(m.de)].pos) < R.cri)) recevoir(k, m.contact, Origine::Transmis, m.cri ? 1.5f : 3.f);
 }
 
@@ -70,12 +71,12 @@ void Combat::pasEntendu(int m) {
 }
 void Combat::balleProche(int id, float d, Point origine) {
   Soldat& s = S[size_t(id)]; if (!s.present() || d > R.ballePres) return;
-  s.stress = u01(s.stress + R.stressBalle * (1 - d / R.ballePres));
+  s.stress = u01(s.stress + R.stressBalle * (1 - d / R.ballePres) * s.t.nerve(1.35f, 0.65f));
   const float l = dist(s.pos, origine), e = l * R.ouieErreur * 2; Contact c; c.vuA = temps; c.rayon0 = 3 + e; c.pos = origine + Point{tirage(s.alea) - 0.5f, 0, tirage(s.alea) - 0.5f} * (2 * e); recevoir(id, c, Origine::Son, 0);
 }
 void Combat::blesse(int id, float degats, Point origine, bool silencieux) {
   Soldat& s = S[size_t(id)]; if (!s.vivant()) return;
-  s.sante -= degats; if (!s.vivant()) { mourir(id, silencieux); return; } s.stress = u01(s.stress + R.stressTouche); balleProche(id, 0, origine);
+  s.sante -= degats; if (!s.vivant()) { mourir(id, silencieux); return; } s.stress = u01(s.stress + R.stressTouche * s.t.nerve(1.25f, 0.75f)); balleProche(id, 0, origine);
 }
 void Combat::signaler(int id, int ennemi, Point ou, float rayon) {   // rayon : erreur connue (écho radar), l'indice n'est alors pas confirmé
   Contact c; c.cible = ennemi; c.pos = ou; c.vuA = temps; c.rayon0 = rayon > 0 ? rayon : R.incertVue; c.confirme = rayon <= 0; recevoir(id, c, Origine::Transmis, rayon > 0 ? 0.f : 1.f); }
@@ -85,7 +86,7 @@ void Combat::mourir(int id, bool silencieux) {
   s.examen = -1; s.fouille = false;
   for (int k : e.membres) { Soldat& a = S[size_t(k)]; const float d = dist(a.pos, s.pos); if (k == id || !a.vivant() || d >= R.cri) continue;     // seuls ceux qui sont là l'ont vu
     const bool champ = d < R.vuePres || dot(plat(s.pos - a.pos), a.regard) > R.vueCone * d, bruit = !silencieux && d < R.ouiePas;
-    if (a.alerte == Alerte::Combat || ((champ || bruit) && vue(oeil(a.pos, a.accroupi), oeil(s.pos, true)))) { a.moral = u01(a.moral - (id == e.chef ? R.moralChef : R.moralAllie)); if (!a.joueur) decouvrir(k, id, true); }
+    if (a.alerte == Alerte::Combat || ((champ || bruit) && vue(oeil(a.pos, a.accroupi), oeil(s.pos, true)))) { a.moral = u01(a.moral - (id == e.chef ? R.moralChef : R.moralAllie) * a.t.nerve(1.3f, 0.7f)); if (!a.joueur) decouvrir(k, id, true); }
     else if (bruit && a.alerte == Alerte::Calme) { Contact c; c.pos = s.pos; c.vuA = temps; c.rayon0 = 2; recevoir(k, c, Origine::Son, 0); } }   // une chute derrière un mur : on ira voir
 }
 
@@ -97,12 +98,12 @@ void Combat::percevoir(int id, float dt) {
     for (int q : it->second) { const Soldat& a = S[size_t(q)]; if (!ennemis(s.camp, a.camp) || !a.present()) continue; const Point v = plat(a.pos - s.pos); const float d2 = dot(v, v); if (d2 > portee * portee) continue;
       const float d = std::sqrt(d2); if (d > R.vuePres && dot(v, s.regard) < R.vueCone * d) continue;
       int p = n < 4 ? n++ : (d < pr[3].d ? 3 : -1); if (p < 0) continue; while (p > 0 && pr[size_t(p - 1)].d > d) { pr[size_t(p)] = pr[size_t(p - 1)]; --p; } pr[size_t(p)] = {d, q}; } }
-  std::array<bool, 5> vus{};
+  std::array<bool, 5> vus{}; s.viseSurLui = false;
   for (int i = 0; i < n; ++i) { const auto [d, q] = pr[size_t(i)]; const Soldat& a = S[size_t(q)]; if (!vue(o, oeil(a.pos, a.accroupi))) continue;
-    Contact* c = place(s, q, a.pos); if (!c) continue; const size_t ic = size_t(c - s.contacts.data()); vus[ic] = true;
+    Contact* c = place(s, q, a.pos); if (!c) continue; const size_t ic = size_t(c - s.contacts.data()); vus[ic] = true; const bool braque = a.intention.viser && d < 40 && dot(a.regard, vers(a.pos, s.pos)) > 0.995f; if (braque) { s.viseSurLui = true; s.stress = u01(s.stress + 0.10f * dt * s.t.nerve(1.5f, 0.5f)); }   // regarder dans un canon
     const bool dos = dot(plat(a.pos - s.pos), s.regard) < -0.3f * d && a.vitesse < 3;                                                              // tout près mais dans le dos, au pas : il le sent venir, en deux secondes debout, cinq accroupi ; au contact, à la course, tout de suite
-    const float gain = dos ? (a.couche ? 0.1f : a.accroupi ? 0.2f : 0.5f) : (eveille ? 4.f : 1.6f) * (1.2f - d / portee) * (a.couche ? 0.25f : a.accroupi ? 0.5f : 1.f) * (a.vitesse > 0.5f ? 1.5f : 1.f) * (dot(plat(a.pos - s.pos), s.regard) > R.vueNette * d ? 1.f : R.vuePeriph) * (d < R.vuePres * 2 ? 1.f : a.suspect < 0.1f ? 0.f : a.suspect) + (d < R.vuePres * 2 ? 5.f : 0.f);
-    if (c->eveil < 1) { c->eveil += gain * dt; if (c->eveil >= 1) c->connuA = temps + (eveille ? R.reactionMin : R.reactionMax) * (0.8f + 0.4f * tirage(s.alea)); }
+    const float gain = dos ? (a.couche ? 0.1f : a.accroupi ? 0.2f : 0.5f) : (eveille ? 4.f : 1.6f) * (1.2f - d / portee) * (a.couche ? 0.25f : a.accroupi ? 0.5f : 1.f) * (a.vitesse > 0.5f ? 1.5f : 1.f) * (dot(plat(a.pos - s.pos), s.regard) > R.vueNette * d ? 1.f : R.vuePeriph) * (d < R.vuePres * 2 ? 1.f : a.suspect < 0.1f ? 0.f : a.suspect) + (d < R.vuePres * 2 ? 5.f : 0.f) + (braque && !dos ? 3.f : 0.f);
+    if (c->eveil < 1) { c->eveil += gain * dt * s.t.senses(0.75f, 1.25f); if (c->eveil >= 1) c->connuA = temps + (eveille ? R.reactionMin : R.reactionMax) * s.t.reaction * (0.8f + 0.4f * tirage(s.alea)); }
     if (c->vuA > -1e8f && c->visible && dt > 0) c->vitesse = plat(a.pos - c->pos) * (1 / dt);
     c->visible = true; c->vuA = temps; c->pos = a.pos; c->rayon0 = R.incertVue; c->origine = Origine::Vue; }
   for (size_t i = 0; i < s.contacts.size(); ++i) { Contact& c = s.contacts[i]; if (c.vuA < -1e8f) continue;
@@ -120,7 +121,7 @@ void Combat::ressentir(int id, float dt) {
   Soldat& s = S[size_t(id)]; s.stress = u01(s.stress - R.stressBaisse * dt); const Escouade* e = s.escouade >= 0 ? &E[size_t(s.escouade)] : nullptr;
   bool seul = false, chef = false; if (e && e->membres.size() > 1) { seul = true; for (int k : e->membres) if (k != id && S[size_t(k)].vivant() && dist(S[size_t(k)].pos, s.pos) < 30) { seul = false; chef |= k == e->chef; } }
   bool tenaille = false; for (const Contact& a : s.contacts) for (const Contact& b : s.contacts) if (a.confirme && b.confirme && temps - a.vuA < 5 && temps - b.vuA < 5) tenaille |= dot(vers(s.pos, a.pos), vers(s.pos, b.pos)) < -0.3f;
-  const bool feu = s.stress > 0.2f; s.moral = u01(s.moral + dt * ((seul && feu ? -R.moralSeul : 0.f) + (tenaille ? -R.moralSeul : 0.f) + (!feu ? R.moralHausse * (chef ? 2.f : 1.f) : 0.f)));
+  const bool feu = s.stress > 0.2f; s.moral = u01(s.moral + dt * ((seul && feu ? -R.moralSeul : 0.f) + (tenaille ? -R.moralSeul : 0.f) + (!feu ? R.moralHausse * (chef ? (S[size_t(e->chef)].t.kind == Archetype::Officer ? 4.f : 2.f) : 1.f) : 0.f)));
   bool indice = false, sur = false, recent = false; for (const Contact& c : s.contacts) if (c.vuA > -1e8f) { sur |= c.confirme; recent |= c.confirme && temps - c.vuA < 10; indice |= !c.confirme && (c.eveil > 0.3f || c.origine != Origine::Vue); }
   s.alerte = recent ? Alerte::Combat : sur ? Alerte::Recherche : indice ? Alerte::Doute : Alerte::Calme;
 }
@@ -135,13 +136,19 @@ void Combat::lacherAbri(Soldat& s) { if (!s.aAbri) return;
 bool Combat::chercherAbri(int id, Point centre, float rayon, Point m, bool tirer) {
   Soldat& s = S[size_t(id)]; tmpAbris_.clear(); T.abris(centre, rayon, tmpAbris_);
   std::stable_sort(tmpAbris_.begin(), tmpAbris_.end(), [&](const Abri& a, const Abri& b) { return dist(a.pos, s.pos) + dist(a.pos, centre) < dist(b.pos, s.pos) + dist(b.pos, centre); });
-  int essais = 0; const Point t = oeil(m, false);
+  int essais = 0, bons = 0; const Point t = oeil(m, false); const Abri* choix = nullptr; int64_t cc = 0; float bv = -1e9f;
   for (const Abri& a : tmpAbris_) { const int64_t k = cle(a.pos.x, a.pos.z, 1.5f) ^ int64_t(a.pos.y * 0.34f) << 28; const auto it = reserve_.find(k); if ((it != reserve_.end() && it->second != id) || k == s.cleEvitee || dist(a.pos, m) < 6) continue;
-    if (++essais > 6) break;
+    if (++essais > 6 || bons >= 3) break;
     if (vue(oeil(a.pos, true), t)) continue;
     if (tirer && !vue(oeil(a.tir, false), t)) continue;       // protège vraiment, et permet de tirer
-    lacherAbri(s); s.aAbri = true; s.abri = a; s.cleAbri = k; s.menaceAbri = m; reserve_[k] = id; return true; }
-  return false;
+    ++bons; if (const float q = valeurAbri(id, a, m, tirer); q > bv) { bv = q; choix = &a; cc = k; } }
+  if (!choix) return false; lacherAbri(s); s.aAbri = true; s.abri = *choix; s.cleAbri = cc; s.menaceAbri = m; reserve_[cc] = id; return true;
+}
+float Combat::valeurAbri(int id, const Abri& a, Point m, bool tir) {   // des trois premiers qui protègent, le meilleur : couvert aussi des autres ennemis connus, pas trop de terrain nu pour y aller, à bonne distance, pas sur un camarade
+  const Soldat& s = S[size_t(id)]; const float l = dist(a.pos, s.pos), d = dist(a.pos, m); float v = -l * s.t.care(1.5f, 0.5f) - (d < 12 ? (12 - d) * s.t.drive(2.f, 0.6f) : 0.f); if (tir) v += 2;
+  if (l > 3 && vue(oeil((s.pos + a.pos) * 0.5f, true), oeil(m, false))) v -= std::min(10.f, l) * 0.35f;
+  int k = 0; for (const Contact& c : s.contacts) if (c.confirme && dist(c.pos, m) > 6 && temps - c.vuA < 12 && ++k <= 2 && vue(oeil(a.pos, true), oeil(c.pos, false))) v -= 9;
+  if (s.escouade >= 0) for (int q : E[size_t(s.escouade)].membres) if (q != id && S[size_t(q)].vivant() && dist(S[size_t(q)].pos, a.pos) < 2.5f) v -= 6; return v;
 }
 // Déplacement : entre la ligne directe et deux détours, l'itinéraire le moins exposé à la menace supposée, pas le plus court.
 void Combat::aller(int id, Point but, float vitesse, const Point* menace) {
@@ -178,7 +185,7 @@ void Combat::tirer(int id, const Contact& c, float dt) {
 void Combat::decider(int id, float dt) {
   Soldat& s = S[size_t(id)]; Intention& i = s.intention; Escouade* e = s.escouade >= 0 ? &E[size_t(s.escouade)] : nullptr; const Contact* m = menace(id); const Point ancien = i.regard;
   i.tir = i.viser = i.recharger = i.accroupi = i.grenade = false; i.vitesse = 0; i.destination = s.pos; i.dispersion = R.dispersion + R.dispMouvement * std::min(1.f, s.vitesse / R.course) + R.dispStress * s.stress;
-  s.phaseTir -= dt; if (s.phaseTir <= 0) { s.enRafale = !s.enRafale; s.phaseTir = (s.enRafale ? R.rafale * (1 - 0.6f * s.stress) : R.pause * (1 + s.stress)) * (0.7f + 0.6f * tirage(s.alea)); }
+  s.phaseTir -= dt; if (s.phaseTir <= 0) { s.enRafale = !s.enRafale; const bool appui = e && e->couvre && s.role == Role::Appui; s.phaseTir = (s.enRafale ? R.rafale * (1 - 0.6f * s.stress) * (appui ? 0.6f : 1.f) : R.pause * (1 + s.stress) * (appui ? 0.5f : 1.f) * s.t.drive(1.3f, 0.7f)) * (0.7f + 0.6f * tirage(s.alea)); }
   Point cap = ancien; const Contact* indice = nullptr; for (const Contact& c : s.contacts) if (c.vuA > -1e8f && (!indice || c.vuA > indice->vuA)) indice = &c; if (m) cap = vers(s.pos, m->pos); else if (indice) cap = vers(s.pos, indice->pos);
   const auto suivreCap = [&] { i.regard = i.vitesse > 0 ? vers(s.pos, i.destination) : cap; };
   const Point danger = m ? m->pos : indice ? indice->pos : s.pos + s.regard * 50; const bool feu = m || (indice && s.stress > 0.05f);
@@ -186,14 +193,17 @@ void Combat::decider(int id, float dt) {
   const bool abriBon = s.aAbri && (dist(s.menaceAbri, danger) < 8 || !vue(oeil(s.abri.pos, true), oeil(danger, false))); if (abriBon) s.menaceAbri = danger; else if (s.aAbri && feu) lacherAbri(s);
 
   if (fuirExplosif(id)) return;
-  if (feu && s.moral < R.rupture) {                              // rupture : décrocher à couvert, à l'opposé de la menace, vers le chef s'il est là
+  if (feu && s.moral < R.rupture * s.t.nerve(1.5f, 0.5f)) {                              // rupture : décrocher à couvert, à l'opposé de la menace, vers le chef s'il est là
     i.geste = Geste::Decrocher; const Point loin = vers(danger, s.pos); Point c = s.pos + loin * 20; if (e && e->chef >= 0 && e->chef != id && dot(vers(s.pos, S[size_t(e->chef)].pos), loin) > 0) c = S[size_t(e->chef)].pos;
     if (!s.aAbri || dist(s.abri.pos, danger) < 25) chercherAbri(id, c, R.abriRayon, danger, false);
     rejoindre(s.aAbri ? s.abri.pos : c, R.course); i.accroupi = i.vitesse == 0; suivreCap(); return; }
-  s.cloue = s.stress > (s.cloue ? R.decloue : R.cloue);          // deux seuils : pas d'hésitation entre se lever et se coucher
+  s.cloue = s.stress > std::min(0.95f, (s.cloue ? R.decloue : R.cloue) * s.t.nerve(0.8f, 1.2f));          // deux seuils : pas d'hésitation entre se lever et se coucher
   const bool dansPorte = e && s.entree >= 0 && e->phase == 1 && e->effectif == TypeOrdre::Nettoyer;          // s'arrêter dans une porte tue : on la passe
   if (feu && s.cloue && !dansPorte) {                               // cloué : plus de tir, tête baissée
     i.geste = Geste::Clouer; if (!s.aAbri) chercherAbri(id, s.pos, 10, danger, false); if (s.aAbri && dist(s.pos, s.abri.pos) > 0.8f) rejoindre(s.abri.pos, R.course); i.accroupi = true; suivreCap(); return; }
+  if (feu && !dansPorte && s.t.kind != Archetype::Neutral) {     // grièvement touché : il gagne un abri hors de vue et n'en sort plus ; de près, il se défend encore
+    const Injury q = s.blessure(); const bool grave = s.sante < 0.35f * s.t.nerve(1.5f, 0.5f) || q == Injury::Crawling || (q == Injury::ArmHit && s.t.bravery < 0.6f); if (grave && !s.repliBlesse) { s.repliBlesse = true; lacherAbri(s); ++compteurs.replis; } if (!grave) s.repliBlesse = false;
+    if (s.repliBlesse && !(m && m->visible && dist(s.pos, m->pos) < 14)) { i.geste = Geste::Decrocher; const Point c = s.pos + vers(danger, s.pos) * (q == Injury::Crawling ? 4.f : 12.f); if (!s.aAbri) chercherAbri(id, c, q == Injury::Crawling ? 10.f : R.abriRayon, danger, false); const Point p = s.aAbri ? s.abri.pos : c; if (s.aAbri ? dist(s.pos, p) > 0.8f : vue(oeil(s.pos, true), oeil(danger, false))) rejoindre(p, R.course); i.accroupi = i.vitesse == 0; i.recharger = i.vitesse == 0 && s.munitions < 0.5f; suivreCap(); return; } }
   if (s.munitions < R.rechargeSeuil && !(dansPorte && s.munitions > 0)) {
     i.geste = Geste::Recharger; if (feu && !s.aAbri) chercherAbri(id, s.pos, 12, danger, false); if (s.aAbri && dist(s.pos, s.abri.pos) > 0.8f) rejoindre(s.abri.pos, R.course); i.recharger = i.vitesse == 0; i.accroupi = true; suivreCap(); return; }
 
@@ -204,6 +214,7 @@ void Combat::decider(int id, float dt) {
   const bool seul = !e || e->vivants <= 1; const TypeOrdre o = e ? e->effectif : TypeOrdre::Autonome;
   if (!m && indice && o == TypeOrdre::Autonome) {                // un bruit : s'arrêter, regarder ; aller voir seulement après, à pied, arme prête
     if (s.douteDepuis < 0) s.douteDepuis = temps;
+    if (s.viseSurLui && s.t.bravery < 0.8f) { i.geste = Geste::Observer; i.viser = true; i.destination = s.pos + vers(danger, s.pos) * 2; i.vitesse = R.marche; i.regard = cap; return; }   // on le vise et il ne sait pas encore qui : il recule sans lâcher des yeux
     i.viser = true; const bool aller2 = temps - s.douteDepuis > R.doute && s.role == Role::Manoeuvre;
     if (aller2 || (seul && temps - s.douteDepuis > R.doute)) { i.geste = Geste::Enqueter; if (dist(s.pos, indice->pos) > 5) rejoindre(indice->pos, dist(s.pos, indice->pos) > 8 && !seul ? R.tactique : R.marche); } else { i.geste = Geste::Observer; i.accroupi = s.stress > 0.1f; }
     i.regard = cap; return; }
@@ -218,6 +229,8 @@ void Combat::decider(int id, float dt) {
     if (s.bloque > 0.4f && !s.aAbri) { i.destination = s.pos + gauche(cap) * ((id & 1) ? 2.f : -2.f); i.vitesse = R.marche; if (s.bloque > 1.5f) s.bloque = 0; }          // un allié devant : se décaler
     else if (s.bloque > 1.f) { s.cleEvitee = s.cleAbri; s.bloque = 0; lacherAbri(s); } };                                       // depuis un abri : en prendre un autre
 
+  s.charge = false; if (m && s.t.aggression > 0.8f && s.t.bravery > 0.7f && o != TypeOrdre::Repli && o != TypeOrdre::Tenir && s.sante > 0.6f && s.stress < 0.35f && s.munitions > 0.3f && s.jambe < 0.3f && temps - m->vuA < 6 && (!e || e->chargeur < 0 || e->chargeur == id || !S[size_t(e->chargeur)].charge)) {   // l'agressif : à moins de 35 m, il fonce de côté en tirant ; un seul à la fois, huit secondes au plus
+    const float d = dist(s.pos, m->pos); if (temps - s.chargeA > 25 && d < 35 && d > 7) { s.chargeA = temps; ++compteurs.charges; lacherAbri(s); s.route.clear(); } if (temps - s.chargeA < 8 && d > 7) { s.charge = true; if (e) e->chargeur = id; i.geste = Geste::Manoeuvrer; const Point a = vers(m->pos, s.pos); rejoindre(m->pos + unite(a + gauche(a) * ((id & 1) ? 0.6f : -0.6f)) * 6, m->visible ? R.tactique : R.course); suivreCap(); if (m->visible) tirer(id, *m, dt); return; } }
   if (seul) {                                                    // duel, ou dernier survivant : tenir un angle, et changer d'abri si l'adversaire a disparu
     if (!m) { i.geste = Geste::Patrouiller; if (e && e->ordre.type != TypeOrdre::Autonome && dist(s.pos, e->ordre.cible) > 3) rejoindre(e->ordre.cible, R.marche); suivreCap(); return; }
     const float sans = temps - m->vuA; Point centre = s.aAbri ? s.abri.pos : s.pos;
@@ -235,9 +248,10 @@ void Combat::decider(int id, float dt) {
   if (o == TypeOrdre::Repli) { if (bouge) { i.geste = Geste::Decrocher; Point c = s.pos + vers(danger, s.pos) * R.bond; if (s.aAbri && dist(s.pos, s.abri.pos) < 1 && dist(s.abri.pos, danger) > R.portee) { i.accroupi = true; i.regard = cap; return; }
       if (s.route.empty()) { lacherAbri(s); chercherAbri(id, c, 12, danger, false); s.but = s.aAbri ? s.abri.pos : c; s.but.y += 0; const Point b = s.but; s.but = {1e9f, 0, 0}; rejoindre(b, R.course); } else rejoindre(s.but, R.course); suivreCap(); return; }
     combattre(s.pos, 12); return; }
-  if (bouge && (o == TypeOrdre::DeborderGauche || o == TypeOrdre::DeborderDroite || o == TypeOrdre::Autonome) && contact) {
-    const Point b = menaceE + lat * (float(e->cote) * R.flanc) - axe * 8 + axe * ecart * 0.6f; if (dist(s.pos, b) < 8 || (s.aAbri && dist(s.pos, s.abri.pos) < 1.5f && dist(s.abri.pos, b) < 15)) { combattre(b, 14); return; }
+  if (bouge && s.jambe < 0.5f && (o == TypeOrdre::DeborderGauche || o == TypeOrdre::DeborderDroite || o == TypeOrdre::Autonome) && contact) {
+    const Point b = menaceE + lat * (float(e->cote) * R.flanc * s.t.drive(1.3f, 0.7f)) - axe * 8 + axe * ecart * 0.6f; if (dist(s.pos, b) < 8 || (s.aAbri && dist(s.pos, s.abri.pos) < 1.5f && dist(s.abri.pos, b) < 15)) { combattre(b, 14); return; }
     i.geste = Geste::Manoeuvrer; rejoindre(b, R.course * 0.85f); suivreCap(); return; }
+  if (contact && id != e->chef && e->chef >= 0 && e->moral < 0.65f && S[size_t(e->chef)].t.kind == Archetype::Officer && S[size_t(e->chef)].vivant() && dist(s.pos, chef) > 14 && o != TypeOrdre::Tenir) { combattre(chef, 12); return; }   // l'escouade flanche : elle se resserre autour de son officier
   if (o == TypeOrdre::Bonds || (o != TypeOrdre::Autonome && !contact)) {
     const Point c = e->ordre.cible; const float reste = dist(chef, c); const Point av = vers(chef, c);
     if (!contact) { if (reste < e->ordre.rayon && dist(s.pos, c) < e->ordre.rayon + 8) { i.geste = Geste::Observer; i.accroupi = true; const Point cg = plat(e->ordre.cap), g = norme(cg) > 0.1f ? unite(cg) : av, r = unite(g + (norme(cg) > 0.1f ? gauche(g) : lat) * (n > 1 ? ecart / (5 * float(n)) * 2 : 0.f)); if (norme(r) > 0.1f) i.regard = r; return; }   // secteurs de garde en éventail
@@ -257,6 +271,8 @@ void Combat::conduire(Escouade& e, int ie) {
     for (int k : e.membres) if (S[size_t(k)].vivant()) { e.chef = k; break; }
     e.sansChefDepuis = -1; }
   const Contact* m = menace(e.chef); const Point chef = S[size_t(e.chef)].pos; e.aContact = m && temps - m->vuA < 20; if (e.aContact) { e.menace = m->pos; e.combatJusqua = temps + R.quiVive; }
+  e.couvre = false; if (e.aContact) for (int k : e.membres) { const Soldat& q = S[size_t(k)]; e.couvre |= q.vivant() && q.role == Role::Manoeuvre && q.intention.geste == Geste::Manoeuvrer && q.intention.vitesse > 0; } if (e.chargeur >= 0 && !S[size_t(e.chargeur)].vivant()) e.chargeur = -1;
+  if (e.aContact && S[size_t(e.chef)].t.kind == Archetype::Officer && temps - e.renfortA > R.renfortPause && (e.stress > 0.3f || e.vivants < int(e.membres.size()))) appeler(e, ie, *m);
   if (e.corps >= 0 && (temps > e.corpsLimite || e.aContact)) { e.corps = -1; e.couvreur = -1; }
   if (e.effectif == TypeOrdre::Nettoyer) conduirePiece(e); else if (e.phase || e.piece >= 0) { e.phase = 0; e.piece = -1; for (int k : e.membres) S[size_t(k)].entree = -1; }
   const float effectif = float(e.vivants) / float(e.membres.size()); TypeOrdre o = e.ordre.type;
@@ -271,6 +287,10 @@ void Combat::conduire(Escouade& e, int ie) {
   int r = 0; for (int k : e.membres) { Soldat& s = S[size_t(k)]; if (e.vivants < 4 && !s.vivant()) continue; const int binome = e.vivants < 4 ? r & 1 : (r / 2) & 1; ++r; if (!s.vivant()) continue;   // binômes : un appuie, l'autre manœuvre ; à deux ou trois, un homme chacun
     s.role = o == TypeOrdre::Tenir || o == TypeOrdre::Supprimer ? Role::Appui : binome == e.element ? Role::Manoeuvre : Role::Appui; }
   if (e.bataillon >= 0) { Message c; c.type = TypeMessage::Compte; c.de = e.chef; c.escouade = ie; c.bataillon = e.bataillon; c.rapport = {e.aContact, chef, e.menace, 0, e.moral, e.vivants}; c.livreA = temps + R.radioMin + (R.radioMax - R.radioMin) * tirage(e.alea); file_.push_back(c); ++compteurs.messages; }
+}
+void Combat::appeler(Escouade& e, int ie, const Contact& c) {     // l'officier demande du renfort à l'escouade amie la plus proche qui n'est pas déjà au feu
+  e.renfortA = temps; int r = -1; float br = R.renfortRayon; const Soldat& ch = S[size_t(e.chef)]; for (size_t k = 0; k < E.size(); ++k) { const Escouade& q = E[k]; if (int(k) == ie || q.chef < 0 || q.aContact || !S[size_t(q.chef)].present() || S[size_t(q.chef)].joueur || relation(e.camp, q.camp) != Relation::Allied) continue; const float d = dist(S[size_t(q.chef)].pos, ch.pos); if (d < br) { br = d; r = int(k); } }
+  if (r < 0) return; Message m; m.de = -1; m.escouade = r; m.contact = c; m.contact.visible = false; m.contact.rayon0 = incertitude(c); m.livreA = temps + R.radioMin + (R.radioMax - R.radioMin) * tirage(e.alea); file_.push_back(m); ++compteurs.messages; ++compteurs.renforts;
 }
 void Combat::commander(Bataillon& b, int) {
   Point centre; int n = 0; for (const auto& r : b.rapports) if (temps - r.recuA < 15 && r.vivants) { centre = centre + r.pos; ++n; } if (!n) return; centre = centre * (1 / float(n));
@@ -311,38 +331,11 @@ bool chargerReglages(Reglages& out, const std::string& txt, std::string& err) {
     {"succession", &r.succession}, {"abri_rayon", &r.abriRayon}, {"bond", &r.bond}, {"flanc", &r.flanc}, {"portee", &r.portee}, {"rafale", &r.rafale}, {"pause", &r.pause}, {"recharge_seuil", &r.rechargeSeuil}, {"marche", &r.marche}, {"course", &r.course}, {"tactique", &r.tactique},
     {"dispersion", &r.dispersion}, {"disp_mouvement", &r.dispMouvement}, {"disp_stress", &r.dispStress}, {"ligne_allie", &r.ligneAllie}, {"lod_proche", &r.lodProche}, {"lod_moyen", &r.lodMoyen},
     {"ronde_ecart", &r.rondeEcart}, {"releve", &r.releve}, {"releve_retard", &r.releveRetard}, {"corps_vue", &r.corpsVue}, {"corps_pres", &r.corpsPres}, {"corps_examen", &r.corpsExamen}, {"corps_regard", &r.corpsRegard}, {"qui_vive", &r.quiVive}, {"fouille_rayon", &r.fouilleRayon},
-    {"fouille_duree", &r.fouilleDuree}, {"fouille_regard_min", &r.fouilleRegardMin}, {"fouille_regard_max", &r.fouilleRegardMax}, {"piece_ecart", &r.pieceEcart}, {"piece_attente", &r.pieceAttente}, {"piece_duree", &r.pieceDuree}, {"explosif_marge", &r.explosifMarge}, {"explosif_suite", &r.explosifSuite}, {"grenade_min", &r.grenadeMin}, {"grenade_max", &r.grenadeMax}, {"grenade_pause", &r.grenadePause}};
+    {"fouille_duree", &r.fouilleDuree}, {"fouille_regard_min", &r.fouilleRegardMin}, {"fouille_regard_max", &r.fouilleRegardMax}, {"piece_ecart", &r.pieceEcart}, {"piece_attente", &r.pieceAttente}, {"piece_duree", &r.pieceDuree}, {"explosif_marge", &r.explosifMarge}, {"explosif_suite", &r.explosifSuite}, {"grenade_min", &r.grenadeMin}, {"grenade_max", &r.grenadeMax}, {"grenade_pause", &r.grenadePause}, {"cri_voisin", &r.criVoisin}, {"cri_pause", &r.criPause}, {"renfort_rayon", &r.renfortRayon}, {"renfort_pause", &r.renfortPause}};
   for (const auto& [k, v] : J["combat"].items()) { if (k[0] == '_') continue; float* d = nullptr; for (const auto& c : champs) if (k == c.first) d = c.second;
     if (!d) { err = "champ inconnu : " + k; return false; } if (!v.is_number() || !(v.get<float>() >= 0) || !std::isfinite(v.get<float>())) { err = k + " : nombre positif attendu"; return false; } *d = v.get<float>(); }
   if (r.vueMax < 1 || r.vueMax > 400 || r.ballePres <= 0 || r.reactionMin > r.reactionMax || r.radioMin > r.radioMax || r.vueCone > r.vueNette || r.vueNette > 1 || r.cloue > 1 || r.decloue > r.cloue || r.corpsRegard <= 0 || r.fouilleRegardMin > r.fouilleRegardMax || r.rupture > 1) { err = "combat : valeur hors bornes"; return false; }
   out = r; return true;
 }
 
-// ---------------------------------------------------------------- civils
-float Foule::hasard() { return tirage(alea_); }
-void Foule::bruit(Point p, bool tir, float portee) {
-  for (Civil& c : C) { const float d = dist(c.pos, p); if (d > (portee > 0 ? portee : tir ? R.ouieTir : R.ouieBruit) || (c.etat == EtatCivil::Fuite && !tir)) continue; c.danger = p; c.grave = c.grave || tir;
-    if (c.reagitA > 1e8f) c.reagitA = temps + R.reactionMin + (R.reactionMax - R.reactionMin) * hasard(); }
-}
-void Foule::suite(int id) {                                       // libère sa place, puis en choisit une autre parmi les plus proches
-  Civil& c = C[size_t(id)]; const int avant = c.point; if (avant >= 0) P[size_t(avant)].occupant = -1; c.point = -1; int choix = -1; float br = 1e9f;
-  for (size_t i = 0; i < P.size(); ++i) if (P[i].occupant < 0 && int(i) != avant) { const float d = dist(P[i].pos, c.pos) * (0.4f + 1.2f * hasard()); if (d < br) { br = d; choix = int(i); } }
-  c.etat = EtatCivil::Marche; if (choix >= 0) { c.point = choix; P[size_t(choix)].occupant = id; c.but = P[size_t(choix)].pos; c.vitesse = R.marche; } else { c.vitesse = 0; c.jusqua = temps + 2; }
-}
-void Foule::pas(float dt) {
-  temps += dt;
-  for (size_t k = 0; k < C.size(); ++k) { Civil& c = C[k];
-    if (temps >= c.reagitA) { c.reagitA = 1e9f; if (c.point >= 0) { P[size_t(c.point)].occupant = -1; c.point = -1; }
-      if (c.grave) { c.etat = EtatCivil::Fuite; c.vitesse = R.fuite; c.prochain = 0; } else { c.etat = EtatCivil::Doute; c.vitesse = 0; c.regard = vers(c.pos, c.danger); c.jusqua = temps + R.doute * (0.7f + 0.6f * hasard()); } }
-    if (temps < c.prochain) continue;
-    const float d = dist(c.pos, camera); c.prochain = temps + (d < R.proche ? 0.1f : d < R.moyen ? 0.35f : 1.f);
-    switch (c.etat) {
-      case EtatCivil::Fuite: { if (dist(c.pos, c.danger) > R.distanceFuite) { c.grave = false; c.etat = EtatCivil::Doute; c.vitesse = 0; c.regard = vers(c.pos, c.danger); c.jusqua = temps + R.doute; break; }
-        const Point f = vers(c.danger, c.pos), l = gauche(f); Point b = c.pos + f * 12; for (float q : {0.f, 0.6f, -0.6f, 1.5f, -1.5f}) { const Point t = c.pos + unite(f + l * q) * 12; if (T.vue(oeil(c.pos, false), oeil(t, false))) { b = t; break; } } c.but = b; c.regard = vers(c.pos, b); break; }
-      case EtatCivil::Doute: if (temps >= c.jusqua) suite(int(k)); break;
-      case EtatCivil::Occupe: if (temps >= c.jusqua) suite(int(k)); break;
-      case EtatCivil::Marche: if (c.point < 0) { if (temps >= c.jusqua) suite(int(k)); break; }
-        if (dist(c.pos, c.but) < 0.6f) { c.etat = EtatCivil::Occupe; c.vitesse = 0; c.regard = P[size_t(c.point)].cap; c.jusqua = temps + 8 + 20 * hasard(); } else c.regard = vers(c.pos, c.but); break;
-    } }
-}
 }  // namespace wr::ai

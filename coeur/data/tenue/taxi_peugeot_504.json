@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Taxi Peugeot 504 (Berline/Break)",
+ "com_haut": 0,
+ "com_avant": 0,
+ "compression": 0.62,
+ "detente": 1.22,
+ "cote": 0.98,
+ "cote_glisse": 0.8,
+ "long_glisse": 0.8,
+ "derive_deg": 8.5,
+ "frein_avant": 0.56,
+ "frein": 0.98
+}

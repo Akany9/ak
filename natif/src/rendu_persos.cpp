@@ -76,15 +76,20 @@ void RenduPersos::elan(uint32_t cle, const Perso& p, const float* o, float dt) {
   for (int i = 0; i < 9; ++i) E.p[i] = q[i]; E.image = image_;
 }
 
-constexpr float MOU_S = 0.9f, REPREND_S = 0.88f, LEVE_S = 1.8f, DEBOUT_S = 1.2f;   // s après l'atterrissage : il ne se tient pas ; il reprend la main ; il se lève, en combien de temps (DÉCLARÉ, dans les 3,2 s du cœur)
+namespace lever = wr::getup;                                                   // quand un vivant renversé reprend la main, et avec quel clip
+// Sa carrure : la taille de son squelette, l'IMC de son tour de taille, et ce qu'il porte sur le dos.
+wr::body::Build RenduPersos::carrure(uint32_t cle, const Perso& p) const {
+  const wr::anim::Modele& m = modeles_[size_t(p.modele)]; float l = 9, d = 0; if (m.gabarit.fait()) for (float y = m.repos.p[BASSIN_].y; y < m.repos.p[POITRINE].y; y += 0.02f) { const auto t = m.gabarit.tranche(y); if (d <= 0 || t.ax + t.az < l + d) { l = t.ax; d = t.az; } }
+  return wr::body::make(m.repos.p[CRANE].y + 0.12f, d > 0 ? wr::body::bmi_from_waist(l, d, cle) : 23.f, p.dos >= 0 ? 4.f : 0.f);
+}
 // Le corps qui tombe : un mort, là où son dernier coup l'envoie ; un vivant renversé, le temps de rouler. Les autres sont suivis : c'est de leur pose et de leur élan qu'ils tomberont.
 void RenduPersos::corpsMou(uint32_t cle, const Perso& p, Soldat& s, float* o, float dt) {
-  const wr::anim::Modele& m = modeles_[size_t(p.modele)]; const float* c = p.coup; const int nature = int(c[0]), partie = int(c[1]); const bool lance = p.e.projete == 1 && p.e.projT < p.e.projDuree + 3; bool actif = ragdolls.actif(cle);
+  const wr::anim::Modele& m = modeles_[size_t(p.modele)]; const float* c = p.coup; const int nature = int(c[0]), partie = int(c[1]); const bool lance = p.e.projete == 1 && p.e.projT < p.e.projDuree + lever::DOWN_S - 0.2f; bool actif = ragdolls.actif(cle);
   if (!actif && !(p.e.mort ? nature > 0 : lance && p.e.projT < 0.35f)) { if (!p.e.mort && p.distance < 90) ragdolls.suivre(cle, m, o, dt); return; }
   if (!actif) { if (!ragdolls.pret(cle)) return; Ragdolls::Coup k; k.ou = {p.e.x + c[2], p.e.y + c[3], p.e.z + c[4]}; k.sens = {c[5], c[6], c[7]};
     if (lance) { const float v = c[8]; k.vitesse[0] = std::sin(p.e.projCap) * v; k.vitesse[1] = std::sqrt(19.62f * std::max(0.f, p.e.projHaut)); k.vitesse[2] = std::cos(p.e.projCap) * v; k.haut = nature == 4 ? c[3] : 0; } else k.impulsion = c[8];
-    const float tonus = nature == 1 ? (partie == 1 ? 0.f : partie == 2 ? 0.35f : 0.5f) : nature == 2 ? 0.15f : nature == 5 ? 0.8f : 0.12f; if (!(actif = ragdolls.lacher(cle, m, k, tonus, !p.e.mort))) return; }   // une balle dans la tête coupe tout ; dans le corps, les jambes tiennent encore un instant
-  if (p.e.mort) ragdolls.mourir(cle); if (lance) ragdolls.guider(cle, p.e.x, p.e.z); const float t = p.e.mort ? 0 : (p.e.projT - p.e.projDuree - MOU_S) / REPREND_S, u = std::clamp(t, 0.f, 1.f), part = 1 - u * u * (3 - 2 * u); if (part <= 0) { if (!p.e.mort) ragdolls.suivre(cle, m, o, dt); return; }
+    const float sien = 0.75f + 0.6f * float((cle * 2654435761u >> 9) % 101) / 100, tonus = nature == 1 ? (partie == 1 ? 0.f : partie == 2 ? 0.95f * sien : 1.2f * sien) : nature == 2 ? 0.15f : nature == 5 ? 0.8f : p.e.mort ? 0.12f : 0.8f; if (!(actif = ragdolls.lacher(cle, m, k, tonus, !p.e.mort, carrure(cle, p)))) return; }   // une balle dans la tête coupe tout ; dans le corps, il lutte encore un instant, chacun le sien
+  if (p.e.mort) ragdolls.mourir(cle); if (lance) ragdolls.guider(cle, p.e.x, p.e.z); float part = 1; if (const auto L = lances_.find(cle); !p.e.mort && L != lances_.end()) part = L->second.part(p.e.projT - p.e.projDuree); if (part <= 0) { if (!p.e.mort) ragdolls.suivre(cle, m, o, dt); return; }
   // ce qu'il porte suit la partie du corps qui le tient
   constexpr int B[2] = {POITRINE, MAIN_G}; float avant[2][12]; for (int i = 0; i < 2; ++i) std::memcpy(avant[i], o + size_t(B[i]) * 12, 48); if (!ragdolls.ecrire(cle, m, o, part)) return; Soldat::Pieces& P = s.pieces();
   const auto porter = [&](int i, float* q) { const float *n = o + size_t(B[i]) * 12, *a = avant[i]; float l[12], r[12]; for (int x = 0; x < 3; ++x) for (int y = 0; y < 4; ++y) l[x * 4 + y] = a[x] * q[y] + a[4 + x] * q[4 + y] + a[8 + x] * q[8 + y] - (y == 3 ? a[x] * a[3] + a[4 + x] * a[7] + a[8 + x] * a[11] : 0); for (int x = 0; x < 3; ++x) for (int y = 0; y < 4; ++y) r[x * 4 + y] = n[x * 4] * l[y] + n[x * 4 + 1] * l[4 + y] + n[x * 4 + 2] * l[8 + y] + (y == 3 ? n[x * 4 + 3] : 0); std::memcpy(q, r, 48); };
@@ -101,8 +106,9 @@ const Soldat& RenduPersos::ajouter(uint32_t cle, const Perso& p, float dt, float
   std::array<wr::anim::Membre, 4 * wr::anim::MEMBRES_GISANT> aTerre; if (!p.e.mort && p.distance < 40 && echelle < 1.01f) for (auto it = gisants_.begin(); it != gisants_.end();) {   // les corps à terre à sa portée, vus à cette image ou à la précédente
     if (it->second.image + 1 < image_) { it = gisants_.erase(it); continue; } const wr::anim::Point c = it->second.m[0].a; if (it->first != cle && std::fabs(c.x - E.x) < 2.6f && std::fabs(c.z - E.z) < 2.6f && std::fabs(c.y - E.y) < 0.8f && E.nGisants + wr::anim::MEMBRES_GISANT <= int(aTerre.size())) { std::copy(it->second.m.begin(), it->second.m.end(), aTerre.begin() + E.nGisants); E.nGisants += wr::anim::MEMBRES_GISANT; } ++it; }
   if (E.nGisants) E.gisants = aTerre.data();
-  // renversé et vivant : pendant que son corps roule, dessous il est déjà à plat ventre, la tête où elle est tombée ; il se relève de là, et reprend son cap en se levant
-  if (!p.e.mort && ragdolls.actif(cle)) { if (p.e.projete != 1) { ragdolls.rendre(cle); lances_.erase(cle); } else { Lance& L = lances_[cle]; const float t = p.e.projT - p.e.projDuree; if (t < MOU_S) { L.cap = ragdolls.cap(cle); const wr::anim::Point q = ragdolls.place(cle); L.dx = q.x - p.e.x; L.dz = q.z - p.e.z; if (std::hypot(L.dx, L.dz) > 2.5f) L.dx = L.dz = 0; } const float u = std::clamp((t - LEVE_S) / DEBOUT_S, 0.f, 1.f), k = u * u * (3 - 2 * u); E.projete = 0; E.couche = 1 - k; E.accroupi = E.vise = false; E.soin = 0; E.recharge = 0; E.lacet = L.cap + std::remainder(p.e.lacet - L.cap, 6.2831853f) * k; E.x += L.dx * (1 - k); E.z += L.dz * (1 - k); } }
+  // renversé et vivant : releveur.hpp
+  if (const float* c = p.coup; !p.e.mort && c[0] >= 1 && c[0] <= 3 && p.e.projete != 1) { E.touche = uint8_t(c[1]); E.toucheOu = {c[2], c[3], c[4]}; E.toucheSens = {c[5], c[6], c[7]}; E.toucheN = c[8]; E.masse = carrure(cle, p).total(); }
+  if (!p.e.mort && ragdolls.actif(cle)) { if (p.e.projete != 1) { ragdolls.rendre(cle); lances_.erase(cle); } else if (animes_) lances_[cle].pas(cle, p.e.projT - p.e.projDuree, ragdolls, mouvements_, modeles_[size_t(p.modele)].echelle, E); }
   std::array<float, NB_MATRICES * 12> autre; if (p.cacCle >= 0 && E.cacLibre && ragdolls.image(uint32_t(p.cacCle), autre.data())) E.cacCorps = autre.data();
   s.pas(dt, E, modeles_[size_t(p.modele)], animes_ ? &mouvements_ : nullptr, echelle, o, reglages);
   if (!p.premiere && !p.assis && echelle < 1.01f) corpsMou(cle, p, s, o, dt);

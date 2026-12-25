@@ -1,6 +1,7 @@
 // Vérifications des véhicules : g1_tests_vehicules <dossier data>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <set>
@@ -30,12 +31,20 @@ static size_t homme(Monde& m, int f, double x, double z, const char* arme) { con
 
 int main(int argc, char** argv) {
   D_ = argc > 1 ? argv[1] : "data"; std::string e; const std::string cat = lire(D_ + "/vehicules_1987.json");
+  for (const auto& f : std::filesystem::directory_iterator(D_ + "/tenue")) fichesTenue()[f.path().stem().string()] = lire(f.path().string());
   const bool ok = chargerDonnees(d, lire(D_ + "/materiaux.json").c_str(), lire(D_ + "/armes.json").c_str(), lire(D_ + "/scenarios/frontiere_1987.json").c_str(), lire(D_ + "/reglages.json").c_str(), e, cat.c_str(), lire(D_ + "/commodities_1987.json").c_str(), lire(D_ + "/radios.json").c_str());
   std::set<std::string> ids; for (auto& c : d.vehicules) ids.insert(c.id); VERIFIER(ok && d.avertissements.empty() && ids.size() == 107 && d.vehicules.size() == 107, "catalogue : %zu engins, %zu avertissements %s", ids.size(), d.avertissements.size(), d.avertissements.empty() ? "" : d.avertissements[0].c_str());
 
   {  // tous les engins posés sur le plat s'immobilisent, sans s'enfoncer ni bondir
     Banc b; int n = 0, mal = 0; std::string qui; for (size_t i = 0; i < d.vehicules.size(); ++i) { const auto& c = d.vehicules[i]; if (c.genre == Genre::Bateau) continue; const int k = b.P.creer(int(i), -800 + 45 * double(n % 36), -600 + 60 * double(n / 36), 0, -1); (void)k; ++n; } b.pas(100);
     for (auto& v : b.P.V) { const double h = b.P.origine(v).y - b.m.hauteur(v.p.x, v.p.z), vit = std::sqrt(pt(v.v, v.v)); if (std::fabs(h) > 0.35 || vit > 0.05 || (axesDe(v).h.y < 0.9)) { ++mal; qui += " " + d.vehicules[size_t(v.cfg)].id + "(" + std::to_string(h) + ")"; } } VERIFIER(!mal, "%d engins au repos sur le plat, %d de travers%s", n, mal, qui.c_str());
+  }
+  {  // tenue de route : une fiche par engin à roues ; bornes et noms vérifiés ; l'amortisseur retient plus en détente, la prise retombe en glissade, le frein se répartit
+    int roues = 0, sans = 0, orphelines = 0; for (auto& c : d.vehicules) if (c.genre == Genre::Roues) { ++roues; sans += !fichesTenue().count(c.id); } for (auto& [id, t] : fichesTenue()) orphelines += !ids.count(id); VehicleHandling h; const bool r1 = !lireTenue("{\"cote\":9}", h).empty(), r2 = !lireTenue("{\"vmax\":9}", h).empty(), r3 = h.cote == 1 && lireTenue("{\"cote\":0.9,\"_note\":1}", h).empty() && h.cote == 0.9; int mous = 0; for (auto& c : d.vehicules) mous += c.genre == Genre::Roues && c.tenue.detente <= c.tenue.compression;
+    VERIFIER(!sans && !orphelines && r1 && r2 && r3 && !mous, "tenue : %d engins à roues, %d sans fiche ; hors bornes ou inconnu : refusé", roues, sans);
+    const auto essai = [&](const char* id, const VehicleHandling* t, float volant, double& arret, double& cote, double& derive) { Banc b; const int k0 = b.mis(id); const int ci = b.v(k0).cfg; Donnees& D = Banc::net(); const VehicleHandling garde = D.vehicules[size_t(ci)].tenue; if (t) D.vehicules[size_t(ci)].tenue = *t; const int k = b.mis(id, 40, -300); D.vehicules[size_t(ci)].tenue = garde; if (t) D.vehicules[size_t(ci)].tenue = *t; b.pas(10); Vehicule& v = b.v(k); b.pose(b.P.siege(v, 0).x + 1.2, b.P.siege(v, 0).z); b.P.interagir(); b.pas(60); b.m.entree.avant = 1; for (int i = 0; i < 400 && b.P.vitesse(v) < 17; ++i) b.pas(1); cote = derive = 0; if (volant != 0) { b.m.entree.avant = 0.3f; b.m.entree.cote = volant; for (int i = 0; i < 50; ++i) { b.pas(1); const Axes A = axesDe(v); const double vl = pt(v.v, A.a), vt = std::fabs(pt(v.v, {A.h.y * A.a.z - A.h.z * A.a.y, A.h.z * A.a.x - A.h.x * A.a.z, A.h.x * A.a.y - A.h.y * A.a.x})); if (i > 15) { cote = std::max(cote, std::fabs(v.w.y) * vl / 9.81); derive = std::max(derive, vt / std::max(1.0, std::fabs(vl))); } } b.m.entree.cote = 0; } const V3 p0 = v.p; b.m.entree.avant = -1; for (int i = 0; i < 300 && b.P.vitesse(v) > 0.6; ++i) b.pas(1); arret = dhypot(v.p.x - p0.x, v.p.z - p0.z); D.vehicules[size_t(ci)].tenue = garde; };
+    double a0, c0, g0, a1, c1, g1_, a2, c2, g2; essai("peugeot_504_pickup", nullptr, 0, a0, c0, g0); essai("peugeot_504_pickup", nullptr, 1, a1, c1, g1_); VehicleHandling glace = [&] { VehicleHandling q; for (auto& c : d.vehicules) if (c.id == "peugeot_504_pickup") q = c.tenue; return q; }(); glace.cote = 0.7; glace.coteGlisse = 0.5; essai("peugeot_504_pickup", &glace, 1, a2, c2, g2);
+    VERIFIER(a0 > 14 && a0 < 32 && c1 > 0.45 && c1 < 1.05 && c2 < c1 - 0.05, "504 à 60 km/h : arrêt en %.1f m ; en virage %.2f g ; pneus moins bons %.2f g, dérive %.2f au lieu de %.2f", a0, c1, c2, g2, g1_);
   }
   {  // manifeste : refus sans effet, prorata
     CargoManifest m; const CommodityDef& f = d.marchandises[0].def; const bool a = m.try_add_lot(f, 5, 1000, 2.2f), b = m.try_add_lot(f, 1, 1000, 1); const float kg = m.total_weight_kg, val = m.total_value; const int parti = m.remove(f, 99);

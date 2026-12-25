@@ -8,7 +8,7 @@ command -v clang++ >/dev/null || { echo "clang++ absent : comparaison impossible
 JOLT_SRC="${JOLT_SRC:-build/jolt/src}"; JOLT_DEFS="-DJPH_CROSS_PLATFORM_DETERMINISTIC -DJPH_OBJECT_STREAM -DNDEBUG -msse4.2 -mpopcnt -ffp-contract=off -I$JOLT_SRC"
 D=build/clang; mkdir -p $D/jolt; N=$(nproc)
 ls third_party/lua/*.c | xargs -P "$N" -I{} sh -c 'clang -O1 "-Dluai_makeseed(L)=0" "-Dl_randomizePivot()=0" -c {} -o '$D'/$(basename {} .c).o'
-ls src/*.cpp ../warender/src/wr_combat.cpp ../warender/src/wr_combat_taches.cpp sim/g1_sim.cpp | xargs -P "$N" -I{} sh -c \
+ls src/*.cpp ../warender/src/wr_combat.cpp ../warender/src/wr_foule.cpp ../warender/src/wr_combat_taches.cpp sim/g1_sim.cpp | xargs -P "$N" -I{} sh -c \
   'case {} in *jolt*) J="'"$JOLT_DEFS"'" ;; *) J= ;; esac; clang++ -std=c++20 -O1 $J -DJSON_NOEXCEPTION -DSOL_NO_EXCEPTIONS=1 -Iinclude -Ithird_party -Ithird_party/lua -I../warender/include -c {} -o '$D'/$(basename {} .cpp).cpp.o'
 [ -f $D/libJolt.a ] || { find "$JOLT_SRC/Jolt" -name '*.cpp' | xargs -P "$N" -I{} sh -c "clang++ -std=c++17 -O2 $JOLT_DEFS -c {} -o $D/jolt/\$(echo {} | tr / _).o"; ar rcs $D/libJolt.a $D/jolt/*.o; }
 rm -f $D/test_strategie.o; clang++ $D/*.o $D/libJolt.a -pthread -o $D/g1_sim

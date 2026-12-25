@@ -131,7 +131,7 @@ class Monde {
   bool armerGrenade(Unite& u, double x, double z); void lancerGrenade(Unite& u); void tickGrenade(Projectile& p, double h); int armeGrenade(const Unite& u) const;   // −1 : aucune
   void poser(Structure& s) const; double solRoute(double x, double z) const; void rouvrirPont(int s);
   void degatsStructure(int s, float degats, int faction, double x, double z);
-  void projeter(Unite& u, double vx, double vy, double vz); void souffler(Unite& u, double x, double y, double z, double tnt); void avancerProjection(Unite& u, double dt);   // corps lancés
+  bool faucher(Unite& u, int partie, double dx, double dy, double dz, double elan); void projeter(Unite& u, double vx, double vy, double vz); void souffler(Unite& u, double x, double y, double z, double tnt); void avancerProjection(Unite& u, double dt);   // corps lancés
   bool abriSouffle_ = false;   // dernier homme visité par souffleSurHomme : un mur le protège
   float souffleSurHomme(const Unite& u, double x, double y, double z, const Arme& a); void explosion(double x, double y, double z, const Arme& a, int faction, int tireur);
   void tickLogistique(double dtJeu);                   // logistique.cpp (4.11)

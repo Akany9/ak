@@ -13,7 +13,7 @@ JOLT_SRC="${JOLT_SRC:-build/jolt/src}"
 JOLT_DEFS="-DJPH_CROSS_PLATFORM_DETERMINISTIC -DJPH_OBJECT_STREAM -DNDEBUG -msse4.2 -mpopcnt -mfpmath=sse -ffp-contract=off -I$JOLT_SRC"   # mêmes définitions pour la bibliothèque et pour ceux qui s'en servent
 [ -d "$JOLT_SRC/Jolt" ] || git clone --quiet --depth 1 --branch v5.3.0 https://github.com/jrouwe/JoltPhysics "$JOLT_SRC"
 if [ ! -f build/jolt/libJolt.a ]; then mkdir -p build/jolt/obj; find "$JOLT_SRC/Jolt" -name '*.cpp' | xargs -P "$(nproc)" -I{} sh -c "g++ -std=c++17 -O2 $JOLT_DEFS -c {} -o build/jolt/obj/\$(echo {} | tr / _).o"; ar rcs build/jolt/libJolt.a build/jolt/obj/*.o; fi
-SRC="src/*.cpp ../warender/src/wr_combat.cpp ../warender/src/wr_combat_taches.cpp"   # IA de combat, partagée avec le moteur
+SRC="src/*.cpp ../warender/src/wr_combat.cpp ../warender/src/wr_foule.cpp ../warender/src/wr_combat_taches.cpp"   # IA de combat, partagée avec le moteur
 # ---- natif
 for f in third_party/lua/*.c; do o=build/lua_nat/$(basename $f .c).o; [ "$o" -nt "$f" ] || gcc -O2 -Dluai_makeseed\(L\)=0 -Dl_randomizePivot\(\)=0 -c $f -o $o; done
 ls $SRC sim/g1_sim.cpp tests/test_main.cpp tests/test_strategie.cpp tests/test_conteneurs.cpp tests/test_conteneurs_ia.cpp tests/test_vehicules.cpp tests/test_armement.cpp tests/test_tir.cpp | xargs -P "$(nproc)" -I{} sh -c "g++ $FLAGS \$(case {} in *jolt*) echo $JOLT_DEFS ;; esac) -c {} -o build/obj/\$(basename {} .cpp).o"   # un fichier par cœur

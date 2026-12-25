@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Datsun 120Y / Nissan Sunny",
+ "com_haut": 0,
+ "com_avant": 0,
+ "compression": 0.7,
+ "detente": 1.25,
+ "cote": 0.98,
+ "cote_glisse": 0.82,
+ "long_glisse": 0.82,
+ "derive_deg": 8.5,
+ "frein_avant": 0.58,
+ "frein": 1
+}

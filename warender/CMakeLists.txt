@@ -7,7 +7,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 set(WR_JSON_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../coeur/third_party CACHE PATH "Dossier contenant nlohmann/json.hpp")
 
-add_library(wr_anim_ai STATIC src/wr_anim.cpp src/wr_anim_json.cpp src/wr_ai.cpp src/wr_buste.cpp src/wr_franchir.cpp src/wr_pose.cpp src/wr_mgs2.cpp src/wr_wd2.cpp src/wr_wd2_mab.cpp src/wr_havok.cpp src/wr_graw.cpp src/wr_combat.cpp src/wr_combat_taches.cpp src/wr_soldats.cpp src/wr_soldats_vehicules.cpp src/wr_soldats_marches.cpp src/wr_soldats_coups.cpp src/wr_prises.cpp src/wr_soldats_formes.cpp)
+add_library(wr_anim_ai STATIC src/wr_anim.cpp src/wr_anim_json.cpp src/wr_ai.cpp src/wr_buste.cpp src/wr_franchir.cpp src/wr_pose.cpp src/wr_mgs2.cpp src/wr_wd2.cpp src/wr_wd2_mab.cpp src/wr_havok.cpp src/wr_graw.cpp src/wr_combat.cpp src/wr_foule.cpp src/wr_combat_taches.cpp src/wr_soldats.cpp src/wr_soldats_vehicules.cpp src/wr_soldats_marches.cpp src/wr_soldats_coups.cpp src/wr_prises.cpp src/wr_soldats_formes.cpp)
 target_include_directories(wr_anim_ai PUBLIC include PRIVATE ${WR_JSON_DIR})
 target_compile_definitions(wr_anim_ai PRIVATE JSON_NOEXCEPTION)
 if(NOT MSVC)

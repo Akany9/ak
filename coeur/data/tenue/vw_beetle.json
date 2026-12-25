@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Volkswagen Coccinelle",
+ "com_haut": 0,
+ "com_avant": -0.02,
+ "compression": 0.72,
+ "detente": 1.2,
+ "cote": 0.96,
+ "cote_glisse": 0.74,
+ "long_glisse": 0.8,
+ "derive_deg": 8,
+ "frein_avant": 0.48,
+ "frein": 0.96
+}

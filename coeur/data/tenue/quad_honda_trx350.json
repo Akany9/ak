@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Honda FourTrax TRX350 (quad)",
+ "com_haut": -0.03,
+ "com_avant": 0,
+ "compression": 0.62,
+ "detente": 1.4,
+ "cote": 1.02,
+ "cote_glisse": 0.88,
+ "long_glisse": 0.9,
+ "derive_deg": 10,
+ "frein_avant": 0.5,
+ "frein": 1
+}

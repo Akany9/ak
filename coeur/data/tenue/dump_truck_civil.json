@@ -1,0 +1,13 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Camion-benne (travaux publics)",
+ "com_haut": 0.05,
+ "com_avant": 0,
+ "compression": 0.85,
+ "detente": 1.25,
+ "cote": 0.94,
+ "cote_glisse": 0.8,
+ "long_glisse": 0.8,
+ "derive_deg": 10,
+ "frein": 0.94
+}

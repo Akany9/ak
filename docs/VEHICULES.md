@@ -157,3 +157,7 @@ La carcasse rougeoie seulement dans ses creux, sous une croûte de cendre, rouge
 - **La semelle** (`Soldat::semelle`, `semellePieds`) : l'élan vient du clip WD2 `wd2_semelle`, membre par membre selon la table `KICK` (poids, jambes, dos, bras, tête) ; la poussée est une cinématique inverse : pied d'appui planté, hanches au-dessus de lui, semelle à plat sur la tôle, genou jamais bloqué. L'arme reste basse.
 - **Testé** (504, UAZ, Land Rover ; gauche et droite ; main et semelle) : écart de face de 33° au plus pendant que le battant tourne, battant jamais traversé, aucun arrêt sans raison.
 - **Limites** : quand la porte se referme de l'intérieur, un bout de main peut dépasser une image ; les portières coulissantes et les blindés gardent l'ancienne fermeture. Écoutilles et bennes : pas de geste, il s'assoit d'un coup.
+
+## Tenue de route, un fichier par véhicule
+
+`coeur/data/tenue/<id>.json` (64 engins à roues, valeurs DÉCLARÉES), dans l'esprit du `handling.dat` de GTA : hauteur et avancée du centre de masse, amortissement en compression et en détente, adhérence latérale et ce qu'il en reste en glisse, angle de dérive, répartition du freinage et de la traction, force de frein. Un champ inconnu ou hors bornes fait refuser le fichier. MESURÉ sur la 504 à 60 km/h : arrêt en 22 m, 0,85 g en virage ; pneus dégradés, 0,57 g.

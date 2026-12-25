@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Peugeot 404 (Berline/Taxi)",
+ "com_haut": 0.0,
+ "com_avant": 0.0,
+ "compression": 0.72,
+ "detente": 1.28,
+ "cote": 1,
+ "cote_glisse": 0.8,
+ "long_glisse": 0.8,
+ "derive_deg": 8,
+ "frein_avant": 0.56,
+ "frein": 1
+}

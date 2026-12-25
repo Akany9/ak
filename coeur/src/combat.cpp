@@ -5,6 +5,8 @@
 // « pré-fracturées » : intacte → endommagée → fracturée) reliée au modèle de données (ponts → graphe, usines → économie).
 #include <array>
 #include <wr/fallen.hpp>
+#include <wr/body_build.hpp>
+#include <wr/getup.hpp>
 #include <wr/melee.hpp>
 #include <algorithm>
 #include <cmath>
@@ -137,7 +139,12 @@ float Monde::souffleSurHomme(const Unite& u, double x, double y, double z, const
 // La quantité de mouvement d'une balle, m · v, est petite (5,6 N·s pour une 7,62 × 39) : un homme touché tombe surtout parce que ses muscles lâchent. ×14 pour qu'on lise d'où vient le coup (DÉCLARÉ)
 static double elanBalle(const Arme& a, const Projectile& p) { return std::min(160.0, a.masseG * 1e-3 * std::sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz) * 14); }
 // Corps lancé. Vitesse : impulsion du souffle × surface / masse ; impulsion en m^(2/3)/R (forme de Held ; coefficient DÉCLARÉ, 200 Pa·s doublés par la réflexion, 0,6 m² de face, 85 kg équipé). Sous 2,6 m/s il chancelle, sous 0,8 rien.
-constexpr double RELEVE_S = 3.2;                                               // au sol, puis debout : durée des clips cuits (0,3 s couché + relevé)
+// Une balle qui ne tue pas peut faucher : le seuil suit le poids, l'endroit touché et sa course (wr::body::knockdown). Il part avec son élan, poussé par le coup.
+bool Monde::faucher(Unite& u, int partie, double dx, double dy, double dz, double elan) {
+  if (!vivant(u) || u.renverse > 0 || u.vehicule >= 0 || u.couche || u.couvert || u.macro || u.cac.geste) return false; const wr::body::Build b = wr::body::typical(uint32_t(u.id), 6); const double v = dhypot(u.vx, u.vz), l = std::sqrt(dx * dx + dy * dy + dz * dz); if (l < 1e-6 || elan < wr::body::knockdown(b, partie, float(v))) return false;
+  double x = u.vx * 0.85 + dx / l * elan / b.total() * 1.6, z = u.vz * 0.85 + dz / l * elan / b.total() * 1.6; const double n = dhypot(x, z); if (n < 0.1) return false; const double k = std::max(1.0, 2.7 / n); projeter(u, x * k, 1.2, z * k); return u.renverse > 0;
+}
+constexpr double RELEVE_S = double(wr::getup::DOWN_S);                         // au sol, puis debout : il roule, il est sonné, puis le vrai clip (3,5 s au plus)
 void Monde::projeter(Unite& u, double vx, double vy, double vz) {
   if (u.vehicule >= 0 || u.macro || u.saut.t > 0 || (u.cac.geste && vivant(u))) return; const double h = std::min(11.0, dhypot(vx, vz)), v = dhypot(h, vy); if (v < 0.8 || (u.proj.genre == 1 && u.proj.t < u.proj.duree && u.proj.v > h)) return; u.cac = {}; auto& p = u.proj; p = {}; p.cap = float(datan2(vx, vz));
   if (v < 2.6) { if (vivant(u) && !u.couche) { p.genre = 2; p.duree = 1.3f; p.v = float(h); u.renverse = std::max(u.renverse, 1.1f); } return; }
@@ -302,6 +309,7 @@ void Monde::tickProjectiles(double dt) {
           u.etat = EtatUnite::Mort; u.vx = u.vz = 0; emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(T.unite) + ",\"par\":" + std::to_string(p.tireur) + "}");
           if (u.humain) ralentir("joueur abattu");
         }
+        else faucher(u, T.partie, dx, dy, dz, elanBalle(a, p));
         if (ia) ia->blesse(u, avant, p.tireur);
         if (p.tireur == joueur && statut != Statut::Commandant) suspicion = 1;   // tirer sur quelqu'un démasque l'agent
         p.actif = false; continue;

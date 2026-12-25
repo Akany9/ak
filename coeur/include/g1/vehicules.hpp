@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 #include "rng.hpp"
@@ -35,6 +36,10 @@ struct Soute { wr::inv::TrunkArchetype type = wr::inv::TrunkArchetype::None; boo
 // Un train de roues. Géométrie : à quelle hauteur le roulis pivote, comment la roue s'incline quand elle monte, ce que les bras reprennent au freinage.
 enum class Suspension : uint8_t { Lames, Helicoidal, McPherson, Triangles, SemiTires, Oscillants, BrasTires, Count };   // les deux premières : essieu rigide
 struct Train { Suspension type = Suspension::Lames; double hz = 1.3, detente = 0.3, compression = 0.18, frotte = 0, centre = 0.1, carrossage = 0, plongee = 0.05, barre = 0, nonSuspendue = 35; };   // fréquence propre ; amortissements réduits ; frottement (part du poids) ; hauteur du centre de roulis ; rad par m de débattement ; part de l'effort de freinage reprise ; barre antiroulis (part du ressort) ; kg par roue
+// Tenue de route d'un véhicule, à la manière des fiches de GTA IV : un fichier par véhicule, data/tenue/<id>.json. Tout est DÉCLARÉ ; sans fichier, ces valeurs-ci.
+struct VehicleHandling { double comHaut = 0, comAvant = 0, compression = 0.75, detente = 1.25, cote = 1, coteGlisse = 0.8, longGlisse = 0.8, derive = 8, freinAvant = 0, moteurAvant = 0, frein = 1; };   // com : m ajoutés au centre de gravité déduit ; compression, detente : part de l'amortissement du train quand la roue monte, quand elle redescend ; cote : prise latérale au pic, coteGlisse et longGlisse : ce qu'il en reste en glissade ; derive : degrés au pic ; freinAvant, moteurAvant : part de l'essieu avant, 0 : partage égal (moteur : toutes roues motrices)
+std::string lireTenue(const std::string& json, VehicleHandling& r);   // rend l'erreur, vide si tout va bien
+std::map<std::string, std::string>& fichesTenue();                   // id du véhicule → texte de sa fiche ; remplie par l'hôte avant de charger
 enum class Lanceur : uint8_t { Pylone, Rail, Rail2, Bout, UB16, UB32, Matra };   // ce qui porte la munition sous l'aile : crochets, rail simple, rail double, rail de bout d'aile, paniers à roquettes
 struct Emport { V3 p; int arme = 0, n = 1; Lanceur lanceur = Lanceur::Pylone; };   // p : dessous de l'aile, MESURÉ sur le modèle
 struct Voilure { double S = 0, env = 0, masseMax = 0, sec = 0, pc = 0, gMax = 6, clMax = 1.2, cd0 = 0.02, tonneau = 3, vDec = 60; };   // avion : surface m², envergure m, masse kg, poussées N, facteur de charge, portance, traînée, rad/s, décollage m/s
@@ -52,7 +57,7 @@ struct VehiculeCfg {
   bool autoradio = false; double demult = 18;   // demult : tours de volant pour un tour de roue
   std::array<std::array<double, 3>, 4> cadrans{{{-2.2, 4.4, 180}, {-2.2, 4.4, 60}, {-0.9, 1.8, 1}, {-0.9, 1.8, 1}}};   // vitesse (km/h), compte-tours (×100), essence, eau : angle de repos, course (rad, sens horaire), valeur en bout de course ; écrits par outils/blender
   std::array<Ouvrant, 8> ouvrants{};   // rangés par Piece ; les blindés y mettent leurs écoutilles, les avions leur verrière
-  std::array<Commande, NB_BOUTONS> commandes{}; std::vector<Soute> soutes; bool battants = false; std::array<float, 9> prise{}; std::array<float, 9> guidon{};   /* prise : centre du boudin, axe vers le conducteur, rayon à son âme, rayon du boudin, angle de prise ; axe nul : guidon, milieu et rayon de la poignée gauche ; guidon : sens de cette poignée vers le bout, pivot et axe de la fourche ; MESURÉ */ double valeur1987 = 0; float cote = 1, derive = 1; std::array<Train, 2> trains{};   /* cote : rareté ; tenue de côté des pneus ; trains : avant, arrière */   /* soutes : la principale, puis la fixe s'il y en a une ; battants : la porte arrière s'ouvre en deux (Coffre et PorteArG) */ Peinture peinture; Verre verre;
+  std::array<Commande, NB_BOUTONS> commandes{}; std::vector<Soute> soutes; bool battants = false; std::array<float, 9> prise{}; std::array<float, 9> guidon{};   /* prise : centre du boudin, axe vers le conducteur, rayon à son âme, rayon du boudin, angle de prise ; axe nul : guidon, milieu et rayon de la poignée gauche ; guidon : sens de cette poignée vers le bout, pivot et axe de la fourche ; MESURÉ */ double valeur1987 = 0; float cote = 1, derive = 1; std::array<Train, 2> trains{}; VehicleHandling tenue{};   /* cote : rareté ; tenue de côté des pneus ; trains : avant, arrière */   /* soutes : la principale, puis la fixe s'il y en a une ; battants : la porte arrière s'ouvre en deux (Coffre et PorteArG) */ Peinture peinture; Verre verre;
   std::vector<Volume> volumes; double portee = 5;   // MESURÉS sur les modèles ; portée : rayon qui contient tout, autour du centre de gravité
   int nbRoues() const { return int(essieux.size()) * (genre == Genre::DeuxRoues ? 1 : 2); }
 };

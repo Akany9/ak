@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Renault Estafette / Trafic",
+ "com_haut": 0.02,
+ "com_avant": 0,
+ "compression": 0.75,
+ "detente": 1.22,
+ "cote": 0.96,
+ "cote_glisse": 0.8,
+ "long_glisse": 0.8,
+ "derive_deg": 9,
+ "frein_avant": 0.55,
+ "frein": 0.97
+}

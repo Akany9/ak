@@ -25,6 +25,7 @@ extern "C" {
 void* g1_alloc(int n) { return std::malloc(size_t(std::max(1, n))); }
 void g1_free(void* p) { std::free(p); }
 
+void g1_tenue_vehicule(const char* id, const char* json) { if (id && json) g1::fichesTenue()[id] = json; }
 void g1_catalogue_vehicules(const char* json) { g_catalogue = json ? json : ""; }
 void g1_catalogue_marchandises(const char* json) { g_marchandises = json ? json : ""; }
 void g1_catalogue_radios(const char* json) { g_radios = json ? json : ""; }
@@ -100,7 +101,7 @@ static void lance(const Unite& u, float* o) { o[0] = u.proj.genre; o[1] = u.proj
 static void coupDe(const Unite& u, float* o) { const auto& c = u.coup; const bool dit = c.mou || (u.etat != EtatUnite::Mort && int64_t(g_m->ticks) - c.tick < 4); o[0] = dit ? c.nature : 0.f; o[1] = c.partie; o[2] = c.x; o[3] = c.y; o[4] = c.z; o[5] = c.dx; o[6] = c.dy; o[7] = c.dz; o[8] = u.proj.genre == 1 ? u.proj.v : c.force; }
 const float* g1_civils(void) {
   if (!pret() || !g_m->ia) return nullptr; b_civils.resize(g_m->civils.size() * G1_STRIDE_CIVIL);
-  for (size_t i = 0; i < g_m->civils.size(); ++i) { const Unite& u = g_m->civils[i]; float* o = &b_civils[i * G1_STRIDE_CIVIL]; o[0] = float(u.x - g_m->origineX); o[1] = float(u.y); o[2] = float(u.z - g_m->origineZ); o[3] = u.lacet; o[4] = std::sqrt(u.vx * u.vx + u.vz * u.vz); o[5] = u.etat == EtatUnite::Mort ? 4.f : float(g_m->ia->F.C[i].etat); o[6] = u.chaleur; lance(u, o + 7); coupDe(u, o + 12); }
+  for (size_t i = 0; i < g_m->civils.size(); ++i) { const Unite& u = g_m->civils[i]; float* o = &b_civils[i * G1_STRIDE_CIVIL]; o[0] = float(u.x - g_m->origineX); o[1] = float(u.y); o[2] = float(u.z - g_m->origineZ); o[3] = u.lacet; o[4] = std::sqrt(u.vx * u.vx + u.vz * u.vz); o[5] = u.etat == EtatUnite::Mort ? 4.f : float(g_m->ia->F.C[i].etat); o[6] = u.chaleur; lance(u, o + 7); coupDe(u, o + 12); const auto& c = g_m->ia->F.C[i]; o[21] = float(c.mains); o[22] = u.jambe; o[23] = c.panique; }
   return b_civils.data();
 }
 int g1_murs_count(void) { return pret() ? int(g_m->proprietaires.size()) : 0; }

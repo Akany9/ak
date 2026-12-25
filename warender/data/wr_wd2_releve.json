@@ -1,0 +1,329 @@
+{
+ "_doc": "Relèvements après une chute, peur et surprise des civils : Watch Dogs 2, noms du jeu (archive san_francisco_preload). Famille et masque DÉCLARÉS. Un relèvement par face posée au sol : les variantes « tête à gauche / à droite » du jeu sont le même geste, tourné. Convertir (wr_wd2_clips) puis ajouter (g1_cuire_soldats --ajouter). Les calques additifs « adtv » du jeu ne sont pas lus : leur codage n'est pas établi.",
+ "squelette": "bf8ab221f3fc0d7b",
+ "appui_vitesse": 0.8,
+ "clips": [
+  {
+   "nom": "wd2_releve_dos_fusil",
+   "famille": "releve",
+   "chemin": "animations/locomotion/ragdoll/a00-000-00_getup-facing-up-idle_mnpc_045l_combat_rifle.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_releve_dos_poing",
+   "famille": "releve",
+   "chemin": "animations/locomotion/ragdoll/a00-000-00_getup-facing-up-idle_mnpc_045l_combat_pisto.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_releve_ventre_fusil",
+   "famille": "releve",
+   "chemin": "animations/locomotion/ragdoll/a00-000-00_getup-facing-down-idle_mnpc_045l_combat_rifle.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_releve_ventre_poing",
+   "famille": "releve",
+   "chemin": "animations/locomotion/ragdoll/a00-000-00_getup-facing-down-idle_mnpc_045l_combat_pisto.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_releve_civil_ventre",
+   "famille": "releve",
+   "chemin": "animations/civilians/reactions/sitreactions/b06-008-01_lay-ground-front-trs-getup_mcivi_-_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_releve_civil_dos",
+   "famille": "releve",
+   "chemin": "animations/civilians/reactions/sitreactions/b06-009-01_lay-ground-back-trs-getup_mcivi_-_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_releve_civil_gauche",
+   "famille": "releve",
+   "chemin": "animations/civilians/reactions/sitreactions/b06-009-02_lay-ground-left-trs-getup_mcivi_-_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_releve_civil_droite",
+   "famille": "releve",
+   "chemin": "animations/civilians/reactions/sitreactions/b06-009-03_lay-ground-right-trs-getup_mcivi_-_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_accroupi_peur1_entree",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/b11-028-01_cower-entry-v01_mcivi_000f_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_accroupi_peur1",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/b11-028-01_cower-loop-direct-threat-v01_mcivi_000f_panic.mab",
+   "couche": "contextuelle",
+   "boucle": true
+  },
+  {
+   "nom": "wd2_accroupi_peur2_entree",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/b11-028-02_cower-entry-v02_mcivi_000f_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_accroupi_peur2",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/b11-028-02_cower-loop-direct-threat-v02_mcivi_000f_panic.mab",
+   "couche": "contextuelle",
+   "boucle": true
+  },
+  {
+   "nom": "wd2_accroupi_peur3_entree",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/b11-028-03_cower-entry-v03_mcivi_000f_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_accroupi_peur3",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/b11-028-03_cower-loop-direct-threat-v03_mcivi_000f_panic.mab",
+   "couche": "contextuelle",
+   "boucle": true
+  },
+  {
+   "nom": "wd2_peur_fuite_0",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/a71-080-01_cower-getup-flee_mciv_-_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_surprise_0",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-surprise_mciv_-_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_regarde_0",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-look_mciv_-_curious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_peur_fuite_90g",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/a71-081-01_cower-getup-flee_mciv_090l_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_surprise_90g",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-surprise_mciv_090l_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_regarde_90g",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-look_mciv_090l_curious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_peur_fuite_90d",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/a71-082-01_cower-getup-flee_mciv_090r_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_surprise_90d",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-surprise_mciv_090r_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_regarde_90d",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-look_mciv_090r_curious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_peur_fuite_180g",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/a71-083-01_cower-getup-flee_mciv_180l_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_surprise_180g",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-surprise_mciv_180l_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_regarde_180g",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-look_mciv_180l_curious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_peur_fuite_180d",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/a71-084-01_cower-getup-flee_mciv_180r_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_surprise_180d",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-surprise_mciv_180r_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_regarde_180d",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_feel-stop-look_mciv_180r_curious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_mains_en_l_air",
+   "famille": "reaction",
+   "chemin": "animations/locomotion/ai/behaviors/b10-034-00_walk-handsup_mnpc_000f_aware_nowep.mab",
+   "couche": "contextuelle",
+   "boucle": true
+  },
+  {
+   "nom": "wd2_civil_mains_haut",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_holdup_mciv_-_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": true
+  },
+  {
+   "nom": "wd2_civil_mains_haut_entree",
+   "famille": "reaction",
+   "chemin": "animations/civilians/reactions/a00-000-00_look-holdup_mciv_-_anxious.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_derriere_g",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/a00-000-00_run-look-behind-a_mciv_000l_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_derriere_d",
+   "famille": "peur",
+   "chemin": "animations/civilians/reactions/a00-000-00_run-look-behind-a_mciv_000r_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_attente",
+   "famille": "peur",
+   "chemin": "animations/civilians/idles/a67-045-02_idle_mciv_-_panic.mab",
+   "couche": "contextuelle",
+   "boucle": true
+  },
+  {
+   "nom": "wd2_civil_panique_course1",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b09-016-01_run-fast-panic-v1_mcivi.mab",
+   "couche": "contextuelle",
+   "boucle": true
+  },
+  {
+   "nom": "wd2_civil_panique_course2",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b09-016-01_run-fast-panic-v2_mcivi.mab",
+   "couche": "contextuelle",
+   "boucle": true
+  },
+  {
+   "nom": "wd2_civil_panique_regard_90g",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b09-007-01_run-lookbehind-v1_mcivi_090l_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_regard_90d",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b09-007-02_run-lookbehind-v1_mcivi_090r_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_regard_180g",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b09-007-01_run-lookbehind-v1_mcivi_180l_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_regard_180d",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b09-007-02_run-lookbehind-v1_mcivi_180r_panic.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_depart_0",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b00-000-00_npc-run-panic-start-v1_mnpc_000f_panic_nowep.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_depart_90g",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b00-000-00_npc-run-panic-start-v1_mnpc_090l_panic_nowep.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_depart_90d",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b00-000-00_npc-run-panic-start-v1_mnpc_090r_panic_nowep.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_depart_180g",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b00-000-00_npc-run-panic-start-v1_mnpc_180l_panic_nowep.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  },
+  {
+   "nom": "wd2_civil_panique_depart_180d",
+   "famille": "peur",
+   "chemin": "animations/civilians/walk/b00-000-00_npc-run-panic-start-v1_mnpc_180r_panic_nowep.mab",
+   "couche": "contextuelle",
+   "boucle": false
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Berline diplomatique (Mercedes W123)",
+ "com_haut": -0.01,
+ "com_avant": 0,
+ "compression": 0.66,
+ "detente": 1.3,
+ "cote": 1.02,
+ "cote_glisse": 0.82,
+ "long_glisse": 0.82,
+ "derive_deg": 8,
+ "frein_avant": 0.57,
+ "frein": 1.04
+}

@@ -1,0 +1,15 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Lada Niva",
+ "com_haut": 0,
+ "com_avant": 0,
+ "compression": 0.68,
+ "detente": 1.32,
+ "cote": 0.98,
+ "cote_glisse": 0.85,
+ "long_glisse": 0.87,
+ "derive_deg": 10,
+ "frein_avant": 0.55,
+ "frein": 1,
+ "moteur_avant": 0.45
+}

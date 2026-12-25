@@ -1,0 +1,13 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Berliet GLR",
+ "com_haut": 0.04,
+ "com_avant": 0,
+ "compression": 0.8,
+ "detente": 1.28,
+ "cote": 0.95,
+ "cote_glisse": 0.8,
+ "long_glisse": 0.8,
+ "derive_deg": 10,
+ "frein": 0.95
+}

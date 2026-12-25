@@ -1,0 +1,13 @@
+{
+ "_provenance": "DÉCLARÉ",
+ "vehicule": "Camion-citerne",
+ "com_haut": 0.1,
+ "com_avant": 0,
+ "compression": 0.8,
+ "detente": 1.3,
+ "cote": 0.93,
+ "cote_glisse": 0.78,
+ "long_glisse": 0.78,
+ "derive_deg": 10,
+ "frein": 0.94
+}

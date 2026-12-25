@@ -22,7 +22,7 @@ extern "C" {
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
 #define G1_STRIDE_MUR 11        /* x y z (centre) l h p lacet materiau structure genre pied : bâtiments ouverts ; genre : 0 mur, 1 plancher ou marche, 2 garde-corps ; pied : au-dessus du sol du bâtiment ; battants de leurs portes (materiau −1 ; bord libre, donc poignée, vers +l) */
 #define G1_STRIDE_PROJECTILE 10  /* x y z vx vy vz explosif (2 : grenade) arme munition (−1 : arme à main) âge(s) */
-#define G1_STRIDE_CIVIL 21      /* x y z lacet vitesse etat (0 marche, 1 occupé, 2 doute, 3 fuite, 4 mort) chaleur(FLIR) ; 7 à 11 corps lancé, comme 61 à 65 d'une unité ; 12 à 20 le coup, comme 81 à 89 */
+#define G1_STRIDE_CIVIL 24      /* x y z lacet vitesse etat (0 marche, 1 occupé, 2 doute, 3 fuite, 4 mort, 5 recule face au danger, 6 figé, 7 caché) chaleur(FLIR) ; 7 à 11 corps lancé, comme 61 à 65 d'une unité ; 12 à 20 le coup, comme 81 à 89 ; 21 mains en l'air ; 22 blessure de jambe ; 23 panique 0 à 1 */
 #define G1_STRIDE_CONVOI 8      /* x y z lacet faction bien quantite etat */
 #define G1_STRIDE_FACTION 24    /* tresor dette masse inflation taux prixIndice moral stabilite risque pib recettes depenses
                                    sanctions fmi unites effectifs stocks[6] couleur structures */
@@ -90,6 +90,7 @@ G1_API const float* g1_heatmap(int type);      /* n² valeurs 0..1 : 0 PIB, 1 ch
                                                   7 moral des secteurs, 8 ravitaillement des secteurs */
 
 /* véhicules : donner le catalogue (vehicules_1987.json) avant g1_load ; sans lui, la partie n'en a pas */
+G1_API void g1_tenue_vehicule(const char* id, const char* json);   /* data/tenue/<id>.json, avant g1_load */
 G1_API void g1_catalogue_vehicules(const char* json); G1_API int g1_vehicules_modeles(void); G1_API const char* g1_vehicule_modele_id(int i); G1_API const char* g1_vehicule_modele_nom(int i);
 #define G1_VEHICULE_FICHE 100    /* genre (0 roues, 1 chenilles, 2 deux-roues, 3 bateau, 4 avion, 5 hélicoptère, 6 remorque, 7 affût) L l h zAvant voie rayon vmax(km/h) trMax réservoir essieux hcg course masse diesel moteurArrière tôle sièges kW garde ; 20 à 27 z des essieux ; 28 + 3k siège k (x y z) */
 G1_API const float* g1_vehicule_fiche(int i);

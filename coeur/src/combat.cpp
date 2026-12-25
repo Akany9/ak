@@ -189,7 +189,7 @@ float Monde::chute(const Arme& a, float m) const {   // même équation que les 
 }
 void Monde::tirer(Unite& u, float lacet, float tangage) {
   const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
-  if (u.recharge > 0 || u.cadence > 0 || mainsPrises(u) || (u.main.quoi && u.main.quoi != 3 && u.main.t < 0.8f)) return;   // une main sur le battant : il ne tire pas
+  if (u.recharge > 0 || u.cadence > 0 || mainsPrises(u) || (u.main.quoi && u.main.quoi != 3 && (u.main.suit || u.main.t < 0.8f))) return;   // une main sur le battant : il ne tire pas
   if (u.enraye) return;
   int accroche = -1; if (a.antiaerien) { accroche = u.humain ? (autodirecteur.t >= 0.8f ? autodirecteur.cible : -1) : parc ? parc->accrocher({u.x, u.y + hauteurCanon(u), u.z}, {dsin(lacet) * dcos(tangage), dsin(tangage), dcos(lacet) * dcos(tangage)}, a.portee, 0.95) : -1; if (accroche < 0) { if (u.humain && ticks % 40 == 0) emettre("{\"type\":\"inventaire\",\"nature\":\"refus\",\"raison\":\"aucune cible aérienne : l'autodirecteur n'accroche rien\"}"); return; } }
   if (u.munitions <= 0) { if (u.reserve > 0) u.recharge = rechargeDe(u); return; }
@@ -628,7 +628,7 @@ void Monde::tickCombat(double dt) {
     if (u.vehicule >= 0) { if (u.humain) tickSac(dt); parc->aBord(u, dt); continue; }
     if (u.gv.quoi && wr::veh::leaving(wr::veh::Move(u.gv.quoi)) && u.gv.t < wr::veh::seated_s(wr::veh::Move(u.gv.quoi)) + 0.2f) { u.vx = u.vz = 0; if (u.humain) tickSac(dt); continue; }   // il sort : la portière, puis les pieds au sol
     if (u.renverse > 0) { u.renverse -= float(dt); u.recharge = 0; if (u.proj.genre) avancerProjection(u, dt); else deplacer(*this, u, 0, 0, dt * 0.5); continue; }   // il finit sa chute, puis se relève
-    u.proj = {};
+    u.proj = {}; if (u.main.suit && parc->refermer(u, dt)) { if (u.humain) tickSac(dt); continue; }   // il referme sa portière
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
   if (!portes.empty() || J.main.quoi) tickPortes(dt);

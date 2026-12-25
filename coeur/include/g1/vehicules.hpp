@@ -101,7 +101,7 @@ class Parc {
   void commander(Unite& u, double dt); void aBord(Unite& u, double dt);
   bool atteler(int tracteur);
   // portières, coffre, capot, écoutilles (ouvrants.cpp)
-  int ouvrantProche(const Unite& u, int* vehicule) const; bool ouvrir(int piece = -1); int porteDuSiege(const Vehicule& v, int s) const; bool passage(const Vehicule& v, int s, V3& seuil, V3& dehors) const; V3 poignee(const Vehicule& v, int piece) const; V3 tirant(const Vehicule& v, int piece) const; void ouvrants(Vehicule& v, double dt);
+  int ouvrantProche(const Unite& u, int* vehicule) const; bool ouvrir(int piece = -1); int porteDuSiege(const Vehicule& v, int s) const; bool refermable(const Vehicule& v, int k) const; V3 tranche(const Vehicule& v, int k, double part, double y) const; void fermerDehors(Unite& u, int vehicule, int k); bool refermer(Unite& u, double dt); bool passage(const Vehicule& v, int s, V3& seuil, V3& dehors) const; V3 poignee(const Vehicule& v, int piece) const; V3 tirant(const Vehicule& v, int piece) const; void ouvrants(Vehicule& v, double dt);
   // habitacle et apparence (habitacle.cpp)
   bool actionner(int bouton, int sens = 0); void habitacle(Vehicule& v, double dt); int boutonVise(const V3& o, const V3& d, double portee = 1.1) const; bool peindre(int v, uint32_t c1, int64_t c2 = -1); int decalquer(int v, const Decalque& d); bool effacerDecalque(int v, int rang);
   // cargaisons (cargaison.cpp)

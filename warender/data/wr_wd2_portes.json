@@ -1,0 +1,12 @@
+{
+  "_doc": "Portes et escaliers, Watch Dogs 2. Le coup de semelle : images 97 à 129 d'un homme qui frappe au sol, on n'en garde que l'élan, l'appui et l'équilibre ; la poussée est calculée (Soldat::semellePieds). Portes : poussées de l'épaule ou de la main en marchant et en courant. Descente : pose additive.",
+  "squelette": "bf8ab221f3fc0d7b",
+  "franchissements": false,
+  "clips": [
+    {"nom": "wd2_semelle", "famille": "contact", "chemin": "animations/takedown/ai/a00-000-00_ai-traitor-kick-v1_mnpc_000f_unaware_nowep_fulb.mab", "couche": "contextuelle"},
+    {"nom": "wd2_porte_g", "famille": "contact", "chemin": "animations/locomotion/dooropen/a00-000-00_walk-door-left-shoulder_male_000f_norm_nowep_uppb.mab", "couche": "contextuelle"},
+    {"nom": "wd2_porte_d", "famille": "contact", "chemin": "animations/locomotion/dooropen/a00-000-00_walk-door-right-shoulder_male_000f_norm_nowep_uppb.mab", "couche": "contextuelle"},
+    {"nom": "wd2_enfonce_g", "famille": "contact", "chemin": "animations/locomotion/dooropen/a00-000-00_jog-smash-door-left-shoulder_male_000f_norm_nowep_uppb.mab", "couche": "contextuelle"},
+    {"nom": "wd2_enfonce_d", "famille": "contact", "chemin": "animations/locomotion/dooropen/a00-000-00_jog-smash-door-right-shoulder_male_000f_norm_nowep_uppb.mab", "couche": "contextuelle"}
+  ]
+}

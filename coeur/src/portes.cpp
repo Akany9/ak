@@ -1,6 +1,6 @@
 // Portes des bâtiments ouverts : deux battants liés, va-et-vient (ils partent du côté opposé à celui qui pousse). On les ouvre et on les
 // referme à la main, l'IA comprise ; chargé ou en courant, on pousse de l'épaule. Fermée, une porte arrête les corps et la vue ; une balle la perce.
-// DÉCLARÉS : bois de 40 mm, poignée à 1 m, raideurs du battant. Aucun clip de porte de bâtiment trouvé dans les archives : le geste est calculé (warender).
+// DÉCLARÉS : bois de 40 mm, poignée à 1 m, raideurs du battant. Le geste est calculé (warender) ; Watch Dogs 2 a de vrais clips de porte (locomotion/dooropen, data/wr_wd2_portes.json), convertis mais pas encore branchés.
 #include <algorithm>
 #include <cmath>
 #include "g1/maths.hpp"
@@ -57,7 +57,7 @@ void Monde::tickPortes(double dt) {
     const float cap = float(datan2(P.wx - u.x, P.wz - u.z)); return std::fabs(std::remainder(cap - u.lacet, 6.2831853f)) > 0.9f || std::fabs(vers(p, lx, lz).e) > recul(p, P.x) + 0.3; };
   const auto geste = [&](Unite& u, bool calme) {
     auto& M = u.main; if (!vivant(u)) { M = {}; u.porte = {}; return; }
-    if (M.quoi) { const float avant = M.t; if (!attend(u)) M.t += float(dt); const float prise = priseMain(M.quoi); if (M.piece >= 0) { if (M.t >= dureeMain(M.quoi) || u.vehicule >= 0) M = {}; return; }
+    if (M.suit) return; if (M.quoi) { const float avant = M.t; if (!attend(u)) M.t += float(dt); const float prise = priseMain(M.quoi); if (M.piece >= 0) { if (M.t >= dureeMain(M.quoi) || u.vehicule >= 0) M = {}; return; }
       if (M.k < 0 || size_t(M.k) >= portes.size() || u.vehicule >= 0 || u.saut.t > 0 || u.cac.geste || u.renverse > 0) { M = {}; return; } Porte& P = portes[size_t(M.k)];
       if (avant < prise && M.t >= prise) { P.but = M.quoi == 2 ? 0.f : -M.cote; P.force = M.quoi == 3 ? 2.2f : 1.f; emettre(std::string("{\"type\":\"porte\",\"nature\":\"") + (M.quoi == 2 ? "ferme" : M.quoi == 3 ? "epaule" : "ouvre") + "\",\"porte\":" + std::to_string(M.k) + "}"); }
       const Interieur& r = interieurs[size_t(P.interieur)]; const Passage& p = r.portes[size_t(P.passage)]; const Structure& s = structures[size_t(r.structure)]; double lx, lz; versLocal(s, u.x, u.z, lx, lz); const Repere q = vers(p, lx, lz);

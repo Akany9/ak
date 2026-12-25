@@ -74,6 +74,13 @@ static_assert(sizeof DOOR / sizeof *DOOR == size_t(DoorChannel::Count));
 enum class BoardingChannel : uint8_t { Lower, Lean, Free, Regain, Count };
 inline constexpr DoorRow BOARDING[] = {{0.00f, 0.80f, 0.40f}, {0.15f, 0.85f, 0.45f}, {0.10f, 0.90f, 0.32f}, {0.00f, 1.00f, 0.60f}};   // Regain : descendu, les bras et l'arme reviennent ensemble à la garde
 static_assert(sizeof BOARDING / sizeof *BOARDING == size_t(BoardingChannel::Count));
+// Refermer une portière de la semelle. Le poids passe d'abord sur la jambe d'appui, puis le genou monte ; le buste recule à mesure que la jambe pousse, les bras équilibrent, la tête ne quitte pas
+// la tôle. En revenant, le pied se repose avant que le dos ne se redresse. Parts de l'élan (monter) et du retour (descendre). DÉCLARÉ.
+enum class KickChannel : uint8_t { Weight, Legs, Spine, Arms, Head, Count };
+struct KickRow { float up0, up1, down0, down1; };
+inline constexpr KickRow KICK[] = {{0.00f, 0.45f, 0.35f, 1.00f}, {0.05f, 0.60f, 0.35f, 0.95f}, {0.10f, 0.80f, 0.30f, 1.00f}, {0.15f, 0.90f, 0.10f, 0.80f}, {0.00f, 0.50f, 0.00f, 0.60f}};
+static_assert(sizeof KICK / sizeof *KICK == size_t(KickChannel::Count));
+[[nodiscard]] inline float kick_weight(KickChannel c, float montee, float retour) noexcept { const KickRow& r = KICK[size_t(c)]; const auto f = [](float x) { x = x < 0 ? 0.f : x > 1 ? 1.f : x; return x * x * x * (x * (6 * x - 15) + 10); }; return f((montee - r.up0) / (r.up1 - r.up0)) * (1 - f((retour - r.down0) / (r.down1 - r.down0))); }
 // Se mettre dos au mur et le quitter : quand chaque partie du corps part et arrive, en part de la durée du geste. Il regarde d'abord, la poitrine suit, puis le bassin, que les pieds
 // accompagnent pas à pas ; la pose de MGS2 ne prend qu'une fois presque de face, et le dos touche en dernier. Dans l'autre sens, il se décolle avant de tourner. DÉCLARÉ.
 enum class CoverChannel : uint8_t { Head, Chest, Hips, Pose, Contact, Count };

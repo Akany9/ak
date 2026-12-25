@@ -122,7 +122,7 @@ G1_API void g1_catalogue_radios(const char* json); G1_API int g1_vehicule_radio(
 G1_API int g1_vehicule_soute_proche(int* laquelle);   /* véhicule dont le joueur atteint un rangement, −1 : aucun ; laquelle : 0 principal, 1 fixe */
 G1_API int g1_vehicule_echange(int deposer);           /* pose l'arme en main, ou reprend la première arme rangée */
 G1_API int g1_armes_rangees_count(void); G1_API const float* g1_armes_rangees(void); G1_API const float* g1_vehicule_soutes(int v);
-#define G1_STRIDE_GESTE 43   /* 36 : 1 = il passe par une portière à battant ; 37 à 39 le milieu de l'ouverture, 40 à 42 la place dehors, derrière le battant */
+#define G1_STRIDE_GESTE 45   /* 43 : 1 = il referme une portière du dehors, le corps fait face au cap 44 ; 36 : 1 = il passe par une portière à battant ; 37 à 39 le milieu de l'ouverture, 40 à 42 la place dehors, derrière le battant */
 G1_API const float* g1_unites_gestes(void);
 /* garage : quoi 0 teinte, 1 seconde teinte, 2 finition (0 à 5), 3 plaque, 4 inscription, 5 blindage de fortune, 6 moteur réglé */
 G1_API double g1_vehicule_valeur(int v); G1_API int g1_vehicule_vendre(void); G1_API int g1_vehicule_acheter(const char* id); G1_API int g1_vehicule_personnaliser(int quoi, int valeur, const char* texte); G1_API const char* g1_vehicule_plaque(int v);

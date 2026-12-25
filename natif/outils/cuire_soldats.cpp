@@ -3,6 +3,7 @@
 //   g1_cuire_soldats <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>] [--franchir …] [--cac …] [--vehicules …] [--graw <graw.bin>]
 //   … --origine : écrit dans <sortie> les mêmes personnages dans les vêtements du Studio, sans casque ni équipement ni teinte (pas de mouvements)
 //   g1_cuire_soldats --passages <mouvements.wrmv> <clips_jeu.json> <anim_clips.bin> : ajoute seulement les départs et les arrêts
+//   g1_cuire_soldats --ajouter <mouvements.wrmv> <clips.json> <anim.bin> : ajoute ou remplace les clips sortis de wr_wd2_clips
 // Pour chaque modèle : 174 os ramenés à 20 (os_fc_pes.csv, plus proche ancêtre), corps remis dans la pose de repos du squelette des clips,
 // doigts articulés (deux phalanges, pliés à l'affichage selon la situation), visage composé (peau, carnation calée au cou, sourcils, barbe, implantation), habits teints, casque et équipement construits, 3 niveaux de détail.
 #include <bimg/bimg.h>
@@ -269,12 +270,15 @@ static void ajouterExplosions(Mouvements& M, const fs::path& clips, const fs::pa
   for (const json& c : J["clips"]) { Mouvement m; m.nom = c["nom"]; m.images = c["images"]; m.fps = c["fps"]; m.vitesse = c["vol"].get<float>(); const json& R = c["root"]; for (int i = 0; i < m.images; ++i) { PoseOs p; if (!P.lire(m.nom, float(i), false, p)) throw std::runtime_error("pose absente : " + m.nom); for (const Quat& q : p.q) for (float x : {q.x, q.y, q.z, q.w}) m.d.push_back(int16_t(std::lround(x * 32767))); for (float x : {p.bassin.x, p.bassin.y, p.bassin.z}) m.d.push_back(int16_t(std::lround(x * 1000))); for (size_t k = 0; k < 3; ++k) m.d.push_back(int16_t(std::lround(R[size_t(i) * 3 + k].get<float>() * 1000))); } M.clips.push_back(std::move(m)); }
 }
 
-static Mouvements mouvements(const Armature& A, const json& J, const fs::path& anim) {
-  Mouvements M; M.a = A; Poses P; std::string e; if (!P.charger(lire(anim), e)) throw std::runtime_error("anim.bin : " + e);
+static void ajouterClips(Mouvements& M, const Armature& A, const json& J, const Poses& P) {
   for (const json& c : J["clips"]) { const std::string n = c["nom"], fam = c["famille"]; if (fam == "vault" || fam == "escalade" || !c.contains("root")) continue; Mouvement m; m.nom = n; m.images = c["images"]; m.fps = c["fps"]; m.vitesse = c["root_motion"]["vitesse"]; const json& R = c["root"];
     for (int i = 0; i < m.images; ++i) { PoseOs p; if (!P.lire(n, float(i), false, p)) throw std::runtime_error("pose absente : " + n); for (const Quat& q : p.q) for (float x : {q.x, q.y, q.z, q.w}) m.d.push_back(int16_t(std::lround(x * 32767))); for (float x : {p.bassin.x, p.bassin.y, p.bassin.z}) m.d.push_back(int16_t(std::lround(x * 1000)));
       for (size_t k = 0; k < 3; ++k) { const float v = R[size_t(i) * 3 + k]; m.d.push_back(int16_t(std::lround(std::clamp(c.value("boucle", false) ? 0.f : v, -32.f, 32.f) * 1000))); } }
-    if (c.value("boucle", false) && m.vitesse > 0.3f) mesurerCycles(A, m); M.clips.push_back(std::move(m)); }
+    if (c.value("boucle", false) && m.vitesse > 0.3f) mesurerCycles(A, m); std::erase_if(M.clips, [&](const Mouvement& x) { return x.nom == n; }); M.clips.push_back(std::move(m)); }
+}
+static Mouvements mouvements(const Armature& A, const json& J, const fs::path& anim) {
+  Mouvements M; M.a = A; Poses P; std::string e; if (!P.charger(lire(anim), e)) throw std::runtime_error("anim.bin : " + e);
+  ajouterClips(M, A, J, P);
   // Tenue de l'arme : image 90 de la visée, tangage nul. Canon vers l'avant, haut vers le haut ; poignée au creux de la main, ligne de tir sous l'œil (décalage DÉCLARÉ) ; la main gauche garde la place du clip.
   const int v = M.trouver("wd2_visee_tangage"); if (v < 0) throw std::runtime_error("clip wd2_visee_tangage absent"); PoseOs p; M.lire(v, 90, false, p); const Monde w = deployer(A, p); const Quat h = inverse(w.q[MAIN_D]); M.tenue.q = h; const Point prise = w.p[MAIN_D] + Point{0.07f, 0.045f, 0.075f}; M.tenue.p = tourner(h, prise - w.p[MAIN_D]); M.tenue.mainGauche = w.p[MAIN_G] - prise; return M;
 }
@@ -303,6 +307,7 @@ int main(int n, char** v) try {
   for (auto [nom, ou] : {std::pair{"--pes", &pes}, std::pair{"--mgs2", &mgs2}, std::pair{"--franchir", &sauts}, std::pair{"--cac", &cac}, std::pair{"--vehicules", &engins}, std::pair{"--explosions", &boum}}) if (const auto i = std::find(a.begin(), a.end(), nom); i != a.end()) { if (a.end() - i < 3) throw std::runtime_error(std::string(nom) + " : deux fichiers attendus"); ou->assign(i + 1, i + 3); a.erase(i, i + 3); }
   if (a.size() == 3 && a[0] == "--commandes") { const json J = lireJson(a[1]); for (const json& m : J["modeles"]) { std::printf("%s --prereglage %d --ton %d --sourcils %s", m["nom"].get<std::string>().c_str(), m["prereglage"].get<int>(), m["ton"].get<int>(), m["sourcils"].get<std::string>().c_str()); for (const json& h : m["habits"]) std::printf(" --porter %s/fc26/studio_garde_robe/%s.wrgarment", a[2].c_str(), h.get<std::string>().c_str()); std::puts(""); } return 0; }
   if (a.size() == 4 && a[0] == "--passages") { Mouvements M; std::string e; if (!lireMouvements(M, lire(a[1]), e)) throw std::runtime_error(e); ajouterPassages(M, a[2], a[3]); ecrire(a[1], ecrireMouvements(M)); std::printf("mouvements : %zu clips\n", M.clips.size()); return 0; }   // départs et arrêts ajoutés à un mouvements.wrmv déjà fait
+  if (a.size() == 4 && a[0] == "--ajouter") { Mouvements M; std::string e; if (!lireMouvements(M, lire(a[1]), e)) throw std::runtime_error(e); Poses P; if (!P.charger(lire(a[3]), e)) throw std::runtime_error("anim.bin : " + e); ajouterClips(M, M.a, lireJson(a[2]), P); ecrire(a[1], ecrireMouvements(M)); std::printf("mouvements : %zu clips\n", M.clips.size()); return 0; }
   if (a.size() != 7) { std::fputs("usage : g1_cuire_soldats [--origine] <recettes.json> <donnees> <exports> <squelette.glb> <clips.json> <anim.bin> <sortie> [--pes <clips_jeu.json> <anim_clips.bin>] [--mgs2 <mgs2_clips.json> <mgs2_anim.bin>] [--franchir <clips.json> <anim.bin>] [--cac <clips.json> <anim.bin>] [--vehicules <clips.json> <anim.bin>] [--explosions <clips.json> <anim.bin>] [--graw <graw.bin>]\n", stderr); return 2; }
   json R = lireJson(a[0]); Armature A; std::string e; const Octets sq = lire(a[3]); if (!lireArmature(A, sq, e)) throw std::runtime_error(e); fs::create_directories(a[6]);
   if (origine) { for (json& m : R["modeles"]) for (const char* k : {"veste", "bas", "chaussures", "dessous", "jambiere", "casque", "casque_teinte", "cuir", "sac"}) m.erase(k); }   // tenues d'origine : les habits du Studio, sans casque, équipement ni teinte

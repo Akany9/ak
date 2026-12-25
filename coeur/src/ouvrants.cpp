@@ -35,6 +35,7 @@ bool Parc::ouvrir(int piece) {
   if (v.epave) return false; if (u.vehicule < 0 && vit > 2.5) { m_.refuserSac("il roule encore"); return false; } if (ferme && vit > 12) { m_.refuserSac("le vent la plaque"); return false; }
   if (ferme && u.vehicule < 0 && v.pilote != Pilote::Aucun && v.equipage > 0 && blinde(v)) { m_.refuserSac("verrouillé de l'intérieur"); return false; }
   if (!ferme && (v.faussees & bit)) { m_.refuserSac("la serrure est faussée"); return false; }
+  if (u.vehicule < 0) { u.main = {}; u.main.quoi = ferme ? 1 : 2; u.main.k = kv; u.main.piece = k; }   // le bras part, le battant attend la main
   v.ouvertes ^= bit; evenement(v, ferme ? "ouvre" : "ferme", 0, k); if (ferme && k == Capot && c.genre == Genre::Roues && v.feu > 0) { u.pv -= 6; }   // retour de flamme
   return true;
 }
@@ -43,7 +44,7 @@ void Parc::ouvrants(Vehicule& v, double dt) {
   const VehiculeCfg& c = cfg(v); const int siege = v.porteSiege >= 0 && v.porteT > 0.25f ? porteDuSiege(v, v.porteSiege) : -1; bool rien = v.ouvertes == 0 && siege < 0; for (float x : v.ouverture) if (x > 0) rien = false; for (float x : v.poignees) if (x > 0) rien = false; if (rien) return;
   const Axes A = axesDe(v); const double av = pt(v.v, A.a), acc = dt > 0 ? (av - pt(v.vAvant, A.a)) / dt : 0;
   for (int k = 0; k < NB_PIECES; ++k) {
-    const Ouvrant& o = c.ouvrants[size_t(k)]; float& x = v.ouverture[size_t(k)]; const uint32_t bit = 1u << k; if (!o.genre || (v.detachees & bit)) { x = 0; v.poignees[size_t(k)] = 0; continue; }
+    const Ouvrant& o = c.ouvrants[size_t(k)]; float& x = v.ouverture[size_t(k)]; const uint32_t bit = 1u << k; if (const Unite& J = m_.unites[size_t(m_.joueur)]; J.main.quoi && J.main.piece == k && J.main.k == v.id && J.main.t < priseMain(J.main.quoi)) continue; if (!o.genre || (v.detachees & bit)) { x = 0; v.poignees[size_t(k)] = 0; continue; }
     const bool porte = k >= PorteAvG, lourd = c.genre == Genre::Avion && k == Coffre; double but = (v.ouvertes & bit) || k == siege ? 1 : 0;
     if (but > 0 && k != siege && c.genre == Genre::Roues) {
       if (porte && av > 7) { if (v.faussees & bit) but = 0.12 + 0.08 * dsin(double(m_.ticks) * 0.9 + k); else { v.ouvertes &= ~bit; but = 0; evenement(v, "claque", av, k); } }   // au-delà de 25 km/h, le vent claque la portière ; serrure faussée, elle bat

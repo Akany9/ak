@@ -189,7 +189,7 @@ float Monde::chute(const Arme& a, float m) const {   // même équation que les 
 }
 void Monde::tirer(Unite& u, float lacet, float tangage) {
   const Arme& a = D.armes[size_t(u.arme) % D.armes.size()];
-  if (u.recharge > 0 || u.cadence > 0 || mainsPrises(u)) return;
+  if (u.recharge > 0 || u.cadence > 0 || mainsPrises(u) || (u.main.quoi && u.main.quoi != 3 && u.main.t < 0.8f)) return;   // une main sur le battant : il ne tire pas
   if (u.enraye) return;
   int accroche = -1; if (a.antiaerien) { accroche = u.humain ? (autodirecteur.t >= 0.8f ? autodirecteur.cible : -1) : parc ? parc->accrocher({u.x, u.y + hauteurCanon(u), u.z}, {dsin(lacet) * dcos(tangage), dsin(tangage), dcos(lacet) * dcos(tangage)}, a.portee, 0.95) : -1; if (accroche < 0) { if (u.humain && ticks % 40 == 0) emettre("{\"type\":\"inventaire\",\"nature\":\"refus\",\"raison\":\"aucune cible aérienne : l'autodirecteur n'accroche rien\"}"); return; } }
   if (u.munitions <= 0) { if (u.reserve > 0) u.recharge = rechargeDe(u); return; }
@@ -294,6 +294,10 @@ void Monde::tickProjectiles(double dt) {
       }
       if (T.civil >= 0) { blesserCivil(T.civil, p.degats * float(ratio), p.tireur, p.faction); if (p.tireur == joueur && statut != Statut::Commandant) suspicion = 1; p.actif = false; continue; }
       if (T.convoi >= 0) { Convoi& c = convois[T.convoi]; c.pv -= p.degats * 0.2f; if (c.pv <= 0 && c.etat != 2) { c.etat = 2; if (parc) { parc->convoiPerdu(c); if (D.armes[size_t(p.arme) % D.armes.size()].explosif) parc->epaveConvoi(c); else parc->saisirConvoi(c); } if (divisions) divisions->convoiPerdu(c); emettre("{\"type\":\"convoi_detruit\",\"faction\":" + std::to_string(c.faction) + ",\"par\":" + std::to_string(p.faction) + "}"); ralentir("convoi détruit"); } p.actif = false; continue; }
+      if (T.boite >= 0 && porteDeBoite(T.boite) >= 0) {   // battant de bois tendre de 40 mm, compté comme 3 mm d'acier (DÉCLARÉ) : il arrête les éclats, à peine l'arme de poing
+        const double perte = 3; const float perf = p.penetration * float(ratio); emettre("{\"type\":\"impact\",\"x\":" + std::to_string(T.x - origineX) + ",\"y\":" + std::to_string(T.y) + ",\"z\":" + std::to_string(T.z - origineZ) + ",\"m\":3}");
+        if (perf <= perte) { p.actif = false; continue; } const double k = std::max(0.5, 1 - 0.5 * perte / perf); p.penetration -= float(perte); p.vx *= k; p.vy *= k; p.vz *= k; p.degats *= float(k); p.x = T.x + dx / L * 0.06; p.y = T.y + dy / L * 0.06; p.z = T.z + dz / L * 0.06; continue;
+      }
       if (T.structure >= 0) {   // pénétration : épaisseur × résistance du matériau contre le pouvoir perforant restant
         Structure& s = structures[T.structure]; const Materiau& m = D.materiaux[size_t(s.c.materiau) % D.materiaux.size()];
         float perf = p.penetration * float(ratio); degatsStructure(T.structure, p.degats * 0.02f, p.faction, T.x, T.z);
@@ -318,6 +322,7 @@ static bool dansEscalier(const Monde& m, const Unite& u, double& nx, double& nz)
   return false;
 }
 void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
+  if (u.main.quoi == 2 && !u.humain && u.main.piece < 0) { if (!u.main.fait) return; u.main.fait = false; }   // il referme une porte : c'est ce geste qui le déplace
   if (u.saut.t > 0 || u.cac.geste) return;                                              // en plein franchissement : c'est lui qui avance le corps
   float ax = cibleVx - u.vx, az = cibleVz - u.vz, a = std::sqrt(ax * ax + az * az), maxA = m.D.reglages.accel * float(dt);
   if (a > maxA) { ax *= maxA / a; az *= maxA / a; }
@@ -336,6 +341,8 @@ void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
     const float haut = r.niveaux > 1 ? std::max(0.f, float(u.y - s.y)) : 0.f; double lx, lz; Monde::versLocal(s, nx, nz, lx, lz); if (std::fabs(lx) > s.c.l * 0.5 + 1 || std::fabs(lz) > s.c.p * 0.5 + 1) continue; bool bouge = false;
     for (int tour = 0; tour < 2; ++tour) for (const Pan& p : r.murs) { if (p.sol || p.y0 > 1.8f + haut || p.y1 < 0.3f + haut) continue; const double hx = p.hx + RAYON_CORPS, hz = p.hz + RAYON_CORPS, ex = lx - p.x, ez = lz - p.z; if (std::fabs(ex) >= hx || std::fabs(ez) >= hz) continue;
       if (hx - std::fabs(ex) < hz - std::fabs(ez)) lx = p.x + (ex < 0 ? -hx : hx); else lz = p.z + (ez < 0 ? -hz : hz); bouge = true; }
+    for (size_t k = 0; k < m.portes.size(); ++k) { Porte& P = m.portes[k]; if (P.interieur != s.interieur || std::fabs(P.x) > 0.6f || std::fabs(P.wx - nx) > 2 || std::fabs(P.wz - nz) > 2 || !m.memeEtage(P, u.y)) continue; if (cibleVx * cibleVx + cibleVz * cibleVz > 0.04f) m.heurterPorte(u, int(k), cibleVx, cibleVz);   // battants fermés ou presque : ils arrêtent
+      const Passage& p = r.portes[size_t(P.passage)]; const double ex = lx - p.x, ez = lz - p.z, e = ex * p.dx + ez * p.dz, l = -ex * p.dz + ez * p.dx, h = RAYON_CORPS + 0.02; if (std::fabs(e) >= h || std::fabs(l) >= p.largeur * 0.5) continue; double cx, cz; Monde::versLocal(s, u.x, u.z, cx, cz); const double c = ((cx - p.x) * p.dx + (cz - p.z) * p.dz) < 0 ? -h : h; lx += p.dx * (c - e); lz += p.dz * (c - e); bouge = true; }
     if (bouge) Monde::versMonde(s, lx, lz, nx, nz);
   }
   for (auto& s : m.structures) {   // repousse hors des bâtiments (cercle contre boîte orientée)
@@ -387,6 +394,20 @@ static wr::anim::ActiveClipState enCours(const Unite& u) {
   return {0, u.recharge > 0 ? AnimPriority::UpperLayer : AnimPriority::Locomotion, 0, 1};
 }
 bool Monde::mainsPrises(const Unite& u) const { wr::anim::AnimRequest r; r.priority = wr::anim::AnimPriority::UpperLayer; return u.cac.geste || u.charge >= 0 || (u.humain && conteneurs && conteneurs->porte >= 0) || (u.saut.t > 0 && !wr::anim::can_preempt(enCours(u), r)); }
+// Muret : tout ce qui arrête une balle à mi-corps et laisse voir par-dessus : appui de fenêtre, ruine basse, caisse. Hauteurs DÉCLARÉES d'après la pose du clip (la tête à 0,85 m).
+bool Monde::muretPres(double x, double z, double y, float portee, double& nx, double& nz) const {
+  if (!physique) return false; float best = portee, d; int b; double cap = 0; bool vu = false; const auto touche = [&](double a, double h, float l) { return physique->raycast(float(x), float(y + h), float(z), float(dsin(a)), 0, float(dcos(a)), l, d, b); };
+  for (int k = 0; k < 16; ++k) { const double a = k * 0.39269908169872; if (touche(a, 0.85, best) && d < best) { best = d; cap = a; vu = true; } } if (!vu) return false;
+  const double c0 = cap; for (int k = -4; k <= 4; ++k) if (touche(c0 + k * 0.05, 0.85, best) && d < best) { best = d; cap = c0 + k * 0.05; }   // la face, pas son coin
+  if (!touche(cap, 0.45, best + 0.15f) || touche(cap, 1.45, best + 0.6f)) return false; const double lx = dcos(cap), lz = -dsin(cap);
+  for (int s : {-1, 1}) if (!physique->raycast(float(x + lx * 0.35 * s), float(y + 0.85), float(z + lz * 0.35 * s), float(dsin(cap)), 0, float(dcos(cap)), best + 0.2f, d, b)) return false;   // assez large pour ses épaules
+  nx = -dsin(cap); nz = -dcos(cap); return true;
+}
+bool Monde::abriter(Unite& u, double dt) {
+  double nx, nz; if (!muretPres(u.x, u.z, u.y, 1.0f, nx, nz)) { u.muret = 0; return false; } const float mur = float(datan2(nx, nz)); float d; int b;
+  if (!u.muret) u.muret = std::fabs(ang(mur - 1.5707963 - u.lacet)) <= std::fabs(ang(mur + 1.5707963 - u.lacet)) ? 1 : 2; u.mur = mur; u.couvert = true; u.adosse = false;   // il se tourne du côté le plus proche, puis s'y tient
+  const double e = physique->raycast(float(u.x), float(u.y + 0.85), float(u.z), float(-nx), 0, float(-nz), 1.2f, d, b) ? d - 0.4 : 0, v = std::clamp(e / std::max(1e-4, dt) * 0.4, -0.9, 0.9); deplacer(*this, u, std::fabs(e) > 0.02 ? float(-nx * v) : 0.f, std::fabs(e) > 0.02 ? float(-nz * v) : 0.f, dt); return true;
+}
 bool Monde::franchir(Unite& u, double dx, double dz) {
   using namespace wr::anim; AnimRequest demande; demande.state = Stance::Vault; demande.source = ClipSource::WD2; demande.priority = AnimPriority::Contextual;
   if (u.jambe > 0.5f || u.couche || u.pose > 0.1f || u.saut.t > 0 || u.cac.geste || !can_preempt(enCours(u), demande)) return false; const double L = dhypot(dx, dz); if (L < 1e-6) return false; dx /= L; dz /= L;
@@ -395,7 +416,7 @@ bool Monde::franchir(Unite& u, double dx, double dz) {
     for (const Passage& f : r.fenetres) { if (f.y > 0 || u.y > s.y + 1.5) continue; /* à l'étage, on ne saute pas */ const double d = (lx - f.x) * f.dx + (lz - f.z) * f.dz, c = std::fabs((lx - f.x) * f.dz - (lz - f.z) * f.dx), sens = d > 0 ? -1 : 1, a = std::fabs(d);   // d : à l'intérieur si positif
       if (a < 0.5 || a > VAULT_BEFORE_M + 0.15 || c > 0.35 || (ox * f.dx + oz * f.dz) * sens < 0.8) continue; Unite::Saut j; versMonde(s, f.x, f.z, j.x, j.z); versMonde(s, f.x + f.dx * sens * VAULT_AFTER_M, f.z + f.dz * sens * VAULT_AFTER_M, j.bx, j.bz);
       if (std::fabs(hauteur(j.bx, j.bz) - u.y) > 0.8) return false; for (const Unite& o : unites) if (o.id != u.id && vivant(o) && ((o.saut.t > 0 && dhypot(o.saut.x - j.x, o.saut.z - j.z) < 1.5) || dhypot(o.x - j.bx, o.z - j.bz) < 0.7)) return false;   // un à la fois, et personne à la réception
-      j.ax = u.x; j.az = u.z; j.avant = float(a); j.course = std::sqrt(u.vx * u.vx + u.vz * u.vz) > 2; j.t = 1e-3f; u.saut = j; u.recharge = 0; u.couvert = u.adosse = false; ++sauts; return true; } }   // un rechargement commencé est perdu
+      j.ax = u.x; j.az = u.z; j.avant = float(a); j.course = std::sqrt(u.vx * u.vx + u.vz * u.vz) > 2; j.t = 1e-3f; u.saut = j; u.recharge = 0; u.couvert = u.adosse = false; u.muret = 0; ++sauts; return true; } }   // un rechargement commencé est perdu
   return false;
 }
 void Monde::avancerSaut(Unite& u, double dt) {
@@ -412,7 +433,8 @@ void Monde::tickJoueur(Unite& u, double dt) {
   double mx = s * e.avant - c * e.cote, mz = c * e.avant + s * e.cote, L = dhypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
   if (e.visee && parc && D.armes[size_t(u.arme) % D.armes.size()].antiaerien) { const int k = parc->accrocher({e.camX, e.camY, e.camZ}, {dsin(e.lacetCam) * dcos(e.tangageCam), dsin(e.tangageCam), dcos(e.lacetCam) * dcos(e.tangageCam)}, D.armes[size_t(u.arme) % D.armes.size()].portee, 0.99); if (k >= 0 && k == autodirecteur.cible) { const bool avant = autodirecteur.t >= 0.8f; autodirecteur.t += float(dt); if (!avant && autodirecteur.t >= 0.8f) emettre("{\"type\":\"vehicule\",\"nature\":\"accroche\",\"nom\":\"" + parc->nom(parc->V[size_t(k)]) + "\"}"); } else autodirecteur = {k, 0}; } else autodirecteur = {};
   if (e.franchir) franchir(u, L > 0.1 ? mx : s, L > 0.1 ? mz : c);
-  const bool auVehicule = conteneurs && conteneurs->approcher(u, dt); if (!auVehicule) deplacer(*this, u, float(mx * vit), float(mz * vit), dt); u.couvert = e.accroupi || u.couche;
+  const bool auVehicule = conteneurs && conteneurs->approcher(u, dt), cache = !auVehicule && e.accroupi && !u.couche && !e.visee && !e.tir && L < 0.1 && u.lancer <= 0 && u.saut.t <= 0 && !u.cac.geste && sac.t <= 0 && !mainsPrises(u);
+  if (!cache) u.muret = 0; if (!cache || !abriter(u, dt)) { if (!auVehicule) deplacer(*this, u, float(mx * vit), float(mz * vit), dt); } u.couvert = e.accroupi || u.couche;   // accroupi et immobile contre un muret : il s'y colle ; il vise, tire ou bouge : il en sort
   int prise = -1; const bool ramasse = conteneurs && conteneurs->geste(u, prise) > 0, charge = conteneurs && conteneurs->porte >= 0;   // face à la caisse qu'il ramasse ; ensuite, elle suit son regard
   if (auVehicule) {} else if (ramasse || charge) { double cap = e.lacetCam; if (ramasse) { const Conteneur& q = conteneurs->C[size_t(prise)]; cap = dhypot(q.x - u.x, q.z - u.z) > 0.2 ? datan2(q.x - u.x, q.z - u.z) : u.lacet; } u.lacet = float(u.lacet + ang(cap - u.lacet) * std::min(1.0, dt * 10)); }
   else if (e.visee || e.tir) u.lacet = e.lacetCam;
@@ -609,6 +631,7 @@ void Monde::tickCombat(double dt) {
     u.proj = {};
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
+  if (!portes.empty() || J.main.quoi) tickPortes(dt);
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent
   tickProjectiles(dt); tickNappes(dt); if (parc) parc->tick(dt); if (conteneurs) conteneurs->tick(dt);
 }

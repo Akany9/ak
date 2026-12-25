@@ -24,7 +24,10 @@ void JoltWorld::set_heightfield(const float* h, uint32_t w, uint32_t hg, float s
   JPH::BodyCreationSettings bc(r.Get(), JPH::RVec3::sZero(), JPH::Quat::sIdentity(), JPH::EMotionType::Static, Couche::DECOR); bc.mFriction = 0.6f; terrain_ = bi.CreateAndAddBody(bc, JPH::EActivation::DontActivate); sys_.OptimizeBroadPhase();
 }
 void JoltWorld::set_boites(const std::vector<Boite>& b) { while (!boites_.empty()) retirer(boites_.begin()->first); ids_.clear(); for (size_t i = 0; i < b.size(); ++i) ajouter(int(i), b[i]); sys_.OptimizeBroadPhase(); }
-void JoltWorld::maj_boite(int id, const Boite& b) { retirer(id); ajouter(id, b); }
+void JoltWorld::maj_boite(int id, const Boite& b) {   // même taille (battant de porte) : elle tourne sur place ; la recréer à chaque pas abîmerait l'arbre de recherche, donc tous les rayons
+  if (const auto it = boites_.find(id); it != boites_.end() && b.active && !b.pont && it->second.size() == 1) { JPH::BodyInterface& bi = sys_.GetBodyInterfaceNoLock(); const JPH::RefConst<JPH::Shape> f = bi.GetShape(it->second[0]);
+    if (f && f->GetSubType() == JPH::EShapeSubType::Box && static_cast<const JPH::BoxShape*>(f.GetPtr())->GetHalfExtent().IsClose(JPH::Vec3(b.hx, b.hy, b.hz), 1e-8f)) { bi.SetPositionAndRotation(it->second[0], JPH::RVec3(b.cx, b.cy, b.cz), JPH::Quat::sRotation(JPH::Vec3::sAxisY(), b.lacet), JPH::EActivation::DontActivate); return; } }
+  retirer(id); ajouter(id, b); }
 void JoltWorld::retirer(int id) { const auto it = boites_.find(id); if (it == boites_.end()) return; JPH::BodyInterface& bi = sys_.GetBodyInterfaceNoLock(); for (JPH::BodyID c : it->second) { ids_.erase(c.GetIndexAndSequenceNumber()); bi.RemoveBody(c); bi.DestroyBody(c); } boites_.erase(it); }
 namespace { struct RayonCouches final : JPH::ObjectLayerFilter { bool ShouldCollide(JPH::ObjectLayer c) const override { return c == Couche::DECOR || c == Couche::VOLUME; } }; }
 bool JoltWorld::raycast(float ox, float oy, float oz, float dx, float dy, float dz, float maxDist, float& dist, int& boite) {   // balles, vue, éclats : décor seulement, sans verrou ; véhicules et soldats ont leur propre test

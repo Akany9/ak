@@ -3,6 +3,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace wr::anim {
@@ -53,4 +54,34 @@ struct Fade {
   void to(float goal, float seconds, BlendCurve c) noexcept { if (goal == target) return; from = value; target = goal; t = 0; duration = std::max(1e-3f, seconds); curve = c; }
   void tick(float dt) noexcept { if (t >= 1) { value = target; return; } t = std::min(1.f, t + dt / duration); value = from + (target - from) * ease(curve, t); }
 };
+// Une valeur qui rejoint son but à secousse minimale (degré 5). Relancée en route, elle garde sa position, sa vitesse et son accélération : interrompre un geste ne fait ni saut ni à-coup.
+struct Reach {
+  float value = 0, speed = 0, accel = 0, goal = 0, wait = 0, T = 0, t = 0, x0 = 0, v0 = 0, a0 = 0;
+  void to(float but, float seconds, float after) noexcept { goal = but; wait = std::fabs(speed) > 1e-3f ? 0.f : std::max(0.f, after); T = std::max(0.05f, seconds + (wait > 0 ? 0.f : after)); t = 0; x0 = value; v0 = speed; a0 = accel; }
+  void tick(float dt) noexcept {
+    if (wait > 0) { wait -= dt; if (wait > 0) return; dt = -wait; wait = 0; } if (T <= 0) return; t += dt; if (t >= T) { value = goal; speed = accel = T = 0; return; }
+    const float s = t / T, d = goal - x0, v = v0 * T, a = a0 * T * T, c3 = 10 * d - 6 * v - 1.5f * a, c4 = -15 * d + 8 * v + 1.5f * a, c5 = 6 * d - 3 * v - 0.5f * a;
+    value = x0 + s * (v + s * (0.5f * a + s * (c3 + s * (c4 + s * c5)))); speed = (v + s * (a + s * (3 * c3 + s * (4 * c4 + s * 5 * c5)))) / T; accel = (a + s * (6 * c3 + s * (12 * c4 + s * 20 * c5))) / (T * T); }
+};
+// Ouvrir ou refermer un battant : il regarde la poignée, le buste s'y tourne et s'y penche d'autant qu'elle est loin, la main arrive la dernière, juste quand le battant part ;
+// elle le lâche la première, le buste se redresse ensuite. DÉCLARÉ.
+enum class DoorChannel : uint8_t { Head, Chest, Hand, Count };
+struct DoorRow { float delay, length, back; };                                 // en part du temps jusqu'au contact ; s pour revenir
+inline constexpr DoorRow DOOR[] = {{0.00f, 0.60f, 0.45f}, {0.10f, 0.90f, 0.50f}, {0.18f, 0.82f, 0.38f}};
+static_assert(sizeof DOOR / sizeof *DOOR == size_t(DoorChannel::Count));
+// Se mettre dos au mur et le quitter : quand chaque partie du corps part et arrive, en part de la durée du geste. Il regarde d'abord, la poitrine suit, puis le bassin, que les pieds
+// accompagnent pas à pas ; la pose de MGS2 ne prend qu'une fois presque de face, et le dos touche en dernier. Dans l'autre sens, il se décolle avant de tourner. DÉCLARÉ.
+enum class CoverChannel : uint8_t { Head, Chest, Hips, Pose, Contact, Count };
+struct CoverRow { float start, end; };
+inline constexpr CoverRow COVER_IN[] = {{0.00f, 0.60f}, {0.05f, 0.75f}, {0.10f, 0.86f}, {0.40f, 0.95f}, {0.55f, 1.00f}}, COVER_OUT[] = {{0.00f, 0.55f}, {0.06f, 0.75f}, {0.12f, 0.90f}, {0.00f, 0.55f}, {0.00f, 0.35f}};
+static_assert(sizeof COVER_IN / sizeof *COVER_IN == size_t(CoverChannel::Count) && sizeof COVER_OUT / sizeof *COVER_OUT == size_t(CoverChannel::Count));
+[[nodiscard]] inline float cover_seconds(float turn_deg, float rule_s, float stress) noexcept {   // un demi-tour sur place : 1,1 s au calme, 0,85 s sous le feu
+  return std::max(rule_s * 1.6f, 0.28f + std::fabs(turn_deg) / (230 + 100 * std::clamp(stress * 1.25f, 0.f, 1.f))); }
+// Se baisser derrière un muret et en sortir : les clips de Watch Dogs 2 mènent le corps, chaque membre y entre à son heure. Les jambes plient d'abord, le tronc suit, les bras ramènent
+// l'arme contre lui, la tête garde l'œil sur la menace et se cache en dernier. En sortant, la tête passe la première et les jambes finissent. DÉCLARÉ.
+enum class LowCover : uint8_t { Legs, Spine, Arms, Head, Count };
+inline constexpr CoverRow LOW_IN[] = {{0.00f, 0.60f}, {0.06f, 0.75f}, {0.12f, 0.85f}, {0.30f, 1.00f}}, LOW_OUT[] = {{0.20f, 1.00f}, {0.10f, 0.85f}, {0.05f, 0.70f}, {0.00f, 0.55f}};
+static_assert(sizeof LOW_IN / sizeof *LOW_IN == size_t(LowCover::Count) && sizeof LOW_OUT / sizeof *LOW_OUT == size_t(LowCover::Count));
+[[nodiscard]] inline float low_cover_seconds(bool in, float speed_mps, float stress) noexcept { return (in ? 0.50f : 0.60f) * (1 - 0.3f * std::clamp(stress, 0.f, 1.f)) * (speed_mps > 2 ? 0.8f : 1.f); }   // le fondu ; le geste, lui, dure ce que dure le clip
+[[nodiscard]] inline float low_cover_rate(float stress, bool urgent) noexcept { return 1 + 0.5f * std::clamp(stress, 0.f, 1.f) + (urgent ? 0.6f : 0.f); }                                                    // vitesse de lecture du clip
 }  // namespace wr::anim

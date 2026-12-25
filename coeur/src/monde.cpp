@@ -68,7 +68,8 @@ void Monde::synchroniserPhysique(bool terrain) {
   if (!physique) return;
   if (terrain) physique->set_heightfield(h.data(), uint32_t(n + 1), uint32_t(n + 1), float(cell));
   boites.clear(); proprietaires.clear(); for (auto& s : structures) boites.push_back(boiteDe(s));
-  for (auto& r : interieurs) for (auto& p : r.murs) { boites.push_back(boitePan(structures[size_t(r.structure)], p)); proprietaires.push_back(r.structure); boites.back().active = structures[size_t(r.structure)].etat != 2; }
+  size_t k = 0; for (auto& r : interieurs) { for (auto& p : r.murs) { boites.push_back(boitePan(structures[size_t(r.structure)], p)); proprietaires.push_back(r.structure); boites.back().active = structures[size_t(r.structure)].etat != 2; }
+    for (; k < portes.size() && portes[k].interieur == structures[size_t(r.structure)].interieur; ++k) { portes[k].boite = int(boites.size()); for (int g = 0; g < 2; ++g) { boites.push_back(boiteBattant(portes[k], g)); proprietaires.push_back(r.structure); } } }
   physique->set_boites(boites);
 }
 bool Monde::chargerScript(const std::string& src, const std::string& nom, std::string& erreur) {

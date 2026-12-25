@@ -33,7 +33,7 @@ void escalier(Interieur& r, float L, float P) {
 }  // namespace
 
 void Monde::amenager() {
-  interieurs.clear();
+  interieurs.clear(); portes.clear();
   for (size_t si = 0; si < structures.size(); ++si) {
     Structure& s = structures[si]; s.interieur = -1; const float L = s.c.l, P = s.c.p; if (s.c.role == Role::Pont || s.etat == 2 || s.c.h < HAUTEUR_MIN || std::min(L, P) < COTE_MIN || std::max(L, P) > COTE_MAX || part(hache(s.c.x, s.c.z, 1)) >= s.c.interieur) continue;
     double bas = 1e30, haut = -1e30; for (int i = 0; i <= 4; ++i) for (int j = 0; j <= 4; ++j) { const double lx = (i / 4.0 - 0.5) * L, lz = (j / 4.0 - 0.5) * P, c = dcos(s.c.lacet), n = dsin(s.c.lacet), y = hauteur(s.c.x + lx * c + lz * n, s.c.z - lx * n + lz * c); bas = std::min(bas, y); haut = std::max(haut, y); }
@@ -68,7 +68,7 @@ void Monde::amenager() {
       else { const int a = rang(i - 1, j), b = rang(i, j); if (std::abs(a - b) == 1) { t.push_back(ouvrir(false, x, u, demi, b > a ? 1.f : -1.f, std::min(a, b), std::max(a, b))); numeroter(r.portes.back()); } }
       mur(r, false, x, z0 + dz * j + EP, z0 + dz * (j + 1) - EP, t, y); } }
     if (r.niveaux > 1) escalier(r, L, P);
-    s.interieur = int(interieurs.size()); interieurs.push_back(std::move(r));
+    s.interieur = int(interieurs.size()); for (size_t k = 0; k < r.portes.size(); ++k) { Porte q; q.interieur = s.interieur; q.passage = int(k); versMonde(s, r.portes[k].x, r.portes[k].z, q.wx, q.wz); portes.push_back(q); } interieurs.push_back(std::move(r));
   }
 }
 Pan Interieur::libre(int k) const {   // la salle, moins la bande que prennent l'escalier et sa trémie

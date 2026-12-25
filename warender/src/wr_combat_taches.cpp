@@ -115,13 +115,14 @@ void Combat::chercher(int id) {                                          // d'un
   const float t = (temps - s.fouilleA) / s.fouilleAttente; i.regard = biais(unite(plat(s.menaceAbri)), t < 0.4f ? 1.73f : t < 0.8f ? -1.73f : 0.f); if (t >= 1) s.fouilleBut = {1e9f, 0, 0}; }
 
 // ---------------------------------------------------------------- nettoyage de pièce
-int Combat::piece(const std::vector<Point>& contour, const std::vector<Porte>& portes) {
+int Combat::piece(const std::vector<Point>& contour, const std::vector<Porte>& portes, const std::vector<Porte>& battants) {
   if (contour.size() < 3 || portes.empty()) return -1;
   Piece p; p.contour = contour; p.portes = portes; for (Porte& q : p.portes) q.dedans = unite(plat(q.dedans)); for (Point c : contour) p.centre = p.centre + c * (1 / float(contour.size()));
   float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f; for (Point c : contour) { x0 = std::min(x0, c.x); x1 = std::max(x1, c.x); z0 = std::min(z0, c.z); z1 = std::max(z1, c.z); }
   const float maille = std::max(0.75f, std::max(x1 - x0, z1 - z0) / 40);
   for (float x = x0 + maille / 2; x < x1; x += maille) for (float z = z0 + maille / 2; z < z1; z += maille) { const Point q{x, contour[0].y, z}; if (!dedans(contour, q, 0.35f)) continue;
-    bool libre = false; for (Point d : {Point{0.3f, 0, 0}, Point{-0.3f, 0, 0}, Point{0, 0, 0.3f}, Point{0, 0, -0.3f}}) libre |= T.vue(ras(q), ras(q + d)); if (libre) p.recoins.push_back(q); }                     // un point pris dans un meuble n'est pas à voir
+    bool libre = false; for (Point d : {Point{0.3f, 0, 0}, Point{-0.3f, 0, 0}, Point{0, 0, 0.3f}, Point{0, 0, -0.3f}}) libre |= T.vue(ras(q), ras(q + d)); for (const Porte& o : battants) { const Point v = plat(q - o.pos); libre &= !(std::fabs(dot(v, o.dedans)) < o.largeur * 0.5f + 0.1f && std::fabs(std::fabs(dot(v, gauche(o.dedans))) - o.largeur * 0.5f) < 0.22f); }
+    if (libre) p.recoins.push_back(q); }                     // un point pris dans un meuble, ou là où se rabat un battant de porte, n'est pas à voir
   p.maille = maille; p.vus.assign(p.recoins.size(), 0); p.tenuA.assign(p.recoins.size(), -1e9f); p.reste = int(p.recoins.size()); pieces.push_back(p); return int(pieces.size()) - 1; }
 void Combat::nettoyer(int ie, const std::vector<int>& l, Point commandant) {
   if (l.empty()) return;

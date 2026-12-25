@@ -127,7 +127,7 @@ class Combat {
   void ordonner(int escouade, const Ordre& o, Point commandant);                           // le joueur ou le bataillon ; transmis par radio, sans délai à portée de voix
   int patrouille(const std::vector<int>& hommes, const std::vector<PointRonde>& points, TypeRonde type);   // le premier mène ; rend l'indice de la ronde
   void relever(int ronde, const std::vector<int>& nouveaux, Point repos);                  // les nouveaux vont au départ de la ronde ; les anciens rentrent à repos une fois relevés
-  int piece(const std::vector<Point>& contour, const std::vector<Porte>& portes);          // contour convexe
+  int piece(const std::vector<Point>& contour, const std::vector<Porte>& portes, const std::vector<Porte>& battants = {});   // contour convexe ; portes : par où l'on entre ; battants : toutes les portes de la pièce, dont un battant ouvert cache un recoin
   void nettoyer(int escouade, const std::vector<int>& pieces, Point commandant);
   void pas(float dt);
   // faits signalés par le jeu

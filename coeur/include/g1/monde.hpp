@@ -31,6 +31,7 @@ bool chargerDonnees(Donnees& d, const char* materiaux, const char* armes, const 
 
 struct Touche { double t = 0; double x = 0, y = 0, z = 0; int unite = -1, structure = -1, convoi = -1; int partie = 0; bool terrain = false; int boite = -1, civil = -1, vehicule = -1; };   // partie : 1 tête, 2 torse, 3 bras, 4 jambes   // résultat d'un lancer de rayon
 
+float dureeMain(int quoi), priseMain(int quoi);                                    // portes.cpp : durée du geste, instant où la main tient le battant
 class Monde {
  public:
   explicit Monde(const Donnees& d);
@@ -113,6 +114,8 @@ class Monde {
   float poidsArme(int a) const; float dureeChange(const Unite& u, int vers, float base) const;   // kg ; s, selon ce qu'il est en train de vivre
   void echangerArme(Unite& u); void fouiller(Unite& u, Unite& mort); struct { long pansements = 0, degaines = 0, fouilles = 0; } gestes;
   bool feuMacro(Unite& u); long renforts = 0;
+  bool muretPres(double x, double z, double y, float portee, double& nx, double& nz) const;   // obstacle bas (de 0,85 m à 1,45 m) à cette distance au plus ; n : vers l'extérieur, de face
+  bool abriter(Unite& u, double dt);                         // accroupi contre lui, le dos à 40 cm de sa face ; faux : il n'y en a plus. Rend u.mur, u.muret
   bool franchir(Unite& u, double dx, double dz);              // enjambe l'appui de fenêtre qu'il a juste devant lui, dans ce sens ; faux : rien à enjamber, ou pas maintenant
   void avancerSaut(Unite& u, double dt); bool mainsPrises(const Unite& u) const; long sauts = 0;
   // corps à corps : attaquerCac cherche la cible et choisit le geste ; parerCac : la victime repousse, juste avant un coup
@@ -120,6 +123,8 @@ class Monde {
   std::vector<Unite> civils; int civilsTues = 0; void blesserCivil(int id, float degats, int tireur, int faction);   // civils.cpp ; hors de `unites` : ni camp, ni arme
   void amenager(); const Interieur* interieurDe(double x, double z, int& salle, double y = -1e9) const; double sol(double x, double z, double y) const; float etage(double x, double z, double y) const; static int volee(const Interieur& r, const Structure& s, double x, double z, double y, double* le = nullptr);   /* sol : ce qui porte à cet endroit pour qui est à la hauteur y ; etage : hauteur de ce plancher au-dessus du terrain ; volee : celle où l'on se trouve, −1 sinon */ Boite boitePan(const Structure& s, const Pan& p) const; int structureDe(int boite) const;   // interieurs.cpp
   static void versLocal(const Structure& s, double x, double z, double& lx, double& lz); static void versMonde(const Structure& s, double lx, double lz, double& x, double& z);
+  // portes.cpp : battants des bâtiments ouverts
+  std::vector<Porte> portes; double piedPorte(const Porte& p) const { const Interieur& r = interieurs[size_t(p.interieur)]; return structures[size_t(r.structure)].y + r.portes[size_t(p.passage)].y; } bool memeEtage(const Porte& p, double y) const { return std::fabs(piedPorte(p) - y) < 1.4; } Boite boiteBattant(const Porte& p, int g) const; void poignee(const Porte& p, int g, double& x, double& y, double& z) const; int porteDeBoite(int boite) const, porteProche(const Unite& u) const; void saisirPorte(Unite& u, int k, int quoi), heurterPorte(Unite& u, int k, double cx, double cz), tickPortes(double dt); bool pousserPorte();
   std::vector<Interieur> interieurs; std::vector<int> proprietaires; std::vector<Boite> boites;   // boites : structures, puis murs (proprietaires : structure de chacun)
   bool armerGrenade(Unite& u, double x, double z); void lancerGrenade(Unite& u); void tickGrenade(Projectile& p, double h); int armeGrenade(const Unite& u) const;   // −1 : aucune
   void poser(Structure& s) const; double solRoute(double x, double z) const; void rouvrirPont(int s);

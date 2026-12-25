@@ -15,7 +15,7 @@ class PhysiqueR88 final : public IPhysicsWorld {
   void set_heightfield(const float* h, uint32_t w, uint32_t hg, float scale) override { h_.assign(h, h + size_t(w) * hg); w_ = int(w); hg_ = int(hg); s_ = scale; }
   void set_boites(const std::vector<Boite>& b) override { b_ = b; g_.clear();   // murs d'un même bâtiment : un seul cercle à tester avant le détail
     for (size_t i = 0; i < b_.size();) { size_t f = i + 1; if (b_[i].groupe >= 0) while (f < b_.size() && b_[f].groupe == b_[i].groupe) ++f; Groupe g{i, f, 0, 0, 0}; if (f > i + 1) { double x0 = 1e30, x1 = -1e30, z0 = 1e30, z1 = -1e30; for (size_t k = i; k < f; ++k) { const double r = std::sqrt(double(b_[k].hx) * b_[k].hx + double(b_[k].hz) * b_[k].hz); x0 = std::min(x0, b_[k].cx - r); x1 = std::max(x1, b_[k].cx + r); z0 = std::min(z0, b_[k].cz - r); z1 = std::max(z1, b_[k].cz + r); }
-        g.x = (x0 + x1) / 2; g.z = (z0 + z1) / 2; g.r = std::sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / 2 + 0.1; } g_.push_back(g); i = f; } }
+        g.x = (x0 + x1) / 2; g.z = (z0 + z1) / 2; g.r = std::sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / 2 + 1; } g_.push_back(g); i = f; } }
   void maj_boite(int id, const Boite& b) override { if (id >= 0 && id < int(b_.size())) b_[id] = b; }
   bool raycast(float ox, float oy, float oz, float dx, float dy, float dz, float& d) override { int b; return raycast(ox, oy, oz, dx, dy, dz, 1e5f, d, b); }
 

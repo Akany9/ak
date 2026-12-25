@@ -31,6 +31,8 @@ bool IaEscouade::vue(Point a, Point b) const {
 }
 bool IaEscouade::detaillee(const Unite& u) const { return !connu(u.id) || C.S[size_t(u.id)].actif; }
 
+bool IaEscouade::enAssaut(int id) const { const int k = groupeDe(id); if (k < 0) return false; const Groupe& g = G[size_t(k)]; const wr::ai::Escouade& e = C.E[size_t(g.esc)]; return e.aContact || e.ordre.type == TypeOrdre::Nettoyer || g.ordre.type == TypeOrdre::Nettoyer; }
+
 void IaEscouade::relations() {   // la couverture du joueur : hostile à personne tant qu'il n'est pas démasqué, à toutes les autres factions ensuite
   const size_t N = m_.factions.size(); C.camps = int(N) + 1; C.hostiles.assign((N + 1) * (N + 1), 0); const bool couvert = m_.statut != Statut::Commandant && m_.suspicion < 1; const size_t fj = size_t(m_.D.scenario.factionJoueur);
   for (size_t a = 0; a < N; ++a) { for (size_t b = 0; b < N; ++b) C.hostiles[a * (N + 1) + b] = char(m_.guerre[a * N + b] != 0);
@@ -141,11 +143,12 @@ std::vector<int> IaEscouade::salles(int k, Point depuis) {   // toutes les salle
   const Interieur& q = m_.interieurs[size_t(k)]; const Structure& s = m_.structures[size_t(q.structure)]; const auto P = [&](double x, double z) { double a, b; Monde::versMonde(s, x, z, a, b); return Point{float(a), 0, float(b)}; };
   const int N = q.parNiveau(); const Passage* entree = nullptr; float bd = 1e9f; for (const Passage& p : q.portes) if (p.a < 0) { const float d = wr::anim::norme(P(p.x, p.z) - depuis); if (d < bd) { bd = d; entree = &p; } } std::vector<int> r; if (!entree) return r;
   const auto contour = [&](int c) { const Pan t = q.libre(c); std::vector<Point> v{P(t.x - t.hx, t.z - t.hz), P(t.x + t.hx, t.z - t.hz), P(t.x + t.hx, t.z + t.hz), P(t.x - t.hx, t.z + t.hz)}; for (Point& o : v) o.y = t.y0; return v; };
+  const auto battants = [&](int c) { std::vector<wr::ai::Porte> v; for (const Passage& o : q.portes) if (o.a == c || o.b == c) { Point ou = P(o.x, o.z); ou.y = o.y; v.push_back({ou, P(o.dx, o.dz) - P(0, 0), o.largeur}); } return v; };
   for (int e = 0; e < q.niveaux; ++e) for (int i = 0, de = e ? q.esc.salle : entree->b; i < N; ++i) { const int k0 = i < N - de ? de + i : N - 1 - i, c = e * N + k0; const bool sens = k0 > de;
     if (e && !i) {   // on arrive par l'escalier : on se regroupe au pied, on débouche dans la salle du dessus
-      const Escalier& w = q.esc; const float y = 3.f * float(e), l = w.course + 0.6f; Point a = P(w.x - w.ux * 0.6f + w.wx * 1.3f, w.z - w.uz * 0.6f + w.wz * 1.3f), b = P(w.x + w.ux * l + w.wx * 1.3f, w.z + w.uz * l + w.wz * 1.3f), m = P(-w.wx, -w.wz) - P(0, 0); a.y = y - 3; b.y = y; wr::ai::Porte p{a, m, 1.2f}; p.escalier = true; p.haut = b; r.push_back(C.piece(contour(c), {p})); continue; }
+      const Escalier& w = q.esc; const float y = 3.f * float(e), l = w.course + 0.6f; Point a = P(w.x - w.ux * 0.6f + w.wx * 1.3f, w.z - w.uz * 0.6f + w.wz * 1.3f), b = P(w.x + w.ux * l + w.wx * 1.3f, w.z + w.uz * l + w.wz * 1.3f), m = P(-w.wx, -w.wz) - P(0, 0); a.y = y - 3; b.y = y; wr::ai::Porte p{a, m, 1.2f}; p.escalier = true; p.haut = b; r.push_back(C.piece(contour(c), {p}, battants(c))); continue; }
      const Passage* p = i ? nullptr : entree; for (const Passage& o : q.portes) if (i && o.a >= 0 && (sens ? o.b == c : o.a == c)) p = &o; if (!p) break; const float d = !i || sens ? 1.f : -1.f;
-    const Point o = P(0, 0), m = P(p->dx * d, p->dz * d); Point a = P(p->x, p->z); a.y = p->y; r.push_back(C.piece(contour(c), {wr::ai::Porte{a, m - o, p->largeur}})); }
+    const Point o = P(0, 0), m = P(p->dx * d, p->dz * d); Point a = P(p->x, p->z); a.y = p->y; r.push_back(C.piece(contour(c), {wr::ai::Porte{a, m - o, p->largeur}}, battants(c))); }
   return r;
 }
 void IaEscouade::nettoyerSeul(Groupe& g) {   // un ennemi confirmé s'est caché dans un bâtiment ouvert tout proche : au moins trois hommes, qui tiennent le moral, vont l'y chercher
@@ -240,8 +243,12 @@ bool IaEscouade::adosser(Unite& u, Suivi& v, const Soldat& s) const {   // à l'
   if (!v.mur) return false; const double q = std::max(0.f, v.murD - 0.4f), x = s.abri.pos.x + v.murX * q, z = s.abri.pos.z + v.murZ * q; u.mur = float(datan2(-v.murX, -v.murZ)); u.couvert = false;
   const double d = dhypot(x - u.x, z - u.z); const float vit = float(std::min(1.0, d / TICK * 0.5)); deplacer(m_, u, d > 0.02 ? float((x - u.x) / d) * vit : 0.f, d > 0.02 ? float((z - u.z) / d) * vit : 0.f, TICK); return true;
 }
+bool IaEscouade::derriereMuret(Unite& u, const Soldat& s, double dt) const {   // son abri est un muret : accroupi contre lui tant qu'il ne se découvre pas, même cloué ou en rechargeant
+  const auto& i = s.intention; if (!s.aAbri || !i.accroupi || u.lancer > 0 || (i.geste != Geste::Appuyer && i.geste != Geste::Clouer && i.geste != Geste::Recharger && i.geste != Geste::Couvrir) || dhypot(u.x - s.abri.pos.x, u.z - s.abri.pos.z) > 0.8) { u.muret = 0; return false; }
+  return m_.abriter(u, dt);
+}
 void IaEscouade::agir(Unite& u, double dt) {
-  if (!connu(u.id)) return; Soldat& s = C.S[size_t(u.id)]; Suivi& v = suivi_[size_t(u.id)]; const wr::ai::Intention& i = s.intention;
+  if (!connu(u.id)) return; const uint8_t muret = u.muret; u.muret = 0; Soldat& s = C.S[size_t(u.id)]; Suivi& v = suivi_[size_t(u.id)]; const wr::ai::Intention& i = s.intention;
   if (u.cacRepos <= 0) if (int geste = 0, k = m_.cacCible(u, geste); k >= 0 && C.ennemis(s.camp, C.S[size_t(k)].camp) && m_.hostiles(u, m_.unites[size_t(k)])) { wr::melee::View w; const Unite& o = m_.unites[size_t(k)]; w.distance = float(dhypot(o.x - u.x, o.z - u.z)); w.victim_cos = geste >= 3 ? -1.f : 1.f; w.victim_aware = geste != 4;
     const bool su = sait(u, o); if (su && wr::melee::ai_wants(w, u.munitions > 0 && u.recharge <= 0 && !u.enraye && u.poche.t <= 0) && m_.attaquerCac(u)) { u.etat = EtatUnite::Engagement; return; } }
   if (s.alerte != wr::ai::Alerte::Calme && u.cacRepos <= 0 && u.jambe < 0.5f && m_.cacLibre(u)) for (const wr::ai::Contact& c : s.contacts) {   // aller au contact : dans le dos d'un homme qui ne se doute de rien, ou sur un ennemi tout proche quand l'arme est vide
@@ -266,8 +273,8 @@ void IaEscouade::agir(Unite& u, double dt) {
   bool pres = false; if (feutre) { for (const wr::ai::Contact& o : s.contacts) pres |= o.cible >= 0 && C.temps - o.vuA < 20 && dhypot(o.pos.x - u.x, o.pos.z - u.z) < APPROCHE_M; if (pres || attend) u.couvert = true; }   // en vue de l'ennemi, il finit accroupi
   switch (i.geste) { case Geste::Decrocher: case Geste::Fuir: u.etat = EtatUnite::Repli; break; case Geste::Couvrir: case Geste::Clouer: case Geste::Recharger: u.etat = EtatUnite::Couverture; break; case Geste::Appuyer: case Geste::Nettoyer: u.etat = EtatUnite::Engagement; break;
     case Geste::Manoeuvrer: u.etat = c ? EtatUnite::Engagement : EtatUnite::Patrouille; break; default: u.etat = EtatUnite::Patrouille; }
-  const double dx = i.destination.x - u.x, dz = i.destination.z - u.z, d = dhypot(dx, dz); const float vit = d > 0.05 ? std::min((feutre ? std::min(i.vitesse, attend ? 0.f : pres ? 1.5f : 2.4f) : i.vitesse) * (1 - 0.6f * u.jambe), float(d / dt)) : 0.f; u.adosse = adosser(u, v, s); if (!u.adosse && vit > 0.5f && d > 1) m_.franchir(u, dx, dz); if (!u.adosse) deplacer(m_, u, d > 0.05 ? float(dx / d) * vit : 0.f, d > 0.05 ? float(dz / d) * vit : 0.f, dt);
-  if (u.saut.t > 0) return; if (!u.adosse && vit > 0.5f && d > 1) { v.fige += float(dt); if (dhypot(u.x - v.x, u.z - v.z) > 0.6) { v.fige = 0; v.x = u.x; v.z = u.z; } else if (v.fige > 2) { v.fige = 0; ++bloques; s.route.clear(); s.but = {1e9f, 0, 0}; s.replanifier = 0; } } else v.fige = 0;      // coincé : un autre itinéraire
+  const double dx = i.destination.x - u.x, dz = i.destination.z - u.z, d = dhypot(dx, dz); const float vit = d > 0.05 ? std::min((feutre ? std::min(i.vitesse, attend ? 0.f : pres ? 1.5f : 2.4f) : i.vitesse) * (1 - 0.6f * u.jambe), float(d / dt)) : 0.f; u.muret = muret; const bool bas = derriereMuret(u, s, dt); u.adosse = !bas && adosser(u, v, s); if (!bas && !u.adosse && vit > 0.5f && d > 1) m_.franchir(u, dx, dz); if (!u.adosse) deplacer(m_, u, d > 0.05 ? float(dx / d) * vit : 0.f, d > 0.05 ? float(dz / d) * vit : 0.f, dt);
+  if (u.saut.t > 0) return; if (!u.adosse && !bas && vit > 0.5f && d > 1) { v.fige += float(dt); if (dhypot(u.x - v.x, u.z - v.z) > 0.6) { v.fige = 0; v.x = u.x; v.z = u.z; } else if (v.fige > 2) { v.fige = 0; ++bloques; s.route.clear(); s.but = {1e9f, 0, 0}; s.replanifier = 0; } } else v.fige = 0;      // coincé : un autre itinéraire
   if (i.viser && (i.tir || (c && c->visible))) viser(u, i, dt); else if (i.regard.x != 0 || i.regard.z != 0) { u.lacet = float(u.lacet + std::clamp(angle(datan2(i.regard.x, i.regard.z) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.tangage = 0; }
 }
 

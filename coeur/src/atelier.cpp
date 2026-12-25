@@ -68,7 +68,7 @@ bool Monde::enfume(double ax, double ay, double az, double bx, double by, double
 }
 
 // ---- à plat ventre
-double Monde::hauteurCorps(const Unite& u) { const double d = u.couvert ? 1.2 : 1.8; return d + (0.45 - d) * u.pose; }
+double Monde::hauteurCorps(const Unite& u) { const double d = u.muret ? 1.0 : u.couvert ? 1.2 : 1.8; return d + (0.45 - d) * u.pose; }
 double Monde::hauteurCanon(const Unite& u) { const double d = u.couvert ? 1.05 : 1.45; return d + (0.32 - d) * u.pose; }
 void Monde::tickPose(Unite& u, double dt) { const float d = float(dt) / COUCHER_S; u.pose = u.couche ? std::min(1.f, u.pose + d) : std::max(0.f, u.pose - d); }
 }  // namespace g1

@@ -17,7 +17,7 @@ static wr::melee::View regarder(const Monde& m, const Unite& a, const Unite& v) 
   w.victim_aware = v.humain || !m.ia || m.ia->sait(v, a); return w;
 }
 static void place(const Unite::Cac& c, float t, double& x, double& z) { const auto o = wr::melee::path(Move(c.geste), c.victime, t); const double s = dsin(c.cap), k = dcos(c.cap); x = c.x + o.x * k + o.z * s; z = c.z - o.x * s + o.z * k; }
-static void lacher(Unite& u) { u.recharge = 0; u.lancer = std::min(u.lancer, 0.f); u.poche.t = 0; u.poche.geste = 0; u.radio = 0; u.couvert = u.adosse = false; u.vx = u.vz = 0; }
+static void lacher(Unite& u) { u.recharge = 0; u.lancer = std::min(u.lancer, 0.f); u.poche.t = 0; u.poche.geste = 0; u.radio = 0; u.couvert = u.muret = 0, u.adosse = false; u.vx = u.vz = 0; }
 
 bool Monde::cacLibre(const Unite& u) const { return vivant(u) && !u.macro && !u.cac.geste && u.saut.t <= 0 && u.lancer <= 0; }
 int Monde::cacCible(const Unite& u, int& geste) const {   // l'ennemi le plus proche qu'il peut saisir ; −1 : personne

@@ -14,12 +14,13 @@ extern "C" {
 #define G1_API __attribute__((visibility("default")))
 #endif
 
-#define G1_STRIDE_UNITE 67      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
-                                   stress(0..1) alerte(0 calme, 1 doute ou recherche, 2 combat) adosse(1 : debout, dos à un mur) mur(cap qui tourne le dos au mur)
+/* unité, colonnes 67 à 78 : main sur un battant (porte de bâtiment ou ouvrant de véhicule) : 1 ouvre, 2 ferme, 3 pousse de l'épaule ; s avant le contact ; 1 : elle tient encore ; poignée x y z ; sens de la poussée ; sens des doigts */
+#define G1_STRIDE_UNITE 79      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
+                                   stress(0..1) alerte(0 calme, 1 doute ou recherche, 2 combat) adosse(1 : debout, dos à un mur ; 2, 3 : accroupi contre un muret, le mur à sa droite ou à sa gauche) mur(cap qui tourne le dos au mur)
                                    saut(0 : aucun, sinon avancement jusqu'à 1) saut_cap saut_avant(m du départ à l'obstacle) saut_course(1 : lancé) radio(1 : combiné en main) ; 29 arme de poing en main ; 30 geste : 1 se panse, 2 mange, 3 change d'arme, 4 fouille un mort ; corps à corps : 31 geste (wr::melee::Move, + 8 pour la victime ; un mort garde le sien)
                                    32 temps(s) 33 34 35 scène commune aux deux hommes : x z cap ; 36 change d'arme : s restantes (0 : non) ; 37 chargeur vide ou arme enrayée ; 38 usure de l'arme en main (0 à 1) ; 39 arme portée au dos ou à l'étui (−1 : aucune) ; 40 couché (0 à 1, transition comprise) ; 41 véhicule (−1 : à pied) 42 place dans ce véhicule 43 geste d'atelier en cours (1) ; 47 caisse portée à bras : son rang dans g1_conteneurs + 1 (0 : aucune) ; 48 part du chargeur en place (0 à 1) ; 49 part de celui qui le remplacera (la réserve peut manquer) ; 50 caisse qu'il ramasse (avancement, 0 à 1) ou repose (−1 à 0), 51 son rang + 1, 52 durée de ce geste, s 53 où (0 au sol, 1 coffre ou benne, 2 siège) 54:xyz du bord où passe la caisse 57 cap de l'homme ; 58 59 poids de l'arme en main et de celle du dos (kg) ; 60 bretelle à dégrafage rapide ; 61 corps lancé (1 projeté, 2 bousculé) 62 temps(s) 63 durée du vol(s) 64 hauteur(m) 65 cap ; 66 port de l'arme : 0 en main, 1 à la bretelle, 2 cachée */
 #define G1_STRIDE_STRUCTURE 14  /* x y z l h p lacet etat role pv/pvMax faction materiau chaleur(FLIR) plafond(m, 0 : plein) */
-#define G1_STRIDE_MUR 11        /* x y z (centre) l h p lacet materiau structure genre pied : bâtiments ouverts ; genre : 0 mur, 1 plancher ou marche, 2 garde-corps ; pied : au-dessus du sol du bâtiment */
+#define G1_STRIDE_MUR 11        /* x y z (centre) l h p lacet materiau structure genre pied : bâtiments ouverts ; genre : 0 mur, 1 plancher ou marche, 2 garde-corps ; pied : au-dessus du sol du bâtiment ; battants de leurs portes (materiau −1 ; bord libre, donc poignée, vers +l) */
 #define G1_STRIDE_PROJECTILE 10  /* x y z vx vy vz explosif (2 : grenade) arme munition (−1 : arme à main) âge(s) */
 #define G1_STRIDE_CIVIL 12      /* x y z lacet vitesse etat (0 marche, 1 occupé, 2 doute, 3 fuite, 4 mort) chaleur(FLIR) ; 7 à 11 corps lancé, comme 61 à 65 d'une unité */
 #define G1_STRIDE_CONVOI 8      /* x y z lacet faction bien quantite etat */
@@ -133,6 +134,8 @@ G1_API int g1_vehicule_ranger(int emplacement, int nature, int place, int depose
 /* ouvrants, rangés comme les pièces (2 capot, 3 coffre, 4 à 7 portières avant g d, arrière g d ; écoutilles et verrières sur les mêmes rangs) */
 #define G1_OUVRANT 13            /* genre (0 absent, 1 tourne, 2 glisse) pivot xyz axe xyz course poignée xyz porté par la tourelle, ouverture 0 à 1 */
 G1_API const float* g1_vehicule_ouvrants(int v);     /* 8 × G1_OUVRANT */
+G1_API int g1_porte(void);                           /* ouvre ou referme la porte de bâtiment qu'on a devant soi ; 0 : aucune, ou les mains prises */
+G1_API int g1_porte_proche(void);                    /* −1 : aucune ; 0 fermée, 1 ouverte */
 G1_API int g1_vehicule_ouvrir(int piece);            /* -1 : celui qu'on a sous la main ; ouvre ou ferme */
 G1_API int g1_vehicule_ouvrant_proche(void);         /* véhicule × 8 + pièce, -1 : aucun ; pour l'invite à l'écran */
 /* commandes d'habitacle, rangs de `enum Bouton` (0 clé 1 feux 2 feux de route 3 clignotant 4 essuie-glace 5 lave-glace 6 starter 7 allume-cigare 8 détresse 9 dégivrage 10 brouillard 11 ventilateur 12 levier de vitesses 13 frein à main 14-17 manivelles 18-21 poignées intérieures 22-25 poignées extérieures ; portes avant g d, arrière g d) */

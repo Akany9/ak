@@ -41,7 +41,8 @@ class IaEscouade final : public wr::ai::Terrain {
   IaEscouade(Monde& m, const std::string& reglages, std::string& avertissement);
   void avant(double dt);                                                           // début du tick : état du Monde → wr_combat, sommeil, décisions
   void agir(Unite& u, double dt);                                                  // intention → déplacement, regard, tir
-  bool detaillee(const Unite& u) const;
+  bool detaillee(const Unite& u) const; bool enAssaut(int id) const;   // son escouade nettoie un bâtiment ou se bat : elle laisse les portes ouvertes derrière elle
+ 
   // faits du combat
   void tir(const Unite& u); void balle(const Unite& u, double distance, int tireur); void blesse(const Unite& u, float pvAvant, int tireur, bool silencieux = false); bool sait(const Unite& u, const Unite& ennemi) const; void souffle(const Unite& u); void grenade(double x, double z, float rayon, float delai);
   // Terrain
@@ -86,7 +87,7 @@ class IaEscouade final : public wr::ai::Terrain {
   bool auCoffre(Unite& u, Suivi& v, Vehicule& q, double dt); bool vehicules(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt);   // ia_vehicules.cpp
   bool caisses(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt); bool affaire(Unite& u, const wr::ai::Soldat& s, bool sec);   // ia_conteneurs.cpp
   bool equiper(Unite& u, const wr::ai::Soldat& s, double dt); int corpsUtile(const Unite& u, double portee) const;   // gestes d'équipement ; vrai : le geste l'occupe tout entier
-  bool adosser(Unite& u, Suivi& v, const wr::ai::Soldat& s) const; void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt, float etage = 0);
+  bool derriereMuret(Unite& u, const wr::ai::Soldat& s, double dt) const; bool adosser(Unite& u, Suivi& v, const wr::ai::Soldat& s) const; void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt, float etage = 0);
   bool connu(int id) const { return id >= 0 && size_t(id) < C.S.size(); }
   Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<float> coupA_; std::vector<int> groupe_; uint64_t dernier_ = 0;
 };

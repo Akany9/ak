@@ -103,6 +103,7 @@ struct Passage { float x = 0, z = 0, dx = 0, dz = 0, largeur = 0; int a = -1, b 
 struct Escalier { int salle = -1; float x = 0, z = 0, ux = 0, uz = 0, wx = 0, wz = 0, course = 0; };   // volées droites superposées, le long d'un mur de `salle` : pied (contre le mur), sens de la montée, sens qui s'éloigne du mur
 struct Interieur { int structure = -1; float plafond = 3; std::vector<Pan> murs, salles; std::vector<Passage> portes, fenetres; int niveaux = 1; Escalier esc;   // salles : étage par étage, même plan à chacun ; plafond : celui du dernier étage praticable
   int parNiveau() const { return int(salles.size()) / niveaux; } bool monte(int salle) const { return niveaux > 1 && salle % parNiveau() == esc.salle; } Pan libre(int salle) const; };   // libre : la salle sans la bande de l'escalier
+struct Porte { int interieur = -1, passage = -1, boite = -1; float x = 0, v = 0, but = 0, force = 1; double wx = 0, wz = 0; };   // x : ouverture, −1 à 1 (vers +(dx, dz) du passage) ; boite : premier de ses deux battants ; wx, wz : milieu, monde
 struct Unite {
   int id = 0, faction = 0, escouade = -1, arme = 0; double x = 0, y = 0, z = 0; float vx = 0, vz = 0, lacet = 0, tangage = 0;
   float pv = 100, jambe = 0, bras = 0, suppression = 0, usure = 0, garde = 0, chaleur = 0.85f; int munitions = 30, reserve = 120;   // chaleur : signature thermique (FLIR)
@@ -110,7 +111,9 @@ struct Unite {
   double objX = 0, objZ = 0, abriX = 0, abriZ = 0;
   std::vector<int> route; int routeEtape = 0; double routeX = 1e30, routeZ = 1e30;   // itinéraire routier (A*) vers l'objectif
   int grenades = 0; float lancer = 0; double lancerX = 0, lancerZ = 0;   // lancer > 0 : bras armé (s avant de lâcher) ; < 0 : temps de repos
-  float stress = 0, mur = 0; uint8_t alerte = 0; bool adosse = false;   // recopiés de l'IA d'escouade ; mur : cap qui lui tourne le dos
+  float stress = 0, mur = 0; uint8_t alerte = 0; bool adosse = false; uint8_t muret = 0;   // recopiés de l'IA d'escouade ; mur : cap qui lui tourne le dos ; muret : accroupi contre un obstacle bas, 1 le mur à sa droite, 2 à sa gauche
+  // geste de la main sur un battant : 1 ouvre, 2 ferme, 3 pousse de l'épaule ; k : la porte, ou le véhicule si piece ≥ 0 ; cote : d'où il vient ; vantail : celui de la main ; porte : celle qu'il est en train de franchir
+  struct Main { uint8_t quoi = 0, vantail = 0; bool fait = false; int k = -1, piece = -1; float t = 0, cote = 0, patience = 0; } main; struct Seuil { int k = -1; float cote = 0; } porte;
   struct Saut { float t = 0, avant = 0; bool course = false; double ax = 0, az = 0, x = 0, z = 0, bx = 0, bz = 0; } saut;   // franchissement : t de 0 (aucun) à 1 ; départ, aplomb de l'obstacle, arrivée ; avant : m du départ à l'obstacle
   // corps à corps (corps_a_corps.cpp) : geste wr::melee::Move, 0 : aucun ; t : s ; x, z, cap : la scène, commune aux deux hommes ; ax, az, lacet : d'où il part ; porte : le dernier coup est parti
   struct Cac { uint8_t geste = 0; bool victime = false, porte = false; int autre = -1; float t = 0, cap = 0, lacet = 0; double x = 0, z = 0, ax = 0, az = 0; } cac; float cacRepos = 0;

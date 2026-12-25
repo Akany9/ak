@@ -14,6 +14,7 @@
 #include "audio.hpp"
 #include "core/pedal.hpp"
 #include "core/legato.hpp"
+#include "core/bell.hpp"
 #include "core/glide.hpp"
 
 #include <algorithm>
@@ -190,7 +191,7 @@ struct Snapshot {
 
 // ======================================================================== voix
 enum class VKind : uint8_t { Off, Sample, Synth, Click };
-enum class Syn : uint8_t { Sine, EPiano, Organ, Pluck, Bell, Saw, Square, Pad, Sub, Choir, Mallet, Steel };
+enum class Syn : uint8_t { Sine, EPiano, Organ, Pluck, Bell, Saw, Square, Pad, Sub, Choir, Mallet, Steel, Modal };
 
 struct Audio::Voice {
     VKind kind = VKind::Off;
@@ -214,6 +215,12 @@ struct Audio::Voice {
     uint8_t gc = 0;
     int64_t age = 0, gTot = 1;
     double step0 = 1, freq0 = 440;
+    // cloches modales (core/bell.hpp) : phase, amplitude et décroissance par partiel, bruit de frappe
+    double bP[bell::kMaxPartials] = {};
+    float bA[bell::kMaxPartials] = {}, bD[bell::kMaxPartials] = {};
+    uint8_t bKind = 0, bN = 0;
+    uint32_t rng = 0x9E3779B9u;
+    float nz = 0, nzPrev = 0;
 };
 
 static Syn synthFor(const std::string& id) {
@@ -221,6 +228,7 @@ static Syn synthFor(const std::string& id) {
     if (id == "organ" || id == "accordion") return Syn::Organ;
     if (id == "harpsichord" || id == "pipa" || id == "kora" || id == "pluck") return Syn::Pluck;
     if (id == "steel") return Syn::Steel;
+    if (id == "bells" || id == "tubular") return Syn::Modal;
     if (id == "celesta" || id == "kalimba") return Syn::Bell;
     if (id == "vibes" || id == "marimba") return Syn::Mallet;
     if (id == "lead" || id == "tosc" || id == "bsynth") return Syn::Saw;
@@ -1480,6 +1488,26 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
         case Syn::Sub: v.dec = 0.99997f; v.gain *= 1.6f; break;
         default: v.dec = 1; break;
     }
+    if (v.syn == Syn::Modal) {   // cloche : partiels inharmoniques, chacun sa durée ; pas d'étouffoir (résonne après la note)
+        int n = 0;
+        const bell::Partial* tb = bell::table(inst == "tubular" ? bell::Tubular : bell::Church, n);
+        v.bKind = uint8_t(inst == "tubular" ? bell::Tubular : bell::Church);
+        v.bN = uint8_t(std::min(n, bell::kMaxPartials));
+        float sum = 0;
+        for (int k = 0; k < v.bN; ++k) {
+            const double fk = v.freq * tb[k].ratio;
+            v.bA[k] = fk < 18000 ? bell::startAmp(tb[k], vel01) : 0.f;
+            v.bD[k] = float(std::exp(-1.0 / (double(bell::decaySeconds(tb[k], v.freq)) * kRate)));
+            v.bP[k] = 0.137 * k;   // phases décalées : pas de pic à l'attaque
+            sum += v.bA[k];
+        }
+        for (int k = 0; k < v.bN; ++k) v.bA[k] /= std::max(1.f, sum * 0.55f);
+        v.rng = 0x9E3779B9u ^ uint32_t(midi * 2654435761u) ^ uint32_t(vel * 40503u);
+        v.dec = 1;
+        v.att = 1;   // attaque immédiate (frappe)
+        v.rel = 0.99999f;   // relâchement très lent : la cloche continue de sonner
+        v.gain *= 1.15f;
+    }
     v.cut = v.syn == Syn::Saw ? 0.18f : v.syn == Syn::Square ? 0.22f : v.syn == Syn::Pad ? 0.07f : 0.12f;
     v.freq0 = v.freq;
     tune(v);
@@ -1778,6 +1806,34 @@ void Audio::render(float* out, uint32_t frames) {
                                   0.30 * std::exp(-tt * 4.5) * std::sin(6 * kPi * p) +
                                   0.10 * std::exp(-tt * 9) * std::sin(8 * kPi * p) +
                                   0.28 * std::exp(-tt * 40) * std::sin(2 * kPi * v.ph2)) * 0.62f;
+                        break;
+                    }
+                    case Syn::Modal: {   // cloche : somme des partiels (décroissance exponentielle propre, battements lents)
+                        int n = 0;
+                        const bell::Partial* tb = bell::table(v.bKind, n);
+                        double acc = 0;
+                        bool alive = false;
+                        for (int k = 0; k < v.bN; ++k) {
+                            if (v.bA[k] < 2e-4f) continue;
+                            alive = true;
+                            v.bP[k] += f * tb[k].ratio / kRate;
+                            if (v.bP[k] >= 1) v.bP[k] -= std::floor(v.bP[k]);
+                            double a = v.bA[k];
+                            if (tb[k].beat > 0) a *= 1.0 - 0.28 * (0.5 + 0.5 * std::sin(2 * kPi * tb[k].beat * v.t + k));
+                            acc += a * std::sin(2 * kPi * v.bP[k]);
+                            v.bA[k] *= v.bD[k];
+                        }
+                        // frappe : bruit blanc dérivé (aigu), éteint en ~15 ms
+                        if (v.t < 0.06) {
+                            v.rng = v.rng * 1664525u + 1013904223u;
+                            const float w = float(int32_t(v.rng >> 8) - (1 << 23)) / float(1 << 23);
+                            const float hp = w - v.nzPrev;
+                            v.nzPrev = w;
+                            v.nz += 0.35f * (hp - v.nz);
+                            acc += double(v.nz) * (v.bKind == bell::Tubular ? 0.22 : 0.3) * std::exp(-v.t * 70.0);
+                        }
+                        x = float(acc);
+                        if (!alive && v.t > 0.06) { v.released = true; v.env = 0; }   // tous les partiels éteints
                         break;
                     }
                     case Syn::Mallet: x = float(std::sin(2 * kPi * p) + 0.25 * std::sin(2 * kPi * p * 4.0)); break;

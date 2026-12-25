@@ -202,6 +202,28 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "auto") sq::automationTestAction(a, v);
         if (k == "export" || k == "exportopt") sq::exportTestAction(a, k, v);
         if (k == "prlane") a.ed.prLane = v;
+        if (k == "belltest") {   // projet d'écoute : une phrase de cloches (instrument v) en ré mineur
+            sq::Project P;
+            P.name = "Cloches";
+            P.bpm = 60;
+            sq::Track t;
+            t.id = sq::newId('t');
+            t.name = v;
+            sq::Patch pt;
+            pt.inst = v;
+            for (auto& x : sq::catalog().patches) if (x.name == (v == "bells" ? "Cloches — Glas lointain" : "Cloches — Crypte")) pt = x;
+            sq::applyPatch(t, pt);
+            sq::Region r;
+            r.id = sq::newId('r');
+            r.s = 0;
+            r.len = r.ll = 16;
+            const int mel[] = {50, 57, 53, 55, 50, 45, 48, 50};
+            for (int i = 0; i < 8; ++i) r.notes.push_back({double(i) * 1.5, 1.4, mel[i] + (v == "tubular" ? 12 : 0), 70 + 6 * (i % 3)});
+            r.notes.push_back({12, 4, 38 + (v == "tubular" ? 24 : 12), 110});
+            t.regions.push_back(r);
+            P.tracks.push_back(t);
+            a.doc.setProject(P);
+        }
         if (k == "clipcurve")   // édition sur place d'une courbe sur le premier clip de la piste choisie
             if (sq::Track* t = a.doc.P.track(a.doc.selTrack); t && !t->regions.empty()) sq::beginClipCurveEdit(a, t->id, t->regions[0].id, v);
         if (k == "fxpreset") sq::fxpresets::applyPreset(a, a.doc.selTrack, std::atoi(v.c_str()));   // préréglage d'effet sur la piste choisie

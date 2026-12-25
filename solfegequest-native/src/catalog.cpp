@@ -77,6 +77,15 @@ void Catalog::load() {
         instruments.push_back(i);
         if (std::find(categories.begin(), categories.end(), i.cat) == categories.end()) categories.push_back(i.cat);
     }
+    // cloches réalistes (synthèse modale, core/bell.hpp)
+    for (auto [id, nm] : {std::pair{"bells", "Cloche d'église"}, std::pair{"tubular", "Cloches tubulaires"}}) {
+        Instrument i;
+        i.id = id;
+        i.name = nm;
+        i.cat = "Percussions";
+        instruments.push_back(i);
+        if (std::find(categories.begin(), categories.end(), i.cat) == categories.end()) categories.push_back(i.cat);
+    }
     if (d.contains("patches"))
         for (auto& j : d["patches"]) {
             Patch pt;
@@ -138,9 +147,11 @@ void Catalog::load() {
         struct G { const char* n; const char* inst; json p, fx; };
         const G gs[] = {
             // cloches
-            {"Cloches — Crypte", "celesta", {{"bright", 0.25}}, {{"rev", 0.62}, {"del", 0.22}, {"eq", eq(0.15f, -0.1f, -0.35f)}}},
+            {"Cloches — Crypte", "tubular", json::object(), {{"rev", 0.6}, {"del", 0.18}, {"eq", eq(0.12f, -0.05f, -0.25f)}}},
             {"Cloches — Verre noir", "vibes", {{"trem", 0.15}, {"sus", 0.8}}, {{"rev", 0.55}, {"del", 0.3}, {"pedals", {ped("chorus", {{"rate", 0.12}, {"depth", 0.45}, {"mix", 0.35}})}}}},
-            {"Cloches — Glas lointain", "celesta", {{"bright", 0.15}}, {{"rev", 0.78}, {"amb", 0.4}, {"eq", eq(0.25f, 0, -0.5f)}, {"pedals", {ped("octave", {{"mix", 0.3}, {"tone", 0.3}, {"level", 0.55}})}}}},
+            {"Cloches — Glas lointain", "bells", json::object(), {{"rev", 0.72}, {"amb", 0.45}, {"eq", eq(0.15f, 0, -0.4f, 0.05f)}}},
+            {"Cloches — Carillon de bronze", "bells", json::object(), {{"rev", 0.45}, {"amb", 0.2}}},
+            {"Cloches — Tubulaires d'orchestre", "tubular", json::object(), {{"rev", 0.4}}},
             {"Cloches — Boîte à musique hantée", "kalimba", {{"sus", 0.75}}, {{"rev", 0.5}, {"del", 0.35}, {"pedals", {ped("trem", {{"rate", 0.18}, {"depth", 0.3}})}}}},
             {"Cloches — Lune d'acier", "epiano", {{"bright", 0.7}, {"rel", 0.8}, {"trem", 0.1}}, {{"rev", 0.6}, {"del", 0.28}, {"pedals", {ped("phaser", {{"rate", 0.08}, {"depth", 0.5}, {"mix", 0.35}})}}}},
             // leads

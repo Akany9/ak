@@ -180,6 +180,16 @@ Dans le `.blend`, chaque cartouche est un objet attaché à son chargeur ; la pr
 
 `armes.wrar` passe en **version 2** (cartouche, lame, places, après les points d'attache) ; le moteur lit encore la version 1. Contrôle visuel dans le jeu : `--premiere --chargeurs 1` (pages 1 à 4).
 
+## S'orienter : canon, tronc, pieds
+`Soldat::tourner_`, `pencher`, `epauler` (`wr_soldats.cpp`). Affichage seul : les balles suivent toujours le cap du cœur.
+- **Le canon mène.** En joue, il a son mouvement à lui : il part tout de suite, freine pour s'arrêter juste, et devance une cible qui file. Tronc et bras prennent jusqu'à 54° (DÉCLARÉ).
+- **Les pieds suivent.** Sous 30°, ils restent plantés 0,7 s, puis se recalent à petits pas ; au-delà, ils partent aussitôt.
+- **En virage, tout le corps penche** vers l'intérieur : 55 % de l'angle d'équilibre, 15° au plus (DÉCLARÉ), moins en joue ou accroupi. Les pieds restent sur la trajectoire, la tête se redresse à demi. Les clips de virage PES penchent déjà seuls : rien ne s'y ajoute.
+- MESURÉ, avant et après : corriger 10° prenait 0,83 s, maintenant 0,10 ; retard sur une cible à 40°/s, 30° puis 0,7° ; inclinaison du buste à 5 m/s et 60°/s, 3° puis 17° ; dépassement de la cible, 0,3° au plus. En contrepartie le pied d'appui glisse un peu plus en virage : 0,24 contre 0,19 m/s.
+- Pas fait : en première personne le corps suit encore le regard d'un bloc ; à reculons à 3,2 m/s en joue, le pied d'appui glisse de 0,31 m/s.
+
+Test : `viser` dans `warender/tests/wr_soldats_test.cpp`.
+
 ## Visée
 
 | Touche | Effet |

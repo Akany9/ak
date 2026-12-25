@@ -50,8 +50,6 @@ inline constexpr BlendRule BLEND_RULES[] = {
 [[nodiscard]] constexpr float ease(BlendCurve c, float t) noexcept {
   t = std::clamp(t, 0.f, 1.f); const float u = c == BlendCurve::EaseIn ? t * (0.6f + 0.4f * t) : c == BlendCurve::EaseOut ? t * (1.4f - 0.4f * t) : t; return u * u * (3 - 2 * u);
 }
-// Poids entre deux allures selon la vitesse : une S plus douce (pente 0,8 aux bouts, 1,1 au milieu), pour que passer d'un nœud à l'autre ne donne ni cassure ni coup de pied.
-[[nodiscard]] constexpr float entre(float t) noexcept { t = std::clamp(t, 0.f, 1.f); return 0.8f * t + 0.2f * ease(BlendCurve::Smooth, t); }
 // Un poids qui va vers son but en un temps donné, d'où qu'il parte : interrompu, il repart de sa valeur et de sa vitesse, sans saut ni à-coup.
 struct Fade {
   float value = 0, target = 0, from = 0, t = 1, duration = 0.16f; BlendCurve curve = BlendCurve::Smooth; float speed = 0, elan = 0;

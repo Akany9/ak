@@ -34,6 +34,7 @@ class RenduArmes {
   void chargeur(int arme, const float* m, const AspectArme& a, float distance, float balles);                                        // chargeur seul et ses cartouches, objets à part ; m : repère de l'arme. Magasin fixe : lame et cartouches
   void cartouches(int arme, const float* m, const AspectArme& a, float distance, wr::anim::Objet quoi, int n, int rang, float pousse, float cache);   // ce que la main apporte à une arme sans chargeur amovible : lame garnie, cartouches, étuis vides ; m : repère de l'arme, déplacé
   void sangle(uint32_t cle, int arme, const float* m, const float* torse, float dos, float tient, const float* main, float dt, const AspectArme& a, const std::function<Vec(Vec, bool)>& repousse, float bascule = 0);                 // personnages proches seulement
+  void leguer(uint32_t de, uint32_t a) { if (const auto i = sangles_.find(de); i != sangles_.end() && !sangles_.count(a)) sangles_[a] = i->second; }   // l'arme change de main : c'est la même bretelle, là où elle est
   void dessiner(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& uniformes, uint32_t stencilPorte = 0);   // stencilPorte : pour ce qu'un personnage porte, tenu pour une part de lui (son contour ne le traverse pas)
   Vec oculaire(int optique) const;                                                                                                 // centre de l'œilleton, repère du viseur
   void monter(int arme, int optique) { if (arme >= 0 && arme < nombre()) modeles_[size_t(arme)].optique = optique; }

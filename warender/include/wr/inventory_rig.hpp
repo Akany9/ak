@@ -54,7 +54,7 @@ struct KitView { float arm = 0;
 inline constexpr float SIDEARM_M = 15.f, PATCH_CALM = 0.65f, PATCH_FIGHT = 0.5f, PATCH_WOUND = 0.3f, PATCH_STRESS = 0.5f;
 [[nodiscard]] constexpr KitAction decide_kit(const KitView& v) noexcept {
   const bool vide = v.mag <= 0 || v.jammed, sec = v.mag <= 0 && v.reserve <= 0, autre = v.other_mag + v.other_reserve > 0;
-  if (!v.sidearm_out && autre && v.other_mag > 0 && v.arm > ARM_DROP && v.in_fight) return KitAction::DrawSidearm;   // le bras ne tient plus une arme longue : elle pend à la bretelle, il finit au pistolet
+  if (!v.sidearm_out && autre && v.other_mag > 0 && v.arm > ARM_DROP && v.in_fight) return KitAction::DrawSidearm;   // le bras ne tient plus une arme longue : elle tombe, il finit au pistolet
   if (!v.sidearm_out && autre && vide && (sec || (v.enemy_visible && v.enemy_m < SIDEARM_M && v.reload_s > draw_time(EquipAnchor::HolsterRight, {})))) return KitAction::DrawSidearm;   // de près, dégainer va plus vite que recharger
   if (v.sidearm_out && autre && (v.arm <= ARM_DROP || sec) && (sec || !v.enemy_visible)) return KitAction::BackToLong;
   const bool blesse = v.health < (v.in_fight ? PATCH_FIGHT : PATCH_CALM) || v.wound > PATCH_WOUND;

@@ -112,7 +112,8 @@ class Monde {
   void appliquer(wr::inv::ItemKind k); void ranger(); void sortir(int emplacement); void peser(); bool refuserSac(const char* raison); static bool vivantU(const Unite& u) { return u.etat != EtatUnite::Mort; }
   void doter(int u, bool chef);   // arme de poing réglementaire : chefs, mitrailleurs, tireurs de roquettes
   float poidsArme(int a) const; float dureeChange(const Unite& u, int vers, float base) const;   // kg ; s, selon ce qu'il est en train de vivre
-  void echangerArme(Unite& u); void fouiller(Unite& u, Unite& mort); struct { long pansements = 0, degaines = 0, fouilles = 0; } gestes;
+  std::vector<ArmeSol> armesSol; int prochaineArme = 0; void poserArme(const Unite& u, int arme, int munitions, int reserve, float usure, bool enraye, const wr::inv::WeaponUpgradeLevels& amel); bool lacherArme(Unite& u); bool reprendreAuSol(Unite& u, int id); ArmeSol* armeAuSol(int id); bool ramasserAuSol(double portee);   // armes_sol.cpp
+  void echangerArme(Unite& u); void fouiller(Unite& u, Unite& mort); struct { long pansements = 0, degaines = 0, fouilles = 0, lachees = 0, reprises = 0; } gestes;
   bool feuMacro(Unite& u); long renforts = 0;
   bool muretPres(double x, double z, double y, float portee, double& nx, double& nz) const;   // obstacle bas (de 0,85 m à 1,45 m) à cette distance au plus ; n : vers l'extérieur, de face
   bool abriter(Unite& u, double dt);                         // accroupi contre lui, le dos à 40 cm de sa face ; faux : il n'y en a plus. Rend u.mur, u.muret

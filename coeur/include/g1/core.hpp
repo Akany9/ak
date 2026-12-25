@@ -129,11 +129,12 @@ struct Unite {
   bool couche = false; float pose = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)
   wr::inv::WeaponUpgradeLevels amel; int engin = -1;   // améliorations de l'arme en main ; engin : ce qu'il lance à la place de sa grenade (−1 : rien)
   // équipement d'un soldat de l'IA : l'arme qu'il n'a pas en main, ses pansements, le geste en cours (1 se panse, 2 change d'arme, 3 fouille un mort)
-  struct Poche { int arme = -1, munitions = 0, reserve = 0; float usure = 0; bool enraye = false, enPoing = false; uint8_t pansements = 2, geste = 0; wr::inv::WeaponUpgradeLevels amel; float t = 0, pv = 0; int corps = -1; } poche;
+  struct Poche { int arme = -1, munitions = 0, reserve = 0; float usure = 0; bool enraye = false, enPoing = false, lache = false /* il vient de laisser tomber son arme longue et tire son arme de poing */; uint8_t pansements = 2, geste = 0; wr::inv::WeaponUpgradeLevels amel; float t = 0, pv = 0; int corps = -1, sol = -1 /* l'arme à terre qu'il ramasse */; } poche;
   float radio = 0;                          // s : le chef d'escouade parle dans son combiné (affichage)
   bool macro = false; float macroTir = 0;   // SimLOD : hors de la bulle TPS, simulation 2D vectorielle
 };
 struct Projectile { double x, y, z, vx, vy, vz; float penetration, degats, vie; int tireur, faction, arme; bool actif; uint8_t signale = 0; int vehicule = -1, cible = -1; float age = 0; };   // vehicule : tiré d'un engin ; cible : aéronef que poursuit un missile ; signale : grenade au sol, annoncée à l'IA au premier choc puis à l'arrêt
+struct ArmeSol { int id = 0, qui = -1, arme = 0, munitions = 0, reserve = 0; double x = 0, y = 0, z = 0; float usure = 0, cap = 0; bool enraye = false; wr::inv::WeaponUpgradeLevels amel; uint64_t tick = 0; };   // une arme tombée d'une main ; qui : l'unité qui l'a lâchée
 struct Nappe { double x = 0, y = 0, z = 0; float rayon = 3, t = 0, duree = 10, degats = 0; bool feu = false; int faction = -1, tireur = -1; };   // flaque en feu ou nuage de fumée, posé au sol
 struct Convoi { int id = 0, faction = 0, origine = -1, destination = -1; std::vector<int> chemin; int etape = 0; double x = 0, z = 0; float lacet = 0, pv = 300; int bien = Munitions; float quantite = 0; uint8_t etat = 0; };
 struct Groupe { float pop = 0, satisfaction = 0.5f, radicalisation = 0.1f; };   // strate sociale (classe × orientation)

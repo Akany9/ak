@@ -26,7 +26,7 @@ Coups de poing (geste 1, 2, 3) : la victime reste libre jusqu'à l'instant du co
 - **Quand** : à la mort (balle, poing, souffle, véhicule, hémorragie) à moins de 70 m du joueur, et quand un véhicule ou un souffle renverse un vivant. Au-delà de 70 m, les clips de mort servent encore.
 - **D'où part la chute** : le cœur donne le point de contact, la direction et l'élan du coup fatal (`Unite::Coup`). Une balle dans la tête coupe tous les muscles ; dans le corps, les jambes tiennent encore un instant ; dans la jambe, c'est elle qui cède. Une voiture fauche ce qui est sous le haut de son capot. L'élan d'une balle est multiplié par 14 pour que la chute se lise (DÉCLARÉ) : une vraie balle pousse très peu.
 - **Anatomie** : 16 segments aux masses de Winter (85 kg), enveloppes tirées du corps affiché. Genoux et coudes sont des charnières à sens unique, 136° au plus ; les autres articulations ont les amplitudes d'un adulte (DÉCLARÉ).
-- **Arme** : lâchée, elle tombe à part et ne pousse pas les corps. Un vivant renversé garde la sienne.
+- **Arme** : voir « Armes qui tombent ». Un vivant renversé garde la sienne.
 - **Un vivant renversé** : la face posée au sol choisit son relèvement parmi les vrais clips de Watch Dogs 2 (`getup.hpp`, `releveur.hpp`, liste dans `warender/data/wr_wd2_releve.json`). Le corps physique rejoint la pose de départ du clip, puis le clip joue en entier.
 - **Il se défend en tombant** (`reflexes.hpp`) : il raidit ses muscles, fait des pas pour se rattraper, tend les mains vers le sol, se tient là où il est touché, puis lâche. Un coup mortel à la tête coupe tout.
 - **Poids et IMC** (`body_build.hpp`) : la masse et la part de graisse viennent du tour de taille du modèle ; un homme lourd plie moins, bouge moins vite et se rattrape moins bien. Le cœur, lui, tire une corpulence moyenne de l'identifiant (il ne connaît pas le modèle) : l'écart est une limite connue.
@@ -35,6 +35,22 @@ Coups de poing (geste 1, 2, 3) : la victime reste libre jusqu'à l'instant du co
 - **Bousculé** à faible vitesse : il recule de deux ou trois pas ; il n'y a pas de clip dédié dans les données.
 
 MESURÉ (`g1_test_ragdoll assets/personnages`, neuf corps, sept coups, quatre chutes dont on se relève) : ni genou ni coude à l'envers, 3,1 cm d'écart au plus aux articulations, 4,8 cm au plus dans le sol.
+
+**Reste ouvert** dans ce test : 4 contrôles sur 2 002. Trois fois, un pied va trop vite (9 à 10 m/s) à la fin d'un relèvement depuis le ventre (`civil_3`, `sovietique_2`), défaut antérieur aux armes au sol ; une fois, des doigts finissent à 5,5 cm dans le sol après un choc à 40 km/h (`civil_1`) : ils n'ont pas de physique propre.
+
+## Armes qui tombent
+**La règle** (cœur, `coeur/src/armes_sol.cpp`, déterministe) : au combat, un soldat dont le bras est blessé au-delà de 0,65 (DÉCLARÉ) laisse tomber son arme longue, avec ses cartouches et son usure, et sort son pistolet. À la bretelle, elle y reste. Plus d'ennemi en vue et le bras pansé, il va la reprendre si elle est à moins de 25 m. Le joueur peut la ramasser comme il fouille un corps ; celle qu'il échange reste par terre. 128 armes au sol au plus. Lecture : `g1_armes_sol` ; champ 66 de `g1_unites` = 3 pendant que le pistolet sort de l'étui.
+
+**La chute** (affichage, `natif/src/ragdoll.cpp`) :
+- La forme vient des sommets de chaque arme, en tranches de 11 cm environ (`formerArme`) ; le poids vient du jeu, le centre de gravité de la forme. Une mitrailleuse et un fusil ne tombent donc pas pareil.
+- Elle part de la main, avec l'élan qu'elle avait à l'image d'avant.
+- **Un mort** : sa main la tient encore 0,10 à 0,38 s selon le tonus qui lui reste, 0,05 s s'il est touché à la tête ; elle bascule au bout du bras, puis tombe.
+- **Un blessé** : une main cède avant l'autre ; l'arme pivote sur celle qui reste, d'après sa longueur et son centre de gravité, et s'écarte de la jambe.
+- Elle bute sur les corps au sol et le décor ; le sol soutient aussi ses points extrêmes, car un canon est assez fin pour traverser la surface en un pas (`soutenir`). Elle ne se fige qu'une fois arrêtée. Sa bretelle s'étale par terre.
+
+MESURÉ (`g1_test_ragdoll`, onze corps, trois gabarits d'arme, quatre chutes) : au sol entre 0,47 et 1,5 s, arrêtée en 1,3 à 4 s, 2 cm au plus dans le sol pendant le choc. Il arrive qu'elle finisse sur le corps. Cœur : `g1_tests_armes_sol`.
+
+**Limites** : le joueur ne lâche pas son arme quand son bras est blessé ; un soldat sans pistolet garde la sienne ; l'IA ne reprend que sa propre arme ; une arme lâchée ne bute pas sur un homme debout ; la place dans le cœur (30 cm devant, 20 cm à droite) diffère de quelques dizaines de centimètres de l'arme affichée ; l'arme portée dans le dos d'un mort reste collée à lui.
 
 ## Collisions entre hommes
 `Monde::separer`, `coeur/src/combat.cpp`, pour l'IA comme pour le joueur, déterministe :

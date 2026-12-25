@@ -213,16 +213,20 @@ int IaEscouade::corpsUtile(const Unite& u, double portee) const {   // le mort l
   int r = -1; double best = portee; for (const Unite& m : m_.unites) if (!debout(m) && m.munitions + m.reserve > 0 && !m_.D.armes[size_t(m.arme) % m_.D.armes.size()].poing && std::fabs(m.y - u.y) < 1.5) { const double d = dhypot(m.x - u.x, m.z - u.z); if (d < best) { best = d; r = m.id; } } return r;
 }
 bool IaEscouade::equiper(Unite& u, const Soldat& s, double dt) {
-  using namespace wr::inv; auto& q = u.poche; const wr::ai::Contact* c = C.menace(u.id); const bool vu = c && c->visible; const auto commencer = [&](uint8_t g, float t) { q.geste = g; q.t = t; q.pv = u.pv; u.recharge = 0; };
+  using namespace wr::inv; auto& q = u.poche; const wr::ai::Contact* c = C.menace(u.id); const bool vu = c && c->visible; const auto commencer = [&](uint8_t g, float t) { q.lache = false; q.sol = -1; q.geste = g; q.t = t; q.pv = u.pv; u.recharge = 0; };
   if (q.t > 0) { if (q.geste != 2 && (vu || u.pv < q.pv - 0.5f || s.intention.geste == Geste::Fuir)) { q.t = 0; q.geste = 0; return false; }   // pansement et fouille s'abandonnent s'il voit un ennemi, s'il est touché ou s'il doit fuir une grenade ; rien n'est perdu
     if ((q.t -= float(dt)) <= 0) { const uint8_t g = q.geste; q.t = 0; q.geste = 0; if (g == 1 && q.pansements) { --q.pansements; ++m_.gestes.pansements; u.pv = std::min(100.f, u.pv + 25); u.jambe = std::max(0.f, u.jambe - 0.5f); u.bras = std::max(0.f, u.bras - 0.5f); }
-      if (g == 2) { m_.gestes.degaines += !q.enPoing; m_.echangerArme(u); } if (g == 3 && q.corps >= 0 && !debout(m_.unites[size_t(q.corps)])) m_.fouiller(u, m_.unites[size_t(q.corps)]); return false; }
+      if (g == 2 && q.lache) { q.lache = false; ++m_.gestes.degaines; } else if (g == 2) { m_.gestes.degaines += !q.enPoing; m_.echangerArme(u); } if (g == 3 && q.sol >= 0) { m_.reprendreAuSol(u, q.sol); q.sol = -1; } else if (g == 3 && q.corps >= 0 && !debout(m_.unites[size_t(q.corps)])) m_.fouiller(u, m_.unites[size_t(q.corps)]); return false; }
     return q.geste != 2; }
   if (u.lancer != 0 || m_.mainsPrises(u) || s.intention.grenade || s.intention.geste == Geste::Fuir) return false; const Arme& a = m_.D.armes[size_t(u.arme) % m_.D.armes.size()]; KitView v; v.sidearm_out = q.enPoing; v.jammed = u.enraye; v.enemy_visible = vu; v.in_fight = s.alerte == wr::ai::Alerte::Combat; v.covered = s.aAbri || u.couvert || u.adosse; v.mag = u.munitions; v.reserve = u.reserve; v.bandages = q.pansements;
   if (q.arme >= 0) { v.other_mag = q.munitions; v.other_reserve = q.reserve; } if (vu) v.enemy_m = float(dhypot(c->pos.x - u.x, c->pos.z - u.z)); v.reload_s = u.recharge > 0 ? u.recharge : a.rechargement * (1 + u.bras); v.health = u.pv / 100; v.wound = std::max(u.jambe, u.bras); v.arm = u.bras; v.stress = s.stress;
-  switch (decide_kit(v)) { case KitAction::DrawSidearm: commencer(2, m_.dureeChange(u, q.arme, draw_time(EquipAnchor::HolsterRight, {}))); return false; case KitAction::BackToLong: commencer(2, m_.dureeChange(u, q.arme, draw_time(EquipAnchor::BackSlingLeft, {}))); return false; case KitAction::Bandage: commencer(1, use_time(ItemKind::MedBandage)); return true; default: break; }
+  switch (decide_kit(v)) { case KitAction::DrawSidearm: { const float t = m_.dureeChange(u, q.arme, draw_time(EquipAnchor::HolsterRight, {})); const bool tombe = u.bras > ARM_DROP && u.port != 1 && m_.lacherArme(u);   /* à la bretelle, elle y reste */ commencer(2, t); q.lache = tombe; return false; } case KitAction::BackToLong: commencer(2, m_.dureeChange(u, q.arme, draw_time(EquipAnchor::BackSlingLeft, {}))); return false; case KitAction::Bandage: commencer(1, use_time(ItemKind::MedBandage)); return true; default: break; }
+  if (!vu && u.bras <= ARM_DROP) if (const ArmeSol* o = sonArme(u, 1.2)) { const int id = o->id; commencer(3, 1.4f); q.sol = id; q.corps = -1; return true; }   // le bras va mieux : il se baisse et reprend son arme
   if (!vu && (q.enPoing ? q.munitions + q.reserve <= 0 : u.munitions + u.reserve <= 0)) if (const int k = corpsUtile(u, 1.6); k >= 0) { q.corps = k; commencer(3, 2.f); return true; }
   return false;
+}
+const ArmeSol* IaEscouade::sonArme(const Unite& u, double portee) const {   // celle qu'il a lâchée, s'il n'a plus que son arme de poing
+  if (u.humain || u.poche.arme >= 0 || m_.armesSol.empty() || !m_.D.armes[size_t(u.arme) % m_.D.armes.size()].poing) return nullptr; for (const ArmeSol& a : m_.armesSol) if (a.qui == u.id && std::fabs(a.y - u.y) < 1.5 && dhypot(a.x - u.x, a.z - u.z) < portee) return &a; return nullptr;
 }
 void IaEscouade::replier(Unite& u, Suivi& v, double dt) {   // plus une cartouche, ou grièvement blessé hors du combat : vers l'avant-poste ami le plus proche
   double best = 1e30, tx = u.objX, tz = u.objZ;
@@ -267,6 +271,7 @@ void IaEscouade::agir(Unite& u, double dt) {
   u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Combat ? 2 : s.alerte == wr::ai::Alerte::Calme ? 0 : 1; u.adosse = false;
   if (occupe) { deplacer(m_, u, 0, 0, dt); u.couvert = true; u.cible = -1; u.etat = EtatUnite::Couverture; return; }   // accroupi, arrêté, le temps du geste
   const bool calme = s.alerte != wr::ai::Alerte::Combat, sec = (u.munitions <= 0 && u.reserve <= 0 && !(calme && (u.depot >= 0 || u.cache >= 0))) || (calme && u.poche.enPoing && u.depot < 0 && u.cache < 0 && u.poche.munitions + u.poche.reserve <= 0); v.repli = sec || (calme && u.pv < (v.repli ? 60 : 30)); if (v.repli) { replier(u, v, dt); return; }
+  if (calme && u.bras <= wr::inv::ARM_DROP && u.poche.t <= 0) if (const ArmeSol* o = sonArme(u, 25)) { u.etat = EtatUnite::Repli; u.couvert = u.couche = false; u.cible = -1; suivre(u, v, o->x, o->z, C.reglages().course * 0.6f, dt); return; }   // plus personne en vue : il retourne la chercher
 
   if (i.grenade) m_.armerGrenade(u, i.tirSur.x, i.tirSur.z);
   if (u.lancer > 0) { deplacer(m_, u, 0, 0, dt); u.lacet = float(u.lacet + std::clamp(angle(datan2(u.lancerX - u.x, u.lancerZ - u.z) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.couvert = false; u.etat = EtatUnite::Engagement; return; }   // debout, arrêté, le temps du geste

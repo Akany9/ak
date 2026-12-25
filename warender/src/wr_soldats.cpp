@@ -877,9 +877,9 @@ void Soldat::pasUn(float dt, const EntreeSoldat& e, const Modele& m, const Mouve
     const SlingContext ctx{v, e.stress, accroupi_, e.couche, e.alerte != Alertness::Calm || e.vise, e.bretelleRapide}; styleB_ = vu0 ? mix_style(styleB_, style_of(ctx), 1 - std::exp(-dt * 6)) : style_of(ctx); const auto duree = [&](const SlingBlend& q, bool dos) { return (q.pistol ? dos ? HOLSTER_S : DRAW_PISTOL_S : dos ? SLING_S : UNSLING_S) * sling_tempo(ctx, q.pistol ? 0.f : q.kg) * (e.bretelleRapide && !q.pistol ? 0.75f : 1.f); };
     if (A.id != e.armeId) { std::swap(A, B); std::swap(trajet_[0], trajet_[1]); if (A.id != e.armeId) { const bool vient = vu0 && B.id >= 0 && e.armeId >= 0 && e.arme && e.dosId >= 0; A.rest(e.armeId, e.poing, e.armeKg, vient || !e.arme); if (vient) { A.go(false, duree(A, false) * 0.7f, e.stress); A.u = 0.25f; } } }
     if (B.id != autre) B.rest(autre, e.dosPoing, e.dosKg, true); A.kg = e.armeKg; if (autre >= 0) B.kg = e.dosKg;
-    const bool encombre = std::max(part(LiftChannel::LeftArm), part(LiftChannel::RightArm)) > 0.5f, change = e.arme && e.change > 0 && autre >= 0 && permis; echange_ = change ? std::max(echange_, e.change) : 0; const float x = change ? 1 - e.change / echange_ : 0;
+    const bool encombre = std::max(part(LiftChannel::LeftArm), part(LiftChannel::RightArm)) > 0.5f, change = (e.arme || e.armeId < 0) && e.change > 0 && autre >= 0 && permis; echange_ = change ? std::max(echange_, e.change) : 0; const float x = change ? 1 - e.change / echange_ : 0;
     const bool range = !e.arme || encombre || change, garde = !(change && x >= (B.pistol ? 0.3f : A.pistol ? 0.28f : 0.42f));
-    if (scene || !vu0 || (e.dosId < 0 && !A.back)) { A.rest(A.id, A.pistol, A.kg, !e.arme); B.rest(B.id, B.pistol, B.kg, true); }
+    if (scene || !vu0 || (e.dosId < 0 && !A.back && !(A.moving && A.pistol))) { A.rest(A.id, A.pistol, A.kg, !e.arme); B.rest(B.id, B.pistol, B.kg, true); }
     else if (!e.mort) {
       if (A.back != range) { float s = duree(A, range); if (change) s = A.pistol ? echange_ * 0.55f : B.pistol ? std::max(echange_, s * 0.8f) : echange_ * 0.8f; A.go(range, s, e.stress, change && B.pistol ? 1.f : 0.f); }
       if (B.back != garde) B.go(garde, garde ? duree(B, true) * 0.8f : e.change + 0.42f, e.stress);

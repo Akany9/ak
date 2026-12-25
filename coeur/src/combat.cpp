@@ -321,6 +321,7 @@ static bool dansEscalier(const Monde& m, const Unite& u, double& nx, double& nz)
     const Escalier& e = r.esc; double lx, lz; Monde::versLocal(s, nx, nz, lx, lz); const double t = (lx - e.x) * e.ux + (lz - e.z) * e.uz, l = (lx - e.x) * e.wx + (lz - e.z) * e.wz, c = std::clamp(l, 0.4, 0.8); lx = e.x + e.ux * t + e.wx * c; lz = e.z + e.uz * t + e.wz * c; Monde::versMonde(s, lx, lz, nx, nz); return true; }
   return false;
 }
+static void caler(Monde& m, Unite& u, double nx, double nz, bool marches, bool surPont, double sol, float cibleVx, float cibleVz);
 void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
   if (m.refermePorte(u)) { if (!u.main.fait) return; u.main.fait = false; }   // il referme une porte : c'est ce geste qui le déplace
   if (u.saut.t > 0 || u.cac.geste) return;                                              // en plein franchissement : c'est lui qui avance le corps
@@ -338,6 +339,10 @@ void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
   if (!surPont && (sol - u.y) / std::max(1e-3, dhypot(nx - u.x, nz - u.z)) > 1.0) { u.vx *= 0.2f; u.vz *= 0.2f; return; }   // trop raide
   int ci = m.celluleIndex(nx, nz);
   if (!surPont && ci >= 0 && m.cellules[ci].biome == Biome::Eau) { u.vx *= 0.2f; u.vz *= 0.2f; return; }   // eau profonde
+  caler(m, u, nx, nz, marches, surPont, sol, cibleVx, cibleVz);
+}
+// Sa place, une fois repoussé des murs, des battants, des engins : ce qui déplace un homme passe par là
+static void caler(Monde& m, Unite& u, double nx, double nz, bool marches, bool surPont, double sol, float cibleVx, float cibleVz) {
   if (!marches) for (auto& r : m.interieurs) {   // étages praticables : murs, appuis de fenêtre et garde-corps, au niveau de ses pieds
     const Structure& s = m.structures[size_t(r.structure)]; const double q = (s.c.l + s.c.p) * 0.5 + 1; if (s.etat == 2 || std::fabs(nx - s.c.x) > q || std::fabs(nz - s.c.z) > q) continue;
     const float haut = r.niveaux > 1 ? std::max(0.f, float(u.y - s.y)) : 0.f; double lx, lz; Monde::versLocal(s, nx, nz, lx, lz); if (std::fabs(lx) > s.c.l * 0.5 + 1 || std::fabs(lz) > s.c.p * 0.5 + 1) continue; bool bouge = false;
@@ -602,6 +607,28 @@ bool Monde::feuMacro(Unite& u) {   // une salve d'attrition contre l'ennemi le p
   return true;
 }
 
+// Deux hommes ne se traversent pas. Chacun cède la moitié du chevauchement, vite mais sans saut ; celui qui marche contourne, celui qui est debout sans rien faire s'écarte d'un pas ; un homme occupé (couvert, porte, corps à corps, couché) ne bouge pas, l'autre fait tout le chemin.
+// Distances DÉCLARÉES : 0,50 m d'axe en axe, un torse de 0,30 m d'épaisseur et ce qu'il porte ; 1,8 m/s au plus ; ils se voient venir à 3,5 m et 0,7 s, un ennemi au dernier moment, et visent 0,62 m.
+void Monde::separer(double dt) {
+  constexpr double D = 0.50, V = 1.8, VOIT = 3.5, PASSE = 0.62; std::vector<int> L; for (const Unite& u : unites) if (vivant(u) && !u.macro && u.vehicule < 0 && !u.gv.quoi && u.saut.t <= 0 && u.renverse <= 0) L.push_back(u.id);
+  std::sort(L.begin(), L.end(), [&](int a, int b) { const double x = unites[size_t(a)].x, y = unites[size_t(b)].x; return x != y ? x < y : a < b; }); std::vector<std::pair<double, double>> P(L.size()), A(L.size()); std::vector<uint8_t> touche(L.size()); bool un = false;
+  const auto tient = [&](const Unite& u) { return u.cac.geste || u.adosse || u.muret || u.couche || u.pose > 0.3f || u.main.quoi != 0 || u.main.suit; };
+  for (size_t i = 0; i < L.size(); ++i) for (size_t j = i + 1; j < L.size(); ++j) { Unite &a = unites[size_t(L[i])], &b = unites[size_t(L[j])]; double dx = b.x - a.x, dz = b.z - a.z; if (dx >= VOIT) break; if (std::fabs(b.y - a.y) > 1.2 || (a.cac.geste && a.cac.autre == b.id)) continue; double d = dhypot(dx, dz); if (d >= D) {   // pas encore au contact, mais ils vont se rentrer dedans : chacun se décale avant, d'autant plus qu'il reste peu de temps ; le joueur, lui, garde sa trajectoire
+      const double wx = b.vx - a.vx, wz = b.vz - a.vz, ww = wx * wx + wz * wz; if (d >= VOIT || ww < 1) continue; const double tc = -(dx * wx + dz * wz) / ww; if (tc <= 0 || tc > (hostiles(a, b) ? 0.25 : 0.7)) continue; double nx = dx + wx * tc, nz = dz + wz * tc; const double l = dhypot(nx, nz); if (l >= PASSE) continue;
+      if (l > 0.08) { nx /= l; nz /= l; } else { const double w = dhypot(wx, wz); nx = -wz / w; nz = wx / w; } const bool fa = tient(a) || a.humain, fb = tient(b) || b.humain; if (fa && fb) continue; const double e = std::min(1.5, (PASSE - l) / std::max(tc, 0.05)) * dt, ka = fa ? 0 : fb ? 1 : 0.5; A[i].first -= nx * e * ka; A[i].second -= nz * e * ka; A[j].first += nx * e * (1 - ka); A[j].second += nz * e * (1 - ka); un = true; continue; }
+    touche[i] = touche[j] = 1;
+    if (d < 1e-3) { const double w = double(a.id + b.id) * 2.4; dx = dcos(w); dz = dsin(w); d = 1e-3; } else { dx /= d; dz /= d; } const bool fa = tient(a), fb = tient(b); if (fa && fb) continue; const double e = D - d; double ka = fa ? 0 : fb ? 1 : 0.5;
+    if (!fa && !fb) { const bool ma = a.vx * a.vx + a.vz * a.vz > 0.1f, mb = b.vx * b.vx + b.vz * b.vz > 0.1f; if (ma != mb) ka = ma ? 0.6 : 0.4; } P[i].first -= dx * e * ka; P[i].second -= dz * e * ka; P[j].first += dx * e * (1 - ka); P[j].second += dz * e * (1 - ka); un = true;
+    const auto devie = [&](Unite& u, double nx, double nz, std::pair<double, double>& p) { const double v = u.vx * nx + u.vz * nz; if (v <= 0) return; double tx = -nz, tz = nx; const double cote = u.vx * tx + u.vz * tz; if (cote < -0.2 * v) { tx = -tx; tz = -tz; }   // de face, chacun prend sur le même côté de sa marche : ils se croisent
+      const double g = v * 0.8; u.vx += float(tx * g - nx * v); u.vz += float(tz * g - nz * v); p.first += tx * g * dt; p.second += tz * g * dt; };
+    if (!fa) devie(a, dx, dz, P[i]); if (!fb) devie(b, -dx, -dz, P[j]); }   // l'élan de l'un vers l'autre passe de côté : il contourne
+  if (un) for (size_t i = 0; i < L.size(); ++i) { auto [x, z] = touche[i] ? P[i] : A[i]; const double l = dhypot(x, z);   // au contact, il ne pense qu'à s'écarter
+    if (l < 1e-4) continue; if (l > V * dt) { x *= V * dt / l; z *= V * dt / l; } Unite& u = unites[size_t(L[i])]; const double nx = u.x + x, nz = u.z + z; const int c = celluleIndex(nx, nz); double s = sol(nx, nz, u.y); int pont = 0;   // pont : 1 il y reste, 2 il en tomberait
+    for (const auto& t : structures) if (t.c.role == Role::Pont && t.etat != 2) { const double k = dcos(t.c.lacet), n = dsin(t.c.lacet); const auto dessus = [&](double px, double pz) { const double lx = (px - t.c.x) * k - (pz - t.c.z) * n, lz = (px - t.c.x) * n + (pz - t.c.z) * k; return std::fabs(lx) < t.c.l * 0.5 && std::fabs(lz) < t.c.p * 0.5; }; const double tablier = t.y + t.c.h; if (dessus(u.x, u.z) && u.y > tablier - 0.5) { if (dessus(nx, nz)) { pont = 1; s = std::max(s, tablier); } else if (!pont) pont = 2; } }
+    if ((pont == 2 && std::fabs(s - u.y) > 0.4) || (pont != 1 && (std::fabs(s - u.y) > 0.4 || (c >= 0 && cellules[size_t(c)].biome == Biome::Eau)))) continue;
+    double mx = nx, mz = nz; const bool marches = dansEscalier(*this, u, mx, mz); caler(*this, u, mx, mz, marches, pont == 1, s, 0, 0); }
+}
+
 void Monde::tickCombat(double dt) {
   for (auto& f : factions) f.unitesVivantes = 0;
   if (ia) ia->avant(dt);
@@ -634,7 +661,7 @@ void Monde::tickCombat(double dt) {
     u.proj = {}; if (u.main.suit && parc->refermer(u, dt)) { if (u.humain) tickSac(dt); continue; }   // il referme sa portière
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
   }
-  if (!portes.empty() || J.main.quoi) tickPortes(dt);
+  separer(dt); if (!portes.empty() || J.main.quoi) tickPortes(dt);
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent
   tickProjectiles(dt); tickNappes(dt); if (parc) parc->tick(dt); if (conteneurs) conteneurs->tick(dt);
 }

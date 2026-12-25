@@ -16,6 +16,7 @@ static wr::melee::View regarder(const Monde& m, const Unite& a, const Unite& v) 
   const double dx = v.x - a.x, dz = v.z - a.z, d = std::max(1e-3, dhypot(dx, dz)); wr::melee::View w; w.distance = float(d); w.attacker_cos = float((dsin(a.lacet) * dx + dcos(a.lacet) * dz) / d); w.victim_cos = float(-(dsin(v.lacet) * dx + dcos(v.lacet) * dz) / d); w.victim_health = v.pv / 100;
   w.victim_aware = v.humain || !m.ia || m.ia->sait(v, a); return w;
 }
+constexpr double ELAN_MS = 4.0;                                                // m/s : l'attaquant trop loin fait le reste du chemin en courant, avant la scène (DÉCLARÉ)
 static void place(const Unite::Cac& c, float t, double& x, double& z) { const auto o = wr::melee::path(Move(c.geste), c.victime, t); const double s = dsin(c.cap), k = dcos(c.cap); x = c.x + o.x * k + o.z * s; z = c.z - o.x * s + o.z * k; }
 static void lacher(Unite& u) { u.recharge = 0; u.lancer = std::min(u.lancer, 0.f); u.poche.t = 0; u.poche.geste = 0; u.radio = 0; u.couvert = u.muret = 0, u.adosse = false; u.vx = u.vz = 0; }
 
@@ -27,7 +28,7 @@ int Monde::cacCible(const Unite& u, int& geste) const {   // l'ennemi le plus pr
   return r;
 }
 bool Monde::demarrerCac(Unite& a, Unite& v, int geste) {   // la scène se cale entre les deux hommes ; refusée s'il n'y a pas la place de la jouer
-  const Timing& T = timing(Move(geste)); const double dx = v.x - a.x, dz = v.z - a.z; Unite::Cac c; c.geste = uint8_t(geste); c.cap = float(datan2(dx, dz)); const auto &k = T.k[0]; const double s = dsin(c.cap), q = dcos(c.cap), mx = (k.ax + k.vx) * 0.5, mz = (k.az + k.vz) * 0.5; c.x = (a.x + v.x) * 0.5 - (mx * q + mz * s); c.z = (a.z + v.z) * 0.5 - (mz * q - mx * s);
+  const Timing& T = timing(Move(geste)); const double dx = v.x - a.x, dz = v.z - a.z; Unite::Cac c; c.geste = uint8_t(geste); c.cap = float(datan2(dx, dz)); const auto &k = T.k[0]; const double s = dsin(c.cap), q = dcos(c.cap), trop = dhypot(dx, dz) - (k.vz - k.az); const bool loin = trop > 0.12; const double mx = loin ? k.vx : (k.ax + k.vx) * 0.5, mz = loin ? k.vz : (k.az + k.vz) * 0.5, ox = loin ? v.x : (a.x + v.x) * 0.5, oz = loin ? v.z : (a.z + v.z) * 0.5; c.x = ox - (mx * q + mz * s); c.z = oz - (mz * q - mx * s); if (loin) c.t = float(-trop / ELAN_MS);   // trop loin : c'est l'attaquant qui vient, l'autre reste où il est
   if (physique) for (int i = 0; i < 2; ++i) { const Unite& u = i ? v : a; double x0 = u.x, z0 = u.z; c.victime = i; for (const auto& e : T.k) { double x, z; place(c, T.seconds(e.frame), x, z); const double l = dhypot(x - x0, z - z0); float r; int b; if (std::fabs(hauteur(x, z) - u.y) > 0.5) return false;
       if (l > 0.05 && physique->raycast(float(x0), float(u.y + 0.7), float(z0), float((x - x0) / l), 0, float((z - z0) / l), float(l + 0.3), r, b)) return false; x0 = x; z0 = z; } }
   if (physique) { float r; int b; const double l = std::max(0.1, dhypot(dx, dz)); if (physique->raycast(float(a.x), float(a.y + 1), float(a.z), float(dx / l), 0, float(dz / l), float(l), r, b)) return false; }
@@ -49,6 +50,8 @@ void Monde::avancerCac(Unite& u, double dt) {
   Unite::Cac& c = u.cac; const Timing& T = timing(Move(c.geste)); Unite& o = unites[size_t(c.autre)];
   if (c.victime && vivant(u) && (!vivant(o) || !o.cac.geste || o.cac.autre != u.id)) { c = {}; return; }                           // l'autre est tombé : il se dégage
   if (!c.victime && !c.porte && o.cac.autre != u.id) { c = {}; return; }
+  if (c.t < 0) { double sx, sz; place(c, 0, sx, sz); const double r = std::min(1.0, dt / -double(c.t)), l = dhypot(sx - u.x, sz - u.z), av = c.victime ? 0 : r; const double nx = u.x + (sx - u.x) * av, nz = u.z + (sz - u.z) * av; u.vx = float((nx - u.x) / dt); u.vz = float((nz - u.z) / dt); u.x = nx; u.z = nz; u.y = sol(nx, nz, u.y); if (!c.victime && l > 0.05) u.lacet = float(u.lacet + datan2(dsin(c.cap - u.lacet), dcos(c.cap - u.lacet)) * 0.6);
+    c.t = c.t + float(dt) > -1e-4f ? 0.f : c.t + float(dt); c.ax = u.x; c.az = u.z; c.lacet = u.lacet; return; }   // l'élan
   const float avant = c.t; c.t = std::min(T.duration(), c.t + float(dt)); double x, z; place(c, c.t, x, z); const double k = std::min(1.0, c.t / 0.25);   // il rejoint le trajet du clip en un quart de seconde
   double x0, z0; place(c, 0, x0, z0); const double nx = x + (c.ax - x0) * (1 - k), nz = z + (c.az - z0) * (1 - k); u.vx = vivant(u) ? float((nx - u.x) / dt) : 0.f; u.vz = vivant(u) ? float((nz - u.z) / dt) : 0.f; u.x = nx; u.z = nz; u.y = sol(nx, nz, u.y);
   const double but = c.cap + (c.victime && T.face_to_face ? 3.14159265358979 : 0), e = datan2(dsin(but - c.lacet), dcos(but - c.lacet)); u.lacet = float(c.lacet + e * k); u.tangage = 0;

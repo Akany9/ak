@@ -67,6 +67,8 @@ autonomes, à copier dans le dépôt du moteur Warender. `wr_combat`, l'IA de co
 
 73 modèles faits sous Blender, visée en première et troisième personne avec six lunettes, effets d'écran : sources, touches et limites dans [`docs/ARMES_ET_VISEE.md`](docs/ARMES_ET_VISEE.md).
 
+Corps à corps ajusté au corps d’en face, collisions entre hommes, flou des membres : [`docs/CORPS_A_CORPS.md`](docs/CORPS_A_CORPS.md).
+
 Fabriquer, améliorer son arme, feu, fumée, bruit des tirs, position couchée : [`docs/ATELIER_ET_POSTURES.md`](docs/ATELIER_ET_POSTURES.md).
 
 Véhicules : coffres, gestes, conduite, garage : [`docs/VEHICULES.md`](docs/VEHICULES.md).

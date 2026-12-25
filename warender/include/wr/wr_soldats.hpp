@@ -125,6 +125,7 @@ Saisie saisir(const Modele& m, int main, const MesuresMain& mesures, float r, fl
 struct Membre { Point a, b; float r; }; constexpr int MEMBRES_GISANT = 6;                 // un mort, vu par les pieds des autres : tronc, tête, cuisses, jambes, en capsules, monde, m
 struct EntreeSoldat {
   float x = 0, y = 0, z = 0, lacet = 0, tangage = 0, pv = 100;
+  bool civil = false;                                                        // un passant garde sa marche de passant
   struct Marches { int n = 0; float giron = 0.3f, hauteur = 0.2f, u = 0, y = 0; Point sens{0, 0, 1}; float haut(float u) const; } marches;   // escalier à sa portée : nombre de marches (0 : aucun), profondeur et hauteur de l'une, où il en est depuis la première, m, sa hauteur au-dessus du palier du bas, sens de la montée
   float libre = 1e9f, bout = 0.45f;                                          // m entre l'axe de son corps et le premier mur ou battant, dans la direction du canon ; de la poignée de l'arme à la bouche
   const Membre* gisants = nullptr; int nGisants = 0;                         // les corps à terre à sa portée : il les enjambe, son pied ne se pose pas dessus

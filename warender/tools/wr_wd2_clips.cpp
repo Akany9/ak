@@ -3,6 +3,7 @@
 // choix.json (data/wr_wd2_choix.json) : quels chemins deviennent quels clips ; noms.txt : chemins .mab relevés, pour trouver les franchissements. poses.bin et anim.bin :
 // dispositions d'os_clips.bin et d'anim_clips.bin. « root » : [x, z, lacet] par image, départ en 0 face à +z ; « obstacle » : origine du clip dans ce repère, là où le personnage passe l'obstacle (m), et
 // hauteur atteinte par la racine.
+#include <wr/contextual_blend.hpp>
 #include <wr/wr_wd2.hpp>
 
 #include <nlohmann/json.hpp>
@@ -43,8 +44,8 @@ int main(int argc, char** argv) {
   wd2::Recalage R; if (!wd2::preparer(S, arm, 0.085f, R, e)) return echec(e);   // cheville à 85 mm du sol : MESURÉ sur os_clips.bin, comme pour MGS2
   const auto noeud = [&](const char* n) { for (size_t i = 0; i < S.size(); ++i) if (S[i].nom == n) return i; return size_t(0); }; const size_t orteil[2] = {noeud("L Toe"), noeud("R Toe")};
 
-  struct Voulu { std::string nom, famille, couche, chemin; json masque; bool boucle; int obstacle; }; std::vector<Voulu> V; const json corps = {"jambes", "bassin", "torse", "bras_g", "bras_d", "tete"};
-  for (const json& c : J["clips"]) { Voulu v{txt(c, "nom"), txt(c, "famille"), txt(c, "couche"), txt(c, "chemin"), c.value("masque", corps), c.value("boucle", false), 0}; if (v.nom.empty() || v.nom.size() > 63 || v.chemin.empty()) return echec("choix : « nom » (63 octets au plus) et « chemin » attendus"); V.push_back(std::move(v)); }
+  struct Voulu { std::string nom, famille, couche, chemin; json masque; bool boucle; int obstacle; int de = 0, a = -1; }; std::vector<Voulu> V; const json corps = {"jambes", "bassin", "torse", "bras_g", "bras_d", "tete"};
+  for (const json& c : J["clips"]) { Voulu v{txt(c, "nom"), txt(c, "famille"), txt(c, "couche"), txt(c, "chemin"), c.value("masque", corps), c.value("boucle", false), 0}; if (v.nom.empty() || v.nom.size() > 63 || v.chemin.empty()) return echec("choix : « nom » (63 octets au plus) et « chemin » attendus"); if (c.contains("extrait")) { const json& x = c["extrait"]; if (!x.is_array() || x.size() != 2 || !x[0].is_number_integer() || !x[1].is_number_integer() || x[0].get<int>() < 0 || x[1].get<int>() <= x[0].get<int>()) return echec("extrait : [première, dernière image] attendu"); v.de = x[0].get<int>(); v.a = x[1].get<int>(); } V.push_back(std::move(v)); }
   if (J.value("franchissements", false)) { std::ifstream f(pos[1]); if (!f) return echec(pos[1] + " illisible"); std::string l;
     while (std::getline(f, l)) { if (!l.empty() && l.back() == '\r') l.pop_back(); const size_t p = l.find("animations"); if (p != std::string::npos) l.erase(0, p); wd2::NomFranchissement n; const std::string nom = wd2::nomClip(l);
       if (!wd2::lireNomFranchissement(l, n) || std::any_of(V.begin(), V.end(), [&](const Voulu& v) { return v.nom == nom; })) continue;
@@ -53,8 +54,8 @@ int main(int argc, char** argv) {
 
   json sortie = {{"format", "wr_anim.clips/1"}, {"clips", json::array()}}; outils::Paquets poses, rotations;
   for (const Voulu& v : V) { wd2::Mab m; e = "absent des archives"; if (!extraire(A, wd2::hacher(v.chemin), b) || !wd2::lireMab(b, m, e)) return echec(v.chemin + " : " + e);
-    const int n = m.e.images; json root = json::array(); std::vector<int16_t> P, W; std::vector<anim::Point> pied[2], appui[2]; float haut = 0, manque = 0, l0 = 0, lp = 0, lt = 0; anim::Point r0, r1; anim::Quat c0; const auto mm = [](float x) { return std::round(double(x) * 1000) / 1000; };
-    for (int f = 0; f < n; ++f) { const wd2::PoseMab src = wd2::evaluer(S, m, float(f)); const wd2::PoseRecalee p = wd2::recaler(R, arm, src); const anim::Monde w = anim::deployer(arm, p.pose);
+    if (v.a >= m.e.images) return echec(v.nom + " : extrait trop long"); const int n = v.a < 0 ? m.e.images : v.a - v.de + 1, joint = v.a >= 0 && v.boucle ? std::min(8, v.de) : 0; json root = json::array(); std::vector<int16_t> P, W; std::vector<anim::Point> pied[2], appui[2]; float haut = 0, manque = 0, l0 = 0, lp = 0, lt = 0; anim::Point r0, r1; anim::Quat c0; const auto mm = [](float x) { return std::round(double(x) * 1000) / 1000; };
+    for (int f = 0; f < n; ++f) { const wd2::PoseMab src = wd2::evaluer(S, m, float(v.de + f)); wd2::PoseRecalee p = wd2::recaler(R, arm, src); if (joint && f > n - 1 - joint) p.pose = anim::melanger(p.pose, wd2::recaler(R, arm, wd2::evaluer(S, m, float(v.de + f - (n - 1)))).pose, anim::ease(anim::BlendCurve::Smooth, 1 - float(n - 1 - f) / float(joint)));   /* une foulée prise dans un clip plus long : la fin rejoint la foulée d'avant, du même clip */ const anim::Monde w = anim::deployer(arm, p.pose);
       if (f == 0) { l0 = lp = p.lacet; r0 = p.racine; c0 = anim::autour({0, 1, 0}, -l0); } lt += std::remainder(p.lacet - lp, 6.2831853f); lp = p.lacet; r1 = anim::tourner(c0, p.racine - r0); haut = std::max(haut, p.racine.y);
       for (float x : p.manque) manque = std::max(manque, x);
       outils::empiler(W, p.pose); for (int k : anim::POINT_OS) for (float x : {w.p[size_t(k)].x, w.p[size_t(k)].y, w.p[size_t(k)].z}) P.push_back(int16_t(std::lround(x * 1000)));

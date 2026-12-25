@@ -34,6 +34,8 @@
     { "nom": "wd2_mort_abri", "famille": "mort", "chemin": "animations/locomotion/ai/death/a00-000-00_cover-aiming-death_mnpc_000f_norm.mab", "couche": "contextuelle" },
     { "nom": "wd2_civil_accroupi", "famille": "peur", "chemin": "animations/civilians/reactions/a71-075-03_stand-cower_mciv_090l_panic.mab", "couche": "contextuelle" },
     { "nom": "wd2_civil_repos", "famille": "repos", "chemin": "animations/locomotion/idle/a00-000-00_idle_male_000f_norm_nowep.mab", "couche": "locomotion", "boucle": true },
+    { "nom": "wd2_joueur_marche", "famille": "marche", "chemin": "animations/locomotion/walk/a00-000-00_walk_male_000f_conceal_pisto.mab", "couche": "locomotion", "boucle": true },
+    { "nom": "wd2_joueur_marche_libre", "famille": "marche", "chemin": "animations/locomotion/walk/a00-000-00_start-walk-lff-to-walk_male_000f_norm_nowep.mab", "couche": "locomotion", "boucle": true, "extrait": [50, 83] },
     { "nom": "wd2_marche_libre", "famille": "marche", "chemin": "animations/locomotion/ai/patrol/a00-000-00_walk_mnpc_000f_unaware_nowep.mab", "couche": "locomotion", "boucle": true },
     { "nom": "wd2_civil_marche", "famille": "marche", "chemin": "animations/civilians/walk/a67-037-02_walk-medium_mciv_-_anxious.mab", "couche": "locomotion", "boucle": true },
     { "nom": "wd2_civil_fuite", "famille": "course", "chemin": "animations/civilians/walk/b09-016-01_run-fast-panic-v1_mcivi.mab", "couche": "locomotion", "boucle": true },

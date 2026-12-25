@@ -105,6 +105,7 @@ const float* g1_civils(void) {
 int g1_murs_count(void) { return pret() ? int(g_m->proprietaires.size()) : 0; }
 const float* g1_murs(void) {   // bâtiment détruit : dimensions nulles
   if (!pret()) return nullptr; const size_t n = g_m->structures.size(), N = g_m->proprietaires.size(); b_murs.resize(N * G1_STRIDE_MUR);
+  size_t j = 0; for (const Interieur& r : g_m->interieurs) for (const Pan& p : r.murs) if (j < N) { b_murs[j * G1_STRIDE_MUR + 9] = p.sol ? 1.f : std::min(p.hx, p.hz) < 0.1f ? 2.f : 0.f; b_murs[j++ * G1_STRIDE_MUR + 10] = p.y0; }
   for (size_t i = 0; i < N; ++i) { const Boite& b = g_m->boites[n + i]; float* o = &b_murs[i * G1_STRIDE_MUR]; const int s = g_m->proprietaires[i]; const float k = b.active ? 2.f : 0.f; o[0] = float(b.cx - g_m->origineX); o[1] = b.cy; o[2] = float(b.cz - g_m->origineZ); o[3] = b.hx * k; o[4] = b.hy * k; o[5] = b.hz * k; o[6] = b.lacet; o[7] = float(g_m->structures[size_t(s)].c.materiau); o[8] = float(s); }
   return b_murs.data();
 }

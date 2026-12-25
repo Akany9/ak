@@ -9,7 +9,7 @@ void main() {
   if (dot(n, u_oeil.xyz - v_monde) < 0.0) n = -n;
   float lambert = max(dot(n, normalize(u_soleil.xyz)), 0.0) * ombre(v_monde, n);
   vec3 t = v_color0.xyz; if (u_mode.y > 0.5 && v_color0.w > 0.9998) t = grilleMur(v_monde, n, t);
-  vec3 c = t * (u_couleurSoleil.xyz * lambert + mix(u_sol.xyz, u_ciel.xyz, n.y * 0.5 + 0.5) + lueurs(v_monde, n));
+  vec3 c = t * (u_couleurSoleil.xyz * lambert + mix(u_sol.xyz, u_ciel.xyz, max(n.y * 0.5 + 0.5, u_mode.y > 0.5 ? 0.38 : 0.12)) + lueurs(v_monde, n));
   float d = length(v_monde - u_oeil.xyz);
   gl_FragColor = vec4(mix(c, u_brouillard.xyz, 1.0 - exp(-d * u_params.z)), v_color0.w > 0.999 ? 1.0 / max(d, 0.1) : v_color0.w);
 }

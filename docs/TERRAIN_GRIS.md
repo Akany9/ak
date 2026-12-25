@@ -7,7 +7,7 @@ et les objectifs : **aucun geste n'est écrit d'avance**. La caméra d'observate
 
 - Sol : carreaux de 1 m, traits plus forts à 5 et 10 m, axes en couleur, cotes en mètres (x en rouge, z en bleu).
 - Murs : carreaux de 0,5 m et repère de hauteur ; murs étalons de 0,5 à 20 m, cubes de 1, 2, 3 et 5 m.
-- Immeubles et maisons : rez-de-chaussée ouvert (salles, portes, fenêtres du cœur), étages pleins avec bandeaux et fenêtres peintes.
+- Immeubles et maisons : tous les étages sont praticables, jusqu'à cinq niveaux ; voir « Les étages ».
 
 Un scénario qui commence par `"base": "terrain_gris"` ne redonne que les clés qu'il change.
 
@@ -16,9 +16,22 @@ Un scénario qui commence par `"base": "terrain_gris"` ne redonne que les clés 
 | `gris_maison` | cinq braqueurs dans leur immeuble, quatre maisons dont deux avec coffre-fort (`"butin": true`), une patrouille |
 | `gris_braquage` | six braqueurs, un dépôt et un QG gardés |
 | `gris_infiltration` | la nuit, six hommes discrets contre un QG et ses rondes |
+| `gris_immeuble` | six hommes contre un immeuble de quatre niveaux tenu par cinq autres, répartis dans les étages |
 | `gris_escouades` | escouades contre escouades |
 | `gris_port` | l'arme en main, à la bretelle, dans la caisse |
 | `gris_parc` | véhicules civils et militaires alignés tous les 10 m, avions, circulation |
+
+## Les étages
+
+- Niveaux de 3 m (DÉCLARÉ), cinq au plus ; au-dessus, le bâtiment reste plein. Même plan à chaque niveau, portes sur la rue au
+  rez-de-chaussée seulement, fenêtres partout. Escalier droit de 1,2 m de large et 14 marches, garde-corps, trémie dans la dalle.
+- Tout est dans le cœur : planchers, marches et murs arrêtent les balles, la vue et les éclats, à l'écran comme dans Jolt.
+- L'IA monte et descend, fouille étage par étage, se regroupe au pied de l'escalier, ne lance pas de grenade d'un étage à l'autre,
+  se poste aux fenêtres du haut. Caisses et butin peuvent être à l'étage, jamais dans l'escalier ni devant.
+- Une escouade commence à l'étage avec `"etage": n` (0 : rez-de-chaussée).
+- F8 ou `--coupe 6` : les bâtiments ouverts en coupe à 6 m ; F8 passe d'un étage au suivant, puis les remontre entiers.
+
+Vérifié par `g1_tests_etages` (ctest `etages`).
 
 ## Ce que l'IA décide
 

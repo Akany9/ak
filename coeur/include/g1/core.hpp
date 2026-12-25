@@ -62,7 +62,7 @@ struct FactionCfg {
 };
 struct StructureCfg { Role role = Role::Residentiel; double x = 0, z = 0; float l = 10, h = 10, p = 10, lacet = 0; int materiau = 0, faction = -1; float interieur = 0; bool butin = false; };   // interieur : chance (0 à 1) d'avoir un rez-de-chaussée praticable
 struct QuartierCfg { double x0, z0, x1, z1; Zone zone; float densite = 0.6f, hauteurMin = 8, hauteurMax = 20; int materiau = 0; float ruine = 0; int faction = -1; float interieur = 0; int civils = 0; };
-struct EscouadeCfg { int faction = 0; double x = 0, z = 0; int nb = 4; std::string arme; double objX = 0, objZ = 0; std::vector<std::array<double, 2>> ronde; float releve = 0; std::string bataillon; bool discret = false; };   // ronde : points suivis en boucle par deux hommes, relevés toutes les `releve` s (0 : jamais) ; bataillon : escouades de même nom, commandées ensemble vers l'objectif de la première
+struct EscouadeCfg { int faction = 0; double x = 0, z = 0; int nb = 4; std::string arme; double objX = 0, objZ = 0; std::vector<std::array<double, 2>> ronde; float releve = 0; std::string bataillon; bool discret = false; int etage = 0; };   // etage : niveau où elle commence, dans un bâtiment ouvert ; ronde : points suivis en boucle par deux hommes, relevés toutes les `releve` s (0 : jamais) ; bataillon : escouades de même nom, commandées ensemble vers l'objectif de la première
 struct EvenementCfg { double heure = 0; std::string type, cible; float valeur = 0; std::string texte; };   // séquenceur (« logiciel de montage »)
 struct ScenarioCfg {
   std::string id, nom, epoque, script; uint64_t graine = 1;
@@ -98,9 +98,11 @@ struct Reglages {   // valeurs DÉCLARÉES (absentes du document), chacune justi
 struct Cellule { Zone zone = Zone::Aucune; Biome biome = Biome::Prairie; uint8_t verrou = 0; int8_t proprio = -1;
   float humidite = 0.5f, usure = 0, ressource = 0, densite = 0, pib = 0, chomage = 0.1f, pollution = 0; };
 struct Structure { StructureCfg c; float pv = 1, pvMax = 1, chaleur = 0.25f; uint8_t etat = 0; int arete = -1; double y = 0; float stock[NB_BIENS] = {}; float capture = 0; int captureFaction = -1; int interieur = -1; bool provisoire = false; };   // provisoire : pont flottant du génie (genie.cpp)
-struct Pan { float x = 0, z = 0, hx = 0, hz = 0, y0 = 0, y1 = 0; };                       // repère de la structure ; y au-dessus de son sol
-struct Passage { float x = 0, z = 0, dx = 0, dz = 0, largeur = 0; int a = -1, b = -1; };   // de la salle a (−1 : dehors) vers la salle b
-struct Interieur { int structure = -1; float plafond = 3; std::vector<Pan> murs, salles; std::vector<Passage> portes, fenetres; };
+struct Pan { float x = 0, z = 0, hx = 0, hz = 0, y0 = 0, y1 = 0; bool sol = false; };     // repère de la structure ; y au-dessus de son sol ; sol : plancher ou marche, il porte et n'arrête pas les corps
+struct Passage { float x = 0, z = 0, dx = 0, dz = 0, largeur = 0; int a = -1, b = -1; float y = 0; };   // de la salle a (−1 : dehors) vers la salle b
+struct Escalier { int salle = -1; float x = 0, z = 0, ux = 0, uz = 0, wx = 0, wz = 0, course = 0; };   // volées droites superposées, le long d'un mur de `salle` : pied (contre le mur), sens de la montée, sens qui s'éloigne du mur
+struct Interieur { int structure = -1; float plafond = 3; std::vector<Pan> murs, salles; std::vector<Passage> portes, fenetres; int niveaux = 1; Escalier esc;   // salles : étage par étage, même plan à chacun ; plafond : celui du dernier étage praticable
+  int parNiveau() const { return int(salles.size()) / niveaux; } bool monte(int salle) const { return niveaux > 1 && salle % parNiveau() == esc.salle; } Pan libre(int salle) const; };   // libre : la salle sans la bande de l'escalier
 struct Unite {
   int id = 0, faction = 0, escouade = -1, arme = 0; double x = 0, y = 0, z = 0; float vx = 0, vz = 0, lacet = 0, tangage = 0;
   float pv = 100, jambe = 0, bras = 0, suppression = 0, usure = 0, garde = 0, chaleur = 0.85f; int munitions = 30, reserve = 120;   // chaleur : signature thermique (FLIR)

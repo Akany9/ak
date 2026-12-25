@@ -50,7 +50,7 @@ void Monde::avancerCac(Unite& u, double dt) {
   if (c.victime && vivant(u) && (!vivant(o) || !o.cac.geste || o.cac.autre != u.id)) { c = {}; return; }                           // l'autre est tombé : il se dégage
   if (!c.victime && !c.porte && o.cac.autre != u.id) { c = {}; return; }
   const float avant = c.t; c.t = std::min(T.duration(), c.t + float(dt)); double x, z; place(c, c.t, x, z); const double k = std::min(1.0, c.t / 0.25);   // il rejoint le trajet du clip en un quart de seconde
-  double x0, z0; place(c, 0, x0, z0); const double nx = x + (c.ax - x0) * (1 - k), nz = z + (c.az - z0) * (1 - k); u.vx = vivant(u) ? float((nx - u.x) / dt) : 0.f; u.vz = vivant(u) ? float((nz - u.z) / dt) : 0.f; u.x = nx; u.z = nz; u.y = hauteur(nx, nz);
+  double x0, z0; place(c, 0, x0, z0); const double nx = x + (c.ax - x0) * (1 - k), nz = z + (c.az - z0) * (1 - k); u.vx = vivant(u) ? float((nx - u.x) / dt) : 0.f; u.vz = vivant(u) ? float((nz - u.z) / dt) : 0.f; u.x = nx; u.z = nz; u.y = sol(nx, nz, u.y);
   const double but = c.cap + (c.victime && T.face_to_face ? 3.14159265358979 : 0), e = datan2(dsin(but - c.lacet), dcos(but - c.lacet)); u.lacet = float(c.lacet + e * k); u.tangage = 0;
   if (!c.victime) for (const int f : {T.hit0, T.hit1}) if (f >= 0 && avant < T.seconds(f) && c.t >= T.seconds(f)) frapperCac(u, o, f == T.final_hit());
   if (c.t >= T.duration() && vivant(u)) { u.vx = u.vz = 0; c = {}; }                                                               // un mort garde sa scène : sa dernière pose

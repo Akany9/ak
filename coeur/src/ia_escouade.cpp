@@ -23,6 +23,8 @@ wr::ai::Reglages reglages(const Monde& m, const std::string& txt, std::string& a
 
 IaEscouade::IaEscouade(Monde& m, const std::string& txt, std::string& av) : nav(m), C(*this, reglages(m, txt, av), uint32_t(m.D.scenario.graine)), F(*this, {}, uint32_t(m.D.scenario.graine)), m_(m) { nav.actualiser(); relations(); ajouter(); peupler(); for (size_t a = 0; a < m.D.armes.size(); ++a) if (m.D.armes[a].id == "mains_nues") nues_ = int(a); }
 
+Point IaEscouade::ici(const Unite& u) const { return {float(u.x), u.vehicule >= 0 ? 0.f : m_.etage(u.x, u.z, u.y), float(u.z)}; }
+Point IaEscouade::poser(Point p) const { if (p.y != 0) p.y = m_.etage(p.x, p.z, m_.hauteur(p.x, p.z) + p.y); return p; }
 bool IaEscouade::vue(Point a, Point b) const {
   const float ay = nav.sol(a.x, a.z) + a.y, dx = b.x - a.x, dy = nav.sol(b.x, b.z) + b.y - ay, dz = b.z - a.z, l = std::sqrt(dx * dx + dy * dy + dz * dz); if (l < 1e-3f) return true;
   float d; int boite; return !m_.physique->raycast(a.x, ay, a.z, dx, dy, dz, l, d, boite) && !m_.enfume(a.x, ay, a.z, b.x, ay + dy, b.z);
@@ -136,10 +138,14 @@ int IaEscouade::batiment(Point p, double marge) const {   // bâtiment ouvert le
   return r;
 }
 std::vector<int> IaEscouade::salles(int k, Point depuis) {   // toutes les salles, dans l'ordre depuis la porte la plus proche : chacune par la porte qui donne sur la précédente
-  const Interieur& q = m_.interieurs[size_t(k)]; const Structure& s = m_.structures[size_t(q.structure)]; const int n = int(q.salles.size()); const auto P = [&](double x, double z) { double a, b; Monde::versMonde(s, x, z, a, b); return Point{float(a), 0, float(b)}; };
-  const Passage* entree = nullptr; float bd = 1e9f; for (const Passage& p : q.portes) if (p.a < 0) { const float d = wr::anim::norme(P(p.x, p.z) - depuis); if (d < bd) { bd = d; entree = &p; } } std::vector<int> r;
-  for (int i = 0; i < n; ++i) { const int c = i < n - entree->b ? entree->b + i : n - 1 - i; const bool sens = c > entree->b; const Pan& t = q.salles[size_t(c)]; const Passage* p = i ? nullptr : entree; for (const Passage& o : q.portes) if (i && o.a >= 0 && (sens ? o.b == c : o.a == c)) p = &o; if (!p) break; const float d = !i || sens ? 1.f : -1.f;
-    const Point o = P(0, 0), e = P(p->dx * d, p->dz * d); r.push_back(C.piece({P(t.x - t.hx, t.z - t.hz), P(t.x + t.hx, t.z - t.hz), P(t.x + t.hx, t.z + t.hz), P(t.x - t.hx, t.z + t.hz)}, {{P(p->x, p->z), e - o, p->largeur}})); }
+  const Interieur& q = m_.interieurs[size_t(k)]; const Structure& s = m_.structures[size_t(q.structure)]; const auto P = [&](double x, double z) { double a, b; Monde::versMonde(s, x, z, a, b); return Point{float(a), 0, float(b)}; };
+  const int N = q.parNiveau(); const Passage* entree = nullptr; float bd = 1e9f; for (const Passage& p : q.portes) if (p.a < 0) { const float d = wr::anim::norme(P(p.x, p.z) - depuis); if (d < bd) { bd = d; entree = &p; } } std::vector<int> r; if (!entree) return r;
+  const auto contour = [&](int c) { const Pan t = q.libre(c); std::vector<Point> v{P(t.x - t.hx, t.z - t.hz), P(t.x + t.hx, t.z - t.hz), P(t.x + t.hx, t.z + t.hz), P(t.x - t.hx, t.z + t.hz)}; for (Point& o : v) o.y = t.y0; return v; };
+  for (int e = 0; e < q.niveaux; ++e) for (int i = 0, de = e ? q.esc.salle : entree->b; i < N; ++i) { const int k0 = i < N - de ? de + i : N - 1 - i, c = e * N + k0; const bool sens = k0 > de;
+    if (e && !i) {   // on arrive par l'escalier : on se regroupe au pied, on débouche dans la salle du dessus
+      const Escalier& w = q.esc; const float y = 3.f * float(e), l = w.course + 0.6f; Point a = P(w.x - w.ux * 0.6f + w.wx * 1.3f, w.z - w.uz * 0.6f + w.wz * 1.3f), b = P(w.x + w.ux * l + w.wx * 1.3f, w.z + w.uz * l + w.wz * 1.3f), m = P(-w.wx, -w.wz) - P(0, 0); a.y = y - 3; b.y = y; wr::ai::Porte p{a, m, 1.2f}; p.escalier = true; p.haut = b; r.push_back(C.piece(contour(c), {p})); continue; }
+     const Passage* p = i ? nullptr : entree; for (const Passage& o : q.portes) if (i && o.a >= 0 && (sens ? o.b == c : o.a == c)) p = &o; if (!p) break; const float d = !i || sens ? 1.f : -1.f;
+    const Point o = P(0, 0), m = P(p->dx * d, p->dz * d); Point a = P(p->x, p->z); a.y = p->y; r.push_back(C.piece(contour(c), {wr::ai::Porte{a, m - o, p->largeur}})); }
   return r;
 }
 void IaEscouade::nettoyerSeul(Groupe& g) {   // un ennemi confirmé s'est caché dans un bâtiment ouvert tout proche : au moins trois hommes, qui tiennent le moral, vont l'y chercher
@@ -174,7 +180,7 @@ bool IaEscouade::renseigner(int faction, double x, double z, float rayon, float 
 
 void IaEscouade::avant(double dt) {
   auto& U = m_.unites; if (U.size() < C.S.size()) return; nav.actualiser(); relations(); ajouter(); const bool reprise = m_.ticks != dernier_ + 1; dernier_ = m_.ticks;
-  for (size_t k = 0; k < U.size(); ++k) { const Unite& u = U[k]; Soldat& s = C.S[k]; s.pos = {float(u.x), 0, float(u.z)}; if (!debout(u)) { s.sante = 0; continue; }
+  for (size_t k = 0; k < U.size(); ++k) { const Unite& u = U[k]; Soldat& s = C.S[k]; s.pos = ici(u); if (!debout(u)) { s.sante = 0; continue; }
     s.regard = {dsin(u.lacet), 0, dcos(u.lacet)}; s.vitesse = std::sqrt(u.vx * u.vx + u.vz * u.vz); s.accroupi = u.couvert; s.couche = u.pose > 0.7f; s.suspect = u.vehicule >= 0 && u.port && m_.parc->V[size_t(u.vehicule)].tubes.empty() ? 0.06f : u.port == 2 && s.vitesse < 3 ? 0.12f : u.port == 1 ? 0.75f : 1.f; if (s.accroupi && C.visibilite < 0.7f && s.vitesse < 2) s.suspect *= s.vitesse < 0.3f ? 0.3f : 0.4f;   // ramassé dans le noir, on ne le distingue pas d'un muret
   s.sante = std::max(0.001f, u.pv / 100);
     s.portee = m_.D.armes[size_t(u.arme) % m_.D.armes.size()].portee * 0.7f; s.munitions = u.enraye || u.recharge > 0 || u.poche.t > 0 ? 0.f : float(u.munitions) / float(std::max(1, m_.D.armes[size_t(u.arme) % m_.D.armes.size()].chargeur)); s.grenades = u.lancer == 0 && u.recharge <= 0 && u.poche.t <= 0 ? u.grenades : 0; s.moral = std::min(s.moral, 0.6f + 0.4f * std::clamp(m_.factions[size_t(u.faction)].moral, 0.f, 1.f)); if (m_.strat && !u.humain) s.moral = std::min(s.moral, m_.strat->plafondMoral(u));
@@ -191,15 +197,15 @@ void IaEscouade::avant(double dt) {
 void IaEscouade::viser(Unite& u, const wr::ai::Intention& i, double dt) {
   const Arme& a = m_.D.armes[size_t(u.arme) % m_.D.armes.size()]; const wr::ai::Contact* c = C.menace(u.id); const bool vu = c && c->visible && c->cible >= 0; double tx = i.tirSur.x, tz = i.tirSur.z; const double d0 = dhypot(tx - u.x, tz - u.z);
   if (vu) { tx += c->vitesse.x * d0 / a.v0; tz += c->vitesse.z * d0 / a.v0; }                                                                        // un peu devant celui qui court
-  const double dx = tx - u.x, dz = tz - u.z, d = dhypot(dx, dz), dy = nav.sol(tx, tz) + (vu && C.S[size_t(c->cible)].accroupi ? 0.8 : 1.25) - (u.y + (u.couvert ? 1.05 : 1.45)); if (d < 0.5) return;
+  const double dx = tx - u.x, dz = tz - u.z, d = dhypot(dx, dz), dy = nav.sol(tx, tz) + i.tirSur.y + (vu && C.S[size_t(c->cible)].accroupi ? 0.8 : 1.25) - (u.y + (u.couvert ? 1.05 : 1.45)); if (d < 0.5) return;
   const double cap = datan2(dx, dz), ec = angle(cap - u.lacet); u.lacet = float(u.lacet + std::clamp(ec, -ROTATION * dt, ROTATION * dt)); u.tangage = float(datan2(dy, d) + 0.5 * m_.D.reglages.gravite * d / (a.v0 * a.v0));   // chute de la balle compensée
   if (vu && !u.humain && (discrete(groupeDe(u.id)) || enTraque(groupeDe(u.id))) && !sait(m_.unites[size_t(c->cible)], u) && C.S[size_t(u.id)].stress < 0.4f) return;   // discret : personne ne l'a vu, il approche au lieu de tirer
   if (!i.tir || std::fabs(ec) > 0.2 || (a.explosif && d < a.rayonExplosion * 2)) return;
   if (u.port || u.portT > 0 || u.cadence > 0 || u.recharge > 0 || u.enraye || u.munitions <= 0 || u.poche.t > 0 || civilDansLaLigne(u, tx, tz) || a.antiaerien || (a.souffle > 0 && m_.amiDerriere(u, a.souffle, cap))) return; const double eL = m_.rng.gauss() * i.dispersion, eT = m_.rng.gauss() * i.dispersion; m_.tirer(u, float(cap + eL), float(u.tangage + eT));
 }
 
-bool IaEscouade::suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt) {   // itinéraire hors combat, refait si le but change
-  v.refaire -= float(dt); if (dhypot(x - v.butX, z - v.butZ) > 3 || (v.route.empty() && v.refaire <= 0)) { v.butX = x; v.butZ = z; v.etape = 0; v.refaire = 3; if (!nav.chemin({float(u.x), 0, float(u.z)}, {float(x), 0, float(z)}, v.route)) v.route.clear(); }
+bool IaEscouade::suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt, float etage) {   // itinéraire hors combat, refait si le but change
+  v.refaire -= float(dt); if (dhypot(x - v.butX, z - v.butZ) > 3 || std::fabs(etage - v.butY) > 1.5f || (v.route.empty() && v.refaire <= 0)) { v.butX = x; v.butZ = z; v.butY = etage; v.etape = 0; v.refaire = 3; if (!nav.chemin(ici(u), {float(x), etage, float(z)}, v.route)) v.route.clear(); }
   while (v.etape < v.route.size() && dhypot(v.route[v.etape].x - u.x, v.route[v.etape].z - u.z) < 0.8) ++v.etape; if (v.etape >= v.route.size()) { v.route.clear(); deplacer(m_, u, 0, 0, dt); return false; }
   const double dx = v.route[v.etape].x - u.x, dz = v.route[v.etape].z - u.z, d = dhypot(dx, dz), k = vitesse * (1 - 0.6 * u.jambe); if (d > 1) m_.franchir(u, dx, dz); deplacer(m_, u, float(dx / d * k), float(dz / d * k), dt); u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION * dt, ROTATION * dt)); return true;
 }
@@ -229,7 +235,7 @@ void IaEscouade::replier(Unite& u, Suivi& v, double dt) {   // plus une cartouch
 
 bool IaEscouade::adosser(Unite& u, Suivi& v, const Soldat& s) const {   // à l'angle d'un bâtiment, entre deux rafales : debout, dos au mur. Cloué, sans mur assez haut ou loin de l'abri : accroupi comme avant
   if (!s.aAbri || s.cloue || s.intention.geste != Geste::Appuyer || !s.intention.accroupi || dhypot(u.x - s.abri.pos.x, u.z - s.abri.pos.z) > 0.8) return false;
-  if (v.murDe != s.cleAbri) { v.murDe = s.cleAbri; v.mur = false; v.murD = 1.3f; const float y = nav.sol(s.abri.pos.x, s.abri.pos.z) + 1.7f;
+  if (v.murDe != s.cleAbri) { v.murDe = s.cleAbri; v.mur = false; v.murD = 1.3f; const float y = nav.sol(s.abri.pos.x, s.abri.pos.z) + s.abri.pos.y + 1.7f;
     for (int k = 0; k < 16; ++k) { const float dx = float(dsin(k * 0.39269908169872)), dz = float(dcos(k * 0.39269908169872)); float d; int b; if (m_.physique->raycast(s.abri.pos.x, y, s.abri.pos.z, dx, 0, dz, 1.3f, d, b) && b >= 0 && d < v.murD) { v.mur = true; v.murD = d; v.murX = dx; v.murZ = dz; } } }
   if (!v.mur) return false; const double q = std::max(0.f, v.murD - 0.4f), x = s.abri.pos.x + v.murX * q, z = s.abri.pos.z + v.murZ * q; u.mur = float(datan2(-v.murX, -v.murZ)); u.couvert = false;
   const double d = dhypot(x - u.x, z - u.z); const float vit = float(std::min(1.0, d / TICK * 0.5)); deplacer(m_, u, d > 0.02 ? float((x - u.x) / d) * vit : 0.f, d > 0.02 ? float((z - u.z) / d) * vit : 0.f, TICK); return true;

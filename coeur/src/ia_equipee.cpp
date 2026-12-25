@@ -102,8 +102,8 @@ bool IaEscouade::embarquer(Unite& u, Suivi& w, const wr::ai::Soldat& s, double d
 
 // d'où observer sans être vu : derrière un muret ou un angle, à 28-50 m, accroupi hors de vue de la porte et des quatre coins du bâtiment
 Point IaEscouade::posteDeGuet(int interieur, Point porte, Point ici) {
-  const Structure& s = m_.structures[size_t(m_.interieurs[size_t(interieur)].structure)]; std::array<Point, 5> O; for (int k = 0; k < 4; ++k) { double x, z; Monde::versMonde(s, (k & 1 ? 1 : -1) * (s.c.l * 0.5 + 5), (k & 2 ? 1 : -1) * (s.c.p * 0.5 + 5), x, z); O[size_t(k)] = {float(x), float(m_.hauteur(x, z)) + 1.6f, float(z)}; } O[4] = {porte.x, float(m_.hauteur(porte.x, porte.z)) + 1.6f, porte.z};
-  Point r = porte; double mieux = 1e9; for (int i = 0; i < 36; ++i) for (double d : {28., 34., 41., 49.}) { const double a = i * 0.17453292519943; Point p{float(s.c.x + dsin(a) * (d + s.c.l * 0.5)), 0, float(s.c.z + dcos(a) * (d + s.c.l * 0.5))}; if (!nav.libre(p.x, p.z)) continue; int vus = 0; const Point tete{p.x, float(m_.hauteur(p.x, p.z)) + 0.9f, p.z}; for (const Point& o : O) vus += vue(o, tete);
+  const Structure& s = m_.structures[size_t(m_.interieurs[size_t(interieur)].structure)]; std::array<Point, 5> O; for (int k = 0; k < 4; ++k) { double x, z; Monde::versMonde(s, (k & 1 ? 1 : -1) * (s.c.l * 0.5 + 5), (k & 2 ? 1 : -1) * (s.c.p * 0.5 + 5), x, z); O[size_t(k)] = {float(x), 1.6f, float(z)}; } O[4] = {porte.x, 1.6f, porte.z};
+  Point r = porte; double mieux = 1e9; for (int i = 0; i < 36; ++i) for (double d : {28., 34., 41., 49.}) { const double a = i * 0.17453292519943; Point p{float(s.c.x + dsin(a) * (d + s.c.l * 0.5)), 0, float(s.c.z + dcos(a) * (d + s.c.l * 0.5))}; if (!nav.libre(p.x, p.z)) continue; int vus = 0; const Point tete{p.x, 0.9f, p.z}; for (const Point& o : O) vus += vue(o, tete);
     const double w = vus * 25 + dhypot(p.x - ici.x, p.z - ici.z) * 0.5 + (d - 28) * 0.3; if (w < mieux) { mieux = w; r = p; } } return r;
 }
 

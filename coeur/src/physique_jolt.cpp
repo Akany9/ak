@@ -13,7 +13,7 @@
 namespace g1 {
 void JoltWorld::init() {
   static bool global = false; if (!global) { JPH::RegisterDefaultAllocator(); JPH::Factory::sInstance = new JPH::Factory(); JPH::RegisterTypes(); global = true; }
-  temp_ = std::make_unique<JPH::TempAllocatorImpl>(16 * 1024 * 1024); fil_ = std::make_unique<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs); sys_.Init(16384, 0, 8192, 4096, bp_, obp_, oo_); JPH::PhysicsSettings r = sys_.GetPhysicsSettings(); r.mPointVelocitySleepThreshold = 0.012f; r.mTimeBeforeSleep = 0.8f; sys_.SetPhysicsSettings(r); sys_.SetGravity(JPH::Vec3(0, -9.81f, 0));
+  temp_ = std::make_unique<JPH::TempAllocatorImpl>(16 * 1024 * 1024); fil_ = std::make_unique<JPH::JobSystemSingleThreaded>(JPH::cMaxPhysicsJobs); sys_.Init(131072, 0, 8192, 4096, bp_, obp_, oo_); JPH::PhysicsSettings r = sys_.GetPhysicsSettings(); r.mPointVelocitySleepThreshold = 0.012f; r.mTimeBeforeSleep = 0.8f; sys_.SetPhysicsSettings(r); sys_.SetGravity(JPH::Vec3(0, -9.81f, 0));
 }
 void JoltWorld::step(float dt) { sys_.Update(dt, 1, temp_.get(), fil_.get()); }
 void JoltWorld::set_heightfield(const float* h, uint32_t w, uint32_t hg, float scale) {

@@ -226,7 +226,7 @@ bool Monde::armerGrenade(Unite& u, double x, double z) {
 }
 void Monde::lancerGrenade(Unite& u) {   // cloche à 45°, à la vitesse qu'il faut pour tomber sur le point, bornée par ce que le bras peut donner
   const int arme = u.engin >= 0 ? u.engin : armeGrenade(u); if (arme < 0 || (u.engin < 0 && u.grenades <= 0)) return; const Arme& a = D.armes[size_t(arme)]; if (u.engin < 0) --u.grenades; else if (!wr::inv::take(sac.l, a.feu > 0 ? wr::inv::ItemKind::Molotov : wr::inv::ItemKind::SmokeGrenade)) return;
-  const double dx = u.lancerX - u.x, dz = u.lancerZ - u.z, d = std::max(1.0, dhypot(dx, dz)), haut = u.y + (u.couvert ? 1.2 : 1.8), dy = hauteur(u.lancerX, u.lancerZ) - haut, g = D.reglages.gravite, eL = rng.gauss() * 0.03, eV = 1 + rng.gauss() * 0.04;
+  const double dx = u.lancerX - u.x, dz = u.lancerZ - u.z, d = std::max(1.0, dhypot(dx, dz)), haut = u.y + (u.couvert ? 1.2 : 1.8), dy = sol(u.lancerX, u.lancerZ, u.y) - haut, g = D.reglages.gravite, eL = rng.gauss() * 0.03, eV = 1 + rng.gauss() * 0.04;
   const double v = std::min(double(a.v0), std::sqrt(g * d * d / std::max(1.0, d - dy)) * eV) * 0.70710678118655, c = datan2(dx, dz) + eL;
   Projectile p{}; p.x = u.x + dsin(c) * 0.4; p.y = haut; p.z = u.z + dcos(c) * 0.4; p.vx = v * dsin(c); p.vy = v; p.vz = v * dcos(c); p.vie = a.delai > 0 ? a.delai : 6; p.tireur = u.id; p.faction = u.faction; p.arme = arme; p.actif = true;
   emettre("{\"type\":\"grenade\",\"unite\":" + std::to_string(u.id) + "}");
@@ -311,12 +311,18 @@ void Monde::tickProjectiles(double dt) {
 }
 
 // --------------------------------------------------------------------------------------------- déplacement
+// Dans un escalier, le garde-corps et le mur le tiennent : il ne peut sortir que par les deux bouts.
+static bool dansEscalier(const Monde& m, const Unite& u, double& nx, double& nz) {
+  for (const Interieur& r : m.interieurs) { if (r.niveaux < 2) continue; const Structure& s = m.structures[size_t(r.structure)]; const double q = (s.c.l + s.c.p) * 0.5 + 1; if (s.etat == 2 || std::fabs(u.x - s.c.x) > q || std::fabs(u.z - s.c.z) > q) continue; const bool avant = Monde::volee(r, s, u.x, u.z, u.y) >= 0; if (!avant && Monde::volee(r, s, nx, nz, u.y) < 0) continue;
+    const Escalier& e = r.esc; double lx, lz; Monde::versLocal(s, nx, nz, lx, lz); const double t = (lx - e.x) * e.ux + (lz - e.z) * e.uz, l = (lx - e.x) * e.wx + (lz - e.z) * e.wz, c = std::clamp(l, 0.4, 0.8); lx = e.x + e.ux * t + e.wx * c; lz = e.z + e.uz * t + e.wz * c; Monde::versMonde(s, lx, lz, nx, nz); return true; }
+  return false;
+}
 void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
   if (u.saut.t > 0 || u.cac.geste) return;                                              // en plein franchissement : c'est lui qui avance le corps
   float ax = cibleVx - u.vx, az = cibleVz - u.vz, a = std::sqrt(ax * ax + az * az), maxA = m.D.reglages.accel * float(dt);
   if (a > maxA) { ax *= maxA / a; az *= maxA / a; }
   u.vx += ax; u.vz += az; double nx = u.x + u.vx * dt, nz = u.z + u.vz * dt;
-  double sol = m.hauteur(nx, nz); bool surPont = false;
+  const bool marches = dansEscalier(m, u, nx, nz); double sol = m.sol(nx, nz, u.y); bool surPont = false;
   for (auto& s : m.structures) {   // tablier de pont intact : marchable
     if (s.c.role != Role::Pont || s.etat == 2) continue;
     double c = dcos(s.c.lacet), sn = dsin(s.c.lacet), lx = (nx - s.c.x) * c - (nz - s.c.z) * sn, lz = (nx - s.c.x) * sn + (nz - s.c.z) * c;
@@ -325,10 +331,10 @@ void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
   if (!surPont && (sol - u.y) / std::max(1e-3, dhypot(nx - u.x, nz - u.z)) > 1.0) { u.vx *= 0.2f; u.vz *= 0.2f; return; }   // trop raide
   int ci = m.celluleIndex(nx, nz);
   if (!surPont && ci >= 0 && m.cellules[ci].biome == Biome::Eau) { u.vx *= 0.2f; u.vz *= 0.2f; return; }   // eau profonde
-  for (auto& r : m.interieurs) {   // rez-de-chaussée praticable : murs, et appuis de fenêtre
+  if (!marches) for (auto& r : m.interieurs) {   // étages praticables : murs, appuis de fenêtre et garde-corps, au niveau de ses pieds
     const Structure& s = m.structures[size_t(r.structure)]; const double q = (s.c.l + s.c.p) * 0.5 + 1; if (s.etat == 2 || std::fabs(nx - s.c.x) > q || std::fabs(nz - s.c.z) > q) continue;
-    double lx, lz; Monde::versLocal(s, nx, nz, lx, lz); if (std::fabs(lx) > s.c.l * 0.5 + 1 || std::fabs(lz) > s.c.p * 0.5 + 1) continue; bool bouge = false;
-    for (int tour = 0; tour < 2; ++tour) for (const Pan& p : r.murs) { if (p.y0 > 1.8f || p.y1 < 0.3f) continue; const double hx = p.hx + RAYON_CORPS, hz = p.hz + RAYON_CORPS, ex = lx - p.x, ez = lz - p.z; if (std::fabs(ex) >= hx || std::fabs(ez) >= hz) continue;
+    const float haut = r.niveaux > 1 ? std::max(0.f, float(u.y - s.y)) : 0.f; double lx, lz; Monde::versLocal(s, nx, nz, lx, lz); if (std::fabs(lx) > s.c.l * 0.5 + 1 || std::fabs(lz) > s.c.p * 0.5 + 1) continue; bool bouge = false;
+    for (int tour = 0; tour < 2; ++tour) for (const Pan& p : r.murs) { if (p.sol || p.y0 > 1.8f + haut || p.y1 < 0.3f + haut) continue; const double hx = p.hx + RAYON_CORPS, hz = p.hz + RAYON_CORPS, ex = lx - p.x, ez = lz - p.z; if (std::fabs(ex) >= hx || std::fabs(ez) >= hz) continue;
       if (hx - std::fabs(ex) < hz - std::fabs(ez)) lx = p.x + (ex < 0 ? -hx : hx); else lz = p.z + (ez < 0 ? -hz : hz); bouge = true; }
     if (bouge) Monde::versMonde(s, lx, lz, nx, nz);
   }
@@ -343,7 +349,7 @@ void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
     }
   }
   if (m.parc) m.parc->repousser(nx, nz, u.y, RAYON_CORPS); if (m.conteneurs) m.conteneurs->repousser(nx, nz, u.y, RAYON_CORPS);
-  double lim = m.taille * 0.5 - 2; u.x = std::clamp(nx, -lim, lim); u.z = std::clamp(nz, -lim, lim); u.y = surPont ? sol : m.hauteur(u.x, u.z);
+  double lim = m.taille * 0.5 - 2; u.x = std::clamp(nx, -lim, lim); u.z = std::clamp(nz, -lim, lim); u.y = surPont ? sol : m.sol(u.x, u.z, u.y);
 }
 
 static const Structure* obstacle(const Monde& m, double x, double z) {
@@ -386,7 +392,7 @@ bool Monde::franchir(Unite& u, double dx, double dz) {
   if (u.jambe > 0.5f || u.couche || u.pose > 0.1f || u.saut.t > 0 || u.cac.geste || !can_preempt(enCours(u), demande)) return false; const double L = dhypot(dx, dz); if (L < 1e-6) return false; dx /= L; dz /= L;
   for (const Interieur& r : interieurs) { const Structure& s = structures[size_t(r.structure)]; const double q = (s.c.l + s.c.p) * 0.5 + 2; if (s.etat == 2 || std::fabs(u.x - s.c.x) > q || std::fabs(u.z - s.c.z) > q) continue;
     double lx, lz, ox, oz; versLocal(s, u.x, u.z, lx, lz); versLocal(s, s.c.x + dx, s.c.z + dz, ox, oz);
-    for (const Passage& f : r.fenetres) { const double d = (lx - f.x) * f.dx + (lz - f.z) * f.dz, c = std::fabs((lx - f.x) * f.dz - (lz - f.z) * f.dx), sens = d > 0 ? -1 : 1, a = std::fabs(d);   // d : à l'intérieur si positif
+    for (const Passage& f : r.fenetres) { if (f.y > 0 || u.y > s.y + 1.5) continue; /* à l'étage, on ne saute pas */ const double d = (lx - f.x) * f.dx + (lz - f.z) * f.dz, c = std::fabs((lx - f.x) * f.dz - (lz - f.z) * f.dx), sens = d > 0 ? -1 : 1, a = std::fabs(d);   // d : à l'intérieur si positif
       if (a < 0.5 || a > VAULT_BEFORE_M + 0.15 || c > 0.35 || (ox * f.dx + oz * f.dz) * sens < 0.8) continue; Unite::Saut j; versMonde(s, f.x, f.z, j.x, j.z); versMonde(s, f.x + f.dx * sens * VAULT_AFTER_M, f.z + f.dz * sens * VAULT_AFTER_M, j.bx, j.bz);
       if (std::fabs(hauteur(j.bx, j.bz) - u.y) > 0.8) return false; for (const Unite& o : unites) if (o.id != u.id && vivant(o) && ((o.saut.t > 0 && dhypot(o.saut.x - j.x, o.saut.z - j.z) < 1.5) || dhypot(o.x - j.bx, o.z - j.bz) < 0.7)) return false;   // un à la fois, et personne à la réception
       j.ax = u.x; j.az = u.z; j.avant = float(a); j.course = std::sqrt(u.vx * u.vx + u.vz * u.vz) > 2; j.t = 1e-3f; u.saut = j; u.recharge = 0; u.couvert = u.adosse = false; ++sauts; return true; } }   // un rechargement commencé est perdu
@@ -549,7 +555,7 @@ void Monde::tickMacro(Unite& u, double dt) {
   }
   double dx = tx - u.x, dz = tz - u.z, d = dhypot(dx, dz);
   if (d > 1.5) { double v = R.course * 0.7 * (1 - 0.6 * u.jambe) * dt; u.x += dx / d * std::min(v, d); u.z += dz / d * std::min(v, d); u.lacet = float(datan2(dx, dz)); }
-  u.vx = u.vz = 0; u.y = hauteur(u.x, u.z);
+  u.vx = u.vz = 0; u.y = sol(u.x, u.z, u.y);
   if ((u.macroTir -= float(dt)) > 0) return;
   u.macroTir = 1.f; feuMacro(u);   // une résolution par seconde
 }

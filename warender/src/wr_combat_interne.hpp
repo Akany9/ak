@@ -9,7 +9,7 @@ namespace wr::ai {
 constexpr float CELL = 32;
 inline float u01(float x) { return x > 0 ? (x < 1 ? x : 1.f) : 0.f; }
 inline Point plat(Point a) { return {a.x, 0, a.z}; }
-inline float dist(Point a, Point b) { return norme(plat(a - b)); }
+inline float dist(Point a, Point b) { const float h = std::fabs(a.y - b.y); return norme(plat(a - b)) + (h > 1.5f ? 2 * h : 0.f); }   // un étage d'écart compte double : il faut passer par l'escalier
 inline Point vers(Point a, Point b) { return unite(plat(b - a)); }
 inline Point gauche(Point d) { return {d.z, 0, -d.x}; }                 // avant +z → gauche +x
 inline Point oeil(Point p, bool bas) { return {p.x, p.y + (bas ? 0.9f : 1.6f), p.z}; }

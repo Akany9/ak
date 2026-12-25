@@ -136,7 +136,7 @@ bool Combat::chercherAbri(int id, Point centre, float rayon, Point m, bool tirer
   Soldat& s = S[size_t(id)]; tmpAbris_.clear(); T.abris(centre, rayon, tmpAbris_);
   std::stable_sort(tmpAbris_.begin(), tmpAbris_.end(), [&](const Abri& a, const Abri& b) { return dist(a.pos, s.pos) + dist(a.pos, centre) < dist(b.pos, s.pos) + dist(b.pos, centre); });
   int essais = 0; const Point t = oeil(m, false);
-  for (const Abri& a : tmpAbris_) { const int64_t k = cle(a.pos.x, a.pos.z, 1.5f); const auto it = reserve_.find(k); if ((it != reserve_.end() && it->second != id) || k == s.cleEvitee || dist(a.pos, m) < 6) continue;
+  for (const Abri& a : tmpAbris_) { const int64_t k = cle(a.pos.x, a.pos.z, 1.5f) ^ int64_t(a.pos.y * 0.34f) << 28; const auto it = reserve_.find(k); if ((it != reserve_.end() && it->second != id) || k == s.cleEvitee || dist(a.pos, m) < 6) continue;
     if (++essais > 6) break;
     if (vue(oeil(a.pos, true), t)) continue;
     if (tirer && !vue(oeil(a.tir, false), t)) continue;       // protège vraiment, et permet de tirer
@@ -145,7 +145,7 @@ bool Combat::chercherAbri(int id, Point centre, float rayon, Point m, bool tirer
 }
 // Déplacement : entre la ligne directe et deux détours, l'itinéraire le moins exposé à la menace supposée, pas le plus court.
 void Combat::aller(int id, Point but, float vitesse, const Point* menace) {
-  Soldat& s = S[size_t(id)]; Intention& i = s.intention;
+  but = T.poser(but);   Soldat& s = S[size_t(id)]; Intention& i = s.intention;
   if (dist(but, s.but) > 2 || (s.route.empty() && dist(s.pos, but) > 1)) {
     if (cheminsPas_ >= 8 || temps < s.replanifier) { if (s.route.empty()) { i.vitesse = 0; return; } }                          // au plus 8 calculs par pas ; les autres attendent
     else { s.but = but; s.route.clear(); s.etape = 0; s.replanifier = temps + 0.8f + 0.4f * tirage(s.alea); float meilleur = 1e9f; const Point d = vers(s.pos, but); const float l = dist(s.pos, but);

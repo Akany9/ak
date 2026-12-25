@@ -48,6 +48,7 @@ class IaEscouade final : public wr::ai::Terrain {
   bool vue(wr::ai::Point a, wr::ai::Point b) const override;
   void abris(wr::ai::Point c, float r, std::vector<wr::ai::Abri>& s) const override { nav.abris(c, r, s); }
   bool chemin(wr::ai::Point a, wr::ai::Point b, std::vector<wr::ai::Point>& r) const override { return nav.chemin(a, b, r); }
+  wr::ai::Point poser(wr::ai::Point p) const override; wr::ai::Point ici(const Unite& u) const;   // hauteur au-dessus du terrain : celle d'un plancher, ou zéro
 
   // ordres du joueur : ils passent avant l'objectif de l'état-major, jusqu'à « Reprendre »
   enum class EtatOrdre : uint8_t { Aucun, Transmis, EnCours, EnPlace, Rompu, SansReponse };   // Rompu : l'escouade a cassé l'ordre (pertes, moral) ; elle le reprend une fois au calme
@@ -71,7 +72,7 @@ class IaEscouade final : public wr::ai::Terrain {
   bool resteABord(const Unite& u) const; bool enCoup(int u) const { const int g = groupeDe(u); return g >= 0 && G[size_t(g)].eq.raid; } const Equipee& equipee(int g) const { return G[size_t(g)].eq; }
   Navigation nav; wr::ai::Combat C; wr::ai::Foule F; long bloques = 0;
  private:
-  struct Suivi { float son = 0, fige = 0; double x = 0, z = 0; bool repli = false; std::vector<wr::ai::Point> route; size_t etape = 0; double butX = 1e30, butZ = 1e30; float refaire = 0; int64_t murDe = INT64_MIN; bool mur = false; float murX = 0, murZ = 0, murD = 0; };   // mur : celui de l'abri murDe, sens et distance
+  struct Suivi { float son = 0, fige = 0; double x = 0, z = 0; bool repli = false; std::vector<wr::ai::Point> route; size_t etape = 0; double butX = 1e30, butZ = 1e30; float butY = 0; float refaire = 0; int64_t murDe = INT64_MIN; bool mur = false; float murX = 0, murZ = 0, murD = 0; };   // mur : celui de l'abri murDe, sens et distance
   struct Traque { int homme = -1, cible = -1; float depuis = 0, fige = 0; };                          // un homme parti éliminer une sentinelle au corps à corps
   struct Groupe { std::array<Traque, 2> traques; float traqueA = 0; std::vector<int> u; int esc = -1; double objX = 0, objZ = 0; bool proche = false, detail = false, joueur = false, ronde = false; float calme = 0;
     bool parJoueur = false, suit = false, muet = false, arrive = false, designe = false; EtatOrdre etat = EtatOrdre::Aucun; wr::ai::Ordre ordre; wr::ai::Point vise; int iRonde = -1, cfg = -1, bat = -1, rang = 0; float releveA = 0, nettoieA = -1e9f, emis = 0, casse = 0; double avX = 0, avZ = 0; Equipee eq; uint8_t inv = 0; int invBat = -1; float invCalme = 0, guet = 0; wr::ai::Point guetP; bool guetOk = false; };   // inv : bâtiment ennemi à prendre, 1 approche, 2 fouille, 3 pris ; avX, avZ : objectif de l'état-major, rendu par « Reprendre »
@@ -85,7 +86,7 @@ class IaEscouade final : public wr::ai::Terrain {
   bool auCoffre(Unite& u, Suivi& v, Vehicule& q, double dt); bool vehicules(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt);   // ia_vehicules.cpp
   bool caisses(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt); bool affaire(Unite& u, const wr::ai::Soldat& s, bool sec);   // ia_conteneurs.cpp
   bool equiper(Unite& u, const wr::ai::Soldat& s, double dt); int corpsUtile(const Unite& u, double portee) const;   // gestes d'équipement ; vrai : le geste l'occupe tout entier
-  bool adosser(Unite& u, Suivi& v, const wr::ai::Soldat& s) const; void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
+  bool adosser(Unite& u, Suivi& v, const wr::ai::Soldat& s) const; void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt, float etage = 0);
   bool connu(int id) const { return id >= 0 && size_t(id) < C.S.size(); }
   Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<float> coupA_; std::vector<int> groupe_; uint64_t dernier_ = 0;
 };

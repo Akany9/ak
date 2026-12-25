@@ -1,0 +1,21 @@
+{
+ "base": "terrain_gris",
+ "id": "gris_immeuble",
+ "nom": "Terrain gris — prise d'un immeuble, étage par étage",
+ "_note": "Six hommes doivent prendre un immeuble de quatre niveaux tenu par cinq autres, répartis dans les étages. Ils entrent, fouillent chaque pièce, se regroupent au pied de l'escalier et montent. À côté, une maison à deux niveaux et une tour de cinq étages praticables.",
+ "heure_depart": 10,
+ "structures": [
+  { "role": "qg", "pos": [120, -100], "dim": [20, 12, 12], "materiau": "beton", "faction": "est", "interieur": 1 },
+  { "role": "residentiel", "pos": [150, -60], "dim": [14, 6.5, 11], "materiau": "brique", "interieur": 1, "butin": true },
+  { "role": "residentiel", "pos": [90, -60], "dim": [18, 15, 18], "materiau": "beton", "interieur": 1 },
+  { "role": "usine", "pos": [96, -104], "dim": [0.6, 1.1, 5], "materiau": "beton" },
+  { "role": "usine", "pos": [100, -118], "dim": [5, 1.1, 0.6], "materiau": "beton" }
+ ],
+ "escouades": [
+  { "faction": "ouest", "pos": [70, -100], "nb": 6, "arme": "m16a2", "objectif": [120, -100] },
+  { "faction": "est", "pos": [116, -100], "nb": 1, "arme": "ak74" },
+  { "faction": "est", "pos": [116, -100], "nb": 2, "arme": "ak74", "etage": 1 },
+  { "faction": "est", "pos": [124, -100], "nb": 2, "arme": "ak74", "etage": 3 }
+ ],
+ "joueur": { "pos": [70, -30] }
+}

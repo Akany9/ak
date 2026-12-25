@@ -224,7 +224,7 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     const float* s = St + i * G1_STRIDE_STRUCTURE; int etat = int(s[7]), role = int(s[8]), mat = std::clamp(int(s[11]), 0, 5); bool pont = role == 3;
     if (s[5] <= 0.05f) continue;   // pont provisoire retiré
     float h = etat == 2 ? std::max(0.6f, s[4] * 0.3f) : s[4]; SceneNode* nd = scene_.get(noeudsBatiments_[i]);
-    const float bas = pont ? 0.f : s[13] > 0 ? -s[13] : 1.f; trs(nd->transform, s[0], s[1] - bas, s[2], s[6], 0, s[3], h + bas, s[5]);   // bâtiment ouvert : l'étage seul, les murs du bas suivent
+    const float bas = pont ? 0.f : s[13] > 0 ? -s[13] : 1.f; trs(nd->transform, s[0], s[1] - bas, s[2], s[6], 0, s[3], std::max(h + bas, 0.25f), s[5]); if (coupe > 0 && s[13] > 0) continue;   // bâtiment ouvert : ce qui est au-dessus des étages praticables, dont les murs suivent
     float r = std::hypot(s[3], s[5]) * 0.5f; nd->world_bounds = {{s[0] - r, s[1] - 1, s[2] - r}, {s[0] + r, s[1] + h, s[2] + r}};
     if (!culler_.test_aabb(nd->world_bounds)) { ++batimentsCulles; continue; }
     ++batimentsVisibles; Inst in; std::memcpy(in.m, nd->transform, sizeof in.m);
@@ -237,13 +237,13 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     bat.push_back(in);
     if (grille && !o.flir && !pont && etat != 2 && s[4] > 4.5f && s[3] > 6 && s[5] > 6) {   // terrain d'essai : bandeaux d'étage et fenêtres, pour lire un immeuble ou une maison
       const float ca = std::cos(s[6]), sa = std::sin(s[6]); const auto boite = [&](float lx, float ly, float lz, float l, float hh, float p, float r1, float g1, float b1) { Inst q; trs(q.m, s[0] + lx * ca + lz * sa, s[1] + ly, s[2] - lx * sa + lz * ca, s[6], 0, l, hh, p); q.c[0] = r1; q.c[1] = g1; q.c[2] = b1; q.c[3] = 0.9995f; bat.push_back(q); };
-      for (int e = 1; float(e) * 3 < h - 0.5f; ++e) { boite(0, float(e) * 3 - 0.06f, 0, s[3] + 0.16f, 0.14f, s[5] + 0.16f, 0.55f, 0.53f, 0.50f); const float y = float(e) * 3 + 0.95f; if (y + 1.3f > h) continue;
+      for (int e = std::max(1, int(s[13] / 3 + 0.1f)); float(e) * 3 < h - 0.5f; ++e) { boite(0, float(e) * 3 - 0.06f, 0, s[3] + 0.16f, 0.14f, s[5] + 0.16f, 0.55f, 0.53f, 0.50f); const float y = float(e) * 3 + 0.95f; if (y + 1.3f > h) continue;
         for (int c = 0; c < 2; ++c) { const float lo = c ? s[5] : s[3], ep = c ? s[3] : s[5]; const int n = std::max(1, int(lo / 3)); for (int k = 0; k < n; ++k) { const float t = (float(k) + 0.5f) * lo / float(n) - lo * 0.5f; for (int m = -1; m <= 1; m += 2) { const float w = float(m) * ep * 0.5f; if (c) boite(w, y, t, 0.06f, 1.3f, 1.2f, 0.07f, 0.10f, 0.14f); else boite(t, y, w, 1.2f, 1.3f, 0.06f, 0.07f, 0.10f, 0.14f); } } } }
       boite(0, h, 0, s[3] + 0.3f, 0.25f, s[5] + 0.3f, 0.45f, 0.43f, 0.41f); }
   }
   const float* Mu = g1_murs(); const int nM = g1_murs_count();
-  for (int i = 0; i < nM; ++i) { const float *m = Mu + i * G1_STRIDE_MUR, *s = St + int(m[8]) * G1_STRIDE_STRUCTURE; if (m[3] <= 0) continue; const float r = std::hypot(m[3], m[5]) * 0.5f; if (!culler_.test_aabb({{m[0] - r, m[1] - m[4] / 2, m[2] - r}, {m[0] + r, m[1] + m[4] / 2, m[2] + r}})) continue;
-    Inst in; trs(in.m, m[0], m[1] - m[4] / 2, m[2], m[6], 0, m[3], m[4], m[5]); if (o.flir) temperature(in.c, s[12]); else { couleur(in.c, ROLE_COULEUR[std::clamp(int(s[8]), 0, 15)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[std::clamp(int(m[7]), 0, 5)][k] * (int(s[7]) == 1 ? 0.72f : 1.f); } bat.push_back(in); }
+  for (int i = 0; i < nM; ++i) { const float *m = Mu + i * G1_STRIDE_MUR, *s = St + int(m[8]) * G1_STRIDE_STRUCTURE; if (m[3] <= 0 || (coupe > 0 && m[10] > coupe - 0.3f)) continue; const float r = std::hypot(m[3], m[5]) * 0.5f; if (m[9] > 0.5f && std::hypot(m[0] - o.eye[0], m[2] - o.eye[2]) > 120 + r) continue; /* marches et garde-corps ne se voient plus */ if (!culler_.test_aabb({{m[0] - r, m[1] - m[4] / 2, m[2] - r}, {m[0] + r, m[1] + m[4] / 2, m[2] + r}})) continue;
+    Inst in; trs(in.m, m[0], m[1] - m[4] / 2, m[2], m[6], 0, m[3], m[4], m[5]); if (o.flir) temperature(in.c, s[12]); else { couleur(in.c, ROLE_COULEUR[std::clamp(int(s[8]), 0, 15)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[std::clamp(int(m[7]), 0, 5)][k] * (int(s[7]) == 1 ? 0.72f : 1.f) * (m[9] == 1 ? 0.8f : 1.f); if (grille && m[9] == 2) { in.c[0] = 0.55f; in.c[1] = 0.33f; in.c[2] = 0.12f; in.c[3] = 0.9995f; } } bat.push_back(in); }
   soumettre(VUE_SCENE, pInstance_, bat, vbBoite_, opaque | BGFX_STATE_CULL_CW);
   // ---- personnages : passe normale (écrit stencil = 1), puis contours à travers les murs pour l'escouade et les ennemis repérés
   static constexpr int DROITES[] = {0, 1, 2, 4, 20, 40}, ANGLES[] = {3}, COMPTES[] = {18, 24, 32, 36, 50, 62}, PASSANT[] = {0, 1, 2}, LANCE[] = {8};   // colonnes de g1_unites : place, tangage, stress, couché ; cap ; rechargement, saut, corps à corps, changement d'arme, caisse levée

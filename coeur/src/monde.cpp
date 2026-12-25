@@ -33,6 +33,8 @@ Monde::Monde(const Donnees& d) : D(d), rng(d.scenario.graine) {
     for (int k = 0; k < q.nb; ++k) {
       int u = creerUnite(q.faction, q.x + (k % 3) * 2.5, q.z + (k / 3) * 2.5, arme, false);
       unites[u].escouade = int(e); unites[u].objX = q.objX; unites[u].objZ = q.objZ; doter(u, k == 0);
+      if (int sa = 0; q.etage > 0) if (const Interieur* r = interieurDe(q.x, q.z, sa); r && r->niveaux > 1) {   // elle commence dans les étages
+        Unite& v = unites[u]; const Structure& b = structures[size_t(r->structure)]; const int n = std::min(q.etage, r->niveaux - 1); const Pan p = r->libre(sa + n * r->parNiveau()); double lx, lz; versLocal(b, q.x, q.z, lx, lz); lx = std::clamp(lx + (k % 3 - 1) * 1.4, double(p.x - p.hx + 0.5f), double(p.x + p.hx - 0.5f)); lz = std::clamp(lz + (k / 3) * 1.4, double(p.z - p.hz + 0.5f), double(p.z + p.hz - 0.5f)); versMonde(b, lx, lz, v.x, v.z); v.y = b.y + p.y0; }
     }
   }
   for (auto& u : unites) {   // orientation initiale : face à l'escouade ennemie la plus proche

@@ -6,14 +6,15 @@
 
 namespace wr::ai {
 namespace {
-bool dedans(const std::vector<Point>& c, Point p, float marge) {        // contour convexe, dans un sens ou dans l'autre
+bool dedans(const std::vector<Point>& c, Point p, float marge) {        // contour convexe, dans un sens ou dans l'autre, au même étage
+  if (std::fabs(p.y - c[0].y) > 1.2f) return false;
   int sens = 0; for (size_t i = 0; i < c.size(); ++i) { const Point a = c[i], d = vers(a, c[(i + 1) % c.size()]), v = p - a; const float x = d.x * v.z - d.z * v.x; if (std::fabs(x) < marge) return false; const int q = x > 0 ? 1 : -1; if (sens && q != sens) return false; sens = q; }
   return sens != 0; }
 Point ras(Point p) { return {p.x, p.y + 0.5f, p.z}; }                    // hauteur d'un homme couché ou accroupi
 }  // namespace
 
 bool Combat::poster(int id, Point p, float v) {                         // place exacte : la route, puis les deux derniers mètres en droite ligne
-  Soldat& s = S[size_t(id)]; const float d = dist(s.pos, p); if (d <= 0.35f) { s.intention.vitesse = 0; return true; }
+  p = T.poser(p); Soldat& s = S[size_t(id)]; const float d = dist(s.pos, p); if (d <= 0.35f) { s.intention.vitesse = 0; return true; }
   if (d < 2 && vue(ras(s.pos), ras(p))) { s.intention.destination = p; s.intention.vitesse = std::min(v, R.marche); } else aller(id, p, v, nullptr);
   return false; }
 int Combat::tete(const std::vector<int>& h) const { for (int k : h) if (S[size_t(k)].vivant()) return k; return -1; }
@@ -126,8 +127,8 @@ void Combat::nettoyer(int ie, const std::vector<int>& l, Point commandant) {
   if (l.empty()) return;
   Ordre o; o.type = TypeOrdre::Nettoyer; o.posture = Posture::Agressive; o.pieces = l; o.cible = pieces[size_t(l[0])].portes[0].pos; ordonner(ie, o, commandant); }
 Point Combat::domination(const Piece& p, const Porte& q, int rang) const {        // en croix : l'homme posté à gauche prend le coin droit. Deux aux coins proches, deux à mi-profondeur le long des murs
-  const Point lat = gauche(q.dedans) * ((rang & 1) ? 1.f : -1.f); const auto coin = [&](Point d) { Point r = p.contour[0]; for (Point c : p.contour) if (dot(c, d) > dot(r, d)) r = c; return r; };
-  const Point a = coin(lat - q.dedans * 0.35f), b = coin(lat + q.dedans * 0.35f), v = rang < 2 ? a : a + (b - a) * 0.5f; return v + vers(v, p.centre) * std::min(1.4f, dist(v, p.centre)); }
+  const Point ent = q.escalier ? q.dedans * -1.f : q.dedans, lat = gauche(ent) * ((rang & 1) ? 1.f : -1.f); const auto coin = [&](Point d) { Point r = p.contour[0]; for (Point c : p.contour) if (dot(c, d) > dot(r, d)) r = c; return r; };
+  const Point a = coin(lat - ent * 0.35f), b = coin(lat + ent * 0.35f), v = rang < 2 ? a : a + (b - a) * 0.5f; return v + vers(v, p.centre) * std::min(1.4f, dist(v, p.centre)); }
 void Combat::voirPiece(int id) {
   const Soldat& s = S[size_t(id)]; const Escouade& e = E[size_t(s.escouade)]; if (e.piece < 0 || e.phase == 0) return;
   Piece& p = pieces[size_t(e.piece)]; const Point o = oeil(s.pos, s.accroupi);
@@ -149,7 +150,7 @@ void Combat::conduirePiece(Escouade& e) {
   for (size_t k = 0; k < p.recoins.size(); ++k) if (p.vus[k] && temps - p.tenuA[k] > 0.7f) for (size_t j = 0; j < p.recoins.size(); ++j) if (!p.vus[j] && dist(p.recoins[k], p.recoins[j]) < pas) { repris.push_back(k); break; }
   for (size_t k : repris) { p.vus[k] = 0; ++p.reste; }
   bool ennemi = false; for (int k : e.membres) if (S[size_t(k)].vivant()) for (const Contact& c : S[size_t(k)].contacts) ennemi |= c.cible >= 0 && temps - c.vuA < 20 && dedans(p.contour, c.pos, 0);
-  if (e.phase == 1) { bool arrives = temps - e.phaseA > R.pieceEcart * float(n); for (int k : e.membres) { const Soldat& s = S[size_t(k)]; if (s.vivant() && s.entree >= 0) arrives &= dedans(p.contour, s.pos, 0) && s.intention.vitesse == 0; } if (arrives || temps - e.phaseA > 8) { e.phase = 2; e.phaseA = temps; } return; }
+  if (e.phase == 1) { bool arrives = temps - e.phaseA > R.pieceEcart * float(n); for (int k : e.membres) { const Soldat& s = S[size_t(k)]; if (s.vivant() && s.entree >= 0) arrives &= dedans(p.contour, s.pos, 0) && s.intention.vitesse == 0; } if (arrives || temps - e.phaseA > (q.escalier ? 16.f : 8.f)) { e.phase = 2; e.phaseA = temps; } return; }
   const bool fini = !p.reste && !ennemi, tard = temps - e.phaseA > R.pieceDuree; if (fini || tard) { p.etat = fini ? EtatPiece::Claire : EtatPiece::Incomplete; compteurs.piecesClaires += fini; e.piece = -1; dehors(); return; }
   float bd = 1e9f; int qui = -1; Point ou; for (size_t k = 0; k < p.recoins.size(); ++k) if (!p.vus[k]) for (int j : e.membres) if (S[size_t(j)].vivant() && S[size_t(j)].entree >= 0) { const float d = dist(S[size_t(j)].pos, p.recoins[k]) - (j == e.verificateur ? 2.f : 0.f); if (d < bd) { bd = d; qui = j; ou = p.recoins[k]; } }
   e.verificateur = qui; e.aVerifier = ou; }                                // un seul bouge vers le recoin caché le plus proche, les autres couvrent
@@ -161,13 +162,14 @@ bool Combat::tachePiece(int id, const Contact* m, float dt) {
     int rang = 0; for (int k : e.membres) { if (k == id) break; rang += S[size_t(k)].vivant() && S[size_t(k)].entree < 0; } const float c = (rang & 1) ? 1.f : -1.f;
     const Point g = q.pos - q.dedans * (3 + float(rang / 2) * 2) + lat * (c * (q.largeur / 2 + 2)); i.regard = unite(q.dedans * -1.f + lat * (c * 0.6f)); if (!poster(id, g, R.tactique)) i.regard = i.vitesse > 0 ? vers(s.pos, i.destination) : i.regard; else i.accroupi = true; return true; }
   if (e.phase == 0) { if (m && m->visible) return false;
-    const float c = (s.entree & 1) ? -1.f : 1.f; const Point g = q.pos - q.dedans * 0.8f + lat * (c * (q.largeur / 2 + 0.5f + float(s.entree / 2) * 1.1f));                                                             // de part et d'autre, jamais dans l'axe
+    const float c = (s.entree & 1) ? -1.f : 1.f; const Point g = q.escalier ? q.pos - q.dedans * 0.8f + vers(q.pos, q.haut) * (0.3f + 0.9f * float(s.entree)) : q.pos - q.dedans * 0.8f + lat * (c * (q.largeur / 2 + 0.5f + float(s.entree / 2) * 1.1f));                                                             // de part et d'autre, jamais dans l'axe
     if (!poster(id, g, dist(s.pos, q.pos) > 15 ? R.course : R.tactique)) { if (i.vitesse > 0) i.regard = vers(s.pos, i.destination); return true; }
-    i.recharger = s.munitions <= 0.5f; i.regard = s.entree < 2 ? unite(lat * -c + q.dedans * 0.5f) : unite(lat * c - q.dedans * 0.5f); return true; }
+    i.recharger = s.munitions <= 0.5f; i.regard = q.escalier ? vers(s.pos, q.haut) : s.entree < 2 ? unite(lat * -c + q.dedans * 0.5f) : unite(lat * c - q.dedans * 0.5f); return true; }
   if (e.phase == 1 && temps - e.phaseA < R.pieceEcart * float(s.entree)) return true;
   const Point d = domination(p, q, s.entree); const bool verifie = e.phase == 2 && id == e.verificateur && !(m && m->visible);
   const bool suit = e.phase == 2 && m && !m->visible && dedans(p.contour, m->pos, 0) && dist(s.pos, m->pos) > 1.5f && s.entree == 0;                                                                          // un ennemi connu, caché dans la pièce : on va le chercher
   const Point but = suit ? m->pos : verifie ? e.aVerifier : e.phase == 1 && !dansPiece ? q.pos + q.dedans * 1.2f : d;
+  if (q.escalier && e.phase == 1 && !dansPiece) { aller(id, q.haut, R.tactique, nullptr); i.regard = i.vitesse > 0 ? vers(s.pos, i.destination) : vers(s.pos, q.haut); if (m && m->visible) tirer(id, *m, dt); return true; }   // l'un derrière l'autre dans la volée
   if (suit || verifie || (e.phase == 1 && dist(s.pos, d) > 1.2f)) { if (e.phase == 1 && !dansPiece) { i.destination = dist(plat(s.pos) - q.dedans * dot(plat(s.pos), q.dedans), plat(q.pos) - q.dedans * dot(plat(q.pos), q.dedans)) > q.largeur * 0.3f ? q.pos - q.dedans * 0.6f : but; i.vitesse = R.tactique; } else aller(id, but, e.phase == 1 ? R.tactique : R.marche, nullptr); }
   const float t = temps - std::floor(temps / 3) * 3; const Point centre = dist(s.pos, p.centre) > 0.5f ? vers(s.pos, p.centre) : s.regard;
   i.regard = suit ? vers(s.pos, m->pos) : verifie ? vers(s.pos, e.aVerifier) : i.vitesse > 0 ? vers(s.pos, i.destination) : biais(centre, t < 1 ? 0.f : t < 2 ? 0.8f : -0.8f);
@@ -196,7 +198,7 @@ bool Combat::fuirExplosif(int id) {                               // un abri att
 }
 bool Combat::grenader(int id, const Contact& c) {                 // sur un ennemi repéré puis perdu derrière un abri : jamais au hasard, jamais près d'un des siens
   Soldat& s = S[size_t(id)]; if (s.escouade < 0) return false; Escouade& e = E[size_t(s.escouade)]; const float d = dist(s.pos, c.pos);
-  if (c.visible || !c.confirme || temps - c.vuA < 1.5f || temps - c.vuA > 10 || temps - e.grenadeA < R.grenadePause || d < R.grenadeMin || d > R.grenadeMax || e.ordre.posture == Posture::Discrete) return false;
+  if (c.visible || !c.confirme || temps - c.vuA < 1.5f || temps - c.vuA > 10 || temps - e.grenadeA < R.grenadePause || d < R.grenadeMin || std::fabs(c.pos.y - s.pos.y) > 1.5f || d > R.grenadeMax || e.ordre.posture == Posture::Discrete) return false;
   for (size_t k = 0; k < S.size(); ++k) { const Soldat& a = S[k]; if (int(k) != id && a.vivant() && !ennemis(s.camp, a.camp) && dist(a.pos, c.pos) < R.grenadeMin) return false; }
   Point haut = (s.pos + c.pos) * 0.5f; haut.y = d * 0.25f + 1.5f; if (!vue(oeil(s.pos, false), haut) || !vue(haut, {c.pos.x, c.pos.y + 1.5f, c.pos.z})) return false;                                                        // la cloche doit passer : flèche d'un quart de la portée à 45°
   e.grenadeA = temps; Intention& i = s.intention; i.geste = Geste::Appuyer; i.grenade = i.viser = true; i.regard = vers(s.pos, c.pos); i.tirSur = c.pos; ++compteurs.grenades; return true;

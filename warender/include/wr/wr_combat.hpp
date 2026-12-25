@@ -26,6 +26,7 @@ class Terrain {                                       // fourni par le jeu (Jolt
   virtual bool vue(Point a, Point b) const = 0;                                        // rien de solide entre a et b
   virtual void abris(Point centre, float rayon, std::vector<Abri>& r) const = 0;       // ajoute à r
   virtual bool chemin(Point de, Point vers, std::vector<Point>& r) const = 0;          // remplit r, arrivée comprise ; faux : inaccessible
+  virtual Point poser(Point p) const { return p; }                                     // y ramené à un vrai plancher (0 : le terrain)
 };
 
 struct Reglages {
@@ -112,7 +113,7 @@ struct Ronde {
   std::vector<int> releve; Point repos; bool absent = false;                              // relève en route ; absent : elle n'a trouvé personne
   size_t etape = 0; int sens = 1; float arriveA = -1; Point dir{0, 0, 1}; size_t etapeR = 0; float releveA = -1, face = -1; bool recherche = false; int restants = 0;
 };
-struct Porte { Point pos, dedans; float largeur = 1; };                                   // dedans : direction de l'entrée
+struct Porte { Point pos, dedans; float largeur = 1; bool escalier = false; Point haut; };   // dedans : direction de l'entrée ; escalier : pos est au pied, un étage plus bas, dedans va vers la première marche, et l'on débouche en `haut`, dans la pièce
 enum class EtatPiece : uint8_t { Inconnue, Claire, Incomplete };                         // Incomplete : temps écoulé, des recoins n'ont pas été vus
 struct Piece { std::vector<Point> contour; std::vector<Porte> portes; EtatPiece etat = EtatPiece::Inconnue; Point centre; std::vector<Point> recoins; std::vector<char> vus; std::vector<float> tenuA; float maille = 1; int reste = 0; };   // contour convexe
 enum class TypeMessage : uint8_t { ContactVu, Ordre, Compte, Corps, Fouille };

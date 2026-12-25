@@ -42,8 +42,8 @@ void Conteneurs::garnir(Conteneur& c, const std::string& camp, uint32_t graine) 
     q.genre = 1; q.quoi = a; q.n = q.plein = 1; q.munitions = prete ? w.chargeur : 0; q.reserve = w.explosif ? 0 : w.chargeur * (prete ? 1 : 2);   // en caisse : non chargée, deux chargeurs à côté ; au râtelier : prête
   }
 }
-int Conteneurs::creer(int k, double x, double z, float lacet, int faction, const std::string& camp) {
-  if (k < 0 || size_t(k) >= m_.D.conteneurs.cfgs.size()) return -1; Conteneur c; c.cfg = k; c.id = int(C.size()); c.faction = c.origine = faction; c.x = x; c.z = z; c.y = m_.hauteur(x, z); c.lacet = lacet; int s = 0; if (const Interieur* r = m_.interieurDe(x, z, s)) { c.dedans = true; c.structure = r->structure; } garnir(c, camp.empty() ? campDe(faction) : camp, 0); C.push_back(c); return c.id;
+int Conteneurs::creer(int k, double x, double z, float lacet, int faction, const std::string& camp, double y) {
+  if (k < 0 || size_t(k) >= m_.D.conteneurs.cfgs.size()) return -1; Conteneur c; c.cfg = k; c.id = int(C.size()); c.faction = c.origine = faction; c.x = x; c.z = z; c.y = m_.sol(x, z, y); c.lacet = lacet; int s = 0; if (const Interieur* r = m_.interieurDe(x, z, s, y)) { c.dedans = true; c.structure = r->structure; } garnir(c, camp.empty() ? campDe(faction) : camp, 0); C.push_back(c); return c.id;
 }
 // Le long d'un mur de `s` : dans ses salles si l'on peut y entrer, contre sa façade sinon ; jamais devant une porte.
 void Conteneurs::mur(int si) {
@@ -52,14 +52,14 @@ void Conteneurs::mur(int si) {
   for (size_t n = 0; n < L->second.size() && C.size() < NB_MAX; ++n) {
     const int k = K.cfg(L->second[n]); if (k < 0) continue; const ConteneurCfg& c = K.cfgs[size_t(k)]; const auto g = K.garnitures.find(c.id); if (g == K.garnitures.end() || (!g->second.count(camp) && !g->second.count("defaut"))) continue;   // pas de RPG-7 chez l'Ouest
     if (planque && !s.c.butin && mis >= 2) break; if (planque && !s.c.butin && part(hache(s.c.x, s.c.z, uint32_t(40 + n))) > 0.6f) continue; bool pose = false;
-    for (uint32_t e = 0; e < 48 && !pose; ++e) { const uint32_t h = hache(s.c.x, s.c.z, uint32_t(n * 64 + e)); const int cote = int(h & 3); const float u = part(h >> 7) * 2 - 1; double lx, lz; float la; Pan p{0, 0, s.c.l * 0.5f, s.c.p * 0.5f, 0, 0}; if (r) p = r->salles[(h >> 3) % r->salles.size()];
+    for (uint32_t e = 0; e < 48 && !pose; ++e) { const uint32_t h = hache(s.c.x, s.c.z, uint32_t(n * 64 + e)); const int cote = int(h & 3); const float u = part(h >> 7) * 2 - 1; double lx, lz; float la; Pan p{0, 0, s.c.l * 0.5f, s.c.p * 0.5f, 0, 0}; int sl = 0; if (r) { sl = int((h >> 3) % r->salles.size()); p = r->salles[size_t(sl)]; } const double yp = p.y0;
       const double sens = r ? -1 : 1, recul = c.l * 0.5 + (r ? ECART : 0.15), demi = (cote < 2 ? p.hx : p.hz) - c.L * 0.5 - 0.1; if (demi < 0) continue;   // cote : 0 −z, 1 +z, 2 −x, 3 +x ; dedans on regarde la salle, dehors on lui tourne le dos
       const double bord = (cote < 2 ? p.hz : p.hx) + sens * recul, w = cote & 1 ? 1 : -1; lx = p.x + (cote < 2 ? u * demi : w * bord); lz = p.z + (cote < 2 ? w * bord : u * demi); const double nx = cote < 2 ? 0 : w * sens, nz = cote < 2 ? w * sens : 0; la = float(datan2(nx, nz));
-      bool libre = true; if (r) { for (const Passage& q : r->portes) libre &= dhypot(q.x - lx, q.z - lz) > c.L * 0.5 + q.largeur * 0.5 + 0.55; if (c.h > 0.6) for (const Passage& q : r->fenetres) libre &= dhypot(q.x - lx, q.z - lz) > c.L * 0.5 + q.largeur * 0.5; }
-      double x, z; Monde::versMonde(s, lx, lz, x, z); for (const Conteneur& o : C) { const ConteneurCfg& oc = cfg(o); if (dhypot(o.x - x, o.z - z) < (oc.L + c.L) * 0.5 + 0.15) libre = false; } if (!libre) continue;
+      bool libre = true; if (r) { if (r->monte(sl)) { const Pan q = r->libre(sl); libre = std::fabs(lx - q.x) < q.hx - 0.1 && std::fabs(lz - q.z) < q.hz - 0.1; const Escalier& e = r->esc; for (float u : {-0.6f, e.course + 0.6f}) libre &= dhypot(e.x + e.ux * u + e.wx * 1.9 - lx, e.z + e.uz * u + e.wz * 1.9 - lz) > c.L * 0.5 + 1; }   /* rien devant l'escalier */ for (const Passage& q : r->portes) if (q.y == p.y0) libre &= dhypot(q.x - lx, q.z - lz) > c.L * 0.5 + q.largeur * 0.5 + 0.55; if (c.h > 0.6) for (const Passage& q : r->fenetres) if (q.y == p.y0) libre &= dhypot(q.x - lx, q.z - lz) > c.L * 0.5 + q.largeur * 0.5; }
+      double x, z; Monde::versMonde(s, lx, lz, x, z); for (const Conteneur& o : C) { const ConteneurCfg& oc = cfg(o); if (std::fabs(o.y - s.y - yp) < 1.5 && dhypot(o.x - x, o.z - z) < (oc.L + c.L) * 0.5 + 0.15) libre = false; } if (!libre) continue;
       if (!r) { double ax, az; Monde::versMonde(s, lx + nx * 1.1, lz + nz * 1.1, ax, az); if (std::fabs(m_.hauteur(ax, az) - m_.hauteur(x, z)) > 0.35 || std::fabs(m_.hauteur(x, z) - s.y) > 0.6 || m_.hauteur(x, z) < m_.D.scenario.niveauEau + 0.2) continue;
         for (size_t o = 0; o < m_.structures.size() && libre; ++o) { const Structure& t = m_.structures[o]; if (int(o) == si || t.c.role == Role::Pont || t.etat == 2) continue; for (int b = 0; b < 2; ++b) { double qx, qz; Monde::versLocal(t, b ? ax : x, b ? az : z, qx, qz); if (std::fabs(qx) < t.c.l * 0.5 + 0.5 && std::fabs(qz) < t.c.p * 0.5 + 0.5) libre = false; } } if (!libre) continue; }
-      const int id = creer(k, x, z, s.c.lacet + la, f, camp); C[size_t(id)].structure = si; C[size_t(id)].dedans = r != nullptr; pose = true; ++mis; }
+      const int id = creer(k, x, z, s.c.lacet + la, f, camp, yp > 0 ? s.y + yp : -1e9); C[size_t(id)].structure = si; C[size_t(id)].dedans = r != nullptr; pose = true; ++mis; }
   }
 }
 void Conteneurs::peupler() {
@@ -74,11 +74,11 @@ void Conteneurs::tick(double dt) {
   if (C.empty()) return; const Unite& u = m_.unites[size_t(m_.joueur)]; if (porte >= 0 && (!Monde::vivantU(u) || u.vehicule >= 0 || u.couche)) lacher();
   const bool sol = m_.ticks % 20 == 0; for (Unite& q : m_.unites) if (q.charge >= 0 && (!Monde::vivantU(q) || q.macro || q.vehicule >= 0 || q.cac.geste || q.renverse > 0)) tomber(q);   // porteur tué, bousculé, ou trop loin du joueur pour être suivi en détail
   for (Conteneur& c : C) { if (c.ou == Lieu::Perdu) continue; const float v = float(dt) / (cfg(c).archetype == Archetype::SafeVault ? OUVRE_COFFRE_S : OUVRE_S); c.ouverture = c.ouvert ? std::min(1.f, c.ouverture + v) : std::max(0.f, c.ouverture - v);
-    if (c.ou == Lieu::Sol) { if (sol) { c.y = m_.hauteur(c.x, c.z); if (c.structure >= 0 && !c.joueur && !c.vole && m_.structures[size_t(c.structure)].c.faction >= 0) c.faction = m_.structures[size_t(c.structure)].c.faction; if (c.dedans && c.structure >= 0 && m_.structures[size_t(c.structure)].etat == 2) c.ou = Lieu::Perdu; } }   // un bâtiment pris l'est avec ses caisses ; détruit, il les ensevelit
+    if (c.ou == Lieu::Sol) { if (sol) { c.y = m_.sol(c.x, c.z, c.y); if (c.structure >= 0 && !c.joueur && !c.vole && m_.structures[size_t(c.structure)].c.faction >= 0) c.faction = m_.structures[size_t(c.structure)].c.faction; if (c.dedans && c.structure >= 0 && m_.structures[size_t(c.structure)].etat == 2) c.ou = Lieu::Perdu; } }   // un bâtiment pris l'est avec ses caisses ; détruit, il les ensevelit
     else if (c.ou == Lieu::Porte) { const Unite& p = c.porteur >= 0 ? m_.unites[size_t(c.porteur)] : u; const double d = cfg(c).l * 0.5 + 0.28; c.x = p.x + dsin(p.lacet) * d; c.z = p.z + dcos(p.lacet) * d; c.y = p.y + std::max(0.15, 0.95 - cfg(c).h * 0.6); c.lacet = p.lacet + (c.envers ? 0.f : 3.14159265f); }
     else if (size_t(c.vehicule) >= m_.parc->V.size() || m_.parc->V[size_t(c.vehicule)].epave) c.ou = Lieu::Perdu; else { V3 p; placer(c, p, c.lacet); c.x = p.x; c.y = p.y; c.z = p.z; } }
 }
-void Conteneurs::lacher() { if (porte < 0) return; const Unite& u = m_.unites[size_t(m_.joueur)]; Conteneur& c = C[size_t(porte)]; porte = -1; c.ou = Lieu::Sol; double x, z; if (!deposable(u, c, x, z)) { x = u.x; z = u.z; } c.x = x; c.z = z; c.y = m_.hauteur(x, z); int s = 0; const Interieur* r = m_.interieurDe(x, z, s); c.dedans = r; c.structure = r ? r->structure : -1; evenement(c, "lache"); }
+void Conteneurs::lacher() { if (porte < 0) return; const Unite& u = m_.unites[size_t(m_.joueur)]; Conteneur& c = C[size_t(porte)]; porte = -1; c.ou = Lieu::Sol; double x, z; if (!deposable(u, c, x, z)) { x = u.x; z = u.z; } c.x = x; c.z = z; c.y = m_.sol(x, z, u.y); int s = 0; const Interieur* r = m_.interieurDe(x, z, s); c.dedans = r; c.structure = r ? r->structure : -1; evenement(c, "lache"); }
 void Conteneurs::repousser(double& x, double& z, double y, double rayon) const {
   for (const Conteneur& c : C) { if (c.ou != Lieu::Sol || std::fabs(c.x - x) > 1.6 || std::fabs(c.z - z) > 1.6 || std::fabs(c.y - y) > 1.2) continue; const ConteneurCfg& f = cfg(c); if (f.h < 0.27) continue;   // une boîte de munitions s'enjambe
     const double s = dsin(c.lacet), q = dcos(c.lacet), hx = f.L * 0.5 + rayon, hz = f.l * 0.5 + rayon; double lx = (x - c.x) * q - (z - c.z) * s, lz = (x - c.x) * s + (z - c.z) * q; if (std::fabs(lx) >= hx || std::fabs(lz) >= hz) continue;
@@ -127,7 +127,7 @@ float Conteneurs::appreter(const Unite& u, const Conteneur& c) {
   if (!a.sol) return a.t;
   const double s = dsin(c.lacet), q = dcos(c.lacet), d = cfg(c).l * 0.5 + PRISE_M, pres = (u.x - c.x) * s + (u.z - c.z) * q < 0 ? -1 : 1; a.cap = float(datan2(c.x - u.x, c.z - u.z));   // devant une de ses grandes faces, la plus proche où l'on tient et où l'on peut aller
   const auto libre = [&](double x, double z, double x1, double z1, double plus) { const double n = dhypot(x1 - x, z1 - z); float t; int b; return n < 0.02 || !m_.physique || !m_.physique->raycast(float(x), float(c.y + 0.5), float(z), float((x1 - x) / n), 0, float((z1 - z) / n), float(n + plus), t, b); };
-  for (double e : {pres, -pres}) { const double x = c.x + s * d * e, z = c.z + q * d * e; if (std::fabs(m_.hauteur(x, z) - c.y) > 0.3 || !libre(c.x, c.z, x, z, 0.25) || !libre(u.x, u.z, x, z, 0)) continue; a.x = x; a.z = z; a.cap = float(datan2(-s * e, -q * e)); break; }
+  for (double e : {pres, -pres}) { const double x = c.x + s * d * e, z = c.z + q * d * e; if (std::fabs(m_.sol(x, z, c.y) - c.y) > 0.3 || !libre(c.x, c.z, x, z, 0.25) || !libre(u.x, u.z, x, z, 0)) continue; a.x = x; a.z = z; a.cap = float(datan2(-s * e, -q * e)); break; }
   return a.t = std::min(2.5f, std::max(a.t, float(0.3 + 1.2 * dhypot(a.x - u.x, a.z - u.z) + 0.25 * std::fabs(std::remainder(double(a.cap - u.lacet), 6.283185307179586)))));
 }
 bool Conteneurs::approcher(Unite& u, double dt) {
@@ -148,7 +148,7 @@ bool Conteneurs::fouille(int v, bool vue) const {
 // ---- gestes du joueur
 bool Conteneurs::atteignable(const Conteneur& c, const Unite& u) const {
   if (c.ou != Lieu::Sol || std::fabs(c.y - u.y) > 1.2 || std::fabs(c.x - u.x) > 3 || std::fabs(c.z - u.z) > 3) return false; const ConteneurCfg& f = cfg(c); const double s = dsin(c.lacet), q = dcos(c.lacet), lx = (u.x - c.x) * q - (u.z - c.z) * s, lz = (u.x - c.x) * s + (u.z - c.z) * q;
-  if (dhypot(std::max(0.0, std::fabs(lx) - f.L * 0.5), std::max(0.0, std::fabs(lz) - f.l * 0.5)) > PORTEE) return false; int a = -1, b = -1; const Interieur *i = m_.interieurDe(u.x, u.z, a), *j = m_.interieurDe(c.x, c.z, b); return i == j && a == b;   // pas à travers un mur
+  if (dhypot(std::max(0.0, std::fabs(lx) - f.L * 0.5), std::max(0.0, std::fabs(lz) - f.l * 0.5)) > PORTEE) return false; int a = -1, b = -1; const Interieur *i = m_.interieurDe(u.x, u.z, a, u.y), *j = m_.interieurDe(c.x, c.z, b, c.y); return i == j && a == b;   // pas à travers un mur
 }
 int Conteneurs::vise(const Unite& u, int* uneCase) const {
   if (uneCase) *uneCase = -1; const auto& e = m_.entree; const V3 o{e.camX, e.camY, e.camZ}, d{dsin(e.lacetCam) * dcos(e.tangageCam), dsin(e.tangageCam), dcos(e.lacetCam) * dcos(e.tangageCam)}; const auto ecart = [&](const V3& p) { const V3 q = p - o; const double t = pt(q, d); const V3 r = q - d * t; return std::sqrt(pt(r, r)) + (t < 0 ? 5 : 0); };
@@ -178,7 +178,7 @@ bool Conteneurs::deposer() {
 }
 bool Conteneurs::deposable(const Unite& u, const Conteneur& c, double& x, double& z) const {   // devant soi, sans traverser un mur
   const double d = cfg(c).l * 0.5 + POSE_M, s = dsin(u.lacet), q = dcos(u.lacet), bout = d + cfg(c).l * 0.5; x = u.x + s * d; z = u.z + q * d; float t; int b; for (double e : {-0.4, 0.0, 0.4}) { const double w = e * cfg(c).L; if (m_.physique && m_.physique->raycast(float(u.x + q * w), float(u.y + 0.35), float(u.z - s * w), float(s), 0, float(q), float(bout), t, b)) return false; }
-  if (std::fabs(m_.hauteur(x, z) - u.y) > 0.6 || m_.hauteur(x, z) < m_.D.scenario.niveauEau) return false; for (const Conteneur& o : C) if (o.id != c.id && o.ou == Lieu::Sol && std::fabs(o.y - u.y) < 1 && dhypot(o.x - x, o.z - z) < (cfg(o).l + cfg(c).l) * 0.5) return false; return true;
+  if (std::fabs(m_.sol(x, z, u.y) - u.y) > 0.6 || m_.sol(x, z, u.y) < m_.D.scenario.niveauEau) return false; for (const Conteneur& o : C) if (o.id != c.id && o.ou == Lieu::Sol && std::fabs(o.y - u.y) < 1 && dhypot(o.x - x, o.z - z) < (cfg(o).l + cfg(c).l) * 0.5) return false; return true;
 }
 bool Conteneurs::porter() {
   Unite& u = m_.unites[size_t(m_.joueur)]; if (m_.mode == Mode::Strategique || u.vehicule >= 0 || !Monde::vivantU(u) || m_.sac.t > 0) return false; const int kv = m_.parc ? m_.parc->proche(u, 1.7) : -1; Vehicule* v = kv >= 0 && !m_.parc->V[size_t(kv)].epave ? &m_.parc->V[size_t(kv)] : nullptr; const char* r = "pas la place ici";
@@ -194,7 +194,7 @@ bool Conteneurs::porter() {
 }
 void Conteneurs::finir(int q) {
   const int op = q & 15, k = q >> 4 & 7, i = q >> 7; if (i < 0 || size_t(i) >= C.size()) return; Conteneur& c = C[size_t(i)]; Case& s = c.cases[size_t(std::min(k, NB_CASES - 1))]; Unite& u = m_.unites[size_t(m_.joueur)]; auto& S = m_.sac; const auto& K = m_.D.conteneurs; const int mains = m_.D.arme("mains_nues");
-  const int kv = m_.parc ? m_.parc->proche(u, 3.5) : -1; Vehicule* v = kv >= 0 && !m_.parc->V[size_t(kv)].epave ? &m_.parc->V[size_t(kv)] : nullptr; const char* r = "le véhicule est reparti"; const auto auSol = [&](double x, double z) { c.ou = Lieu::Sol; c.vehicule = -1; c.sieges = 0; c.x = x; c.z = z; c.y = m_.hauteur(x, z); int a = 0; const Interieur* I = m_.interieurDe(x, z, a); c.dedans = I; c.structure = I ? I->structure : -1; };
+  const int kv = m_.parc ? m_.parc->proche(u, 3.5) : -1; Vehicule* v = kv >= 0 && !m_.parc->V[size_t(kv)].epave ? &m_.parc->V[size_t(kv)] : nullptr; const char* r = "le véhicule est reparti"; const auto auSol = [&](double x, double z) { c.ou = Lieu::Sol; c.vehicule = -1; c.sieges = 0; c.x = x; c.z = z; c.y = m_.sol(x, z, u.y); int a = 0; const Interieur* I = m_.interieurDe(x, z, a); c.dedans = I; c.structure = I ? I->structure : -1; };
   if (op == Forcer) { c.force = c.ouvert = true; evenement(c, "force"); return; }
   if (op == Soulever) { if (c.ou != Lieu::Sol) return; c.ouvert = false; c.envers = dcos(c.lacet - u.lacet) > 0; c.ou = Lieu::Porte; c.porteur = c.structure = -1; c.joueur = true; c.vole = c.pille = false; c.faction = u.faction; porte = i; m_.peser(); evenement(c, "porte"); return; }
   if (op == Poser) { double x, z; if (porte != i) return; if (!deposable(u, c, x, z)) { m_.refuserSac("pas la place ici"); return; } porte = -1; auSol(x, z); evenement(c, "pose"); return; }

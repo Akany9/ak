@@ -3,7 +3,7 @@
  "id": "gris_infiltration",
  "nom": "Terrain gris — infiltration d'un bâtiment",
  "_note": "Six hommes discrets doivent prendre un immeuble de cinq niveaux tenu par sept autres : deux en ronde, un en bas, quatre dans les étages. Ils approchent au pas, évitent de tirer tant qu'on ne les a pas vus, puis fouillent salle par salle.",
- "heure_depart": 6,
+ "heure_depart": 8,
  "structures": [
   {
    "role": "usine",

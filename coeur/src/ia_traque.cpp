@@ -11,7 +11,7 @@
 
 namespace g1 {
 namespace {
-constexpr double LOIN = 90, LOIN_OUVERT = 35, TEMOIN = 25, TOUR = 9, DERRIERE = 1.3; constexpr float SEUIL = 0.35f, LIMITE_S = 120, REPOS_ECHEC = 12, PAS_MS = 1.8f, RATTRAPE_MS = 2.8f;
+constexpr double LOIN = 90, LOIN_OUVERT = 35, TEMOIN = 25, TOUR = 9, TOUR_DEDANS = 2.5, DERRIERE = 1.3; constexpr float SEUIL = 0.35f, LIMITE_S = 120, REPOS_ECHEC = 12, PLANTE_S = 3, PAS_MS = 1.8f, RATTRAPE_MS = 2.8f;
 bool debout(const Unite& u) { return u.etat != EtatUnite::Mort && u.pv > 0; }
 double angle(double a) { return std::remainder(a, 6.28318530717959); }
 double cosVers(const Unite& o, double x, double z) { const double dx = x - o.x, dz = z - o.z, d = std::max(0.01, dhypot(dx, dz)); return (dsin(o.lacet) * dx + dcos(o.lacet) * dz) / d; }   // 1 : il regarde par là
@@ -38,10 +38,12 @@ bool IaEscouade::approcher(Unite& u, Suivi& w, const wr::ai::Soldat& s, double d
   if (d < wr::melee::REACH_BACK_M && face < -0.5) { u.couvert = false; u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION_MAX * dt, ROTATION_MAX * dt)); if (m_.attaquerCac(u)) return true; }
   if (d > 6 && face > 0.35 && t->fige < 10) { t->fige += float(dt); deplacer(m_, u, 0, 0, dt); u.couvert = true; u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION_MAX * dt, ROTATION_MAX * dt)); return true; }   // l'autre regarde par ici : il ne bouge plus ; après 10 s, il fait le tour
   if (face < 0) t->fige = 0;
+  t->plante = dhypot(u.x - t->x, u.z - t->z) < 0.2 * dt ? t->plante + float(dt) : std::max(0.f, t->plante - 0.25f * float(dt)); if (t->plante > PLANTE_S * 3) t->depuis = LIMITE_S + 1; t->x = u.x; t->z = u.z; int piece; const bool dedans = m_.interieurDe(o.x, o.z, piece, o.y) != nullptr;   // sur place sans raison : il y va droit, puis renonce
   double bx = o.x - dsin(o.lacet) * DERRIERE, bz = o.z - dcos(o.lacet) * DERRIERE; u.couvert = d > 4;   // droit dans son dos
-  if (face > -0.35 && d > 3) {   // encore sur le côté ou devant : il tourne autour, hors du champ
-    const double cote = dcos(o.lacet) * -dx - dsin(o.lacet) * -dz < 0 ? -1 : 1, a = o.lacet + cote * (face > 0.2 ? 1.9 : 2.5), r = std::clamp(d * 0.7, TOUR, 30.0); wr::ai::Point p{float(o.x + dsin(a) * r), ici(o).y, float(o.z + dcos(a) * r)}; accessible(p); bx = p.x; bz = p.z; }
-  const float v = face < -0.35 ? RATTRAPE_MS : PAS_MS; if (d > 5 || face > -0.35) { if (suivre(u, w, bx, bz, v, dt, ici(o).y)) return true; if (dhypot(bx - u.x, bz - u.z) < 1.2) { deplacer(m_, u, 0, 0, dt); return true; } }
+  if (face > -0.35 && d > 3 && t->plante < PLANTE_S) {   // encore sur le côté ou devant : il tourne autour, hors du champ
+    const double cote = dcos(o.lacet) * -dx - dsin(o.lacet) * -dz < 0 ? -1 : 1, a = o.lacet + cote * (face > 0.2 ? 1.9 : 2.5), r = std::clamp(d * 0.7, dedans ? TOUR_DEDANS : TOUR, 30.0); wr::ai::Point p{float(o.x + dsin(a) * r), ici(o).y, float(o.z + dcos(a) * r)}; accessible(p); bx = p.x; bz = p.z; }
+  const float v = face < -0.35 ? RATTRAPE_MS : PAS_MS; const bool mur = !vue(ici(u) + wr::ai::Point{0, 0.8f, 0}, ici(o) + wr::ai::Point{0, 0.8f, 0});   // une cloison entre eux : par la porte
+  if (d > 5 || face > -0.35 || mur) { if (suivre(u, w, bx, bz, v, dt, ici(o).y)) return true; if (dhypot(bx - u.x, bz - u.z) < 1.2) { deplacer(m_, u, 0, 0, dt); return true; } }
   const double ex = bx - u.x, ez = bz - u.z, l = std::max(0.05, dhypot(ex, ez)), q = std::min(double(v), l / dt); deplacer(m_, u, float(ex / l * q), float(ez / l * q), dt); u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION_MAX * dt, ROTATION_MAX * dt)); return true;
 }
 }  // namespace g1

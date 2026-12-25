@@ -25,6 +25,11 @@ bool Parc::itineraireFuite(const Vehicule& v, double px, double pz, std::vector<
     const double lx = v.p.x - px, lz = v.p.z - pz, l = std::max(0.1, dhypot(lx, lz)); for (int s : {1, -1}) { const double note = 1.6 * s * (ux * lx + uz * lz) / l + 0.7 * s * (ux * a.x + uz * a.z) - d * 0.12; if (note > mieux) { mieux = note; chemin = s > 0 ? std::vector<int>{e.a, e.b} : std::vector<int>{e.b, e.a}; } } }
   return mieux > -1e29;
 }
+bool Parc::murPres(const Vehicule& v, bool devant, double d) const {   // un bâtiment, ou une voiture arrêtée, à moins de d du pare-chocs
+  const VehiculeCfg& c = cfg(v); const Axes A = axesDe(v); const V3 o = origine(v); for (int k = -1; k <= 1; ++k) { const V3 q = o + A.versMonde({k * c.l * 0.5, 0.8, devant ? c.zAvant + d : c.zArriere - d}); for (const Structure& s : m_.structures) { if (s.etat == 2 || std::fabs(s.c.x - q.x) > 60 || std::fabs(s.c.z - q.z) > 60) continue; double lx, lz; Monde::versLocal(s, q.x, q.z, lx, lz); if (std::fabs(lx) < s.c.l * 0.5 && std::fabs(lz) < s.c.p * 0.5) return true; }
+    for (const Vehicule& w : V) if (w.id != v.id && dhypot(w.p.x - q.x, w.p.z - q.z) < 6 && pt(w.v, w.v) < 1) { const Rect r = rectDe(w); const double ex = q.x - r.x, ez = q.z - r.z; if (std::fabs(ex * r.c - ez * r.s) < r.hx && std::fabs(ex * r.s + ez * r.c) < r.hz) return true; } }
+  return false;
+}
 int Parc::suivantLoin(int n, int avant, double px, double pz) const {   // au croisement, la rue qui éloigne le plus ; jamais demi-tour s'il y a mieux
   int r = -1; double mieux = -1e30; for (const Arete& e : m_.aretes) { if (e.coupee || (e.a != n && e.b != n)) continue; const int o = e.a == n ? e.b : e.a; if (o == avant) continue; const Noeud &N = m_.noeuds[size_t(n)], &O = m_.noeuds[size_t(o)]; const double g = (dhypot(O.x - px, O.z - pz) - dhypot(N.x - px, N.z - pz)) / std::max(1.0, double(e.longueur)); if (g > mieux) { mieux = g; r = o; } } return r < 0 ? avant : r;
 }
@@ -42,7 +47,7 @@ void Parc::chasserCivil(Vehicule& v, bool parDroite, bool force) {   // il resso
 void Parc::veillerCivil(Vehicule& v) {   // ce que la caisse a pris, il l'a pris ; mort au volant, la voiture court sur son erre
   if (v.civil < 0) return; Unite& u = m_.civils[size_t(v.civil)]; if (u.etat == EtatUnite::Mort) { if (v.equipage > 0) { v.pilote = Pilote::Aucun; v.equipage = 0; u.gv = {}; v.gaz = v.volant = 0; } v.klaxon = !v.epave && v.essence > 0 && v.id % 3 == 0; return; }
   if (v.pvEquipage < u.pv) m_.blesserCivil(v.civil, u.pv - std::max(0.f, v.pvEquipage), -1, -1); v.pvEquipage = u.pv; if (u.etat == EtatUnite::Mort) { v.pilote = Pilote::Aucun; v.equipage = 0; v.gaz = v.volant = 0; u.gv = {}; return; }
-  if (v.epave || v.coince >= 3) { chasserCivil(v, false); return; } if (std::fabs(vitesse(v)) > 5) v.coince = 0; if (v.pannique > 0 && dhypot(v.p.x - v.peurX, v.p.z - v.peurZ) > 160) v.pannique = std::min(v.pannique, 3.0);
+  if (v.epave || v.coince >= 7) { chasserCivil(v, false); return; } if (std::fabs(vitesse(v)) > 5) v.coince = 0; if (v.pannique > 0 && dhypot(v.p.x - v.peurX, v.p.z - v.peurZ) > 160) v.pannique = std::min(v.pannique, 3.0);
 }
 
 // Les voitures à portée de ceux qui fuient, avec la place où se tenir devant la portière.

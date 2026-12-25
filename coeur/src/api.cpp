@@ -111,6 +111,7 @@ const float* g1_murs(void) {   // bâtiment détruit : dimensions nulles
   for (const Porte& p : g_m->portes) if (p.boite >= 0) for (int g = 0; g < 2; ++g) b_murs[(size_t(p.boite + g) - n) * G1_STRIDE_MUR + 7] = -1;
   return b_murs.data();
 }
+int g1_marches(float x, float y, float z, float* o) { return pret() ? g_m->marchesDe(x + g_m->origineX, z + g_m->origineZ, y, o) : 0; }
 float g1_libre(float x0, float y0, float z0, float x1, float y1, float z1) {
   if (!pret() || !g_m->physique) return 1; const float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = std::sqrt(dx * dx + dy * dy + dz * dz); float d; int b; if (l < 1e-4f) return 1;
   return g_m->physique->raycast(float(x0 + g_m->origineX), y0, float(z0 + g_m->origineZ), dx, dy, dz, l, d, b) ? d / l : 1.f;
@@ -122,7 +123,7 @@ static void surBattant(const Unite& u, float* o) {   // 12 colonnes : voir G1_ST
     const Parc& P = *g_m->parc; const Vehicule& v = P.V[size_t(u.gv.vehicule)]; const int p = P.porteDuSiege(v, u.gv.siege); if (p < 0) return; const float t = u.gv.t, h = wr::veh::door_s(m), a = wr::veh::seated_s(m), f = wr::veh::close_s(m), q = v.ouverture[size_t(p)]; const bool sort = wr::veh::leaving(m), ferme = t > (h + a) * 0.5f; if (sort && ferme && P.refermable(v, p)) return; const float reste = (ferme ? f : h) - t; if (reste > 0.6f) return;
     const V3 z = ferme != sort ? P.tirant(v, p) : P.poignee(v, p); const Axes A = axesDe(v); const V3 l = A.versLocal(z - P.origine(v)); const V3 n = A.g * ((ferme != sort) == (l.x > 0) ? 1 : -1), d = ferme != sort ? V3{0, 1, 0} + A.a * 0.5 : A.a;
     o[0] = ferme ? 5.f : 4.f; o[1] = std::max(0.f, reste); o[2] = ferme ? reste > 0 || q > 0.08f : reste > 0 || q < (sort ? 0.45f : 0.75f); o[3] = float(z.x - g_m->origineX); o[4] = float(z.y); o[5] = float(z.z - g_m->origineZ); o[6] = float(n.x); o[7] = float(n.y); o[8] = float(n.z); o[9] = float(d.x); o[10] = float(d.y); o[11] = float(d.z); return; }
-  if (!M.quoi || u.macro || (M.quoi == 2 && M.piece < 0 && M.t < priseMain(2) - 0.33f)) return;   // il se retourne d'abord
+  if (!M.quoi || u.macro || (M.quoi == 2 && M.piece < 0 && M.t < priseMain(2) - 0.40f)) return;   // il se retourne d'abord
   if (M.suit) { const auto& P = *g_m->parc; if (size_t(M.k) >= P.V.size()) return; const Vehicule& v = P.V[size_t(M.k)]; using namespace wr::veh; const bool pied = M.quoi == 4; const float q = v.ouverture[size_t(M.piece)], prise = pied ? KICK_WIND_S + KICK_SWING_S : SHUT_REACH_S; if (M.t <= 0) return; const V3 a = P.tranche(v, M.piece, pied ? 0.68 : M.vantail ? 0.8 : 0.98, pied ? -0.32 : M.vantail ? 0.16 : 0.06), b = P.tranche(v, M.piece, 0.2, 0); V3 D{a.x - b.x, 0, a.z - b.z}; D = D * (1 / std::max(0.05, dhypot(D.x, D.z)));
     const V3 l = axesDe(v).versLocal(a - P.origine(v)); const Ouvrant& w = P.cfg(v).ouvrants[size_t(M.piece)]; const double sg = (w.poignee.z < w.p.z ? -1 : 1) * (l.x < 0 ? -1 : 1); const V3 N{-D.z * sg, 0, D.x * sg};   // vers la fermeture
     const float R[12] = {pied ? 6.f : 2.f, std::max(0.f, prise - M.t), float(M.t < prise || (q > 0.03f && M.t < prise + (pied ? 0.24f : 1.2f))), float(a.x - g_m->origineX), float(a.y), float(a.z - g_m->origineZ), float(N.x), 0, float(N.z), pied || M.vantail ? 0.f : float(-D.x * 0.35), 1, pied || M.vantail ? 0.f : float(-D.z * 0.35)}; std::copy(R, R + 12, o); return; }

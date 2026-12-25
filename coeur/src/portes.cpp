@@ -1,6 +1,6 @@
 // Portes des bâtiments ouverts : deux battants liés, va-et-vient (ils partent du côté opposé à celui qui pousse). On les ouvre et on les
 // referme à la main, l'IA comprise ; chargé ou en courant, on pousse de l'épaule. Fermée, une porte arrête les corps et la vue ; une balle la perce.
-// DÉCLARÉS : bois de 40 mm, poignée à 1 m, raideurs du battant. Le geste est calculé (warender) ; Watch Dogs 2 a de vrais clips de porte (locomotion/dooropen, data/wr_wd2_portes.json), convertis mais pas encore branchés.
+// DÉCLARÉS : bois de 40 mm, poignée à 1 m, raideurs du battant. Le geste vient d'un vrai clip de Watch Dogs 2 (locomotion/dooropen) pour le buste et le bras, warender pose la main sur le battant.
 #include <algorithm>
 #include <cmath>
 #include "g1/maths.hpp"
@@ -9,8 +9,8 @@
 
 namespace g1 {
 namespace {
-constexpr double HAUT = 2.2, EPAIS = 0.02, POIGNEE_Y = 1.0, POIGNEE_BORD = 0.07, QUART = 1.5707963267948966;
-constexpr float PRISE_S = 0.28f, OUVRE_S = 1.05f, FERME_S = 1.7f, FERME_PRISE_S = 0.55f, EPAULE_S = 0.75f, EPAULE_PRISE_S = 0.1f;   // la main (ou l'épaule) arrive ; le geste entier
+constexpr double HAUT = 2.2, EPAIS = 0.02, POIGNEE_Y = 1.0, POIGNEE_BORD = 0.07, BRAS = 0.55, QUART = 1.5707963267948966;
+constexpr float PRISE_S = 0.36f, OUVRE_S = 1.13f, FERME_S = 1.77f, FERME_PRISE_S = 0.62f, EPAULE_S = 0.75f, EPAULE_PRISE_S = 0.1f;   // la main (ou l'épaule) arrive ; le geste entier
 bool vivant(const Unite& u) { return u.etat != EtatUnite::Mort; }
 struct Repere { double e, l; };                                                    // le long du passage, en travers
 Repere vers(const Passage& p, double lx, double lz) { const double x = lx - p.x, z = lz - p.z; return {x * p.dx + z * p.dz, x * -p.dz + z * p.dx}; }
@@ -36,13 +36,18 @@ int Monde::porteProche(const Unite& u) const {                                  
   for (size_t i = 0; i < portes.size(); ++i) { const Structure& s = structures[size_t(interieurs[size_t(portes[i].interieur)].structure)]; if (s.etat == 2 || !memeEtage(portes[i], u.y)) continue; for (int g = 0; g < 2; ++g) { double x, y, z; poignee(portes[i], g, x, y, z); const double dx = x - u.x, dz = z - u.z, d = dhypot(dx, dz); if (d < b && (d < 0.45 || dx * fx + dz * fz > 0.2 * d)) { b = d; k = int(i); } } }
   return k;
 }
+bool Monde::refermePorte(const Unite& u) const { return u.main.quoi == 2 && u.main.piece < 0 && (!u.humain || (dhypot(entree.avant, entree.cote) < 0.1 && !entree.visee && !entree.tir)); }   // le joueur aussi, tant qu'il laisse faire
+void Monde::devantPorte(const Unite& u, float& vx, float& vz) const {               // la main prend la poignée : il arrive en freinant, à longueur de bras, et passe quand le battant s'écarte
+  if (u.main.quoi != 1 || u.main.piece >= 0 || u.main.k < 0 || size_t(u.main.k) >= portes.size()) return; const Porte& P = portes[size_t(u.main.k)]; if (std::fabs(P.x) > 0.45f) return; const Interieur& r = interieurs[size_t(P.interieur)]; const Structure& s = structures[size_t(r.structure)]; const Passage& p = r.portes[size_t(P.passage)];
+  double lx, lz, ax, az, bx, bz; versLocal(s, u.x, u.z, lx, lz); versMonde(s, 0, 0, ax, az); versMonde(s, p.dx, p.dz, bx, bz); const double cote = vers(p, lx, lz).e < 0 ? 1 : -1, nx = (bx - ax) * cote, nz = (bz - az) * cote, va = vx * nx + vz * nz, libre = std::max(0.0, (std::fabs(vers(p, lx, lz).e) - BRAS) * 5 + 4.5 * std::fabs(P.x)); if (va <= libre) return; vx -= float(nx * (va - libre)); vz -= float(nz * (va - libre));
+}
 void Monde::saisirPorte(Unite& u, int k, int quoi) {
   Porte& P = portes[size_t(k)]; const Interieur& r = interieurs[size_t(P.interieur)]; double lx, lz; versLocal(structures[size_t(r.structure)], u.x, u.z, lx, lz); const Repere q = vers(r.portes[size_t(P.passage)], lx, lz);
   u.main = {}; u.main.quoi = uint8_t(quoi); u.main.k = k; u.main.cote = q.e < 0 ? -1.f : 1.f; u.main.vantail = 0; const double c = dcos(double(u.lacet)), n = dsin(double(u.lacet)); double m = -1e9; for (int g = 0; g < 2; ++g) { double x, y, z; poignee(P, g, x, y, z); const double gauche = (x - u.x) * c - (z - u.z) * n; if (gauche > m) { m = gauche; u.main.vantail = uint8_t(g); } }   // la main gauche, la droite garde l'arme
 }
 bool Monde::pousserPorte() {                                                       // le joueur : ouvre, ou referme
   Unite& u = unites[size_t(joueur)]; if (mode == Mode::Strategique || u.etat == EtatUnite::Mort || pris(u)) return false; const int k = porteProche(u); if (k < 0) return false; const Porte& P = portes[size_t(k)];
-  saisirPorte(u, k, P.but ? 2 : mainsPrises(u) ? 3 : 1); return true;
+  saisirPorte(u, k, P.but ? 2 : mainsPrises(u) || dhypot(u.vx, u.vz) > 2.8 ? 3 : 1); return true;   // lancé, il ne s'arrête pas à la poignée : l'épaule
 }
 // Il vient buter contre un battant fermé, et veut passer : l'IA et les civils l'ouvrent ; le joueur seulement s'il court, de l'épaule.
 void Monde::heurterPorte(Unite& u, int k, double cx, double cz) {
@@ -53,7 +58,7 @@ void Monde::heurterPorte(Unite& u, int k, double cx, double cz) {
 void Monde::tickPortes(double dt) {
   const auto recul = [](const Passage& p, float x) { return 0.45 + 0.75 * p.largeur * 0.5 * std::fabs(x); };   // où se tenir, passé le bout du battant, pour le repousser
   const auto attend = [&](Unite& u) {                                              // l'IA qui referme : le battant ne part que face à lui et à bout de bras
-    auto& M = u.main; if (M.quoi != 2 || M.piece >= 0 || u.humain || M.k < 0 || size_t(M.k) >= portes.size()) return false; const float repere = FERME_PRISE_S - 0.35f; if (M.t < repere - 0.001f || M.t >= repere + float(dt) - 0.001f || (M.patience += float(dt)) > 1.6f) return false; const Porte& P = portes[size_t(M.k)]; const Interieur& r = interieurs[size_t(P.interieur)]; const Passage& p = r.portes[size_t(P.passage)]; double lx, lz; versLocal(structures[size_t(r.structure)], u.x, u.z, lx, lz);
+    auto& M = u.main; if (!refermePorte(u) || M.k < 0 || size_t(M.k) >= portes.size()) return false; const float repere = FERME_PRISE_S - 0.42f; if (M.t < repere - 0.001f || M.t >= repere + float(dt) - 0.001f || (M.patience += float(dt)) > 1.6f) return false; const Porte& P = portes[size_t(M.k)]; const Interieur& r = interieurs[size_t(P.interieur)]; const Passage& p = r.portes[size_t(P.passage)]; double lx, lz; versLocal(structures[size_t(r.structure)], u.x, u.z, lx, lz);
     const float cap = float(datan2(P.wx - u.x, P.wz - u.z)); return std::fabs(std::remainder(cap - u.lacet, 6.2831853f)) > 0.9f || std::fabs(vers(p, lx, lz).e) > recul(p, P.x) + 0.3; };
   const auto geste = [&](Unite& u, bool calme) {
     auto& M = u.main; if (!vivant(u)) { M = {}; u.porte = {}; return; }
@@ -61,8 +66,9 @@ void Monde::tickPortes(double dt) {
       if (M.k < 0 || size_t(M.k) >= portes.size() || u.vehicule >= 0 || u.saut.t > 0 || u.cac.geste || u.renverse > 0) { M = {}; return; } Porte& P = portes[size_t(M.k)];
       if (avant < prise && M.t >= prise) { P.but = M.quoi == 2 ? 0.f : -M.cote; P.force = M.quoi == 3 ? 2.2f : 1.f; emettre(std::string("{\"type\":\"porte\",\"nature\":\"") + (M.quoi == 2 ? "ferme" : M.quoi == 3 ? "epaule" : "ouvre") + "\",\"porte\":" + std::to_string(M.k) + "}"); }
       const Interieur& r = interieurs[size_t(P.interieur)]; const Passage& p = r.portes[size_t(P.passage)]; const Structure& s = structures[size_t(r.structure)]; double lx, lz; versLocal(s, u.x, u.z, lx, lz); const Repere q = vers(p, lx, lz);
-      if (M.quoi == 2 && !u.humain) {   // il se retourne et la repousse, en accompagnant le battant
-        double x, z; versMonde(s, p.x, p.z, x, z); const float but = float(datan2(x - u.x, z - u.z)), e = std::remainder(but - u.lacet, 6.2831853f); const double pas = 5.0 * dt * std::clamp(1 - (dhypot(u.vx, u.vz) - 0.9) / 0.9, 0.0, 1.0); u.lacet += float(std::clamp(double(e), -pas, pas)); const double loin = recul(p, P.x), v = std::clamp((loin - std::fabs(q.e)) * 4, -1.3, 1.3) * (q.e < 0 ? -1 : 1), w = -std::clamp(q.l * 2, -0.6, 0.6); double ax, az, bx, bz; versMonde(s, 0, 0, ax, az); versMonde(s, p.dx * v - p.dz * w, p.dz * v + p.dx * w, bx, bz); M.fait = true; deplacer(*this, u, float(bx - ax), float(bz - az), dt); }
+      if (M.quoi == 2 && u.humain && !refermePorte(u) && M.t < prise) { M = {}; return; }   // il repart : il la laisse ouverte
+      if (refermePorte(u)) {   // il se retourne et la repousse, en accompagnant le battant
+        double x, z; versMonde(s, p.x, p.z, x, z); const float but = float(datan2(x - u.x, z - u.z)), e = std::remainder(but - u.lacet, 6.2831853f); const double pas = std::min(3.8, 1 + 5 * std::fabs(double(e))) * dt * std::clamp(1 - (dhypot(u.vx, u.vz) - 0.9) / 0.9, 0.0, 1.0); u.lacet += float(std::clamp(double(e), -pas, pas)); const double loin = recul(p, P.x), v = std::clamp((loin - std::fabs(q.e)) * 4, -1.3, 1.3) * (q.e < 0 ? -1 : 1), w = -std::clamp(q.l * 2, -0.6, 0.6); double ax, az, bx, bz; versMonde(s, 0, 0, ax, az); versMonde(s, p.dx * v - p.dz * w, p.dz * v + p.dx * w, bx, bz); M.fait = true; deplacer(*this, u, float(bx - ax), float(bz - az), dt); }
       if (M.t >= dureeMain(M.quoi) || std::fabs(q.e) > 1.9 || std::fabs(q.l) > 1.9) M = {}; return; }
     if (u.vehicule >= 0) { u.porte = {}; return; }
     int k = u.porte.k; Repere q{}; const auto place = [&](int i) { const Porte& P = portes[size_t(i)]; const Interieur& r = interieurs[size_t(P.interieur)]; double lx, lz; versLocal(structures[size_t(r.structure)], u.x, u.z, lx, lz); q = vers(r.portes[size_t(P.passage)], lx, lz); return std::fabs(q.e) < 1.6 && std::fabs(q.l) < 1.2 && memeEtage(P, u.y); };

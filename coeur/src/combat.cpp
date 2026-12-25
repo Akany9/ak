@@ -322,8 +322,10 @@ static bool dansEscalier(const Monde& m, const Unite& u, double& nx, double& nz)
   return false;
 }
 void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
-  if (u.main.quoi == 2 && !u.humain && u.main.piece < 0) { if (!u.main.fait) return; u.main.fait = false; }   // il referme une porte : c'est ce geste qui le déplace
+  if (m.refermePorte(u)) { if (!u.main.fait) return; u.main.fait = false; }   // il referme une porte : c'est ce geste qui le déplace
   if (u.saut.t > 0 || u.cac.geste) return;                                              // en plein franchissement : c'est lui qui avance le corps
+  { double x = u.x, z = u.z; if (const float v = std::hypot(cibleVx, cibleVz); v > 0.8f && dansEscalier(m, u, x, z)) { const float k = (v > m.D.reglages.course * 1.1f ? 2.0f : v > m.D.reglages.marche * 1.2f ? 1.6f : 0.8f) / v; if (k < 1) { cibleVx *= k; cibleVz *= k; } } }   // une marche à la fois au pas, deux en courant : 0,8, 1,6 et, à toutes jambes, 2,0 m/s à l'horizontale (DÉCLARÉ)
+  m.devantPorte(u, cibleVx, cibleVz);
   float ax = cibleVx - u.vx, az = cibleVz - u.vz, a = std::sqrt(ax * ax + az * az), maxA = m.D.reglages.accel * float(dt);
   if (a > maxA) { ax *= maxA / a; az *= maxA / a; }
   u.vx += ax; u.vz += az; double nx = u.x + u.vx * dt, nz = u.z + u.vz * dt;

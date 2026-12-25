@@ -78,6 +78,13 @@ int Monde::volee(const Interieur& r, const Structure& s, double x, double z, dou
   if (r.niveaux < 2) return -1; double lx, lz; versLocal(s, x, z, lx, lz); const Escalier& e = r.esc; const double u = (lx - e.x) * e.ux + (lz - e.z) * e.uz, l = (lx - e.x) * e.wx + (lz - e.z) * e.wz; if (u < 0 || u > e.course || l < -0.01 || l > VOLEE_L + 0.01) return -1;
   const double h = PLAFOND * u / e.course; const int k = std::clamp(int(std::floor((y - s.y - h) / PLAFOND + 0.5)), 0, r.niveaux - 2); if (le) *le = s.y + PLAFOND * k + h; return k;
 }
+int Monde::marchesDe(double x, double z, double y, float* o) const {   // la volée qu'il monte, ou dont il touche un bout : giron, hauteur d'une marche, distance depuis la première, hauteur au-dessus du palier du bas, sens de la montée
+  for (const Interieur& r : interieurs) { if (r.niveaux < 2) continue; const Structure& s = structures[size_t(r.structure)]; const double q = (s.c.l + s.c.p) * 0.5 + 1; if (s.etat == 2 || std::fabs(x - s.c.x) > q || std::fabs(z - s.c.z) > q) continue;
+    double lx, lz; versLocal(s, x, z, lx, lz); const Escalier& e = r.esc; const double u = (lx - e.x) * e.ux + (lz - e.z) * e.uz, l = (lx - e.x) * e.wx + (lz - e.z) * e.wz; if (u < -1 || u > e.course + 1 || l < -0.05 || l > VOLEE_L + 0.05) continue;
+    const double h = PLAFOND * std::clamp(u / e.course, 0.0, 1.0); const int k = int(std::floor((y - s.y - h) / PLAFOND + 0.5)); if (k < 0 || k > r.niveaux - 2) continue; double ax, az, bx, bz; versMonde(s, 0, 0, ax, az); versMonde(s, e.ux, e.uz, bx, bz);
+    o[0] = e.course / MARCHES; o[1] = PLAFOND / MARCHES; o[2] = float(u); o[3] = float(y - s.y - PLAFOND * k); o[4] = float(bx - ax); o[5] = float(bz - az); return MARCHES; }
+  return 0;
+}
 double Monde::sol(double x, double z, double y) const {
   const double h = hauteur(x, z); int k = 0; const Interieur* r = interieurDe(x, z, k, y); if (!r || r->niveaux < 2) return h; const Structure& s = structures[size_t(r->structure)]; double le; if (const int v = volee(*r, s, x, z, y, &le); v >= 0) { const double t = v ? 1 : (le - s.y) / PLAFOND; return le + (h - s.y) * (1 - t); }
   const int e = k / r->parNiveau(); return e ? s.y + PLAFOND * e : h;

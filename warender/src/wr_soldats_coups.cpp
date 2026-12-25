@@ -22,6 +22,10 @@ Point surface(const Gabarit& G, const Reperes& R, Point q, Point avant) {
   float a = PEAU, b = LOIN + 0.1f; if (norme(G.repousser(R, q, b, P) - q) < 1e-5f) return q; for (int i = 0; i < 12; ++i) { const float c = (a + b) * 0.5f; (norme(G.repousser(R, q, c, P) - q) > 1e-5f ? b : a) = c; }
   return q - unite(G.repousser(R, q, b + 0.01f, P) - q) * (b - PEAU);
 }
+// le poignet toucherait avant les jointures : la main glisse le long du corps, jusqu'à l'endroit où les deux portent ; bras : des jointures au poignet
+Point glisser(const Gabarit& G, const Reperes& R, Point j, Point bras) {
+  constexpr unsigned P = Gabarit::TORSE | Gabarit::TETE | Gabarit::COU_; const Point j0 = j; for (int k = 0; k < 8; ++k) { const Point w = j + bras, q = G.repousser(R, w, POIGNET, P) - w; if (norme(q) < 0.003f) break; j = surface(G, R, j + q, j + q); } return j0 + borne(j - j0, 0.10f);
+}
 }  // namespace
 
 void Soldat::toucher(const EntreeSoldat& e, const Modele& m, const Mouvements& M, float echelle, PoseOs& p) {
@@ -37,7 +41,7 @@ void Soldat::toucher(const EntreeSoldat& e, const Modele& m, const Mouvements& M
   const Quat S = lacetQ(e.cacCap), iL = inverse(lacetQ(lacet_ + decal_)); const auto dansScene = [&](Point c) { const Point d = ou_ + murP_ + tourner(inverse(iL), c * echelle) - Point{e.cacX, 0, e.cacZ}; return tourner(inverse(S), d); }; const auto versMoi = [&](Point d) { return tourner(iL, tourner(S, d)) * (1 / echelle); };
   Point d[2]; float coup[2] = {}; for (const melee::Strike& k : melee::STRIKES[e.cac]) if (k.from >= 0 && k.victim == e.cacVictime && cacT_ > k.from - k.rise && cacT_ < k.to + k.fall) {   // l'écart au contact, connu d'avance : celui qu'ils auraient à plat, plus la différence de hauteur ; la main le rattrape en chemin, sans saccade
       const float poids = minimum_jerk((cacT_ - k.from + k.rise) / k.rise) * (1 - minimum_jerk((cacT_ - k.to) / k.fall)), t = std::clamp(cacT_, k.from, k.to); const Homme moi = homme(mien, m, t, ou_.y), lui = homme(sien, A, t, ou_.y); const Reperes R = reperes(A, lui.w); const Homme arrive = homme(mien, m, std::max(0.f, k.from - 0.08f), ou_.y);
-      for (int g = 0; g < 2; ++g) if (g ? k.right : k.left) { const Point j = dehors(moi, jointures(m, moi.w, g)), v = dehors(lui, surface(A.gabarit, R, chez(lui, j), chez(lui, dehors(arrive, jointures(m, arrive.w, g))))) - j + Point{0, e.cacSol - ou_.y, 0}; if (norme(v) < LOIN) { d[g] = d[g] + versMoi(v) * poids; coup[g] = std::max(coup[g], poids); } } }
+      for (int g = 0; g < 2; ++g) if (g ? k.right : k.left) { const Point j = dehors(moi, jointures(m, moi.w, g)), but = glisser(A.gabarit, R, surface(A.gabarit, R, chez(lui, j), chez(lui, dehors(arrive, jointures(m, arrive.w, g)))), chez(lui, dehors(moi, moi.w.p[g ? MAIN_D : MAIN_G])) - chez(lui, j)), v = dehors(lui, but) - j + Point{0, e.cacSol - ou_.y, 0}; if (norme(v) < LOIN) { d[g] = d[g] + versMoi(v) * poids; coup[g] = std::max(coup[g], poids); } } }
   const Point voulu[2] = {d[0], d[1]};
   const Monde w0 = deployer(m.a, p); const Homme lui = homme(sien, A, cacT_, e.cacSol); const Reperes R = reperes(A, lui.w); constexpr unsigned CORPS = Gabarit::TORSE | Gabarit::TETE | Gabarit::COU_;
   // une main ne traverse pas : elle s'arrête du côté par où elle arrivait, même si l'autre côté du cou est plus près ; frôler n'est pas traverser

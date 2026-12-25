@@ -186,9 +186,16 @@ Dans le `.blend`, chaque cartouche est un objet attaché à son chargeur ; la pr
 - **Les pieds suivent.** Sous 30°, ils restent plantés 0,7 s, puis se recalent à petits pas ; au-delà, ils partent aussitôt.
 - **En virage, tout le corps penche** vers l'intérieur : 55 % de l'angle d'équilibre, 15° au plus (DÉCLARÉ), moins en joue ou accroupi. Les pieds restent sur la trajectoire, la tête se redresse à demi. Les clips de virage PES penchent déjà seuls : rien ne s'y ajoute.
 - MESURÉ, avant et après : corriger 10° prenait 0,83 s, maintenant 0,10 ; retard sur une cible à 40°/s, 30° puis 0,7° ; inclinaison du buste à 5 m/s et 60°/s, 3° puis 17° ; dépassement de la cible, 0,3° au plus. En contrepartie le pied d'appui glisse un peu plus en virage : 0,24 contre 0,19 m/s.
-- Pas fait : en première personne le corps suit encore le regard d'un bloc ; à reculons à 3,2 m/s en joue, le pied d'appui glisse de 0,31 m/s.
+- **Par ses yeux** (première personne), la poitrine et l'arme suivent le regard ; le bassin traîne jusqu'à 30° puis rattrape, les pieds font leurs petits pas.
 
-Test : `viser` dans `warender/tests/wr_soldats_test.cpp`.
+Tests : `viser` et `parSesYeux` dans `warender/tests/wr_soldats_test.cpp`.
+
+## Sans saccade
+- **Relecture des clips** (`Mouvements::lire`) : entre deux images enregistrées, une courbe (Catmull-Rom) et non une droite. Mêmes poses, mais la vitesse ne casse plus 30 fois par seconde : saut de 0,75 m/s au bassin avant, 0,03 après (MESURÉ). Vaut pour tous les clips du corps.
+- **Bassin en course** (`verrouiller`) : il descendait d'un coup pour que la jambe atteigne le pied posé, puis rebondissait. C'est maintenant un ressort amorti, 5 cm au plus à plat (DÉCLARÉ). À-coup au pire : 82 m/s² avant, 38 après (MESURÉ) ; ce qui reste vient surtout des clips.
+- **Fin d'appui** : au bout de sa jambe, le pied se décolle au lieu de racler, et ne se repose pas avant d'être passé devant. Glisse du pied posé, en joue (MESURÉ) : de côté à 1,5 m/s, 0,22 puis 0,01 m/s ; à reculons à 3,2 m/s, 0,40 puis 0,10. Course en pente de 20° : 0,73 puis 0,24.
+
+Test : `regulier`.
 
 ## Visée
 

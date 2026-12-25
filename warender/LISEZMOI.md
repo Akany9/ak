@@ -299,7 +299,9 @@ Assaut d'un bâtiment de deux pièces, 6 contre 2 défenseurs actifs, 200 partie
 - Trottoirs et passages, vitrines, discussions à deux, attente des voitures, abri sous la pluie. Quatre niveaux de panique ; la peur se transmet de proche en proche (12 à 18 m) en s'usant.
 - États affichés : doute, recul, figé, mains en l'air, recroquevillé, fuite. Gestes : clips de Watch Dogs 2.
 - MESURÉ (banc sans rendu, 1 200 civils) : 0,6 ms par pas au calme, 1,0 ms sous les tirs. 94 à 98 % des marcheurs hors de la chaussée, passages exclus.
-- Pas fait : appeler la police, fuir en prenant une voiture, s'éviter les uns les autres dans la fuite.
+- Élan (`elanDe`, `coeur/src/combat.cpp`) : un civil ou un soldat de l'IA accélère comme les acteurs des clips de départ (MESURÉ : 2,4 m/s² au pas, 3,7 pour un civil affolé, 5,4 pour un sprint, 2,8 en se relevant), moins vite s'il doit d'abord se retourner. Le joueur garde les 9 m/s² de `reglages.json`.
+- Une sentinelle ne se retourne plus sur un vague pressentiment (`eveil` sous 0,3) : même seuil que pour l'alerte.
+- Pas fait : prévenir la patrouille ou le poste le plus proche (à pied : en Angola en 1987, un passant n'a pas de téléphone sous la main), fuir en prenant une voiture, s'éviter les uns les autres dans la fuite.
 
 ## Rôles (`npc_roles.hpp`)
 
@@ -331,6 +333,11 @@ Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.
 - **Jambes PES 2019, buste WD2, mur MGS2** (options `--pes` et `--mgs2` de `g1_cuire_soldats` ; sans elles, tout vient de WD2). Allure du quadrant le plus proche, hanches tournées de 45° au plus :
   mélanger deux quadrants fait patiner (MESURÉ). La **visée MGS2 n'est pas employée** : ses mains sont à 6 cm l'une de l'autre, bras tendus (MESURÉ), c'est une prise de pistolet, et le jeu n'a que des armes longues.
 - Le pied posé est verrouillé au sol (IK) ; le buste penche dans les virages et respire. Soldat adossé : `adosse` et `mur`, fournis par le cœur ; jambes, tronc et tête de MGS2, bras de WD2. De côté, il glisse le long du mur avec `mgs2_mur_glisse_g` / `_d`, calés sur sa vitesse (0,75 m/s MESURÉ dans le clip) : jambes et bassin d'abord, tronc, puis la tête, chacun son temps ; le pied d'appui patine de 0,02 à 0,04 m/s (`glisser`, tests). Les fondus de ces clips ont leurs tables, par partie du corps (`contextual_blend.hpp`) : `CORNER` pour l'angle, `WALL_SLIDE` pour la glissade ; alerte et stress les accélèrent (`corner_pace`). L'IA s'en sert à l'angle d'un bâtiment : entre deux rafales elle revient derrière l'angle, s'adosse, et s'en écarte de 40 cm.
+- Fuite : le départ est un vrai clip de panique (`wd2_civil_panique_depart_*` debout, `wd2_peur_fuite_*` recroquevillé), choisi par le demi-tour à faire et par le plus court côté, mené par la distance parcourue et non par le temps. Il passe la main à la foulée au dernier vrai appui du clip (MESURÉ au chargement : après, certains clips figent les jambes et glissent).
+- `absorber` : si la pose voulue casse (changement de clip ou d'état), l'écart du bassin, des jambes et du tronc, vitesse comprise, s'éteint en douceur. Rien ne casse : la couche ne fait rien.
+- Mélange d'allures : les jambes suivent la vitesse tout de suite, le tronc puis les bras avec un retard (demi-vie 0,07 et 0,10 s, DÉCLARÉ).
+- En biais, une direction qui hésite autour de 45° ne fait plus basculer les jambes entre marche avant et pas de côté : marge de 19° et 0,45 s au moins entre deux bascules (DÉCLARÉ) ; les hanches prennent l'écart.
+- Tassé, il garde ses appuis et ne fait pas de petits pas ; un pied qui se décolle ne rejoint pas sa place en rasant le sol.
 - La tête : amplitude du cou par rapport au buste, et inclinaison absolue (43° debout, davantage si le buste est penché). Aussi dans les véhicules.
 - Clips de portes de Watch Dogs 2 (`data/wr_wd2_portes.json`) : `wd2_semelle` sert à claquer une portière ; `wd2_porte_g` et `wd2_enfonce_g` mènent le buste et le bras devant une porte de bâtiment, la cinématique inverse pose la main sur le battant. Les variantes de droite ne servent pas : la main droite tient l'arme.
 - Franchissement (`anim_scheduler.hpp`) : un appui de fenêtre de 1 m. `VAULT_STAND` et `VAULT_RUN` sont MESURÉS sur deux clips `vaultover` de Watch Dogs 2 (images 50 à 88 et 38 à 70) : le corps part à 1,40 m, retombe à 1,56 m, la main gauche se pose sur l'appui, le bras droit garde l'arme (masque `FullBody` moins le bras droit). Le clip est étiré pour tomber juste quelle que soit la distance de départ. Cuisson : `--franchir <clips.json> <anim.bin>`.

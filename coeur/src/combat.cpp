@@ -344,13 +344,18 @@ static bool dansEscalier(const Monde& m, const Unite& u, double& nx, double& nz)
   return false;
 }
 static void caler(Monde& m, Unite& u, double nx, double nz, bool marches, bool surPont, double sol, float cibleVx, float cibleVz);
+// Ce qu'un corps peut prendre comme élan, m/s² : MESURÉ dans les clips de départ (au pas 2,4 ; en course 3,2 ; à toutes jambes 5,4 ; un civil affolé 3,7 ; en se relevant 2,8 ; s'il doit d'abord se retourner, 1,4 à 2,3 en moyenne). Il pousse moins fort vers là où il ne regarde pas. Freiner ou changer d'appui reste à la valeur de reglages.json.
+static float elanDe(const Monde& m, const Unite& u, float tx, float tz) {
+  const float cible = std::hypot(tx, tz), v = std::hypot(u.vx, u.vz); if (u.humain || u.macro || cible < 0.05f || v >= cible || u.vx * tx + u.vz * tz < 0) return m.D.reglages.accel;
+  const float brut = cible < 1.6f ? 2.4f : cible < 3.2f ? 2.4f + (cible - 1.6f) * 0.75f : std::min(5.4f, 3.6f + (cible - 3.2f) * 1.6f), face = float(dsin(u.lacet) * tx + dcos(u.lacet) * tz) / cible; return std::min(u.elan > 0 ? 2.8f : u.faction < 0 ? 3.7f : 9.f, brut) * (0.4f + 0.6f * std::clamp(face, 0.f, 1.f));
+}
 void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
   if (m.refermePorte(u)) { if (!u.main.fait) return; u.main.fait = false; }   // il referme une porte : c'est ce geste qui le déplace
   if (u.saut.t > 0 || u.cac.geste) return;                                              // en plein franchissement : c'est lui qui avance le corps
   { double x = u.x, z = u.z; if (const float v = std::hypot(cibleVx, cibleVz); v > 0.8f && dansEscalier(m, u, x, z)) { const float k = (v > m.D.reglages.course * 1.1f ? 2.0f : v > m.D.reglages.marche * 1.2f ? 1.6f : 0.8f) / v; if (k < 1) { cibleVx *= k; cibleVz *= k; } } }   // une marche à la fois au pas, deux en courant : 0,8, 1,6 et, à toutes jambes, 2,0 m/s à l'horizontale (DÉCLARÉ)
   if (const float v = std::hypot(cibleVx, cibleVz); v > wr::fallen::OVER_MPS && !u.macro && m.surGisant(u)) { const float k = wr::fallen::OVER_MPS / v; cibleVx *= k; cibleVz *= k; }   // un corps sous ses pas : il raccourcit la foulée et passe par-dessus
   m.devantPorte(u, cibleVx, cibleVz);
-  float ax = cibleVx - u.vx, az = cibleVz - u.vz, a = std::sqrt(ax * ax + az * az), maxA = m.D.reglages.accel * float(dt);
+  float ax = cibleVx - u.vx, az = cibleVz - u.vz, a = std::sqrt(ax * ax + az * az), maxA = elanDe(m, u, cibleVx, cibleVz) * float(dt); u.elan = std::max(0.f, u.elan - float(dt));
   if (a > maxA) { ax *= maxA / a; az *= maxA / a; }
   u.vx += ax; u.vz += az; double nx = u.x + u.vx * dt, nz = u.z + u.vz * dt;
   const bool marches = dansEscalier(m, u, nx, nz); double sol = m.sol(nx, nz, u.y); bool surPont = false;

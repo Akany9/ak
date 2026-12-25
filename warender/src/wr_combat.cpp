@@ -186,7 +186,7 @@ void Combat::decider(int id, float dt) {
   Soldat& s = S[size_t(id)]; Intention& i = s.intention; Escouade* e = s.escouade >= 0 ? &E[size_t(s.escouade)] : nullptr; const Contact* m = menace(id); const Point ancien = i.regard;
   i.tir = i.viser = i.recharger = i.accroupi = i.grenade = false; i.vitesse = 0; i.destination = s.pos; i.dispersion = R.dispersion + R.dispMouvement * std::min(1.f, s.vitesse / R.course) + R.dispStress * s.stress;
   s.phaseTir -= dt; if (s.phaseTir <= 0) { s.enRafale = !s.enRafale; const bool appui = e && e->couvre && s.role == Role::Appui; s.phaseTir = (s.enRafale ? R.rafale * (1 - 0.6f * s.stress) * (appui ? 0.6f : 1.f) : R.pause * (1 + s.stress) * (appui ? 0.5f : 1.f) * s.t.drive(1.3f, 0.7f)) * (0.7f + 0.6f * tirage(s.alea)); }
-  Point cap = ancien; const Contact* indice = nullptr; for (const Contact& c : s.contacts) if (c.vuA > -1e8f && (!indice || c.vuA > indice->vuA)) indice = &c; if (m) cap = vers(s.pos, m->pos); else if (indice) cap = vers(s.pos, indice->pos);
+  Point cap = ancien; const Contact* indice = nullptr; for (const Contact& c : s.contacts) if (c.vuA > -1e8f && (c.confirme || c.eveil > 0.3f || c.origine != Origine::Vue) && (!indice || c.vuA > indice->vuA)) indice = &c; /* un vague pressentiment ne le fait pas se retourner : même seuil que l'alerte */  if (m) cap = vers(s.pos, m->pos); else if (indice) cap = vers(s.pos, indice->pos);
   const auto suivreCap = [&] { i.regard = i.vitesse > 0 ? vers(s.pos, i.destination) : cap; };
   const Point danger = m ? m->pos : indice ? indice->pos : s.pos + s.regard * 50; const bool feu = m || (indice && s.stress > 0.05f);
   const auto rejoindre = [&](Point p, float v) { aller(id, p, v, feu ? &danger : nullptr); };

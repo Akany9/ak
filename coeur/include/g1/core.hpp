@@ -106,7 +106,7 @@ struct Interieur { int structure = -1; float plafond = 3; std::vector<Pan> murs,
 struct Porte { int interieur = -1, passage = -1, boite = -1; float x = 0, v = 0, but = 0, force = 1; double wx = 0, wz = 0; };   // x : ouverture, −1 à 1 (vers +(dx, dz) du passage) ; boite : premier de ses deux battants ; wx, wz : milieu, monde
 struct Unite {
   int id = 0, faction = 0, escouade = -1, arme = 0; double x = 0, y = 0, z = 0; float vx = 0, vz = 0, lacet = 0, tangage = 0;
-  float pv = 100, jambe = 0, bras = 0, suppression = 0, usure = 0, garde = 0, chaleur = 0.85f; int munitions = 30, reserve = 120;   // chaleur : signature thermique (FLIR)
+  float elan = 0, pv = 100, jambe = 0, bras = 0, suppression = 0, usure = 0, garde = 0, chaleur = 0.85f; int munitions = 30, reserve = 120;   // chaleur : signature thermique (FLIR) ; elan : s pendant lesquelles il se redresse encore
   float cadence = 0, recharge = 0, percevoir = 0; int cible = -1; EtatUnite etat = EtatUnite::Patrouille; bool humain = false, couvert = false, enraye = false;
   double objX = 0, objZ = 0, abriX = 0, abriZ = 0;
   std::vector<int> route; int routeEtape = 0; double routeX = 1e30, routeZ = 1e30;   // itinéraire routier (A*) vers l'objectif

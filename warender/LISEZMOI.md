@@ -184,7 +184,7 @@ combat.pas(dt);                                    // puis lire combat.S[i].inte
 combat.tirEntendu(i); combat.balleProche(i, distance, origine); combat.blesse(i, degats, origine);
 ```
 
-Le jeu écrit `pos`, `regard`, `vitesse`, `sante`, `munitions` et `accroupi`, et exécute l'intention. `joueur = true` : l'agent est perçu et prévenu, jamais commandé.
+Le jeu écrit `pos`, `regard`, `vitesse`, `sante`, `munitions`, `accroupi` et `mur` (s depuis lesquelles le décor coupe la ligne de son canon : il ne tire plus et change de place), et exécute l'intention. `joueur = true` : l'agent est perçu et prévenu, jamais commandé.
 
 1. **Croyance.** Un soldat n'agit que sur ce qu'il a vu, entendu ou appris. Un ennemi perdu de vue garde sa dernière position, avec un rayon d'incertitude qui grandit. Test : déplacer l'ennemi caché ne change aucune décision, au bit près.
 2. **Transmission.** Cri à 30 m, radio en 0,3 à 0,8 s. Un guetteur tué avant la fin du message n'alerte personne. Le bataillon ne connaît que les comptes rendus des chefs.

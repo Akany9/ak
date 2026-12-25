@@ -132,7 +132,7 @@ bool chargerDonnees(Donnees& d, const char* tMat, const char* tArmes, const char
   for (auto& e : js["escouades"]) {
     EscouadeCfg x; double p[2], o[2]; if (!L.vec(e, "pos", p)) continue; x.x = p[0]; x.z = p[1]; x.objX = p[0]; x.objZ = p[1];
     if (L.vec(e, "objectif", o)) { x.objX = o[0]; x.objZ = o[1]; }
-    x.faction = std::max(0, fac(e)); L.opt(e, "nb", x.nb); L.opt(e, "releve", x.releve); L.boolean(e, "discret", x.discret); L.opt(e, "etage", x.etage); if (e.contains("bataillon")) L.str(e, "bataillon", x.bataillon); L.str(e, "arme", x.arme); if (auto r = e.find("ronde"); r != e.end() && r->is_array()) for (auto& q : *r) if (q.is_array() && q.size() == 2 && q[0].is_number() && q[1].is_number()) x.ronde.push_back({q[0].get<double>(), q[1].get<double>()}); s.escouades.push_back(x);
+    x.faction = std::max(0, fac(e)); L.opt(e, "nb", x.nb); L.opt(e, "releve", x.releve); L.boolean(e, "discret", x.discret); L.opt(e, "etage", x.etage); L.opt(e, "adresse", x.adresse); if (e.contains("bataillon")) L.str(e, "bataillon", x.bataillon); L.str(e, "arme", x.arme); if (auto r = e.find("ronde"); r != e.end() && r->is_array()) for (auto& q : *r) if (q.is_array() && q.size() == 2 && q[0].is_number() && q[1].is_number()) x.ronde.push_back({q[0].get<double>(), q[1].get<double>()}); s.escouades.push_back(x);
   }
   for (auto& r : js["relations"]) {   // [faction a, faction b, valeur −100..100, "guerre" | "paix"]
     if (!r.is_array() || r.size() < 3 || !r[0].is_string() || !r[1].is_string() || !r[2].is_number()) continue;

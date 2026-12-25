@@ -171,6 +171,7 @@ void Combat::tirer(int id, const Contact& c, float dt) {
   if (d > std::min(R.portee, s.portee) || s.munitions <= 0 || dot(s.regard, i.regard) < 0.98f || s.vitesse > R.tactique + 0.3f) return;             // d'abord freiner et tourner les épaules
   if (!c.visible && !vue(oeil(s.pos, false), oeil(c.pos, false))) return;
   if (ligneAmie(id, c.pos)) { ++compteurs.tirsRetenus; s.bloque += dt; return; }
+  if (s.mur > 0.8f) { s.bloque += dt; return; }                                                                                  // un mur entre le canon et lui, et aucun pas de côté ne suffit : changer de place
   s.bloque = 0; i.tir = true;
 }
 

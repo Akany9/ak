@@ -212,6 +212,28 @@ Dans le `.blend`, chaque cartouche est un objet attaché à son chargeur ; la pr
 
 En 1987 il n'y a pas de caméra de police : l'effet est celui d'un **caméscope de reportage** (lignes, neige, blancs brûlés, date incrustée). Les secousses bougent l'image, jamais le tir.
 
+## Le tir de l'IA (`coeur/src/ia_tir.cpp`)
+
+La décision de tirer reste à `wr_combat` ; ce fichier dit ce que le canon peut toucher, où viser, et de combien la main se trompe. Banc : `g1_tests_tir`.
+
+- **Mur ou voie libre.** La ligne est lancée depuis le **canon** (1,45 m debout, 1,05 m accroupi), pas depuis les yeux : on peut voir par-dessus un mur sans pouvoir tirer. Elle est revérifiée au moment de presser la détente. Décor, véhicule, camarade ou civil au milieu : il ne tire pas.
+- **Se dégager.** Un mur coupe la ligne alors qu'il voit sa cible : il cherche le plus petit pas de côté (0,4 à 2 m) d'où le canon la voit, sans traverser de mur ni prendre la place d'un autre, et y reste. S'il n'y en a pas, il change d'abri.
+- **Où viser.** Huit points du corps, tête, torse, épaules, jambes. Pour chacun, la chance de toucher à cette distance, avec cette arme et cette main, multipliée par ce que la balle enlève à ce qui reste de vie ; le meilleur point **découvert** est choisi. La tête sort en tête dès qu'elle est jouable ; de loin, ou contre un blessé, le torse est plus sûr. Derrière un parapet, seule la tête dépasse : c'est elle qu'il vise.
+- **L'erreur.** Un mouvement lent de la main autour du but, qui se resserre pendant qu'il vise, pas un tirage à chaque balle. Elle grandit avec le stress, le mouvement, un bras blessé et une cible qui passe vite. Le recul fait monter la rafale ; quand l'arme sort du but, il la ramène avant de continuer, d'où des rafales courtes de loin.
+- **Le niveau.** `"adresse"` d'une escouade dans le scénario, de 0 (recrue) à 1 (tireur d'élite), à 0,1 près d'un homme à l'autre ; sans elle, 0,25 à 0,75 selon l'homme.
+
+MESURÉ au banc, AKM, cible debout et immobile, terrain nu (balles qui touchent, dont tête) :
+
+| Adresse | 12 m | 35 m | 80 m |
+|---|---|---|---|
+| 0,1 | 76 %, 32 % | 37 %, 20 % | 15 %, 6 % |
+| 0,5 | 81 %, 68 % | 80 %, 43 % | 39 %, 20 % |
+| 0,9 | 97 %, 93 % | 81 %, 76 % | 70 %, 47 % |
+
+En partie (`quartier_1945`, 4 min, 100 m en moyenne) le taux de touche n'a pas changé : 22 % avant et après. Tous les réglages de la main sont DÉCLARÉS. La zone « tête » du cœur est une tranche de cylindre de 70 cm de large : plus généreuse qu'une vraie tête.
+
+Pas fait : tirer exprès à travers le bois mince, et les tireurs des véhicules, qui gardent leur propre visée.
+
 ## Limites
 
 - Position couchée : elle n'existe pas dans le cœur.

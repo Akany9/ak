@@ -398,8 +398,8 @@ const float* g1_armes_rangees(void) {
 const float* g1_vehicule_soutes(int i) {
   static float o[25]; const Vehicule* v = vehiculeApi(i); if (!v) return nullptr; const auto& S = g_m->parc->cfg(*v).soutes; std::fill(o, o + 25, 0.f); o[0] = float(S.size()); for (size_t k = 0; k < S.size() && k < 2; ++k) { const Soute& s = S[k]; const float q[12] = {float(s.type), float(s.fixe), float(s.expose), s.angle, float(g_m->parc->souteVisible(*v, int(k))), float(s.ancres.size()), float(s.acces.x), float(s.acces.y), float(s.acces.z), float(s.feu.x), float(s.feu.y), float(s.feu.z)}; std::copy(q, q + 12, o + 1 + k * 12); } return o;
 }
-const float* g1_unites_gestes(void) {
-  if (!pret()) return nullptr; const auto& U = g_m->unites; b_gestes.assign(U.size() * G1_STRIDE_GESTE + 1, 0.f); Parc& P = *g_m->parc;
+static const float* gestesDe(const std::vector<Unite>& U, std::vector<float>& b_gestes) {
+  b_gestes.assign(U.size() * G1_STRIDE_GESTE + 1, 0.f); Parc& P = *g_m->parc;
   for (size_t i = 0; i < U.size(); ++i) { const Unite& u = U[i]; const int k = u.gv.quoi ? u.gv.vehicule : u.vehicule; float* o = &b_gestes[i * G1_STRIDE_GESTE]; o[12] = -1; if (u.main.suit) { o[43] = 1; o[44] = u.main.cap; } if (k < 0 || size_t(k) >= P.V.size()) continue; const Vehicule& v = P.V[size_t(k)]; const Axes A = axesDe(v); const V3 s = P.siege(v, u.gv.quoi && u.gv.siege >= 0 ? u.gv.siege : u.siege);
     const float q[16] = {float(u.gv.quoi), u.gv.t, float(P.posture(u)), v.angleVolant, float(s.x - g_m->origineX), float(s.y), float(s.z - g_m->origineZ), float(datan2(A.a.x, A.a.z)), float(u.gv.dx), float(u.gv.dy), float(u.gv.dz), u.gv.lacet, float(k), 0, 0, 0}; std::copy(q, q + 16, o); const auto& W = P.cfg(v).prise; const int sg = u.gv.quoi && u.gv.siege >= 0 ? u.gv.siege : u.siege; if (sg == 0 && W[6] > 0) { const V3 c = P.origine(v) + A.versMonde({W[0], W[1], W[2]}), n = A.versMonde({W[3], W[4], W[5]}); o[16] = float(c.x - g_m->origineX); o[17] = float(c.y); o[18] = float(c.z - g_m->origineZ); o[19] = float(n.x); o[20] = float(n.y); o[21] = float(n.z); o[22] = W[6]; o[24] = W[7]; o[25] = W[8]; if (const auto& G = P.cfg(v).guidon; W[3] == 0 && W[4] == 0 && G[7] != 0) {   // les poignées tournent avec la fourche
         const V3 piv{G[3], G[4], G[5]}, x{G[6], G[7], G[8]}; const double t = -v.braquage, ct = dcos(t), st = dsin(t); const auto tourne = [&](const V3& p) { return p * ct + V3{x.y * p.z - x.z * p.y, x.z * p.x - x.x * p.z, x.x * p.y - x.y * p.x} * st + x * ((x.x * p.x + x.y * p.y + x.z * p.z) * (1 - ct)); };
@@ -408,6 +408,8 @@ const float* g1_unites_gestes(void) {
     if (wr::veh::stowing(wr::veh::Move(u.gv.quoi))) { const Soute* S = P.soute(v, u.gv.soute); V3 c = S && size_t(u.gv.place) < S->ancres.size() ? P.origine(v) + A.versMonde(S->ancres[size_t(u.gv.place)].p) : s; if (S && S->piece >= 0 && u.gv.t < wr::veh::handle_s(wr::veh::Move::Stow)) c = P.poignee(v, S->piece); o[13] = float(c.x - g_m->origineX); o[14] = float(c.y); o[15] = float(c.z - g_m->origineZ); } }
   return b_gestes.data();
 }
+const float* g1_unites_gestes(void) { return pret() ? gestesDe(g_m->unites, b_gestes) : nullptr; }
+const float* g1_civils_gestes(void) { static std::vector<float> b; return pret() ? gestesDe(g_m->civils, b) : nullptr; }
 int g1_vehicule_soute_proche(int* q) { int s = 0; const int k = pret() ? g_m->parc->souteProche(s) : -1; if (q) *q = s; return k; }
 int g1_vehicule_echange(int deposer) { return pret() && g_m->parc->echange(deposer != 0); }
 double g1_vehicule_valeur(int i) { const Vehicule* v = vehiculeApi(i); return v ? g_m->parc->valeur(*v) : 0; }

@@ -4,6 +4,7 @@
 #include <cmath>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
+#include <wr/vehicle_anim.hpp>
 
 namespace g1 {
 using wr::ai::EtatCivil; using wr::ai::Point;
@@ -33,7 +34,13 @@ void IaEscouade::peupler() {   // endroits où s'adosser : devant les façades d
       if (nav.libre(x, z)) F.P.push_back({wr::ai::TypePoint::Vitrine, {float(x), 0, float(z)}, {float((cx - x) / d), 0, float((cz - z) / d)}, -1});
       Monde::versMonde(s, -s.c.l * 0.22, sz * (s.c.p * 0.5 + 2.2), x, z); Monde::versMonde(s, -s.c.l * 0.22 + 1.15, sz * (s.c.p * 0.5 + 2.2), cx, cz); if (!nav.libre(x, z) || !nav.libre(cx, cz)) continue; const float ux = float((cx - x) / 1.15), uz = float((cz - z) / 1.15); const int i = int(F.P.size());
       F.P.push_back({wr::ai::TypePoint::Discussion, {float(x), 0, float(z)}, {ux, 0, uz}, -1, i + 1}); F.P.push_back({wr::ai::TypePoint::Discussion, {float(cx), 0, float(cz)}, {-ux, 0, -uz}, -1, i}); } }
-  for (size_t k = 0; k < F.C.size(); ++k) F.naitre(int(k), wr::ai::brasser(uint32_t(m_.D.scenario.graine) * 2654435761u + uint32_t(k) * 40503u + 7)); for (size_t k = 0; k < F.C.size(); ++k) rolesCivils.assign(k, wr::npc::make(wr::npc::bystander(F.C[k].t.kind, uint32_t(m_.D.scenario.graine) + uint32_t(k) * 31u), 0xff)); suiviC_.resize(F.C.size());
+  suiviC_.resize(F.C.size()); for (size_t k = 0; k < F.C.size(); ++k) naitre(k);
+}
+void IaEscouade::naitre(size_t k) {
+  F.naitre(int(k), wr::ai::brasser(uint32_t(m_.D.scenario.graine) * 2654435761u + uint32_t(k) * 40503u + 7)); rolesCivils.assign(k, wr::npc::make(wr::npc::bystander(F.C[k].t.kind, uint32_t(m_.D.scenario.graine) + uint32_t(k) * 31u), 0xff));
+}
+int IaEscouade::ajouterCivil(double x, double z, float lacet) {   // un passant de plus, debout là
+  wr::ai::Civil c; c.pos = c.but = {float(x), 0, float(z)}; c.regard = {float(dsin(lacet)), 0, float(dcos(lacet))}; c.etat = EtatCivil::Occupe; c.jusqua = F.temps + 1e6f; Unite u; u.id = int(F.C.size()); u.faction = -1; u.x = x; u.z = z; u.y = m_.hauteur(x, z); u.lacet = lacet; F.C.push_back(c); m_.civils.push_back(u); suiviC_.resize(F.C.size()); naitre(F.C.size() - 1); return u.id;
 }
 // À qui un passant peut le dire : un soldat au calme qu'il peut aborder, en patrouille ou de garde. Personne n'a le téléphone : il y va à pied, et ce qu'il dit vaut ce que vaut un souvenir.
 void IaEscouade::secourir() {
@@ -55,7 +62,7 @@ void IaEscouade::ecouter() {
 // L'écart est une vitesse qui monte et retombe en douceur (demi-vie de 0,07 s), ajoutée à celle qu'ils veulent : murs, portes et trottoirs restent respectés. DÉCLARÉ.
 void IaEscouade::ecarterCivils(double dt) {
   constexpr double D = 0.46, VOIT = 3.0, PASSE = 0.60, TEMPS = 0.8, V = 1.5; struct Q { double x, z, vx, vz, y; int k; }; std::vector<Q> L; const Unite& J = m_.unites[size_t(m_.joueur)]; const double b = m_.D.reglages.bulleTps;
-  for (size_t k = 0; k < F.C.size(); ++k) { const Unite& u = m_.civils[k]; if (u.etat != EtatUnite::Mort && u.renverse <= 0 && dhypot(u.x - J.x, u.z - J.z) <= b) L.push_back({u.x, u.z, u.vx, u.vz, u.y, int(k)}); }
+  for (size_t k = 0; k < F.C.size(); ++k) { const Unite& u = m_.civils[k]; if (u.etat != EtatUnite::Mort && u.vehicule < 0 && !u.gv.quoi && u.renverse <= 0 && dhypot(u.x - J.x, u.z - J.z) <= b) L.push_back({u.x, u.z, u.vx, u.vz, u.y, int(k)}); }
   if (L.empty()) return; for (const Unite& u : m_.unites) if (u.etat != EtatUnite::Mort && !u.macro && u.vehicule < 0 && u.renverse <= 0 && dhypot(u.x - J.x, u.z - J.z) <= b) L.push_back({u.x, u.z, u.vx, u.vz, u.y, -1 - u.id});
   std::sort(L.begin(), L.end(), [](const Q& a, const Q& c) { return a.x != c.x ? a.x < c.x : a.k < c.k; }); std::vector<std::pair<double, double>> P(F.C.size()), T(F.C.size());   // T : d'où vient le contact, longueur = combien il retient
   for (size_t i = 0; i < L.size(); ++i) for (size_t j = i + 1; j < L.size(); ++j) { const Q &A = L[i], &B = L[j]; double dx = B.x - A.x, dz = B.z - A.z; if (dx >= VOIT) break; if ((A.k < 0 && B.k < 0) || std::fabs(dz) >= VOIT || std::fabs(A.y - B.y) > 1.2) continue; double d = dhypot(dx, dz), nx, nz, e; const double va = A.vx * A.vx + A.vz * A.vz, vb = B.vx * B.vx + B.vz * B.vz;
@@ -73,22 +80,25 @@ void IaEscouade::civils(double dt) {
   F.pluie = (m_.meteo == 1 || m_.meteo == 3) && m_.meteoIntensite > 0.2f; F.menaces.clear(); F.corps.clear();
   const auto pres = [&](const Unite& u) { return dhypot(u.x - J.x, u.z - J.z) < 150; }; for (const Unite& u : m_.unites) { if (u.vehicule >= 0 || !pres(u)) continue; if (u.etat == EtatUnite::Mort) { F.corps.push_back({float(u.x), 0, float(u.z)}); continue; }   // une arme sortie se voit ; à l'épaule ou dans l'étui, elle ne fait peur à personne
     const float v = std::sqrt(u.vx * u.vx + u.vz * u.vz); wr::ai::Menace m{{float(u.x), 0, float(u.z)}, {float(dsin(u.lacet)), 0, float(dcos(u.lacet))}, v}; m.vise = u.humain ? m_.entree.visee && u.arme != nues_ : u.alerte == 2 && u.cible >= 0; m.sortie = m.vise || (!u.humain && u.alerte == 2); if (m.sortie || v > 4) F.menaces.push_back(m); }
-  for (const Unite& u : m_.civils) if (u.etat == EtatUnite::Mort && pres(u)) F.corps.push_back({float(u.x), 0, float(u.z)});
-  if (m_.ticks % 4 == 0 && m_.parc) for (size_t k = 0; k < F.C.size(); ++k) { const wr::ai::Civil& c = F.C[k]; const Unite& u = m_.civils[k]; if (u.etat == EtatUnite::Mort || u.renverse > 0 || !pres(u)) continue;   // une voiture qui arrive sur lui : il recule, ou il fuit si elle est lancée
+  for (const Unite& u : m_.civils) if (u.etat == EtatUnite::Mort && u.vehicule < 0 && pres(u)) F.corps.push_back({float(u.x), 0, float(u.z)});
+  if (m_.ticks % 4 == 0 && m_.parc) for (size_t k = 0; k < F.C.size(); ++k) { const wr::ai::Civil& c = F.C[k]; const Unite& u = m_.civils[k]; if (u.etat == EtatUnite::Mort || u.renverse > 0 || u.vehicule >= 0 || !pres(u)) continue;   // une voiture qui arrive sur lui : il recule, ou il fuit si elle est lancée
     for (const Vehicule& o : m_.parc->V) { const double vv = dhypot(o.v.x, o.v.z), ex = u.x - o.p.x, ez = u.z - o.p.z, d = dhypot(ex, ez); if (vv < 4 || d > 6 + vv * 0.7) continue; const double av = (ex * o.v.x + ez * o.v.z) / vv, cote = std::fabs(ex * o.v.z - ez * o.v.x) / vv; if (av > 0 && av < 3 + vv * 0.6 && cote < 1.5) { F.frayeur(int(k), c.traverse ? 0.46f : vv > 9 ? 0.92f : 0.6f, {float(o.p.x), 0, float(o.p.z)}); break; } } }
-  secourir(); F.pas(float(dt)); ecouter(); ecarterCivils(dt);
+  voitures(); secourir(); F.pas(float(dt)); ecouter(); ecarterCivils(dt);
   for (size_t k = 0; k < F.C.size(); ++k) { wr::ai::Civil& c = F.C[k]; Unite& u = m_.civils[k]; if (u.etat == EtatUnite::Mort) { c.vitesse = 0; c.reagitA = 1e9f; if (c.point >= 0) { F.P[size_t(c.point)].occupant = -1; c.point = -1; } c.etat = EtatCivil::Mort; if (u.proj.genre == 1 && u.proj.t < u.proj.duree + 0.6f) m_.avancerProjection(u, dt); continue; }
-    if (u.renverse > 0) { u.renverse -= float(dt); m_.avancerProjection(u, dt); continue; } u.proj = {};   // renversé ou soufflé : au sol, puis il se relève
+    if (u.renverse > 0) { u.renverse -= float(dt); m_.avancerProjection(u, dt); continue; } u.proj = {}; if (u.vehicule >= 0) continue; if (u.gv.quoi && u.gv.t < wr::veh::seated_s(wr::veh::Move(u.gv.quoi)) + 0.2f) { u.vx = u.vz = 0; continue; }   // au volant : la voiture le porte ; il en sort : la portière, puis les pieds au sol
+    // renversé ou soufflé : au sol, puis il se relève
     if (c.traverse && c.attendA > 0) { bool passe = F.temps > c.attendA + 9; if (F.temps >= c.attendA && !passe) { passe = true; if (m_.parc) for (const Vehicule& o : m_.parc->V) { const double vv = dhypot(o.v.x, o.v.z), ex = u.x - o.p.x, ez = u.z - o.p.z; if (vv > 1 && dhypot(ex, ez) < 10 + vv * 3 && ex * o.v.x + ez * o.v.z > 0) { passe = false; break; } } } if (passe) c.attendA = 0; }   // au bord du trottoir : il regarde, laisse passer, puis traverse ; au bout de 9 s il se lance
     if (dhypot(u.x - J.x, u.z - J.z) > m_.D.reglages.bulleTps) continue;                                                              // hors de la bulle : immobile, on ne le voit pas
     Suivi& v = suiviC_[k]; double bx = c.but.x, bz = c.but.z;
-    if ((c.etat == EtatCivil::Marche || c.etat == EtatCivil::Previent) && c.vitesse > 0) { if (dhypot(bx - v.butX, bz - v.butZ) > 1) { if (chemins >= 2) continue; ++chemins; v.butX = bx; v.butZ = bz; v.etape = 0; v.fige = 0; if (!nav.chemin(c.pos, c.but, v.route)) { v.route.clear(); c.vitesse = 0; c.etat = EtatCivil::Occupe; c.jusqua = F.temps + 2; continue; } }
+    const Vehicule* auto_ = c.etat == EtatCivil::Voiture && m_.parc && c.voiture >= 0 && size_t(c.voiture) < m_.parc->V.size() ? &m_.parc->V[size_t(c.voiture)] : nullptr; const bool contre = auto_ && dhypot(u.x - auto_->p.x, u.z - auto_->p.z) < 6.5;
+    if (contre) { if (m_.parc->portiere(*auto_, u.x, u.z, bx, bz) && dhypot(bx - u.x, bz - u.z) < 0.75) { if (m_.parc->monterCivil(int(k), c.voiture, c.danger.x, c.danger.z)) { c.auVolant = true; c.vitesse = 0; continue; } F.descendu(int(k), c.danger); } v.butX = 1e30; }   // le tour de la voiture, puis la portière
+    else if ((c.etat == EtatCivil::Marche || c.etat == EtatCivil::Previent || auto_) && c.vitesse > 0) { if (dhypot(bx - v.butX, bz - v.butZ) > 1) { if (chemins >= 2) continue; ++chemins; v.butX = bx; v.butZ = bz; v.etape = 0; v.fige = 0; if (!nav.chemin(c.pos, c.but, v.route)) { v.route.clear(); c.vitesse = 0; c.etat = EtatCivil::Occupe; c.jusqua = F.temps + 2; continue; } }
       while (v.etape + 1 < v.route.size() && dhypot(v.route[v.etape].x - u.x, v.route[v.etape].z - u.z) < 0.8) ++v.etape; if (v.etape < v.route.size()) { bx = v.route[v.etape].x; bz = v.route[v.etape].z; } }
     else v.butX = 1e30;
     const double dx = bx - u.x, dz = bz - u.z, d = dhypot(dx, dz), vit = d > 0.05 && !(c.attendA > 0 && c.etat == EtatCivil::Marche) ? std::min(double(c.vitesse) * wr::ai::gait_scale(wr::ai::injury_state(u.jambe, u.bras, u.pv / 100), u.jambe), d / dt) : 0; const double px = u.x, pz = u.z; { float wx = d > 0.05 ? float(dx / d * vit) : 0.f, wz = d > 0.05 ? float(dz / d * vit) : 0.f; if (const float vers = wx * v.contactX + wz * v.contactZ, n = v.contactX * v.contactX + v.contactZ * v.contactZ; vers < 0 && n > 1e-6f) { const float r = vers / float(dhypot(v.contactX, v.contactZ)); wx -= v.contactX * r; wz -= v.contactZ * r; }   // au contact, il ne pousse plus dans l'autre : il file le long
         if (const float h = float(dhypot(v.contactX, v.contactZ)), vers = u.vx * v.contactX + u.vz * v.contactZ; h > 1e-3f && vers < 0) { u.vx -= v.contactX / h * vers * 0.4f; u.vz -= v.contactZ / h * vers * 0.4f; }   // et l'épaule de l'autre l'arrête, plus vite que ses jambes
         deplacer(m_, u, wx + v.ecartX, wz + v.ecartZ, dt); }
-    if (vit > 0.3 && dhypot(u.x - px, u.z - pz) < 0.2 * vit * dt) { v.fige += float(dt); if (v.fige > 3) { v.fige = 0; v.butX = 1e30; if (c.etat == EtatCivil::Marche || c.etat == EtatCivil::Previent) { c.etat = EtatCivil::Occupe; c.vitesse = 0; c.jusqua = F.temps + 1; } } } else v.fige = 0;                 // coincé : il renonce et va ailleurs
+    if (vit > 0.3 && dhypot(u.x - px, u.z - pz) < 0.2 * vit * dt) { v.fige += float(dt); if (v.fige > 3) { v.fige = 0; v.butX = 1e30; if (auto_) F.descendu(int(k), c.danger); if (c.etat == EtatCivil::Marche || c.etat == EtatCivil::Previent) { c.etat = EtatCivil::Occupe; c.vitesse = 0; c.jusqua = F.temps + 1; } } } else v.fige = 0;                 // coincé : il renonce et va ailleurs
     const bool face = c.etat == EtatCivil::Recul && F.temps < c.jusqua; const double ex = vit > 0.3 && !face ? dx : c.regard.x, ez = vit > 0.3 && !face ? dz : c.regard.z; if ((ex != 0 || ez != 0) && !(u.couvert && vit <= 0.3)) { double a = datan2(ex, ez) - u.lacet; while (a > 3.14159265358979) a -= 6.28318530717959; while (a < -3.14159265358979) a += 6.28318530717959; u.lacet = float(u.lacet + std::clamp(a, -5.0 * dt, 5.0 * dt)); }
     if (u.couvert) u.elan = 1.8f;   // tassé, il doit d'abord se redresser
     u.couvert = (c.etat == EtatCivil::Fige && !c.mains) || (c.etat == EtatCivil::Cache && c.vitesse <= 0); u.jambe = std::max(std::min(u.jambe, 0.35f), u.jambe - 0.004f * float(dt)); u.chaleur += (0.85f - u.chaleur) * std::min(1.f, 0.2f * float(dt)); }

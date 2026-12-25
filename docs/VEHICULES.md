@@ -163,3 +163,18 @@ La carcasse rougeoie seulement dans ses creux, sous une croûte de cendre, rouge
 ## Tenue de route, un fichier par véhicule
 
 `coeur/data/tenue/<id>.json` (64 engins à roues, valeurs DÉCLARÉES), dans l'esprit du `handling.dat` de GTA : hauteur et avancée du centre de masse, amortissement en compression et en détente, adhérence latérale et ce qu'il en reste en glisse, angle de dérive, répartition du freinage et de la traction, force de frein. Un champ inconnu ou hors bornes fait refuser le fichier. MESURÉ sur la 504 à 60 km/h : arrêt en 22 m, 0,85 g en virage ; pneus dégradés, 0,57 g.
+
+## Les passants qui fuient en voiture
+
+`coeur/src/civils_voiture.cpp`, `Foule::versVoiture` dans `warender/src/wr_foule.cpp`. Idée reprise de GTA IV ; rien n'en est extrait.
+
+Un passant en fuite qui sait conduire (un peu plus d'un sur deux, tiré une fois pour toutes) regarde les voitures garées à moins de 26 m. Il écarte celles qui sont du côté du danger, celles où le danger serait avant lui, celles qu'un autre vise déjà. Le jeu ne lui propose que des voitures en état : civiles, vides, au bord d'une rue, portière du conducteur dégagée, ni en feu, ni à plat, ni prises par le joueur. S'il n'y en a pas, il fuit à pied comme avant.
+
+- **À la portière.** Il contourne la caisse, puis c'est le geste importé des soldats (`Parc::entree`) : poignée, siège, portière refermée. Aucune animation n'est fabriquée. Démarreur : 1,5 s.
+- **La route.** Il prend sa rue dans le sens qui l'éloigne, avec un demi-tour s'il le faut, puis à chaque croisement la rue qui l'éloigne le plus. Il lève le pied quand les roues sont braquées ou que l'arrière décroche. Passé 160 m, il se calme et roule comme les autres.
+- **S'il perd la voiture.** Volée, en feu, ou coincée trois fois de suite : il ressort et court. Le voleur entre à gauche, lui sort à droite.
+- **S'il est tué.** Le mort est compté une fois, la voiture finit sur son erre, on peut la reprendre. Un occupant mort, soldat ou passant, reste assis et s'affaisse ; avant, son corps passait à travers le toit.
+
+Côté données : `Vehicule::civil` est le numéro du passant (−1 : personne) ; il n'est jamais dans `occupants`, qui ne compte que des unités. L'affichage lit `g1_civils_gestes()`, mêmes colonnes que `g1_unites_gestes()`.
+
+Distances, délais et proportions : DÉCLARÉS. Limites : un seul passant par voiture ; une fois au volant il ne s'arrête plus de rouler, sauf s'il est chassé ; les deux-roues ne sont pas pris ; quand il referme la portière, son coude dépasse un instant de la tôle (défaut commun aux soldats).

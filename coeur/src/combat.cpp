@@ -82,7 +82,7 @@ bool Monde::lancer(double ox, double oy, double oz, double dx, double dy, double
     double lat = std::fabs((ox + dx * t - u.x) * dcos(u.lacet) - (oz + dz * t - u.z) * dsin(u.lacet));
     res.partie = y > haut * 0.86 ? 1 : y > haut * 0.53 ? (lat > 0.22 ? 3 : 2) : 4;
   }
-  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; if (!vivant(u)) continue;
+  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; if (!vivant(u) || u.vehicule >= 0) continue;   // au volant : c'est la caisse qu'on touche d'abord
     const double ux = u.x - ox, uz = u.z - oz, a = dx * dx + dz * dz; if (a < 1e-12) continue; const double b = -2 * (ux * dx + uz * dz), c = ux * ux + uz * uz - RAYON_CORPS * RAYON_CORPS, disc = b * b - 4 * a * c; if (disc < 0) continue;
     const double t = (-b - std::sqrt(disc)) / (2 * a), y = oy + dy * t - u.y; if (t < 0 || t >= best || y < 0 || y > (u.couvert ? TAILLE_ACCROUPI : TAILLE_DEBOUT)) continue; best = t; touche = true; res = Touche{}; res.civil = int(i); }
   for (size_t i = 0; i < convois.size(); ++i) {
@@ -179,7 +179,7 @@ void Monde::explosion(double x, double y, double z, const Arme& a, int faction, 
   }
   if (ia) ia->bruit(x, z, true);
   if (strat) strat->bombarde(x, z, a.rayonExplosion);
-  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; const double d = dhypot(dhypot(u.x - x, u.z - z), u.y + 1 - y); if (vivant(u) && a.tntKg > 0) { const float mal = souffleSurHomme(u, x, y, z, a); if (mal >= 0) coupRecu(civils[i], 3, 2, x, y, z, u.x - x, u.y + 1.1 - y, u.z - z, 25 + mal * 0.8); if (mal > 0) blesserCivil(int(i), mal, tireur, faction); if (mal >= 0 && !abriSouffle_) souffler(civils[i], x, y, z, a.tntKg); continue; } if (!vivant(u) || d >= a.rayonExplosion) continue; const float dx = float(u.x - x), dy = float(u.y + 0.8 - y), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz);
+  for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; if (u.vehicule >= 0) continue; const double d = dhypot(dhypot(u.x - x, u.z - z), u.y + 1 - y); if (vivant(u) && a.tntKg > 0) { const float mal = souffleSurHomme(u, x, y, z, a); if (mal >= 0) coupRecu(civils[i], 3, 2, x, y, z, u.x - x, u.y + 1.1 - y, u.z - z, 25 + mal * 0.8); if (mal > 0) blesserCivil(int(i), mal, tireur, faction); if (mal >= 0 && !abriSouffle_) souffler(civils[i], x, y, z, a.tntKg); continue; } if (!vivant(u) || d >= a.rayonExplosion) continue; const float dx = float(u.x - x), dy = float(u.y + 0.8 - y), dz = float(u.z - z); float r; int b; const float l = std::sqrt(dx * dx + dy * dy + dz * dz);
     if (a.delai > 0 && l > 0.1f && physique && physique->raycast(float(x), float(y + 0.3), float(z), dx, dy, dz, l, r, b)) continue; const float k = float(1 - d / a.rayonExplosion); coupRecu(civils[i], 3, 2, x, y, z, u.x - x, u.y + 1.1 - y, u.z - z, 40 + 110 * k); blesserCivil(int(i), a.degats * k * k, tireur, faction); }
   if (a.impulsion > 0) for (size_t i = 0; i < structures.size(); ++i) {
     const Structure& s = structures[i]; double d = std::max(0.0, dhypot(s.c.x - x, s.c.z - z) - std::max(s.c.l, s.c.p) * 0.5);

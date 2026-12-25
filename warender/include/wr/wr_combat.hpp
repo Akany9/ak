@@ -179,24 +179,26 @@ bool chargerReglages(Reglages& r, const std::string& texte, std::string& erreur)
 // Au calme ils suivent les trottoirs, traversent en regardant, et s'arrêtent parfois : un mur, une façade, une conversation, un abri quand il pleut.
 enum class TypePoint : uint8_t { Assis, Adosse, Telephone, Discussion, Vitrine, Abri };
 struct PointInteret { TypePoint type = TypePoint::Assis; Point pos, cap{0, 0, 1}; int occupant = -1, autre = -1; };   // autre : la place en face, pour une conversation à deux
-enum class EtatCivil : uint8_t { Marche, Occupe, Doute, Fuite, Mort, Recul, Fige, Cache, Previent };   // Mort : écrit par le jeu ; Recul : face au danger, il s'écarte ; Fige : mains en l'air ou recroquevillé sur place ; Cache : accroupi derrière quelque chose ; Previent : il court le dire à quelqu'un
+enum class EtatCivil : uint8_t { Marche, Occupe, Doute, Fuite, Mort, Recul, Fige, Cache, Previent, Voiture };   // Mort : écrit par le jeu ; Recul : face au danger, il s'écarte ; Fige : mains en l'air ou recroquevillé sur place ; Cache : accroupi derrière quelque chose ; Previent : il court le dire à quelqu'un ; Voiture : il court à une voiture garée, puis la conduit
 struct Trottoir { Point pos; std::vector<int> voisins; std::vector<char> traverse; };        // traverse : ce tronçon coupe la chaussée
 struct Menace { Point pos, regard{0, 0, 1}; float vitesse = 0; bool sortie = false, vise = false; };   // ce que le jeu montre aux civils : quelqu'un d'armé, l'arme sortie ou pointée, ou quelqu'un qui court
 struct Civil { Point pos, regard{0, 0, 1}, but; EtatCivil etat = EtatCivil::Marche; float vitesse = 0; int point = -1; Point danger; float jusqua = 0, reagitA = 1e9f, prochain = 0; bool grave = false;
   Traits t; float panique = 0, recu = 0, avant = 0, allure = 1, crieA = -1e9f, refugeA = 0, attendA = 0; uint8_t vague = 0; int trottoir = -1, precedent = -1; bool mains = false, traverse = false, vuCorps = false, presse = false;
-  bool temoin = false; Point vuOu; float vuA = 0, parleA = 0; int secours = -1; };   // temoin : il a vu ou entendu de ses yeux et ne l'a encore dit à personne ; vuOu, vuA : où et quand ; parleA : fin de son récit ; secours : à qui il court
+  bool temoin = false; Point vuOu; float vuA = 0, parleA = 0; int secours = -1; bool conduit = false, auVolant = false; int voiture = -1; float voitureA = 0; };   // temoin : il a vu ou entendu de ses yeux et ne l'a encore dit à personne ; vuOu, vuA : où et quand ; parleA : fin de son récit ; secours : à qui il court
+struct VoitureLibre { Point porte; int id = -1; };                                          // garée, en état, et la place devant la portière du conducteur ; donnée par le jeu
 struct Secours { Point pos; int id = -1; };                                                    // une patrouille ou un poste, donné par le jeu ; aucun téléphone : il faut y aller
 struct Recit { int civil = -1, secours = -1; Point ou; float age = 0, rayon = 0; };            // ce qu'il a dit : à peu près où (m), il y a combien de temps (s)
    // recu : panique qu'il aura une fois qu'il aura compris ; allure : âge et corpulence ; vague : combien de bouches entre lui et le danger ; traverse : il est sur la chaussée, ou va l'être
-struct ReglagesFoule { float marche = 1.3f, fuite = 4.8f, reactionMin = 0.2f, reactionMax = 0.45f, doute = 3, distanceFuite = 60, ouieTir = 120, ouieBruit = 15, proche = 45, moyen = 100, oubli = 0.045f, contagion = 12, contagionTimide = 6, criPause = 6, arret = 0.10f, arretPlus = 0.15f, abriRayon = 14, temoinTir = 45, secoursLoin = 220, secoursDanger = 18, recit = 2.6f; };   // proche, moyen : 8 Hz, 1,5 Hz, puis rien ; contagion : m, et ce qu'y ajoute un craintif ; arret : part des croisements où il s'arrête
+struct ReglagesFoule { float marche = 1.3f, fuite = 4.8f, reactionMin = 0.2f, reactionMax = 0.45f, doute = 3, distanceFuite = 60, ouieTir = 120, ouieBruit = 15, proche = 45, moyen = 100, oubli = 0.045f, contagion = 12, contagionTimide = 6, criPause = 6, arret = 0.10f, arretPlus = 0.15f, abriRayon = 14, temoinTir = 45, voitureLoin = 26, secoursLoin = 220, secoursDanger = 18, recit = 2.6f; };   // proche, moyen : 8 Hz, 1,5 Hz, puis rien ; contagion : m, et ce qu'y ajoute un craintif ; arret : part des croisements où il s'arrête
 class Foule {
  public:
   Foule(const Terrain& t, const ReglagesFoule& r, uint32_t graine = 1) : T(t), R(r), alea_(brasser(graine)) {}
   void pas(float dt);                                 // le jeu déplace les civils selon vitesse et but, et écrit pos
   void bruit(Point p, bool tir, float portee = 0); void frayeur(int id, float panique, Point source);   // frayeur : bousculé, frôlé par une voiture
+  void descendu(int id, Point danger);                // il n'a pas eu la voiture, ou l'a quittée : il fuit à pied
   void naitre(int id, uint32_t graine);               // tempérament et allure, une fois pour toutes
-  std::vector<Civil> C; std::vector<PointInteret> P; std::vector<Trottoir> N; std::vector<Menace> menaces; std::vector<Point> corps; std::vector<Secours> secours; std::vector<Recit> recits; Point camera; float temps = 0; bool pluie = false; long contagions = 0, evaluations = 0;
+  std::vector<Civil> C; std::vector<PointInteret> P; std::vector<Trottoir> N; std::vector<Menace> menaces; std::vector<Point> corps; std::vector<Secours> secours; std::vector<VoitureLibre> voitures; std::vector<Recit> recits; Point camera; float temps = 0; bool pluie = false; long contagions = 0, evaluations = 0;
  private:
-  const Terrain& T; ReglagesFoule R; uint32_t alea_; float hasard(); void suite(int id); void sentir(Civil& c, float dt); void crier(int id); void changer(int id); void liberer(Civil& c); bool prevenir(int id); void temoigner(Civil& c, Point ou);
+  const Terrain& T; ReglagesFoule R; uint32_t alea_; float hasard(); void suite(int id); void sentir(Civil& c, float dt); void crier(int id); void changer(int id); void liberer(Civil& c); bool prevenir(int id); bool versVoiture(int id); void temoigner(Civil& c, Point ou);
 };
 }  // namespace wr::ai

@@ -56,7 +56,7 @@ void Monde::tickNappes(double dt) {
     if (alerte && ia) ia->grenade(q.x, q.z, q.rayon + 1, 1.2f);   // personne ne reste au bord du feu
     if (!coup) continue; const float force = q.degats * std::min(1.f, 2 * (1 - q.t / q.duree)); if (force <= 0) continue;
     for (Unite& u : unites) if (vivantU(u) && std::fabs(u.y - q.y) < 1.5 && dhypot(u.x - q.x, u.z - q.z) < q.rayon) bruler(u, force, q.tireur);
-    for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; if (vivantU(u) && std::fabs(u.y - q.y) < 1.5 && dhypot(u.x - q.x, u.z - q.z) < q.rayon) blesserCivil(int(i), force, q.tireur, q.faction); } }
+    for (size_t i = 0; i < civils.size(); ++i) { const Unite& u = civils[i]; if (vivantU(u) && u.vehicule < 0 && std::fabs(u.y - q.y) < 1.5 && dhypot(u.x - q.x, u.z - q.z) < q.rayon) blesserCivil(int(i), force, q.tireur, q.faction); } }
   nappes.erase(std::remove_if(nappes.begin(), nappes.end(), [](const Nappe& q) { return q.t >= q.duree; }), nappes.end());
 }
 bool Monde::enfume(double ax, double ay, double az, double bx, double by, double bz) const {   // longueur de la visée dans chaque nuage (demi-boule aplatie), qui gonfle en 4 s et se dissipe à la fin

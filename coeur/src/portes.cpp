@@ -79,7 +79,7 @@ void Monde::tickPortes(double dt) {
     for (const Unite& o : unites) if (&o != &u && vivant(o) && o.vehicule < 0 && std::fabs(o.x - P.wx) < 5 && std::fabs(o.z - P.wz) < 5 && memeEtage(P, o.y)) { double lx, lz; const Interieur& r = interieurs[size_t(P.interieur)]; versLocal(structures[size_t(r.structure)], o.x, o.z, lx, lz); const Repere w = vers(r.portes[size_t(P.passage)], lx, lz); if (w.e * q.e < 0.9 * std::fabs(q.e) && std::fabs(w.l) < 4) { return; } }
     u.porte = {}; saisirPorte(u, k, 2);
   };
-  for (Unite& u : unites) if (!u.macro) geste(u, u.alerte == 0 && !(ia && ia->enAssaut(u.id))); else u.main = {}; for (Unite& u : civils) geste(u, true);
+  for (Unite& u : unites) if (!u.macro) geste(u, u.alerte == 0 && !(ia && ia->enAssaut(u.id))); else u.main = {}; for (Unite& u : civils) if (u.vehicule < 0) geste(u, true); else u.main = {};
   for (Porte& P : portes) {
     if (P.x == P.but && P.v == 0) continue; const Interieur& r = interieurs[size_t(P.interieur)]; if (structures[size_t(r.structure)].etat == 2) continue; float but = P.but;
     if (but == 0) { const Passage& p = r.portes[size_t(P.passage)]; const auto gene = [&](const Unite& u) { if (!vivant(u) || u.vehicule >= 0 || std::fabs(u.x - P.wx) > 1.5 || std::fabs(u.z - P.wz) > 1.5 || !memeEtage(P, u.y)) return false; double lx, lz; versLocal(structures[size_t(r.structure)], u.x, u.z, lx, lz); const Repere q = vers(p, lx, lz); return std::fabs(q.l) < p.largeur * 0.5 + 0.1 && (std::fabs(q.e) < 0.4 || (q.e * P.x > 0 && std::fabs(q.e) < 0.3 + p.largeur * 0.5 * dsin(double(std::fabs(P.x)) * QUART) && std::fabs(q.l) > 0.35)); };

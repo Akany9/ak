@@ -36,6 +36,7 @@ class RenduMonde {
   void dessiner(const OptionsRendu& o, const Eclairage& E);
   void epave(Vec p, int id);                                // un véhicule du parc explose
   float hauteur(float xLocal, float zLocal) const;          // même interpolation que Monde::hauteur (caméra)
+  void devancer(float dt, float p[3]);                      // où son corps sera dessiné dans cette image : la caméra, calculée avant lui, l'attend là
   float joueur[4] = {0, 0, 0, 0};                           // position lissée du joueur (x, y, z, lacet)
   int tirsJoueur = 0, armeJoueur = -1;                       // coups partis dans l'image, rang de son arme dans persos.armes
   int batimentsVisibles = 0, batimentsCulles = 0, chunksVisibles = 0, chunksMisAJour = 0;
@@ -57,7 +58,7 @@ class RenduMonde {
   bgfx::FrameBufferHandle fb_ = BGFX_INVALID_HANDLE; bgfx::TextureHandle fbCouleur_ = BGFX_INVALID_HANDLE; int fbW_ = 0, fbH_ = 0;
   bgfx::UniformHandle uMonde_, uSoleil_, uCouleurSoleil_, uCiel_, uSol_, uBrouillard_, uOeil_, uParams_, uMode_, uContour_, uThermique_,
                       sChaleur_, sInc_, sCouches_[4], sGBuffer_, sBruit_;
-  struct Coup { int arme = -1, munitions = 0; }; std::map<int, Coup> coups_; wr::anim::TickBlend unites_, passants_, murs_; std::map<int, Vec> grenades_;
+  struct Coup { int arme = -1, munitions = 0; }; std::map<int, Coup> coups_; wr::anim::TickBlend unites_, passants_, murs_; const float* unitesVues(); struct Devance { float vu[3] = {}, cible[3] = {}, dit[3] = {}, dt = 0; double ox = 0, oz = 0; int n = 0; } devance_; std::map<int, Vec> grenades_;
   SceneGraph scene_; std::vector<Handle> noeudsBatiments_; FrustumCuller culler_;
   void uniformes(const float eye[3], const Eclairage& E, float mode);
   static constexpr int NIVEAUX = 5; bgfx::TextureHandle tFx_ = BGFX_INVALID_HANDLE, tOnde_ = BGFX_INVALID_HANDLE, tHalo_[NIVEAUX], tImage_ = BGFX_INVALID_HANDLE; bgfx::FrameBufferHandle fbFx_ = BGFX_INVALID_HANDLE, fbOnde_ = BGFX_INVALID_HANDLE, fbHalo_[NIVEAUX], fbImage_ = BGFX_INVALID_HANDLE;   // halo : 1/2 à 1/32

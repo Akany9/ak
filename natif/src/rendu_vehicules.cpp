@@ -113,24 +113,15 @@ void RenduVehicules::poser(const Modele& M, int bloc, const Piece& p, int niveau
   const Lot& L = p.lod[niveau]; if (!L.sommets) return; Inst i; const uint32_t cle = remplir(niveau, i); if (L.opaque) tole_[cle].push_back(i); if (L.vitre && !sansVitre) verre_[cle].push_back(i);
 }
 
-void RenduVehicules::Courbe::poser(const float* b, int n) { for (int k = 0; k < n; ++k) { de[k] = but[k] = vers[k] = vue[k] = b[k]; m0[k] = m1[k] = va[k] = 0; } t = 1; }
-void RenduVehicules::Courbe::viser(const float* b, int n) {
-  float s = 0; for (int k = 3; k < 7; ++k) s += vue[k] * b[k]; for (int k = 0; k < n; ++k) { const float nouveau = k > 2 && k < 7 && s < 0 ? -b[k] : b[k], d = nouveau - vue[k]; m1[k] = nouveau - but[k]; m0[k] = va[k]; if (std::fabs(m0[k] - d) > 0.25f) m0[k] = m0[k] * d <= 0 ? 0 : std::fabs(m0[k]) > 3 * std::fabs(d) ? 3 * d : m0[k];   // choc : il ne traverse pas le mur
-    if (m1[k] * d <= 0 && std::fabs(d) > 0.02f) m1[k] = 0; de[k] = vue[k]; but[k] = nouveau; vers[k] = b[k]; } t = 0;
-}
-void RenduVehicules::Courbe::pas(float dt, int n) {
-  t = std::min(1.f, t + dt / 0.05f); const float r = 1 - t, u = t * t * (3 - 2 * t); float l = 0; for (int k = 0; k < n; ++k) { const float d = but[k] - de[k]; vue[k] = de[k] + d * u + m0[k] * t * r * r - m1[k] * t * t * r; va[k] = 6 * d * t * r + m0[k] * r * (1 - 3 * t) + m1[k] * t * (3 * t - 2); if (k > 2 && k < 7) l += vue[k] * vue[k]; }
-  l = 1 / std::sqrt(std::max(1e-9f, l)); for (int k = 3; k < 7; ++k) vue[k] *= l;
-}
-void RenduVehicules::suivre(float dt) {
+void RenduVehicules::suivre() {   // après le pas du cœur, avant la caméra : tout ce qu'on voit est du même instant
+  const int tick = g1_ticks(); const float part = g1_avance();
   const int n = g1_vehicules_count(); const float* V = g1_vehicules(); ++suivies_; lignes_.assign(V ? V : nullptr, V ? V + size_t(n) * G1_STRIDE_VEHICULE : nullptr);
-  for (int i = 0; i < nombre(); ++i) { float* v = &lignes_[size_t(i) * G1_STRIDE_VEHICULE]; Place& P = places_[int(v[46])]; float brut[8]; std::memcpy(brut, v + 1, 7 * sizeof(float)); brut[7] = v[49]; const bool neuf = P.image + 1 != suivies_ || std::hypot(brut[0] - P.vers[0], brut[1] - P.vers[1], brut[2] - P.vers[2]) > 6; P.image = suivies_;
-    if (neuf) P.poser(brut, 8); else if (std::memcmp(P.vers, brut, sizeof brut)) P.viser(brut, 8);
-    P.pas(dt, 8);
+  for (int i = 0; i < nombre(); ++i) { float* v = &lignes_[size_t(i) * G1_STRIDE_VEHICULE]; Place& P = places_[int(v[46])]; float brut[8]; std::memcpy(brut, v + 1, 7 * sizeof(float)); brut[7] = v[49]; const bool neuf = P.image + 1 != suivies_ || std::hypot(brut[0] - P.brut[0], brut[1] - P.brut[1], brut[2] - P.brut[2]) > 6 + std::fabs(v[8]) * 0.4f; P.image = suivies_;
+    if (neuf) P.poser(brut, 8, tick); else P.voir(brut, 8, tick, part, 3);
     std::memcpy(v + 1, P.vue, 7 * sizeof(float)); v[49] = P.vue[7]; }
   // débris : même lissage entre deux pas du cœur, sans quoi ils avancent par saccades
-  const float* D = g1_debris(); debris_.assign(D, D + G1_NB_DEBRIS * G1_DEBRIS); for (size_t i = 0; i < G1_NB_DEBRIS; ++i) { float* q = &debris_[i * G1_DEBRIS]; Vole& P = voles_[i]; if (q[0] < 0) { P.numero = -1; continue; } const float* brut = q + 3; if (P.numero != int(q[26]) || std::hypot(brut[0] - P.vers[0], brut[1] - P.vers[1], brut[2] - P.vers[2]) > 8) { P.numero = int(q[26]); P.poser(brut, 7); } else if (std::memcmp(P.vers, brut, 28)) P.viser(brut, 7);
-    P.pas(dt, 7); std::memcpy(q + 3, P.vue, 28); }
+  const float* D = g1_debris(); debris_.assign(D, D + G1_NB_DEBRIS * G1_DEBRIS); for (size_t i = 0; i < G1_NB_DEBRIS; ++i) { float* q = &debris_[i * G1_DEBRIS]; Vole& P = voles_[i]; if (q[0] < 0) { P.numero = -1; continue; } const float* brut = q + 3; if (P.numero != int(q[26]) || std::hypot(brut[0] - P.brut[0], brut[1] - P.brut[1], brut[2] - P.brut[2]) > 8) { P.numero = int(q[26]); P.poser(brut, 7, tick); } else P.voir(brut, 7, tick, part, 3);
+    std::memcpy(q + 3, P.vue, 28); }
   if (suivies_ % 512 == 0) std::erase_if(places_, [&](const auto& p) { return p.second.image != suivies_; });
 }
 namespace {
@@ -143,7 +134,7 @@ constexpr float OEIL = 1.f / 50;   // durée de pose des pales : ce que l'œil c
 }
 void RenduVehicules::ajouter(const Vue& vue, Effets& effets) {
   for (auto& l : tole_) l.second.clear(); for (auto& l : verre_) l.second.clear(); for (auto& l : portee_) l.second.clear(); ombres_.clear(); impacts_.clear(); std::fill(phares_, phares_ + 32, 0.f); triangles = dessines = rangs_ = 0; temps_ = vue.temps; ++image_; if (!pret()) return;
-  if (nombre() != g1_vehicules_count()) suivre(0);
+  if (nombre() != g1_vehicules_count()) suivre();
   const float* V = lignes_.data(); const int n = nombre(); const Vec oeil{vue.oeil[0], vue.oeil[1], vue.oeil[2]}; float dPhare[4] = {1e9f, 1e9f, 1e9f, 1e9f}; std::vector<std::pair<float, int>> ordre; for (int i = 0; i < n; ++i) { const float* v = V + i * G1_STRIDE_VEHICULE; const float d = longueur(Vec{v[1], v[2], v[3]} - oeil); if (vue.carte || d < VU_M) ordre.push_back({i == vue.aBord ? 0.f : d, i}); } std::sort(ordre.begin(), ordre.end());
   // pièces arrachées : la même pièce, là où Jolt l'a envoyée
   const float* D = debris_.data(); if (debris_.empty()) return;

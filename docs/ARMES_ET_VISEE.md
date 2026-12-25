@@ -264,3 +264,14 @@ Pas fait : tirer exprès à travers le bois mince, et les tireurs des véhicules
 - Statistiques des armes ajoutées : DÉCLARÉES d'après des valeurs publiques, `weapons_1987-v2.json` n'ayant pas été reçu.
 - Grossissement par lunette : l'image entière est zoomée ; il n'y a pas de second rendu autour du tube.
 - Essayé seulement sous Linux avec un rendu logiciel : ni Windows, ni carte graphique, ni souris réelle.
+
+## Images de durée inégale (`warender/include/wr/tick_blend.hpp`)
+
+Le cœur avance 20 fois par seconde, l'écran montre ce qu'il peut. Quatre règles, pour que rien ne tremble quand une image dure plus longtemps qu'une autre :
+
+- **La caméra vient après le pas du cœur**, et attend le corps là où il sera dessiné (`RenduMonde::devancer`). Avant, elle montrait la place de l'image précédente : une image de 33 ms au milieu d'images de 16 ms faisait reculer le joueur de 13 cm à l'écran. Les tirs partent de la caméra que le joueur a vue.
+- **Les véhicules et les débris** suivent l'horloge du cœur (`CourbePas`), plus un chronomètre à eux : ce qu'on voit ne dépend que de l'instant montré.
+- **Le corps** rejoint sa place par la solution exacte du lissage (`suivre`) : son retard ne dépend plus de la durée de l'image.
+- **La durée d'image mesurée** est moyennée en régime établi, gardée telle quelle quand une image saute (`Cadence`). Seuils DÉCLARÉS.
+
+MESURÉ dans le jeu, une image sur neuf durant le double, 99 % des images en dessous de : recul du joueur à l'écran en course 12,75 cm → 0,00 ; à-coup de vitesse d'une voiture 2,16 → 0,15 m/s. Dans une bataille à 45 images irrégulières, à-coup du corps en course 1,26 → 0,00 m/s. À cadence parfaitement régulière, presque rien ne change. Limite : pendant un corps à corps, un saut ou une portière, la caméra suit à la dernière vitesse vue, pas au calcul exact ; un écran réel n'a pas été essayé.

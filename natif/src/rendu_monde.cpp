@@ -50,6 +50,17 @@ bgfx::TextureHandle couche(uint32_t graine, const float base[3], const float var
 }
 }  // namespace
 
+const float* RenduMonde::unitesVues() {   // entre deux pas du cœur ; plusieurs fois par image, le même résultat
+  static constexpr int DROITES[] = {0, 1, 2, 4, 20, 40, 70, 71, 72, 73, 74, 75, 76, 77, 78}, ANGLES[] = {3}, COMPTES[] = {18, 24, 32, 36, 50, 62};   // colonnes de g1_unites : place, tangage, stress, couché ; cap ; rechargement, saut, corps à corps, changement d'arme, caisse levée
+  return unites_.voir(g1_unites(), g1_unites_count(), G1_STRIDE_UNITE, 15, g1_ticks(), g1_avance(), DROITES, ANGLES, COMPTES);
+}
+void RenduMonde::devancer(float dt, float p[3]) {   // le calcul même du corps (Soldat::pasUn) ; quand un geste le mène autrement (corps à corps, saut, portière), sa dernière vitesse
+  const float *S = g1_etat(), *u = unitesVues() + int(S[7]) * G1_STRIDE_UNITE; Devance& D = devance_; const double o[3] = {S[8], 0, S[9]}, o0[3] = {D.ox, 0, D.oz}; float w[3], c[3], ecart = 0, v = 0; for (int i = 0; i < 3; ++i) { const float bouge = D.n ? float(o0[i] - o[i]) : 0; w[i] = joueur[i] + bouge; c[i] = D.cible[i] + bouge; D.vu[i] += bouge; ecart = std::max(ecart, std::fabs(D.dit[i] + bouge - w[i])); }   // l'origine du monde a pu bouger
+  if (D.n < 2) { for (int i = 0; i < 3; ++i) p[i] = D.n ? w[i] : u[i]; } else if (std::hypot(u[0] - w[0], u[2] - w[2]) > 2.5f && ecart < 0.02f) { for (int i = 0; i < 3; ++i) p[i] = u[i]; }   // déplacé d'un coup
+  else if (ecart < 0.02f) { for (int i = 0; i < 3; ++i) p[i] = wr::anim::suivre(w[i], c[i], u[i], dt, persos.reglages.lissage); }
+  else { for (int i = 0; i < 3; ++i) v = std::max(v, std::fabs(w[i] - D.vu[i]) / std::max(1e-3f, D.dt)); for (int i = 0; i < 3; ++i) p[i] = w[i] + (v < 20 ? (w[i] - D.vu[i]) / std::max(1e-3f, D.dt) * dt : 0.f); }
+  for (int i = 0; i < 3; ++i) { D.vu[i] = w[i]; D.cible[i] = u[i]; D.dit[i] = D.n < 1 ? p[i] : wr::anim::suivre(w[i], c[i], u[i], dt, persos.reglages.lissage); } D.dt = dt; D.ox = o[0]; D.oz = o[2]; D.n = std::min(2, D.n + 1);
+}
 void RenduMonde::init(const std::string& assets, const std::string& catalogueVehicules) {
   persos.init(assets); { const uint64_t f = BGFX_TEXTURE_RT | BGFX_SAMPLER_COMPARE_LEQUAL | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP; tOmbre_ = bgfx::createTexture2D(OMBRE * 2, OMBRE, false, 1, bgfx::TextureFormat::D16, f); tSansOmbre_ = bgfx::createTexture2D(1, 1, false, 1, bgfx::TextureFormat::D16, f); fbOmbre_ = bgfx::createFrameBuffer(1, &tOmbre_, true); sOmbres_ = bgfx::createUniform("s_ombres", bgfx::UniformType::Sampler); uOmbre_ = bgfx::createUniform("u_ombre", bgfx::UniformType::Mat4, 2); uOmbreP_ = bgfx::createUniform("u_ombreP", bgfx::UniformType::Vec4); }
   conteneurs.init(assets); vehicules.init(assets, catalogueVehicules); munitions.init(assets); effets.init(assets);
@@ -251,8 +262,8 @@ void RenduMonde::dessiner(const OptionsRendu& o, const Eclairage& E) {
     Inst in; trs(in.m, m[0], m[1] - m[4] / 2, m[2], m[6], 0, m[3], m[4], m[5]); if (o.flir) temperature(in.c, s[12]); else { couleur(in.c, ROLE_COULEUR[std::clamp(int(s[8]), 0, 15)]); for (int k = 0; k < 3; ++k) in.c[k] *= MAT_TEINTE[std::clamp(int(m[7]), 0, 5)][k] * (int(s[7]) == 1 ? 0.72f : 1.f) * (m[9] == 1 ? 0.8f : 1.f); if (grille && m[9] == 2) { in.c[0] = 0.55f; in.c[1] = 0.33f; in.c[2] = 0.12f; in.c[3] = 0.9995f; } } bat.push_back(in); }
   soumettre(VUE_SCENE, pInstance_, bat, vbBoite_, opaque | BGFX_STATE_CULL_CW);
   // ---- personnages : passe normale (écrit stencil = 1), puis contours à travers les murs pour l'escouade et les ennemis repérés
-  static constexpr int DROITES[] = {0, 1, 2, 4, 20, 40, 70, 71, 72, 73, 74, 75, 76, 77, 78}, ANGLES[] = {3}, COMPTES[] = {18, 24, 32, 36, 50, 62}, PASSANT[] = {0, 1, 2}, LANCE[] = {8};   // colonnes de g1_unites : place, tangage, stress, couché ; cap ; rechargement, saut, corps à corps, changement d'arme, caisse levée
-  const float *F = g1_factions(), *Ge = g1_unites_gestes(); const int nU = g1_unites_count(); const float* U = unites_.voir(g1_unites(), nU, G1_STRIDE_UNITE, 15, g1_ticks(), g1_avance(), DROITES, ANGLES, COMPTES); const int j = int(S[7]), fj = int(S[16]); const float eu = o.echelleUnites; persos.debut();
+  static constexpr int ANGLES[] = {3}, PASSANT[] = {0, 1, 2}, LANCE[] = {8};
+  const float *F = g1_factions(), *Ge = g1_unites_gestes(); const int nU = g1_unites_count(); const float* U = unitesVues(); const int j = int(S[7]), fj = int(S[16]); const float eu = o.echelleUnites; persos.debut();
   { // les corps mous : le monde qui les entoure, et le temps qui passe
     if (g1_ticks() < ticksVus_) persos.ragdolls.vider(); ticksVus_ = g1_ticks(); std::vector<Ragdolls::Vehicule> V; for (int i = 0; i < vehicules.nombre(); ++i) if (const float* v = vehicules.ligne(i); std::hypot(v[1] - o.eye[0], v[3] - o.eye[2]) < 80) { const float* F = g1_vehicule_fiche(int(v[0])); const wr::anim::Quat q{v[5], v[6], v[7], v[4]}; const float L = F[1], l = F[2], h = F[3], z = F[4] - L * 0.5f, bas = std::max(0.15f, F[19]), ceint = h > 2.2f ? h : h * 0.6f; const auto B = [&](float y0, float y1, float dz, float dx, float dl) { const wr::anim::Point c = tourner(q, {0, (y0 + y1) * 0.5f, dz}); return Ragdolls::Boite{{v[1] + c.x, v[2] + c.y, v[3] + c.z}, {dx, (y1 - y0) * 0.5f, dl}, q}; }; V.push_back({int(v[46]), B(bas, ceint, z, l * 0.5f, L * 0.5f), B(ceint, h, z - L * 0.04f, l * 0.42f, L * 0.26f), h > 2.2f}); }
     persos.ragdolls.sol = [this](float x, float z) { return hauteur(x, z); };

@@ -63,7 +63,7 @@ void App::patchList(const char* query) {
         ImGui::PushID(int(i));
         const char* ic = std::string(pc.icon) == "piano" ? ICON_PIANO : std::string(pc.icon) == "guitar" ? ICON_GUITAR : std::string(pc.icon) == "bars" ? ICON_BARS
                          : std::string(pc.icon) == "cpu" ? ICON_WAVE : std::string(pc.icon) == "wind" ? ICON_WIND : std::string(pc.icon) == "globe" ? ICON_GLOBE
-                         : std::string(pc.icon) == "mic" ? ICON_MIC : std::string(pc.icon) == "drum" ? ICON_DRUM : ICON_VIOLIN;
+                         : std::string(pc.icon) == "mic" ? ICON_MIC : std::string(pc.icon) == "drum" ? ICON_DRUM : std::string(pc.icon) == "moon" ? ICON_SPARK : ICON_VIOLIN;
         if (iconButton("pc", ic, pc.name, ql.empty() && curCat == pc.id, ImVec2(26 * s, 26 * s))) curCat = pc.id;
         ImGui::PopID();
         if (ImGui::GetItemRectMax().x + 30 * s > ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) ImGui::NewLine();

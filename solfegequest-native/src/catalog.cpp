@@ -130,6 +130,50 @@ void Catalog::load() {
             if (inst(pt.inst)) patches.push_back(pt);
         }
     }
+    // banque « Sombre » (créations originales) : cloches sombres, leads, arpèges, nappes, vents et claviers nocturnes,
+    // obtenus par réglage des instruments intégrés (filtres fermés, longues réverbérations, échos, modulations lentes)
+    {
+        auto ped = [](const char* type, json p) { return json{{"type", type}, {"on", true}, {"p", p}}; };
+        auto eq = [](float low, float mid, float high, float lowcut = 0.f) { return json{{"low", low}, {"mid", mid}, {"midf", 0.4}, {"high", high}, {"lowcut", lowcut}}; };
+        struct G { const char* n; const char* inst; json p, fx; };
+        const G gs[] = {
+            // cloches
+            {"Cloches — Crypte", "celesta", {{"bright", 0.25}}, {{"rev", 0.62}, {"del", 0.22}, {"eq", eq(0.15f, -0.1f, -0.35f)}}},
+            {"Cloches — Verre noir", "vibes", {{"trem", 0.15}, {"sus", 0.8}}, {{"rev", 0.55}, {"del", 0.3}, {"pedals", {ped("chorus", {{"rate", 0.12}, {"depth", 0.45}, {"mix", 0.35}})}}}},
+            {"Cloches — Glas lointain", "celesta", {{"bright", 0.15}}, {{"rev", 0.78}, {"amb", 0.4}, {"eq", eq(0.25f, 0, -0.5f)}, {"pedals", {ped("octave", {{"mix", 0.3}, {"tone", 0.3}, {"level", 0.55}})}}}},
+            {"Cloches — Boîte à musique hantée", "kalimba", {{"sus", 0.75}}, {{"rev", 0.5}, {"del", 0.35}, {"pedals", {ped("trem", {{"rate", 0.18}, {"depth", 0.3}})}}}},
+            {"Cloches — Lune d'acier", "epiano", {{"bright", 0.7}, {"rel", 0.8}, {"trem", 0.1}}, {{"rev", 0.6}, {"del", 0.28}, {"pedals", {ped("phaser", {{"rate", 0.08}, {"depth", 0.5}, {"mix", 0.35}})}}}},
+            // leads
+            {"Lead — Sirène de minuit", "lead", {{"cut", 0.38}, {"res", 0.55}, {"det", 0.4}, {"vib", 0.35}, {"rel", 0.5}}, {{"rev", 0.4}, {"del", 0.32}}},
+            {"Lead — Lame froide", "sqlead", {{"cut", 0.45}, {"pw", 0.25}, {"vib", 0.2}}, {{"rev", 0.3}, {"del", 0.25}, {"pedals", {ped("drive", {{"drive", 0.25}, {"tone", 0.35}, {"level", 0.5}})}}}},
+            {"Lead — Spectre", "lead", {{"cut", 0.3}, {"res", 0.3}, {"det", 0.65}, {"vib", 0.5}, {"rel", 0.7}}, {{"rev", 0.65}, {"pedals", {ped("chorus", {{"rate", 0.2}, {"depth", 0.5}, {"mix", 0.4}})}}}},
+            // arpèges
+            {"Arpège — Pluie d'encre", "pluck", {{"cut", 0.35}, {"dec", 0.45}}, {{"rev", 0.45}, {"del", 0.45}}},
+            {"Arpège — Horloge brisée", "pluck", {{"cut", 0.55}, {"dec", 0.25}}, {{"rev", 0.35}, {"del", 0.5}, {"pedals", {ped("phaser", {{"rate", 0.3}, {"depth", 0.6}, {"mix", 0.4}})}}}},
+            {"Arpège — Harpe des ombres", "harp", {{"bright", 0.3}, {"sus", 0.6}}, {{"rev", 0.55}, {"del", 0.3}, {"eq", eq(0.1f, -0.15f, -0.25f)}}},
+            // nappes
+            {"Nappe — Brume d'hiver", "pad", {{"atk", 0.7}, {"cut", 0.3}, {"rel", 0.85}}, {{"rev", 0.7}, {"amb", 0.3}, {"pedals", {ped("chorus", {{"rate", 0.1}, {"depth", 0.55}, {"mix", 0.45}})}}}},
+            {"Nappe — Cathédrale engloutie", "sweep", {{"lfo", 0.15}, {"cut", 0.3}, {"atk", 0.65}}, {{"rev", 0.85}, {"amb", 0.4}, {"eq", eq(0.2f, -0.1f, -0.4f)}}},
+            {"Nappe — Abîme", "tosc", {{"cut", 0.22}, {"res", 0.35}, {"atk", 0.75}, {"rel", 0.9}}, {{"rev", 0.75}, {"del", 0.2}, {"pedals", {ped("phaser", {{"rate", 0.05}, {"depth", 0.7}, {"mix", 0.4}})}}}},
+            {"Nappe — Chœur fantôme", "choir", {{"vowel", 0.2}, {"size", 0.85}, {"vib", 0.3}, {"breath", 0.5}, {"atk", 0.7}, {"rel", 0.8}}, {{"rev", 0.8}, {"amb", 0.35}}},
+            {"Nappe — Cordes sous la glace", "strings", {{"atk", 0.6}, {"cut", 0.35}, {"vib", 0.25}}, {{"rev", 0.7}, {"eq", eq(0.1f, -0.2f, -0.35f)}}},
+            // vents et claviers nocturnes
+            {"Vents — Souffle du marais", "flute", {{"vib", 0.25}, {"breath", 0.8}}, {{"rev", 0.6}, {"del", 0.25}, {"eq", eq(0.1f, 0, -0.3f)}}},
+            {"Vents — Cor du brouillard", "horn", {{"bright", 0.2}}, {{"rev", 0.7}, {"amb", 0.3}}},
+            {"Claviers — Orgue des profondeurs", "pipeorg", {{"bright", 0.25}}, {{"rev", 0.8}, {"eq", eq(0.3f, -0.1f, -0.3f)}}},
+            {"Claviers — Piano nocturne", "epiano", {{"bright", 0.2}, {"rel", 0.7}, {"trem", 0.25}}, {{"rev", 0.5}, {"del", 0.18}, {"comp", 0.2}}},
+            {"Basse — Grondement", "bsynth", {{"cut", 0.25}, {"res", 0.4}, {"env", 0.3}}, {{"rev", 0.1}, {"pedals", {ped("drive", {{"drive", 0.3}, {"tone", 0.3}, {"level", 0.55}})}}}},
+        };
+        for (auto& g : gs) {
+            Patch pt;
+            pt.cat = "sombre";
+            pt.name = g.n;
+            pt.inst = g.inst;
+            pt.p = g.p;
+            pt.fx = g.fx;
+            if (inst(pt.inst)) patches.push_back(pt);
+        }
+    }
     if (d.contains("loopStyles"))
         for (auto& j : d["loopStyles"])
             loopStyles.push_back({j.value("id", ""), j.value("n", ""), j.value("from", ""), j.value("mode", "maj"), j.value("info", ""), j.value("bpm", 110.0)});
@@ -181,7 +225,8 @@ void Catalog::load() {
 const std::vector<PatchCat>& patchCats() {
     static const std::vector<PatchCat> v = {{"piano", "Pianos & claviers", "piano"}, {"cordes", "Cordes", "feather"}, {"guitare", "Guitares", "guitar"},
                                             {"basse", "Basses", "bars"},           {"synthe", "Synthés", "cpu"},  {"vents", "Vents", "wind"},
-                                            {"monde", "Monde & percussions", "globe"}, {"voix", "Voix & chœurs", "mic"}, {"batt", "Batteries", "drum"}};
+                                            {"monde", "Monde & percussions", "globe"}, {"voix", "Voix & chœurs", "mic"}, {"batt", "Batteries", "drum"},
+                                            {"sombre", "Sombre (cloches, leads, nappes)", "moon"}};
     return v;
 }
 

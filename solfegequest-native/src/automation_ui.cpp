@@ -53,6 +53,30 @@ struct CurveSel {
 CurveSel gC;
 std::vector<autom::Key> gClip;   // clés copiées (positions relatives à la première)
 
+// Couleur propre à chaque courbe (comme les propriétés d'After Effects) : volume jaune, panoramique cyan, réverbération
+// violette, écho vert, filtre orange, égaliseur bleu ; les autres réglages reçoivent une teinte stable dérivée du nom.
+ImU32 laneColor(const std::string& target, int alpha = 255) {
+    struct C { const char* id; int r, g, b; };
+    static const C fixed[] = {{"vol", 255, 214, 10},   {"pan", 90, 200, 250},     {"mix.rev", 191, 90, 242}, {"mix.del", 48, 209, 88},
+                              {"mix.cut", 255, 159, 10}, {"mix.amb", 255, 120, 180}, {"mix.comp", 255, 99, 71},  {"mix.lowcut", 200, 160, 110},
+                              {"eq.low", 64, 156, 255},  {"eq.mid", 94, 92, 230},    {"eq.freq", 150, 140, 255}, {"eq.high", 100, 210, 255}};
+    for (auto& c : fixed)
+        if (target == c.id) return IM_COL32(c.r, c.g, c.b, alpha);
+    uint32_t h = 2166136261u;
+    for (char ch : target) h = (h ^ uint8_t(ch)) * 16777619u;
+    float hue = float(h % 360) / 360.f, r, g, b;
+    ImGui::ColorConvertHSVtoRGB(hue, 0.62f, 1.f, r, g, b);
+    return IM_COL32(int(r * 255), int(g * 255), int(b * 255), alpha);
+}
+
+// début et fin de la piste (première et dernière région), en temps
+bool trackSpan(const Track& t, double& s0, double& s1) {
+    s0 = 1e18;
+    s1 = -1;
+    for (auto& r : t.regions) { s0 = std::min(s0, r.s); s1 = std::max(s1, r.s + r.len); }
+    return s1 > s0;
+}
+
 struct TargetInfo { std::string id, label, group; };
 
 fx::ChainDesc chainOf(const Track& t) { return t.extra.contains("fx") ? fx::fromJson(t.extra.at("fx")) : fx::ChainDesc{}; }
@@ -451,9 +475,9 @@ void curveEdit(App& A, const std::string& tid, const std::string& target, const 
     auto Y = [&](float v) { return g.y1 - v * (g.y1 - g.y0); };
     auto Bof = [&](float x) { return std::max(0.0, double(x - g.x0) / g.ppb); };
     auto Vof = [&](float y) { return std::clamp((g.y1 - y) / (g.y1 - g.y0), 0.f, 1.f); };
-    ImU32 tc = hexColor(effectiveTrackColor(P, *T));
+    ImU32 tc = laneColor(target);   // teinte propre à la courbe (volume jaune, panoramique cyan…)
     const bool active = lane && lane->on;
-    ImU32 lineC = active ? mixColor(tc, IM_COL32_WHITE, 0.25f) : col::ink3;
+    ImU32 lineC = active ? mixColor(tc, IM_COL32_WHITE, 0.15f) : col::ink3;
     float vx0 = std::max(g.a.x, dl->GetClipRectMin().x), vx1 = std::min(g.b.x, dl->GetClipRectMax().x);
     if (vx1 <= vx0) return;
     // courbe : remplissage + trait
@@ -741,6 +765,50 @@ ClipKf gK;
 }  // namespace
 
 bool clipVolumeBusy() { return gK.mode != 0; }
+
+// Courbes d'automation visibles sur les clips (hors volume, qui a sa propre ligne jaune) : chaque courbe dans sa
+// couleur, translucide, avec ses keyframes ; double-clic sur une courbe : l'ouvrir dans l'éditeur de courbes.
+void clipCurvesOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb) {
+    auto L = lanesOf(T);
+    if (L.empty() || b.y - a.y < 14) return;
+    const float s = theme().scale;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 mp = ImGui::GetIO().MousePos;
+    const bool inClip = mp.x >= a.x && mp.x <= b.x && mp.y >= a.y && mp.y <= b.y;
+    float y0 = a.y + 3 * s, y1 = b.y - 3 * s;
+    auto Y = [&](float v) { return y1 - v * (y1 - y0); };
+    for (auto& l : L) {
+        if (l.target == "vol" || l.keys.empty()) continue;
+        const float dv = staticNorm(T, l.target);
+        const int al = l.on ? 150 : 60;
+        std::vector<ImVec2> pts;
+        float xa = std::max(a.x, dl->GetClipRectMin().x), xb = std::min(b.x, dl->GetClipRectMax().x);
+        for (float x = xa; x <= xb + 2 * s; x += 3 * s) pts.push_back(ImVec2(std::min(x, xb), Y(autom::eval(l, double(x - x0) / ppb, dv))));
+        if (pts.size() < 2) continue;
+        // voile coloré sous la courbe, puis le trait
+        for (size_t i = 0; i + 1 < pts.size(); ++i)
+            dl->AddQuadFilled(pts[i], pts[i + 1], ImVec2(pts[i + 1].x, y1), ImVec2(pts[i].x, y1), laneColor(l.target, l.on ? 22 : 8));
+        dl->AddPolyline(pts.data(), int(pts.size()), laneColor(l.target, al), 0, 1.5f * s);
+        for (auto& k : l.keys) {
+            if (k.b < r.s - 1e-9 || k.b > r.s + r.len + 1e-9) continue;
+            ImVec2 c(x0 + float(k.b) * ppb, Y(k.v));
+            float rr = 3.2f * s;
+            ImVec2 d[4] = {ImVec2(c.x, c.y - rr), ImVec2(c.x + rr, c.y), ImVec2(c.x, c.y + rr), ImVec2(c.x - rr, c.y)};
+            dl->AddConvexPolyFilled(d, 4, laneColor(l.target, std::min(255, al + 60)));
+            dl->AddPolyline(d, 4, IM_COL32(0, 0, 0, 120), ImDrawFlags_Closed, 1.f);
+        }
+        if (inClip && std::fabs(Y(autom::eval(l, double(mp.x - x0) / ppb, dv)) - mp.y) < 4 * s) {
+            ImGui::SetTooltip("%s : %s — double-clic : ouvrir dans l'éditeur de courbes", labelOf(T, l.target).c_str(),
+                              fmtValue(l.target, autom::eval(l, double(mp.x - x0) / ppb, dv)).c_str());
+            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                gA.track = T.id;
+                gA.target = l.target;
+                A.doc.selTrack = T.id;
+                A.panels.show(P_Automation);
+            }
+        }
+    }
+}
 
 bool clipVolumeOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1095,6 +1163,10 @@ void App::automationPanel() {
     if (ImGui::Button(ICON_ZOOM_OUT "##azo")) gA.zoom = std::max(6.f, gA.zoom / 1.25f);
     ImGui::SameLine();
     if (ImGui::Button(ICON_ZOOM_IN "##azi")) gA.zoom = std::min(240.f, gA.zoom * 1.25f);
+    ImGui::SameLine();
+    static bool fitReq = false;
+    if (ImGui::Button("Ajuster")) fitReq = true;   // After Effects : « ajuster tous les graphiques à la vue »
+    tooltip("Cadrer la piste entière (de son début à sa fin) dans l'éditeur");
 
     ImGui::SameLine();
     keyNav(*this, T, gA.target);
@@ -1167,6 +1239,14 @@ void App::automationPanel() {
     float ppb = gA.zoom * s;
     ImGui::SetNextWindowContentSize(ImVec2(float(endB) * ppb + 20 * s, 0));
     ImGui::BeginChild("##acanvas", ImVec2(canvasW, avail.y), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    if (fitReq) {
+        fitReq = false;
+        double s0, s1;
+        if (!trackSpan(T, s0, s1)) { s0 = 0; s1 = std::max(P.endBeat(), 16.0); }
+        double span = std::max(1.0, s1 - s0) * 1.08;
+        gA.zoom = std::clamp(float((canvasW - 20 * s) / span / s), 6.f, 240.f);
+        ImGui::SetScrollX(std::max(0.f, float(s0 - span * 0.04) * gA.zoom * s));
+    }
     if (ImGui::IsWindowHovered() && ImGui::GetIO().MouseWheel != 0) {
         if (ImGui::GetIO().KeyCtrl) gA.zoom = std::clamp(gA.zoom * (ImGui::GetIO().MouseWheel > 0 ? 1.15f : 1 / 1.15f), 6.f, 240.f);
         else ImGui::SetScrollX(ImGui::GetScrollX() - ImGui::GetIO().MouseWheel * 60 * s);
@@ -1200,12 +1280,55 @@ void App::automationPanel() {
         std::string lab = fmtValue(gA.target, g);
         dl->AddText(theme().f.tiny, theme().f.tiny->FontSize, ImVec2(vx0 + 4 * s, Y(g) - (g > 0.9f ? 0 : theme().f.tiny->FontSize)), col::ink3, lab.c_str());
     }
-    // autres courbes de la piste en filigrane
+    // début et fin de la piste : repères dorés, l'extérieur est assombri (comme les points d'entrée / sortie d'un calque)
+    {
+        double s0, s1;
+        if (trackSpan(T, s0, s1)) {
+            const ImU32 gold = col::rgb(246, 196, 90), shade = col::rgb(0, 0, 0, 70);
+            if (X(s0) > vx0) dl->AddRectFilled(ImVec2(vx0, o.y + ruler), ImVec2(std::min(X(s0), vx1), o.y + H), shade);
+            if (X(s1) < vx1) dl->AddRectFilled(ImVec2(std::max(X(s1), vx0), o.y + ruler), ImVec2(vx1, o.y + H), shade);
+            auto mark = [&](double b, const char* lab, bool start) {
+                float x = X(b);
+                if (x < vx0 - 60 * s || x > vx1 + 60 * s) return;
+                for (float yy = o.y + ruler; yy < o.y + H; yy += 8 * s) dl->AddLine(ImVec2(x, yy), ImVec2(x, std::min(yy + 4 * s, o.y + H)), gold, 1.4f * s);
+                ImFont* tf = theme().f.tiny;
+                ImVec2 ts = tf->CalcTextSizeA(tf->FontSize, 200, 0, lab);
+                float tx = start ? x + 4 * s : x - ts.x - 10 * s;
+                ImVec2 ta(tx - 3 * s, o.y + ruler + 3 * s), tb(tx + ts.x + 3 * s, o.y + ruler + 3 * s + ts.y + 2 * s);
+                dl->AddRectFilled(ta, tb, col::rgb(246, 196, 90, 220), 3 * s);
+                dl->AddText(tf, tf->FontSize, ImVec2(tx, ta.y + 1 * s), col::rgb(30, 22, 8), lab);
+                // fanion dans la règle
+                ImVec2 f0(x, o.y), f1(x + (start ? 7 : -7) * s, o.y + 5 * s), f2(x, o.y + 10 * s);
+                dl->AddTriangleFilled(f0, f1, f2, gold);
+            };
+            mark(s0, "Début de la piste", true);
+            mark(s1, "Fin de la piste", false);
+        }
+    }
+    // autres courbes de la piste : chacune dans sa couleur, translucide ; un clic dessus la rend active (After Effects)
+    std::string pickTarget;
     for (auto& l : L) {
-        if (l.target == gA.target || !l.on) continue;
+        if (l.target == gA.target) continue;
+        const float dv = staticNorm(T, l.target);
         std::vector<ImVec2> pts;
-        for (float x = vx0; x <= vx1; x += 4 * s) pts.push_back(ImVec2(x, Y(autom::eval(l, Bof(x), 0.5f))));
-        dl->AddPolyline(pts.data(), int(pts.size()), col::rgb(255, 255, 255, 30), 0, 1 * s);
+        for (float x = vx0; x <= vx1; x += 3 * s) pts.push_back(ImVec2(x, Y(autom::eval(l, Bof(x), dv))));
+        const int al = l.on ? 120 : 50;
+        dl->AddPolyline(pts.data(), int(pts.size()), laneColor(l.target, al), 0, 1.6f * s);
+        for (auto& k : l.keys) {
+            ImVec2 c(X(k.b), Y(k.v));
+            if (c.x < vx0 || c.x > vx1) continue;
+            float r = 3.5f * s;
+            ImVec2 d[4] = {ImVec2(c.x, c.y - r), ImVec2(c.x + r, c.y), ImVec2(c.x, c.y + r), ImVec2(c.x - r, c.y)};
+            dl->AddConvexPolyFilled(d, 4, laneColor(l.target, al + 40));
+        }
+        // survol : la courbe s'éclaire ; clic (sans clé active sous la souris) : elle devient la courbe éditée
+        ImVec2 mp = ImGui::GetIO().MousePos;
+        if (ImGui::IsWindowHovered() && mp.x > vx0 && mp.x < vx1 && mp.y > y0 - 6 * s && mp.y < y1 + 6 * s &&
+            std::fabs(Y(autom::eval(l, Bof(mp.x), dv)) - mp.y) < 5 * s && (!lane || std::fabs(Y(autom::eval(*lane, Bof(mp.x), def)) - mp.y) > 7 * s)) {
+            dl->AddPolyline(pts.data(), int(pts.size()), laneColor(l.target, 230), 0, 2.4f * s);
+            ImGui::SetTooltip("%s — clic : éditer cette courbe", labelOf(T, l.target).c_str());
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) pickTarget = l.target;
+        }
     }
     if (!lane) dl->AddText(ImVec2(vx0 + 60 * s, Y(def) - 18 * s), col::ink3, ("Valeur fixe de la piste : " + fmtValue(gA.target, def)).c_str());
     // boucle et tête de lecture
@@ -1223,7 +1346,8 @@ void App::automationPanel() {
     g.ppb = ppb;
     g.y0 = y0;
     g.y1 = y1;
-    curveEdit(*this, tid, gA.target, g);
+    if (pickTarget.empty()) curveEdit(*this, tid, gA.target, g);
+    else gA.target = pickTarget;
     ImGui::EndChild();
 
     ImGui::SameLine(0, 12 * s);
@@ -1232,8 +1356,11 @@ void App::automationPanel() {
     ImGui::Separator();
     ImGui::TextDisabled("Courbes de la piste :");
     for (auto& l : L) {
-        std::string lab = std::string(l.target == gA.target ? "▶ " : "") + labelOf(T, l.target) + " (" + std::to_string(l.keys.size()) + ")";
+        std::string lab = "      " + labelOf(T, l.target) + " (" + std::to_string(l.keys.size()) + ")##" + l.target;
         if (ImGui::Selectable(lab.c_str(), l.target == gA.target)) gA.target = l.target;
+        ImVec2 ra = ImGui::GetItemRectMin(), rb = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(ra.x + 3 * s, (ra.y + rb.y) / 2 - 4 * s), ImVec2(ra.x + 15 * s, (ra.y + rb.y) / 2 + 4 * s),
+                                                  laneColor(l.target, l.on ? 255 : 90), 2 * s);
     }
     if (L.empty()) ImGui::TextDisabled("aucune");
     ImGui::EndChild();

@@ -74,7 +74,7 @@ public:
     void panic();   // toutes notes relâchées (voix tenues, plug-ins : CC 123 et pédale relevée)
 
     // Séquence indépendante du projet (écoutes des leçons, exercices, partitions, métronome)
-    struct SeqEv { double b = 0, d = 1; int m = 60, v = 90; int kind = 0; };  // kind : 0 note, 1 clic, 2 clic accentué, 3 batterie (m = note GM)
+    struct SeqEv { double b = 0, d = 1; int m = 60, v = 90; int kind = 0; float gl = 0, gs = 0.5f; uint8_t gc = 0; };  // kind : 0 note, 1 clic, 2 clic accentué, 3 batterie (m = note GM)
     void playSeq(std::vector<SeqEv> evs, double bpm, double len, const std::string& inst = "grand", int countIn = 0, bool loop = false);
     void stopSeq();
     bool seqPlaying() const { return seqOn_.load(); }

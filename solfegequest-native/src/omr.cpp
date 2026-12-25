@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "app.hpp"
+#include "busy.hpp"
 #include "catalog.hpp"
 #include "core/music_correct.hpp"
 #include "core/omr.hpp"
@@ -76,22 +77,36 @@ void ensureRendered(int i) {
     if (gO.doc && !gO.doc->error.empty()) gO.error = gO.doc->error;
 }
 
+// rendu des pages et reconnaissance : sur un fil séparé, avec l'écran de chargement (la fenêtre attend la fin)
 void analyzeAll() {
-    std::vector<omr::Page> res;
-    for (size_t i = 0; i < gO.pages.size(); ++i) {
-        auto& P = gO.pages[i];
-        if (!P.use) continue;
-        ensureRendered(int(i));
-        if (!P.analyzed) { P.res = omr::analyze(P.img); P.analyzed = true; }
-        res.push_back(P.res);
-    }
-    gO.score = omr::assemble(res);
-    gO.scored = true;
-    gO.inst.assign(gO.score.parts.size(), 0);
-    auto& v = catalog().instruments;
-    for (size_t k = 0; k < gO.inst.size(); ++k)
-        for (size_t i = 0; i < v.size(); ++i)
-            if (v[i].id == "grand") gO.inst[k] = int(i);
+    if (busy::active()) return;
+    busy::run("Reconnaissance de la partition", [](busy::Progress& p) {
+        int todo = 0, k = 0;
+        for (auto& P : gO.pages) todo += P.use ? 1 : 0;
+        for (size_t i = 0; i < gO.pages.size(); ++i) {
+            auto& P = gO.pages[i];
+            if (!P.use) continue;
+            if (p.cancel) return;
+            p.step("Page " + std::to_string(i + 1) + " : lecture des portées et des notes");
+            p.value = float(k) / float(std::max(1, todo));
+            ensureRendered(int(i));
+            if (!P.analyzed) { P.res = omr::analyze(P.img); P.analyzed = true; }
+            ++k;
+        }
+        p.step("Assemblage des parties");
+        p.value = 1.f;
+    }, [] {
+        std::vector<omr::Page> res;
+        for (auto& P : gO.pages)
+            if (P.use && P.analyzed) res.push_back(P.res);
+        gO.score = omr::assemble(res);
+        gO.scored = true;
+        gO.inst.assign(gO.score.parts.size(), 0);
+        auto& v = catalog().instruments;
+        for (size_t k = 0; k < gO.inst.size(); ++k)
+            for (size_t i = 0; i < v.size(); ++i)
+                if (v[i].id == "grand") gO.inst[k] = int(i);
+    }, true);
 }
 
 void applyImport(App& a) {

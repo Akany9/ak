@@ -12,6 +12,7 @@
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "audio.hpp"
+#include "busy.hpp"
 #include "banks.hpp"
 #include "catalog.hpp"
 #include "icons.hpp"
@@ -80,6 +81,7 @@ void App::applyModeAccent() {
 }
 
 void App::shutdown() {
+    busy::shutdown();
     midiInShutdown();   // plus aucun message vers la file du moteur audio
     midiPlayerStop();
     plugins::storeStates(doc.P);
@@ -115,9 +117,10 @@ void App::newProject() {
 }
 
 Project psychedelicDemo(int which);   // demos67.cpp
+Project bachToccataDemo();            // demo565.cpp
 
 void App::loadDemo(int which) {
-    doc.setProject(which < 0 ? demoProject() : psychedelicDemo(which));
+    doc.setProject(which < 0 ? demoProject() : which == 2 ? bachToccataDemo() : psychedelicDemo(which));
     doc.path.clear();
     audio().stop();
     audio().seek(0);
@@ -253,7 +256,7 @@ void App::frame() {
     }
     trackColorPopup();
     pianoWindow();
-    importWindows(*this);
+    if (!busy::active()) importWindows(*this);   // calcul en cours : ses fenêtres attendent la fin
     exportWindow(*this);
     sx::dialog(*this);
     sx::newScoreDialog(*this);
@@ -307,6 +310,7 @@ void App::frame() {
             setTitle(t.c_str());
         }
     }
+    busy::frame();  // opération longue en cours : écran de chargement
     drawSplash();   // écran de chargement par-dessus tout (premières secondes)
 }
 

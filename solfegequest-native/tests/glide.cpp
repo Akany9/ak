@@ -51,6 +51,15 @@ int main() {
         CHECK(n == 3 && c[0].gl == 3 && c[1].gl == 3 && c[2].gl == 3 && c[3].gl == 0, "slide d'accord en bloc");
         CHECK(chordSlide(c, {3, 4, 5}) == 0, "dernier accord : rien à rejoindre");
     }
+    // 6. glissement d'accord voix par voix : Do (48 52 55) → Fa/Do (48 53 57) : basse tenue, +1 et +2
+    {
+        std::vector<N> c = {{0, 1.5, 52}, {0, 1.5, 48}, {0, 1.5, 55}, {2, 2, 57}, {2, 2, 48}, {2, 2, 53}};
+        int n = chordVoiceGlide(c, {0, 1, 2}, 0.5);
+        CHECK(n == 2 && c[1].gl == 0 && c[0].gl == 1 && c[2].gl == 2, "voix par voix (%d : %g %g %g)", n, c[1].gl, c[0].gl, c[2].gl);
+        CHECK(std::fabs(c[0].d - 2) < 1e-9, "la note tient jusqu'à l'accord suivant");
+        CHECK(std::fabs((1 - c[0].gs) * c[0].d - 0.5) < 1e-6, "durée du glissement en temps");
+        CHECK(std::fabs(startForLength(4, 1) - 0.75f) < 1e-6, "début pour 1 temps sur 4");
+    }
     if (fails) { std::fprintf(stderr, "%d échec(s)\n", fails); return 1; }
     std::puts("glide : OK");
     return 0;

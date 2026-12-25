@@ -4,12 +4,14 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "../third_party/sq_core/src/ncw_decoder.hpp"
 #include "app.hpp"
 #include "audio.hpp"
 #include "banks.hpp"
+#include "busy.hpp"
 #include "catalog.hpp"
 #include "core/music_correct.hpp"
 #include "core/smf.hpp"
@@ -87,6 +89,7 @@ struct AudioState {
     bool useEst = false, correct = true, quant = true;
     int instIdx = 0;
     std::string fromRegion;        // transcription d'une prise du projet
+    std::string error;
 };
 struct CorrectState {
     bool open = false;
@@ -277,30 +280,56 @@ static void midiWindow(App& a) {
 }
 
 // ======================================================================== audio → notes
+// détection de hauteur puis découpage en notes : sur un fil séparé, avec l'écran de chargement
 static void runTranscription() {
-    auto fr = audio::transcribe::pitchTrack(gAudio.mono, gAudio.rate);
-    gAudio.notes = audio::transcribe::segment(fr);
-    gAudio.bpmEst = audio::transcribe::estimateTempo(gAudio.notes);
+    busy::run("Audio → notes", [](busy::Progress& p) {
+        p.step("Détection de la hauteur");
+        p.value = 0.1f;
+        auto fr = audio::transcribe::pitchTrack(gAudio.mono, gAudio.rate);
+        p.step("Découpage en notes");
+        p.value = 0.75f;
+        gAudio.notes = audio::transcribe::segment(fr);
+        p.step("Estimation du tempo");
+        p.value = 0.92f;
+        gAudio.bpmEst = audio::transcribe::estimateTempo(gAudio.notes);
+        p.value = 1.f;
+    }, [] { gAudio.open = true; });
 }
 
 void openAudioTranscription(const std::string& path) {
+    if (busy::active()) return;
     gAudio = AudioState{};
-    try {
-        auto b = audio::import::loadAudioFile(u8p(path));
-        gAudio.mono = toMono(b);
-        gAudio.rate = b.sampleRate;
-    } catch (const std::exception& e) {
-        app().notify(std::string("Audio illisible : ") + e.what());
-        return;
-    }
     gAudio.path = path;
     gAudio.name = baseName(path);
     gAudio.instIdx = instIndex("grand");
-    runTranscription();
-    gAudio.open = true;
+    busy::run("Audio → notes", [path](busy::Progress& p) {
+        p.step("Lecture du fichier audio");
+        try {
+            auto b = audio::import::loadAudioFile(u8p(path));
+            gAudio.mono = toMono(b);
+            gAudio.rate = b.sampleRate;
+        } catch (const std::exception& e) {
+            gAudio.error = e.what();
+            return;
+        }
+        p.step("Détection de la hauteur");
+        p.value = 0.25f;
+        auto fr = audio::transcribe::pitchTrack(gAudio.mono, gAudio.rate);
+        p.step("Découpage en notes");
+        p.value = 0.8f;
+        gAudio.notes = audio::transcribe::segment(fr);
+        p.step("Estimation du tempo");
+        p.value = 0.94f;
+        gAudio.bpmEst = audio::transcribe::estimateTempo(gAudio.notes);
+        p.value = 1.f;
+    }, [] {
+        if (!gAudio.error.empty()) { app().notify("Audio illisible : " + gAudio.error); return; }
+        gAudio.open = true;
+    });
 }
 
 void openTakeTranscription(const std::string& regionId) {
+    if (busy::active()) return;
     Region* r = app().doc.P.region(regionId);
     if (!r || !r->extra.contains("wav")) return;
     auto pcm = Audio::clip(r->extra["wav"].get<std::string>());
@@ -312,7 +341,6 @@ void openTakeTranscription(const std::string& regionId) {
     gAudio.fromRegion = regionId;
     gAudio.instIdx = instIndex("grand");
     runTranscription();
-    gAudio.open = true;
 }
 
 static void applyAudio(App& a) {
@@ -583,13 +611,23 @@ void importWindows(App& a) {
     omrWindow(a);
 }
 
+static void importAudioTrackDecoded(App& a, const std::string& path, std::vector<float>& pcm, const std::string& err);
 void importAudioTrack(App& a, const std::string& path) {
-    std::vector<float> pcm;
-    std::string err = Audio::decodeFileMono(path, pcm);
+    if (busy::active()) return;
+    auto pcmP = std::make_shared<std::vector<float>>();
+    auto errP = std::make_shared<std::string>();
+    busy::run("Import audio", [path, pcmP, errP](busy::Progress& p) {
+        p.step("Décodage du fichier");
+        *errP = Audio::decodeFileMono(path, *pcmP);
+        p.step("Normalisation");
+        float pk = 0;
+        for (float x : *pcmP) pk = std::max(pk, std::fabs(x));
+        if (pk > 1.f) for (float& x : *pcmP) x /= pk;
+    }, [&a, path, pcmP, errP] { importAudioTrackDecoded(a, path, *pcmP, *errP); });
+}
+
+static void importAudioTrackDecoded(App& a, const std::string& path, std::vector<float>& pcm, const std::string& err) {
     if (!err.empty()) { a.notify("Audio : " + err); return; }
-    float pk = 0;
-    for (float x : pcm) pk = std::max(pk, std::fabs(x));
-    if (pk > 1.f) for (float& x : pcm) x /= pk;
     const std::string clip = Audio::saveClip(pcm);
     std::string base = std::filesystem::path(u8p(path)).stem().string();
     if (base.size() > 40) base.resize(40);

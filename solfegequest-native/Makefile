@@ -1,6 +1,6 @@
 # Music Learning (C++20 / Dear ImGui) — make linux | make win   (make -j8 recommandé)
 IMGUI   := third_party/imgui
-SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio banks importers omr midi_out midi_player automation_ui loops_ui score_text_ui midi_in midi_file_ui drummer_ui glass smart_ui export_ui project_ui inst_art plugin_host builtin_plugins plugins_ui plugin_window_win32 plugin_window_glfw hdsounds score_export montage montage_ui demos67 splash
+SRC     := app comp_panels panels theme project catalog audio util assets skeuo svgicons piano screens notation edu fx studio banks importers omr midi_out midi_player automation_ui loops_ui score_text_ui midi_in midi_file_ui drummer_ui glass smart_ui export_ui project_ui inst_art plugin_host builtin_plugins plugins_ui plugin_window_win32 plugin_window_glfw hdsounds score_export montage montage_ui demos67 splash busy fx_presets demo565
 IMSRC   := imgui imgui_draw imgui_tables imgui_widgets
 FLAGS   := -std=c++20 -O2 -Wall -Wno-unused-function -Wno-missing-field-initializers -Wno-format-truncation -Wno-unused-result \
            -DIMGUI_DEFINE_MATH_OPERATORS -DIMGUI_ENABLE_FREETYPE -I$(IMGUI) -Ithird_party/sq_core/src -Isrc/core \

@@ -13,6 +13,7 @@
 
 #include "audio.hpp"
 #include "core/pedal.hpp"
+#include "core/legato.hpp"
 #include "core/glide.hpp"
 
 #include <algorithm>
@@ -1200,6 +1201,12 @@ void Audio::update(const Project& p) {
             }
             if (pedSoft)
                 for (auto& n : rn) n.v = pedal::softVelocity(n.v);
+            // voix de chœur : notes liées par des glissements doux et un léger fondu (désactivable : extra.legato = false)
+            if (legato::isVoice(t.inst) && !(t.extra.contains("legato") && t.extra["legato"].is_boolean() && !t.extra["legato"].get<bool>())) {
+                legato::Params lp;
+                lp.bpm = p.bpm;
+                legato::bind(rn, lp);
+            }
             const int hand = montage::handMode(t);   // clé de Sol / clé de Fa seule (solo par portée)
             const bool pitched = !isDrummer(r) && !(in && in->drum);   // calques de réglage : pas de transposition des percussions
             for (double off = 0; off < r.len - 1e-9; off += inner) {
@@ -1562,7 +1569,7 @@ void Audio::render(float* out, uint32_t frames) {
             if (e.kind == 1 || e.kind == 2) click(e.kind == 2, d);
             else {
                 std::string inst = e.kind == 3 ? "kit-acoustic" : q.inst;
-                startNote(ss, -2, inst, e.m, e.v, e.d, 0, d, float(q.bpm));  // piste -2 : séquence
+                startNote(ss, -2, inst, e.m, e.v, e.d, 0, d, float(q.bpm), -1, e.gl, e.gs, e.gc);  // piste -2 : séquence (glissements compris)
             }
         }
         q.pos = end;
@@ -1685,7 +1692,9 @@ void Audio::render(float* out, uint32_t frames) {
             pos = wrap ? to : segEnd;
             done += n;
         }
-        if (!s->loopOn && pos > std::max(s->end, 1.0) + s->bar) playing_ = false;
+        // fin du morceau : arrêt automatique, sauf pendant un enregistrement (la prise prolonge le morceau)
+        const bool taking = recCapture.load(std::memory_order_relaxed) || rec_.load(std::memory_order_relaxed);
+        if (!s->loopOn && !taking && pos > std::max(s->end, 1.0) + s->bar) playing_ = false;
         pos_ = pos;
     }
 

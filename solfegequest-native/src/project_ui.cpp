@@ -150,6 +150,8 @@ void shareWindow(App& A) {
     grid(3, &i, tw);
     if (tile("demo67b", ICON_SPARK, "Démo psychédélique 1967", "« Hymne aux couleurs » : chœurs, cuivres, coda en fondu", tw)) gConfirm = 4;
     grid(3, &i, tw);
+    if (tile("demo565", ICON_SPARK, "Toccata et fugue (Bach)", "BWV 565 complète, orchestre : cordes, bois, cuivres, harpe, chœurs, orgue", tw)) gConfirm = 5;
+    grid(3, &i, tw);
     if (tile("help", ICON_HELP, "Aide rapide", "Raccourcis clavier (F1)", tw)) { gShare = false; gHelp = true; }
     ImGui::Spacing();
     ImGui::TextDisabled(ICON_CHECK "  Sauvegarde automatique : le projet est enregistré toutes les 3 secondes après une modification.");
@@ -242,6 +244,9 @@ void helpWindow() {
     ImGui::TextDisabled("Démonstrations « psychédéliques 1967 » (« Le jardin des lanternes », « Hymne aux couleurs ») : compositions originales "
                         "écrites pour l'application dans l'esprit de l'époque ; la coda de l'hymne cite des airs traditionnels du domaine "
                         "public (« Au clair de la lune », « Frère Jacques », « Greensleeves »).");
+    ImGui::Spacing();
+    ImGui::TextDisabled("Toccata et fugue en ré mineur BWV 565 (J.-S. Bach) : notes d'après l'édition Bach-Gesellschaft (1867) "
+                        "saisie par le Mutopia Project (mutopiaproject.org, domaine public) ; orchestration réalisée par l'application.");
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
     if (skeuo::glossButton("hclose", "Fermer", true, ImVec2(120 * s, 30 * s))) gHelp = false;

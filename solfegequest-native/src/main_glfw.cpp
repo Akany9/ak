@@ -16,6 +16,8 @@
 #include "../third_party/imgui/imgui.h"
 #include "app.hpp"
 #include "catalog.hpp"
+#include "busy.hpp"
+#include "fx_presets.hpp"
 #include "montage_ui.hpp"
 #include "plugins.hpp"
 #include "core/glide.hpp"
@@ -40,7 +42,7 @@ using namespace sq;
 struct Click { float x, y; int frame; bool right; float x2 = -1, y2 = -1; int mods = 0; };   // x2/y2 : glisser ; mods : 1 Ctrl, 2 Maj
 static std::vector<Click> gClicks;
 
-namespace sq { void applyPatch(Track& t, const Patch& pt); }
+namespace sq { void applyPatch(Track& t, const Patch& pt); extern int gBrowserTab; }
 static void runTest(const std::string& script, ImVec2* hover) {
     std::stringstream ss(script);
     std::string cmd;
@@ -200,6 +202,20 @@ static void runTest(const std::string& script, ImVec2* hover) {
         if (k == "auto") sq::automationTestAction(a, v);
         if (k == "export" || k == "exportopt") sq::exportTestAction(a, k, v);
         if (k == "prlane") a.ed.prLane = v;
+        if (k == "fxpreset") sq::fxpresets::applyPreset(a, a.doc.selTrack, std::atoi(v.c_str()));   // préréglage d'effet sur la piste choisie
+        if (k == "browsertab") sq::gBrowserTab = std::atoi(v.c_str());
+        if (k == "rhythmtest") {   // région sélectionnée remplacée par un échantillon de rythmes (ligatures)
+            const double R[][2] = {{0, .5}, {.5, .5}, {1, .25}, {1.25, .25}, {1.5, .25}, {1.75, .25}, {2, .5}, {2.5, .25}, {2.75, .25},
+                                   {3, 1.0 / 3}, {3 + 1.0 / 3, 1.0 / 3}, {3 + 2.0 / 3, 1.0 / 3}, {4, .75}, {4.75, .25}, {5, .25}, {5.25, .5},
+                                   {5.75, .25}, {6, .25}, {6.25, .25}, {6.5, .5}, {7, 1}};
+            const int M[] = {72, 74, 76, 77, 79, 77, 76, 74, 72, 71, 72, 74, 67, 69, 71, 72, 74, 76, 74, 72, 71};
+            a.doc.edit("Test", [&](sq::Project& Q) {
+                if (sq::Region* r = Q.region(a.doc.selRegion)) {
+                    r->notes.clear();
+                    for (int i = 0; i < 21; ++i) r->notes.push_back({R[i][0], R[i][1], M[i], 90});
+                }
+            });
+        }
         if (k == "share") sq::openShare();
         if (k == "help") sq::openHelp();
         if (k == "share") sq::openShare();
@@ -337,6 +353,7 @@ int main(int argc, char** argv) {
     const char* test = std::getenv("SQ_TEST");
     a.splash = !(test || std::getenv("SQ_SHOT") || std::getenv("SQ_WAV")) || std::getenv("SQ_SPLASH");
     if (const char* h = std::getenv("SQ_SPLASH")) a.splashHold = std::atof(h);
+    sq::busy::syncMode = test && !std::getenv("SQ_BUSYSHOT");
     const char* shot = std::getenv("SQ_SHOT");
     int frames = std::getenv("SQ_FRAMES") ? std::atoi(std::getenv("SQ_FRAMES")) : 30;
     ImVec2 hover(-1, -1);

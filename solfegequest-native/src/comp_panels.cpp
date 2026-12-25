@@ -6,6 +6,8 @@
 
 #include "../third_party/imgui/imgui_internal.h"
 #include "app.hpp"
+#include "fx_presets.hpp"
+#include "core/legato.hpp"
 #include "score_export.hpp"
 #include "midi_out.hpp"
 #include "importers.hpp"
@@ -31,6 +33,7 @@ namespace sq {
 
 bool clipVolumeBusy();
 bool clipVolumeOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb);
+void clipCurvesOverlay(App& A, const Track& T, const Region& r, ImVec2 a, ImVec2 b, float x0, float ppb);
 
 namespace {
 
@@ -556,6 +559,19 @@ void App::playlistPanel() {
                         }
                     ImGui::EndMenu();
                 }
+                if (legato::isVoice(t.inst)) {   // chœurs : notes liées par des glissements doux
+                    const bool lg = !(t.extra.contains("legato") && t.extra["legato"].is_boolean() && !t.extra["legato"].get<bool>());
+                    if (ImGui::MenuItem("Legato chanté (glissements doux)", nullptr, lg)) {
+                        std::string id = t.id;
+                        doc.edit("Legato chanté", [id, lg](Project& Q) {
+                            if (Track* q = Q.track(id)) {
+                                if (lg) q->extra["legato"] = false;
+                                else q->extra.erase("legato");
+                            }
+                        });
+                    }
+                    tooltip("Les voix lient leurs notes comme des chanteurs : petit portamento en S et fondu enchaîné, au lieu d'attaques brutales");
+                }
                 if (pedal::hasPedals(t.inst) && ImGui::BeginMenu("Pédales du piano")) {
                     const json pd = t.extra.contains("pedal") && t.extra["pedal"].is_object() ? t.extra["pedal"] : json::object();
                     const int sus = std::clamp(pd.value("sus", 0), 0, 3);
@@ -601,7 +617,7 @@ void App::playlistPanel() {
             } else {
                 ImFont* bf = theme().f.bold;
                 ImFont* sf = theme().f.small;
-                const float nameW = b.x - 96 * s - nx;
+                const float nameW = b.x - 118 * s - nx;
                 const bool sub = rowH >= 56 * s;   // ligne de l'instrument sous le nom
                 const float ny = sub ? y - 1 * s : std::round(y + (30 * s - bf->FontSize) / 2);
                 dl->AddText(bf, bf->FontSize, ImVec2(nx, std::round(ny)), on ? col::ink : col::ink3, ellipsize(bf, t.name, nameW).c_str());
@@ -627,7 +643,7 @@ void App::playlistPanel() {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4 * s, 1 * s));
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4 * s);
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3 * s, 0));
-            ImGui::SetCursorScreenPos(ImVec2(b.x - 96 * s, y - 1 * s));
+            ImGui::SetCursorScreenPos(ImVec2(b.x - 118 * s, y - 1 * s));
             auto tbtn = [&](const char* label, bool on, const char* tip, ImU32 onCol) {
                 // façon Logic Pro : boutons pleins colorés quand ils sont actifs (M bleu, S jaune, R rouge)
                 ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(on ? onCol : col::rgb(255, 255, 255, 14)));
@@ -647,6 +663,7 @@ void App::playlistPanel() {
             if (tbtn(ICON_ACTIVITY, autoLanes_.count(tid) > 0, "Automation (U) : keyframes et courbes de Bézier du moteur sonore de la piste", col::accent)) {
                 toggleAutoLanes(tid);
             }
+            fxpresets::fxButton(*this, tid, 19 * s);   // effets de la piste : doser, couper, retirer
             ImGui::PopStyleVar(3);
             ImGui::PopFont();
             // volume (curseur fin)
@@ -703,6 +720,7 @@ void App::playlistPanel() {
                     dl->AddRectFilledMultiColor(ImVec2(mx, top), ImVec2(mx + 4 * s, my1), mc, mc, col::green, col::green);
                 }
             }
+            fxpresets::dropTarget(*this, t.id, a, b);   // préréglage d'effet glissé depuis la bibliothèque
             for (size_t k = 0; autoLanes_.count(t.id) && k < autoLanes_[t.id].size(); ++k)   // (un couloir peut se fermer ici)
                     autoLaneHeader(t.id, k, ImVec2(a.x, b.y + laneH * float(k)), ImVec2(b.x, b.y + laneH * float(k + 1)));
             ImGui::PopID();
@@ -770,6 +788,7 @@ void App::playlistPanel() {
     for (size_t i = 0; i < P.tracks.size(); ++i) {
         Track& t = P.tracks[i];
         float y0 = o.y + rulerH + ty[i] + 3 * s, y1 = y0 + rowH - 6 * s;
+        fxpresets::dropTarget(*this, t.id, ImVec2(wp.x, y0 - 3 * s), ImVec2(wp.x + ws.x, y1 + 3 * s));   // effet glissé sur le couloir
         for (auto& r : t.regions) {
             float x0 = o.x + float(r.s) * ppb, x1 = o.x + float(r.s + r.len) * ppb;
             if (x1 < wp.x || x0 > wp.x + ws.x) continue;
@@ -831,6 +850,7 @@ void App::playlistPanel() {
                             ellipsize(bf, nm, std::max(8 * s, x1 - x0 - 12 * s)).c_str());
             }
             montage_ui::regionBadges(*this, dl, r, ImVec2(x0, y0), ImVec2(std::min(x1, wp.x + ws.x - 8 * s), y1));   // motif lié, hauteur du clip
+            clipCurvesOverlay(*this, t, r, ImVec2(x0 + 1, y0 + theme().f.small->FontSize + 4 * s), ImVec2(x1 - 1, y1), o.x, ppb);   // keyframes visibles sur la piste
             if (ed.clipKf)
                 clipGrab = clipVolumeOverlay(*this, t, r, ImVec2(x0 + 1, y0 + theme().f.small->FontSize + 4 * s), ImVec2(x1 - 1, y1), o.x, ppb) || clipGrab;
             ImGui::PopClipRect();
@@ -1414,6 +1434,14 @@ void App::pianoRollPanel() {
                 });
                 if (!n) notify("Aucune note suivante à rejoindre.");
             }
+            if (ImGui::MenuItem(ICON_TRENDING "  Glissement d'accord voix par voix (legato)")) {
+                int n = 0;
+                doc.edit("Glissement d'accord", [&](Project& Q) {
+                    if (Region* x = Q.region(rgid)) n = glide::chordVoiceGlide(x->notes, tgts(*x), 0.5, glide::Smooth);
+                });
+                if (!n) notify("Aucun accord suivant à rejoindre.");
+            }
+            tooltip("Chaque voix de l'accord glisse vers la note la plus proche de l'accord suivant (cordes, chœurs, nappes) ; les notes communes restent tenues");
             if (ImGui::MenuItem(ICON_TRENDING "  Slide d'accord (barré) vers l'accord suivant")) {
                 int n = 0;
                 doc.edit("Slide d'accord", [&](Project& Q) {
@@ -1446,6 +1474,15 @@ void App::pianoRollPanel() {
                 if (ImGui::DragFloat("Écart (demi-tons)", &gl, 0.05f, -24, 24, "%+.2f"))
                     doc.editCoalesced("glide-gl", [&](Project& Q) { if (Region* x = Q.region(rgid)) for (int i : tgts(*x)) x->notes[size_t(i)].gl = std::clamp(gl, -24.f, 24.f); });
                 if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+                ImGui::SetNextItemWidth(200 * theme().scale);
+                float glen = float(std::max(0.0, (1.0 - n0.gs) * n0.d));
+                ImGui::SetNextItemWidth(200 * theme().scale);
+                if (ImGui::SliderFloat("Durée", &glen, 0.02f, 4.f, "%.2f temps", ImGuiSliderFlags_Logarithmic))
+                    doc.editCoalesced("glide-len", [&](Project& Q) {
+                        if (Region* x = Q.region(rgid)) for (int i : tgts(*x)) x->notes[size_t(i)].gs = glide::startForLength(x->notes[size_t(i)].d, glen);
+                    });
+                if (ImGui::IsItemDeactivated()) doc.endCoalesce();
+                tooltip("Durée du glissement en temps, jusqu'à la fin de la note (identique pour des notes de longueurs différentes)");
                 ImGui::SetNextItemWidth(200 * theme().scale);
                 if (ImGui::SliderFloat("Début", &gs, 0, 95, "%.0f %% de la note"))
                     doc.editCoalesced("glide-gs", [&](Project& Q) { if (Region* x = Q.region(rgid)) for (int i : tgts(*x)) x->notes[size_t(i)].gs = gs / 100; });
@@ -2243,6 +2280,94 @@ void App::scorePanel() {
     }
     panels.headerButtons(P_Score);
 
+    // ------------------------------------------------ groupes rythmiques (dessinés en petite notation) : un clic choisit le
+    // groupe, puis chaque clic sur la portée le pose en entier (mode « Motif rythmique »)
+    {
+        static const char* kGroups[] = {"8 8", "8 8 8 8", "16 16 16 16", "8 16 16", "16 16 8", "16 8 16", "8. 16", "16 8.",
+                                        "t8 t8 t8", "t16 t16 t16", "t4 t4 t4", "t8 t4", "x16 x16 x16 x16 x16 x16", "q16 q16 q16 q16 q16",
+                                        "16. 32", "32 32 32 32", "4 8 8", "r8 8", "r16 16 16 16", "8 16 16 8"};
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3 * s, 3 * s));
+        const float gw = 50 * s, gh = 36 * s;
+        float avail = ImGui::GetContentRegionAvail().x;
+        float used = 0;
+        for (int gi = 0; gi < int(IM_ARRAYSIZE(kGroups)); ++gi) {
+            rin::Rhythm gr = rin::parseRhythm(kGroups[gi]);
+            if (gr.vals.empty()) continue;
+            float w = std::max(gw, (14 + 11 * float(gr.vals.size())) * s);
+            if (gi > 0) {
+                if (used + w + 3 * s < avail) ImGui::SameLine();
+                else used = 0;
+            }
+            used += w + 3 * s;
+            ImGui::PushID(gi);
+            bool sel = ed.scoreInput == 1 && std::string(ed.scorePattern) == kGroups[gi];
+            if (ImGui::InvisibleButton("g", ImVec2(w, gh))) {
+                std::snprintf(ed.scorePattern, sizeof ed.scorePattern, "%s", kGroups[gi]);
+                ed.scoreInput = 1;
+            }
+            const bool hv = ImGui::IsItemHovered();
+            ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ImDrawList* gd = ImGui::GetWindowDrawList();
+            gd->AddRectFilled(a, b, sel ? col::rgb(252, 246, 230) : hv ? col::rgb(236, 230, 214) : col::rgb(222, 216, 200), 7 * s);
+            if (sel) gd->AddRect(a, b, col::accent, 7 * s, 0, 2 * s);
+            // mini-portée : têtes, hampes en haut, barres selon les valeurs, chiffre du n-olet
+            const ImU32 k = col::rgb(30, 28, 26);
+            const float hy = b.y - 10 * s, top = a.y + 9 * s, n = float(gr.vals.size());
+            const float x0 = a.x + 10 * s, dx = (w - 22 * s) / std::max(1.f, n - 1);
+            std::vector<float> xs;
+            for (size_t q = 0; q < gr.vals.size(); ++q) {
+                const auto& v = gr.vals[q];
+                float x = n > 1 ? x0 + dx * float(q) : (a.x + b.x) / 2 - 3 * s;
+                xs.push_back(x);
+                if (v.rest) {   // silence : petit crochet de soupir
+                    gd->AddLine(ImVec2(x - 1 * s, hy - 12 * s), ImVec2(x + 3 * s, hy - 7 * s), k, 1.4f * s);
+                    gd->AddLine(ImVec2(x + 3 * s, hy - 7 * s), ImVec2(x - 1 * s, hy - 3 * s), k, 1.4f * s);
+                    gd->AddCircleFilled(ImVec2(x - 1 * s, hy - 12 * s), 1.6f * s, k);
+                    continue;
+                }
+                if (v.den <= 2) gd->AddEllipse(ImVec2(x, hy), ImVec2(3.6f * s, 2.6f * s), k, -0.35f, 16, 1.3f * s);
+                else gd->AddEllipseFilled(ImVec2(x, hy), ImVec2(3.6f * s, 2.6f * s), k, -0.35f, 16);
+                if (v.den >= 2) gd->AddLine(ImVec2(x + 3.2f * s, hy - 0.5f * s), ImVec2(x + 3.2f * s, top), k, 1.1f * s);
+                if (v.dots) gd->AddCircleFilled(ImVec2(x + 6.5f * s, hy - 1 * s), 1.1f * s, k);
+            }
+            // barres : entre notes consécutives (non silences) de valeur ≥ croche
+            auto lv = [](const rin::Value& v) { return v.rest ? 0 : v.den >= 32 ? 3 : v.den >= 16 ? 2 : v.den >= 8 ? 1 : 0; };
+            for (int L2 = 1; L2 <= 3; ++L2)
+                for (size_t q = 0; q < gr.vals.size(); ++q) {
+                    if (lv(gr.vals[q]) < L2) continue;
+                    bool nx = q + 1 < gr.vals.size() && lv(gr.vals[q + 1]) >= L2;
+                    bool pv = q > 0 && lv(gr.vals[q - 1]) >= L2;
+                    float y = top + float(L2 - 1) * 3.6f * s, sx = xs[q] + 3.2f * s;
+                    bool alone = true;
+                    for (size_t z = 0; z < gr.vals.size(); ++z) if (z != q && lv(gr.vals[z]) >= 1) alone = false;
+                    if (alone) {   // note seule : crochets
+                        gd->AddLine(ImVec2(sx, y), ImVec2(sx + 4 * s, y + 5 * s), k, 1.4f * s);
+                        continue;
+                    }
+                    if (nx) gd->AddRectFilled(ImVec2(sx, y), ImVec2(xs[q + 1] + 3.2f * s, y + 2.2f * s), k);
+                    else if (!pv) {
+                        bool right = q + 1 < gr.vals.size() && lv(gr.vals[q + 1]) >= 1;
+                        float w2 = 5 * s;
+                        gd->AddRectFilled(ImVec2(right ? sx : sx - w2, y), ImVec2(right ? sx + w2 : sx, y + 2.2f * s), k);
+                    }
+                }
+            if (gr.vals[0].tuplet) {
+                char tb[4];
+                std::snprintf(tb, sizeof tb, "%d", gr.vals[0].tuplet);
+                ImFont* tf = theme().f.tiny;
+                ImVec2 tsz = tf->CalcTextSizeA(tf->FontSize, 100, 0, tb);
+                gd->AddText(tf, tf->FontSize, ImVec2((a.x + b.x) / 2 - tsz.x / 2, a.y + 0.5f * s), k, tb);
+            }
+            if (hv) {
+                const char* nm = kGroups[gi];
+                for (auto& pt : rin::patterns()) if (std::string(pt.text) == kGroups[gi]) nm = pt.name;
+                ImGui::SetTooltip("%s  (%s)\nClic : choisir ce groupe, puis cliquer sur la portée pour le poser", nm, kGroups[gi]);
+            }
+            ImGui::PopID();
+        }
+        ImGui::PopStyleVar();
+    }
+
     // ------------------------------------------------ motif rythmique + hauteurs
     rin::Rhythm rhythm = rin::parseRhythm(ed.scorePattern);
     int prevPitch = ed.scoreLastPitch;
@@ -2471,7 +2596,7 @@ void App::scorePanel() {
         bracket(l1, le, "1.", true);
         bracket(le, l2, "2.", false);
     }
-    auto drawNote = [&](double beat, double dur, int midi, ImU32 c, int accOverride, bool forceAcc) {
+    auto drawNote = [&](double beat, double dur, int midi, ImU32 c, int accOverride, bool forceAcc, bool beamed = false) {
         int acc = 0;
         int d = diatonic(midi, flats, &acc);
         if (forceAcc) acc = accOverride;
@@ -2487,7 +2612,7 @@ void App::scorePanel() {
         ImWchar head = base >= 3.9 ? G_WHOLE : base >= 1.9 ? G_HALF : G_BLACK;
         glyph(dl, head, x, y, sp, c);
         bool up = pos < 4;
-        if (head != G_WHOLE) {
+        if (head != G_WHOLE && !beamed) {   // note ligaturée : hampe et barres tracées avec son groupe
             float sx = up ? x + headW - 0.06f * sp : x + 0.06f * sp;
             float ey = up ? y - 3.5f * sp : y + 3.5f * sp;
             dl->AddLine(ImVec2(sx, y), ImVec2(sx, ey), c, 0.12f * sp);
@@ -2513,9 +2638,98 @@ void App::scorePanel() {
         glyph(dl, g, x, y, sp, c);
     };
 
+    // ligatures : croches et valeurs plus brèves d'un même temps (ou d'un même n-olet) reliées par des barres
+    std::vector<char> beamedNote(r->notes.size(), 0);
+    {
+        struct On { double t, base, span; int tuplet, lo, hi, line; float x; std::vector<size_t> idx; };
+        std::vector<size_t> order(r->notes.size());
+        for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return r->notes[a].t < r->notes[b].t; });
+        std::vector<On> ons;
+        for (size_t i : order) {
+            const Note& n = r->notes[i];
+            if (n.t >= r->len) continue;
+            int acc = 0, pos = diatonic(n.m, flats, &acc) - bot;
+            if (!ons.empty() && std::fabs(ons.back().t - n.t) < 1e-6) {   // accord : même départ
+                ons.back().lo = std::min(ons.back().lo, pos);
+                ons.back().hi = std::max(ons.back().hi, pos);
+                ons.back().idx.push_back(i);
+                continue;
+            }
+            rin::Shape sh = rin::classify(n.d);
+            ons.push_back({n.t, sh.base, sh.base * (sh.dots == 2 ? 1.75 : sh.dots == 1 ? 1.5 : 1.0), sh.tuplet, pos, pos, lineOf(n.t), noteX(n.t), {i}});
+        }
+        const float headW = 1.18f * sp, beamT = 0.48f * sp, beamGap = 0.76f * sp;
+        auto levels = [](double base) { return base < 0.2 ? 3 : base < 0.4 ? 2 : 1; };
+        size_t i = 0;
+        while (i < ons.size()) {
+            size_t j = i;
+            if (ons[i].base < 0.9) {
+                // le groupe s'étend tant que les départs restent dans le même temps, sur la même ligne, sans silence
+                const double beat0 = std::floor(ons[i].t + 1e-6);
+                while (j + 1 < ons.size() && ons[j + 1].base < 0.9 && ons[j + 1].line == ons[i].line &&
+                       std::floor(ons[j + 1].t + 1e-6) == beat0 && ons[j + 1].t - ons[j].t <= std::max(ons[j].span, ons[j].base) + 0.02 &&
+                       ons[j + 1].tuplet == ons[i].tuplet)
+                    ++j;
+            }
+            if (j == i) { ++i; continue; }
+            // direction : selon la moyenne des notes du groupe par rapport à la ligne du milieu
+            double avg = 0;
+            for (size_t k = i; k <= j; ++k) avg += (ons[k].lo + ons[k].hi) * 0.5;
+            avg /= double(j - i + 1);
+            const bool up = avg < 4;
+            const int L0 = ons[i].line;
+            auto stemX = [&](const On& o2) { return up ? o2.x + headW - 0.06f * sp : o2.x + 0.06f * sp; };
+            auto natural = [&](const On& o2) { return up ? posY(L0, o2.hi) - 3.5f * sp : posY(L0, o2.lo) + 3.5f * sp; };
+            float xa = stemX(ons[i]), xb = stemX(ons[j]);
+            float slope = xb > xa ? (natural(ons[j]) - natural(ons[i])) / (xb - xa) : 0;
+            slope = std::clamp(slope, -0.22f, 0.22f);
+            float y0 = natural(ons[i]), adj = 0;
+            for (size_t k = i; k <= j; ++k) {   // la barre passe au-delà de toutes les hampes naturelles
+                float d = natural(ons[k]) - (y0 + slope * (stemX(ons[k]) - xa));
+                adj = up ? std::min(adj, d) : std::max(adj, d);
+            }
+            auto beamY = [&](float x) { return y0 + adj + slope * (x - xa); };
+            for (size_t k = i; k <= j; ++k) {
+                float sx = stemX(ons[k]);
+                float from = up ? posY(L0, ons[k].lo) : posY(L0, ons[k].hi);
+                dl->AddLine(ImVec2(sx, from), ImVec2(sx, beamY(sx)), ink, 0.12f * sp);
+                for (size_t q : ons[k].idx) beamedNote[q] = 1;
+            }
+            auto bar = [&](float x0, float x1, int lvl) {
+                float off = (up ? 1.f : -1.f) * lvl * beamGap;
+                float ya = beamY(x0) + off, yb = beamY(x1) + off, th = up ? beamT : -beamT;
+                dl->AddQuadFilled(ImVec2(x0, ya), ImVec2(x1, yb), ImVec2(x1, yb + th), ImVec2(x0, ya + th), ink);
+            };
+            bar(xa, xb, 0);
+            for (int lvl = 1; lvl < 3; ++lvl)
+                for (size_t k = i; k <= j; ++k) {
+                    if (levels(ons[k].base) <= lvl) continue;
+                    bool next = k < j && levels(ons[k + 1].base) > lvl, prev = k > i && levels(ons[k - 1].base) > lvl;
+                    float sx = stemX(ons[k]);
+                    if (next) bar(sx, stemX(ons[k + 1]), lvl);
+                    else if (!prev) {   // demi-barre vers la voisine (à droite pour la première note, sinon à gauche)
+                        float w = std::min(1.1f * sp, (xb - xa) * 0.4f);
+                        if (k == i) bar(sx, sx + w, lvl);
+                        else bar(sx - w, sx, lvl);
+                    }
+                }
+            if (ons[i].tuplet) {   // chiffre du n-olet au milieu de la barre
+                char tb[4];
+                std::snprintf(tb, sizeof tb, "%d", ons[i].tuplet);
+                ImFont* tf = theme().f.tiny;
+                float cx = (xa + xb) / 2, cy = beamY(cx);
+                ImVec2 tsz = tf->CalcTextSizeA(tf->FontSize, 100, 0, tb);
+                dl->AddText(tf, tf->FontSize, ImVec2(cx - tsz.x / 2, up ? cy - 1.2f * sp - tsz.y : cy + 1.2f * sp), ink, tb);
+            }
+            i = j + 1;
+        }
+    }
     // notes existantes
-    for (auto& n : r->notes)
-        if (n.t < r->len) drawNote(n.t, n.d, n.m, ink, 0, false);
+    for (size_t k = 0; k < r->notes.size(); ++k) {
+        const Note& n = r->notes[k];
+        if (n.t < r->len) drawNote(n.t, n.d, n.m, ink, 0, false, beamedNote[k] != 0);
+    }
     // silences : comble les vides de chaque mesure (bornes arrondies au 1/8 de temps)
     {
         auto q8 = [](double x) { return std::round(x * 8) / 8; };
@@ -2928,12 +3142,20 @@ void App::browserPanel() {
     Catalog& cat = catalog();
     static char q[64] = "";
     int& tab = gBrowserTab;
-    if (pillButton(ICON_SLIDERS "  Sons", tab == 2)) tab = 2;
+    // onglets qui passent à la ligne quand le panneau est étroit
+    auto tabPill = [&](const char* l, int id, bool first) {
+        if (!first) {
+            float w = ImGui::CalcTextSize(l, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2 + 10 * s;
+            if (ImGui::GetItemRectMax().x + 2 + w < ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x) ImGui::SameLine(0, 2);
+        }
+        if (pillButton(l, tab == id)) tab = id;
+    };
+    tabPill(ICON_SLIDERS "  Sons", 2, true);
     tooltip("Sons prêts à jouer de la 1.6 (réglages d'instrument et effets)");
-    ImGui::SameLine(0, 2);
-    if (pillButton(ICON_PIANO "  Instruments", tab == 0)) tab = 0;
-    ImGui::SameLine(0, 2);
-    if (pillButton(ICON_LOOP "  Boucles", tab == 1)) tab = 1;
+    tabPill(ICON_PIANO "  Instruments", 0, false);
+    tabPill(ICON_LOOP "  Boucles", 1, false);
+    tabPill(ICON_SPARK "  Effets", 3, false);
+    tooltip("Préréglages d'effets et de transitions (fondus, balayages) à glisser sur une piste");
     if (mode == Mode::Comp) panels.headerButtons(P_Browser);
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##q", "Rechercher un son…", q, sizeof q);
@@ -2965,7 +3187,9 @@ void App::browserPanel() {
         if (pill(l2, loopSub == 2, "Boucles importées (WAV, MIDI, .sqloop)")) loopSub = 2;
     }
     ImGui::BeginChild("##blist");
-    if (tab == 2) {
+    if (tab == 3) {
+        fxpresets::browserList(*this, q);
+    } else if (tab == 2) {
         patchList(q);
     } else if (tab == 0) {
         for (auto& c : cat.categories) {
@@ -3160,6 +3384,33 @@ void App::chordsPanel() {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("Mouvement total : %d demi-tons", total);
+        // glissements entre accords : chaque voix glisse vers la note qu'elle rejoint (courbes du canevas)
+        static bool vgOn = true;
+        static float vgLen = 0.5f;
+        static int vgCurve = glide::Smooth;
+        ImGui::Checkbox("Glisser entre les accords", &vgOn);
+        tooltip("Les voix glissent vers l'accord suivant (portamento voix par voix) à l'écoute et à l'insertion ; les notes communes restent tenues");
+        ImGui::BeginDisabled(!vgOn);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(150 * s);
+        ImGui::SliderFloat("Durée##vg", &vgLen, 0.05f, 2.f, "%.2f temps");
+        tooltip("Durée du glissement avant le changement d'accord");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(150 * s);
+        ImGui::Combo("Courbe##vg", &vgCurve, glide::kCurveNames, glide::kCurveCount);
+        ImGui::EndDisabled();
+        // notes de la progression (glissements compris) : partagées par l'écoute et l'insertion
+        auto progNotes = [&]() {
+            std::vector<Note> out;
+            for (size_t i = 0; i < vs.size(); ++i)
+                for (size_t k = 0; k < vs[i].size(); ++k) out.push_back({double(i) * bw, bw * 0.94, vs[i][k], 84 - int(k) * 3});
+            if (vgOn) {
+                std::vector<int> all(out.size());
+                for (size_t k = 0; k < all.size(); ++k) all[k] = int(k);
+                glide::chordVoiceGlide(out, all, vgLen, uint8_t(vgCurve));
+            }
+            return out;
+        };
         // canevas : blocs d'accords, voix en traits, glissements en courbes de Bézier
         float W = ImGui::GetContentRegionAvail().x, H = 150 * s;
         ImVec2 a = ImGui::GetCursorScreenPos();
@@ -3211,8 +3462,7 @@ void App::chordsPanel() {
             if (audio().seqPlaying()) audio().stopSeq();
             else {
                 std::vector<Audio::SeqEv> evs;
-                for (size_t i = 0; i < N; ++i)
-                    for (int n : vs[i]) evs.push_back({double(i) * bw, bw * 0.95, n, 80, 0});
+                for (const Note& n : progNotes()) evs.push_back({n.t, n.d, n.m, 80, 0, n.gl, n.gs, n.gc});
                 audio().playSeq(evs, P.bpm, double(N) * bw, okT ? T->inst : "grand");
             }
         }
@@ -3221,6 +3471,7 @@ void App::chordsPanel() {
         if (ImGui::Button(ICON_PLUS "  Insérer dans la piste##vl")) {
             const double g = std::floor(audio().position() / bw + 1e-6) * bw;
             const std::string tid = T->id, nrid = newId('r'), nm = pr.name;
+            const std::vector<Note> pn = progNotes();
             doc.edit("Insérer la progression", [&](Project& Q) {
                 Track* tt = Q.track(tid);
                 if (!tt) return;
@@ -3229,8 +3480,7 @@ void App::chordsPanel() {
                 nr.name = nm;
                 nr.s = g;
                 nr.len = nr.ll = double(N) * bw;
-                for (size_t i = 0; i < N; ++i)
-                    for (size_t k = 0; k < vs[i].size(); ++k) nr.notes.push_back({double(i) * bw, bw * 0.94, vs[i][k], 84 - int(k) * 3});
+                nr.notes = pn;
                 tt->regions.push_back(nr);
             });
             doc.selRegion = nrid;

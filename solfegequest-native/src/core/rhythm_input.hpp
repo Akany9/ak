@@ -129,6 +129,21 @@ inline const std::vector<Pattern>& patterns() {
         {"Valse (blanche + noire)", "2 4"},
         {"Mesure de noires (4/4)", "4 4 4 4"},
         {"Mesure de croches (4/4)", "8 8 8 8 8 8 8 8"},
+        {"4 croches", "8 8 8 8"},
+        {"Croche + 2 doubles + croche", "8 16 16 8"},
+        {"Noire + 2 croches", "4 8 8"},
+        {"2 croches + noire", "8 8 4"},
+        {"8 doubles croches", "16 16 16 16 16 16 16 16"},
+        {"Triolet de doubles", "t16 t16 t16"},
+        {"2 triolets de doubles", "t16 t16 t16 t16 t16 t16"},
+        {"Triolet noire–croche", "t4 t8"},
+        {"Triolet avec soupir central", "t8 rt8 t8"},
+        {"Double pointée + triple", "16. 32"},
+        {"4 triples croches", "32 32 32 32"},
+        {"Double + 2 triples", "16 32 32"},
+        {"Demi-soupir + 2 doubles", "r8 16 16"},
+        {"Quart de soupir + 3 doubles", "r16 16 16 16"},
+        {"Noire pointée + 2 doubles", "4. 16 16"},
     };
     return p;
 }

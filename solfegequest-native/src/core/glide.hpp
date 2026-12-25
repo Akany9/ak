@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <utility>
 #include <vector>
 
 namespace sq::glide {
@@ -69,6 +70,8 @@ bool toNext(std::vector<N>& ns, int i, float startFrac = 0.6f) {
     if (k < 0) return false;
     ns[size_t(i)].gl = float(ns[size_t(k)].m - ns[size_t(i)].m);
     ns[size_t(i)].gs = startFrac;
+    // la note tient jusqu'au départ de la suivante : le glissement y arrive au lieu de s'arrêter dans un silence
+    ns[size_t(i)].d = std::max(ns[size_t(i)].d, ns[size_t(k)].t - ns[size_t(i)].t);
     return true;
 }
 
@@ -105,6 +108,77 @@ int chordSlide(std::vector<N>& ns, const std::vector<int>& sel, float startFrac 
             ns[size_t(k)].gl = iv;
             ns[size_t(k)].gs = startFrac;
             ns[size_t(k)].gc = curve;
+            ++changed;
+        }
+    }
+    return changed;
+}
+
+// Début du glissement (fraction de la note) pour qu'il dure « beats » temps et finisse à la fin de la note.
+inline float startForLength(double noteBeats, double beats) {
+    if (noteBeats <= 1e-9) return 0.5f;
+    return float(std::clamp(1.0 - beats / noteBeats, 0.0, 0.95));
+}
+
+// Voix d'un accord vers celles de l'accord suivant (conduite des voix) : à nombre égal de notes, la i-ième plus
+// grave rejoint la i-ième plus grave ; sinon chaque voix rejoint la note la plus proche. Paires (indice a, indice b).
+inline std::vector<std::pair<int, int>> voicePairs(const std::vector<int>& a, const std::vector<int>& b) {
+    std::vector<std::pair<int, int>> out;
+    if (a.empty() || b.empty()) return out;
+    std::vector<int> ia(a.size()), ib(b.size());
+    for (size_t i = 0; i < ia.size(); ++i) ia[i] = int(i);
+    for (size_t i = 0; i < ib.size(); ++i) ib[i] = int(i);
+    std::sort(ia.begin(), ia.end(), [&](int x, int y) { return a[size_t(x)] < a[size_t(y)]; });
+    std::sort(ib.begin(), ib.end(), [&](int x, int y) { return b[size_t(x)] < b[size_t(y)]; });
+    if (a.size() == b.size()) {
+        for (size_t i = 0; i < ia.size(); ++i) out.push_back({ia[i], ib[i]});
+        return out;
+    }
+    for (size_t i = 0; i < a.size(); ++i) {
+        int best = 0;
+        for (size_t j = 1; j < b.size(); ++j)
+            if (std::abs(b[j] - a[i]) < std::abs(b[size_t(best)] - a[i])) best = int(j);
+        out.push_back({int(i), best});
+    }
+    return out;
+}
+
+// Glissement d'accord voix par voix (legato de pupitre, cordes, chœurs, nappes) : chaque note d'un accord choisi
+// glisse vers la note de l'accord suivant que sa voix rejoint, pendant « beats » temps avant la fin de l'accord.
+// Les notes communes restent immobiles. Rend le nombre de notes modifiées.
+template <class N>
+int chordVoiceGlide(std::vector<N>& ns, const std::vector<int>& sel, double beats = 0.5, uint8_t curve = Smooth) {
+    int changed = 0;
+    std::vector<int> done;
+    for (int i : sel) {
+        if (i < 0 || i >= int(ns.size()) || std::find(done.begin(), done.end(), i) != done.end()) continue;
+        const double t0 = ns[size_t(i)].t;
+        std::vector<int> grp;
+        for (int k : sel)
+            if (k >= 0 && k < int(ns.size()) && std::fabs(ns[size_t(k)].t - t0) < 1e-6 &&
+                std::find(grp.begin(), grp.end(), k) == grp.end()) grp.push_back(k);
+        done.insert(done.end(), grp.begin(), grp.end());
+        double end = 0;
+        for (int k : grp) end = std::max(end, ns[size_t(k)].t + ns[size_t(k)].d);
+        double tn = 1e18;
+        for (auto& n : ns)
+            if (n.t > t0 + 1e-6 && n.t <= end + 2.0) tn = std::min(tn, n.t);
+        if (tn > 1e17) continue;
+        std::vector<int> nxt;
+        for (int k = 0; k < int(ns.size()); ++k)
+            if (std::fabs(ns[size_t(k)].t - tn) < 1e-6) nxt.push_back(k);
+        std::vector<int> pa, pb;
+        for (int k : grp) pa.push_back(ns[size_t(k)].m);
+        for (int k : nxt) pb.push_back(ns[size_t(k)].m);
+        for (auto [x, y] : voicePairs(pa, pb)) {
+            N& n = ns[size_t(grp[size_t(x)])];
+            const int iv = pb[size_t(y)] - n.m;
+            if (iv == 0) { n.gl = 0; continue; }
+            // la note tient jusqu'au départ de l'accord suivant : le glissement arrive pile sur lui
+            n.d = std::max(n.d, tn - n.t);
+            n.gl = float(iv);
+            n.gs = startForLength(n.d, beats);
+            n.gc = curve;
             ++changed;
         }
     }

@@ -91,7 +91,7 @@ public:
 
     // actions
     void newProject();
-    void loadDemo(int which = -1);   // démonstration : −1 Bach (BWV 147), 0 « Le jardin des lanternes », 1 « Hymne aux couleurs »
+    void loadDemo(int which = -1);   // démonstration : −1 Bach (BWV 147), 0 « Le jardin des lanternes », 1 « Hymne aux couleurs », 2 Toccata et fugue BWV 565 (orchestre)
     void openProject();
     void saveProject(bool as);
     void addTrack(const std::string& inst, const std::string& name = "");

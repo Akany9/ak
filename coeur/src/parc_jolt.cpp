@@ -173,7 +173,7 @@ void Parc::suivreDebris(double dt) {
     if (d.age > (d.masse >= 60 ? 90 : 40) || d.p.y < -400) { bi.RemoveBody(id); d.actif = false; continue; }
     const double vit = std::sqrt(pt(d.v, d.v)); if (vit < 3 || d.age < 0.1f) continue; const float coup = float(0.05 * std::min(std::sqrt(double(d.masse)), 40.0) * vit * vit); if (coup < 4) continue;   // DÉCLARÉ : une portière à 8 m/s blesse, une tourelle tue
     const auto pris = [&](const Unite& u) { return u.etat != EtatUnite::Mort && u.vehicule < 0 && u.renverse <= 0 && u.x > bt.mMin.GetX() - 0.3 && u.x < bt.mMax.GetX() + 0.3 && u.z > bt.mMin.GetZ() - 0.3 && u.z < bt.mMax.GetZ() + 0.3 && u.y < bt.mMax.GetY() && u.y + 1.8 > bt.mMin.GetY(); }; const auto lancer = [&](Unite& u) { u.renverse = 1.2f; m_.projeter(u, d.v.x * 0.6, 1.5, d.v.z * 0.6); };
-    for (Unite& u : m_.unites) if (pris(u)) { const float avant = u.pv; u.pv -= coup; u.suppression = 1; if (u.pv <= 0) { u.etat = EtatUnite::Mort; m_.emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(u.id) + ",\"par\":-1}"); if (u.humain) m_.ralentir("joueur abattu"); } lancer(u); if (m_.ia) m_.ia->blesse(u, avant, -1); }
-    for (size_t k = 0; k < m_.civils.size(); ++k) if (Unite& u = m_.civils[k]; pris(u)) { m_.blesserCivil(int(k), coup, -1, -1); lancer(u); } }
+    for (Unite& u : m_.unites) if (pris(u)) { m_.coupRecu(u, 3, 2, d.p.x, d.p.y, d.p.z, d.v.x, d.v.y, d.v.z, 60); const float avant = u.pv; u.pv -= coup; u.suppression = 1; if (u.pv <= 0) { u.etat = EtatUnite::Mort; m_.emettre("{\"type\":\"mort\",\"unite\":" + std::to_string(u.id) + ",\"par\":-1}"); if (u.humain) m_.ralentir("joueur abattu"); } lancer(u); if (m_.ia) m_.ia->blesse(u, avant, -1); }
+    for (size_t k = 0; k < m_.civils.size(); ++k) if (Unite& u = m_.civils[k]; pris(u)) { m_.coupRecu(u, 3, 2, d.p.x, d.p.y, d.p.z, d.v.x, d.v.y, d.v.z, 60); m_.blesserCivil(int(k), coup, -1, -1); lancer(u); } }
 }
 }  // namespace g1

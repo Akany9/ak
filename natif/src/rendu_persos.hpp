@@ -14,9 +14,10 @@
 #include <thread>
 #include <vector>
 #include <wr/wr_soldats.hpp>
+#include "ragdoll.hpp"
 #include "rendu_armes.hpp"
 
-struct Perso { wr::anim::EntreeSoldat e; int modele = 0, arme = -1, caisse = -1; float teinte[3] = {1, 1, 1}, clarte = 1, chaleur = 0.5f; uint32_t contour = 0; bool visible = true; float distance = 0; float usure = 0.3f; int dos = -1; bool premiere = false, assis = false; float penche[4] = {1, 0, 0, 0}; float balles = 1, ballesApres = 1; };   // assis : dans un véhicule, dont penche est l'inclinaison (w x y z, sans le cap) ; premiere : celui dont on prend les yeux   // contour : 0xrrggbb, 0 aucun
+struct Perso { wr::anim::EntreeSoldat e; int modele = 0, arme = -1, caisse = -1; float teinte[3] = {1, 1, 1}, clarte = 1, chaleur = 0.5f; uint32_t contour = 0; bool visible = true; float distance = 0; float usure = 0.3f; int dos = -1; bool premiere = false, assis = false; float penche[4] = {1, 0, 0, 0}; float balles = 1, ballesApres = 1; float coup[9] = {}; int64_t cacCle = -1; };   // coup : g1_unites, 81 à 89 ; cacCle : l'homme libre qu'il va frapper   // assis : dans un véhicule, dont penche est l'inclinaison (w x y z, sans le cap) ; premiere : celui dont on prend les yeux   // contour : 0xrrggbb, 0 aucun
 
 class RenduPersos {
  public:
@@ -24,6 +25,7 @@ class RenduPersos {
   void shutdown();
   const std::vector<int>& deFaction(const std::string& id) const; const std::vector<int>& civils() const { return civils_; } int nombre() const { return int(modeles_.size()); } const wr::anim::Modele* modele(int k) const { return k >= 0 && k < nombre() ? &modeles_[size_t(k)] : nullptr; }
   wr::handling::Family famille(int arme) const { return arme >= 0 && size_t(arme) < familles_.size() ? familles_[size_t(arme)] : wr::handling::Family::Rifle; }
+  Ragdolls ragdolls;                                       // les corps qui ne se tiennent plus
   RenduArmes armes; int modeleArme(int arme) const { return arme >= 0 && size_t(arme) < modeleArme_.size() ? modeleArme_[size_t(arme)] : -1; }   // rang dans armes.wrar
   const wr::anim::Soldat* suivi = nullptr;                    // le joueur, pour le panneau « Animation » ; nul avant sa première image
   float penche[3] = {};                                       // première personne : de combien la tête descend quand il ramasse une caisse, à ajouter à l'œil
@@ -50,7 +52,7 @@ class RenduPersos {
   static constexpr int LARGEUR = 945, PAR_LIGNE = LARGEUR / (wr::anim::NB_MATRICES * 3), LIGNES = 512, CAPACITE = PAR_LIGNE * LIGNES;
   Lod charger(const wr::anim::Maillage& m); void lots(bgfx::ViewId vue, uint64_t etat, uint32_t stencil, const std::function<void()>& u, const std::map<int, std::vector<Inst>>& l, bgfx::ProgramHandle p);
   std::vector<wr::anim::Modele> modeles_; std::vector<Gpu> gpu_, gpuO_; std::vector<std::string> noms_; std::string dossier_; bool origineLue_ = false; Gpu monter(wr::anim::Modele& m); void lireOrigines(); const Gpu& corps(int k) const { return tenuesOrigine && size_t(k) < gpuO_.size() && bgfx::isValid(gpuO_[size_t(k)].lod[0].vb) ? gpuO_[size_t(k)] : gpu_[size_t(k)]; } std::map<std::string, std::vector<int>> factions_; std::vector<int> defaut_, civils_; wr::anim::Mouvements mouvements_; bool animes_ = false;
-  std::vector<Lod> armes_; std::vector<int> modeleArme_; std::vector<wr::handling::Family> familles_; std::map<uint32_t, wr::anim::Soldat> soldats_; std::map<uint32_t, float> incline_; struct Elan { Vec p[10]; uint32_t image = 0; }; std::map<uint32_t, Elan> elans_; uint32_t image_ = 0; void elan(uint32_t cle, const Perso& p, const float* o, float dt); struct Tenu { int etat = 0, arme = -1; float m[12] = {}; }; std::map<uint32_t, Tenu> tenus_; std::vector<float> matrices_; int n_ = 0; std::map<int, std::vector<Inst>> lots_, contours_;   // clé : modèle × 4 + niveau ; armes : après 1 << 20
+  std::vector<Lod> armes_; std::vector<int> modeleArme_; std::vector<wr::handling::Family> familles_; std::map<uint32_t, wr::anim::Soldat> soldats_; std::map<uint32_t, float> incline_; struct Gisant { std::array<wr::anim::Membre, wr::anim::MEMBRES_GISANT> m; uint32_t image = 0; }; std::map<uint32_t, Gisant> gisants_; struct Elan { Vec p[10]; uint32_t image = 0; }; std::map<uint32_t, Elan> elans_; uint32_t image_ = 0; struct Lance { float cap = 0, dx = 0, dz = 0; }; std::map<uint32_t, Lance> lances_; void corpsMou(uint32_t cle, const Perso& p, wr::anim::Soldat& s, float* o, float dt); void elan(uint32_t cle, const Perso& p, const float* o, float dt); struct Tenu { int etat = 0, arme = -1; float m[12] = {}; }; std::map<uint32_t, Tenu> tenus_; std::vector<float> matrices_; int n_ = 0; std::map<int, std::vector<Inst>> lots_, contours_;   // clé : modèle × 4 + niveau ; armes : après 1 << 20
   // prises : un quart de seconde de calcul pour chaque arme et chaque corps, dans un fil à part
   void recevoir(); void mesurer(); std::vector<wr::anim::Modele> corps_; std::map<std::pair<int, int>, std::unique_ptr<wr::anim::PriseArme>> prises_; std::set<std::pair<int, int>> vues_; std::deque<std::pair<int, int>> demandes_; std::vector<std::pair<std::pair<int, int>, std::unique_ptr<wr::anim::PriseArme>>> pretes_; std::mutex verrou_; std::condition_variable reveil_; std::thread fil_; bool fin_ = false, occupe_ = false;
   bgfx::VertexLayout l_; bgfx::ProgramHandle pPerso_ = BGFX_INVALID_HANDLE, pContour_ = BGFX_INVALID_HANDLE; bgfx::TextureHandle tOs_ = BGFX_INVALID_HANDLE, blanc_ = BGFX_INVALID_HANDLE, plat_ = BGFX_INVALID_HANDLE; bgfx::UniformHandle sOs_, sCouleur_, sNormale_;

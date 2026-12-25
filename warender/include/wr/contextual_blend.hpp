@@ -17,7 +17,7 @@ struct BlendContext {
   bool armed = true; Alertness alert = Alertness::Calm; float stress = 0;   // tactique
   int support_foot = -1; bool cancellable = true;            // physique : 0 gauche, 1 droit, −1 aucun ; le clip en cours peut-il être coupé
 };
-struct BlendRule {
+struct BlendRule {                                             // lower, upper, upper_only et allow_cancel décrivent le choix ; l’affichage ne les lit pas : il suit déjà ces sources, et tout fondu coupé repart de sa valeur
   Stance from = Stance::Any, to = Stance::Any; float duration_s = 0.16f; BlendCurve curve = BlendCurve::Linear;
   ClipSource lower = ClipSource::PES, upper = ClipSource::WD2;
   bool upper_only = false, foot_sync = false, warp_to_contact = false, allow_cancel = true;
@@ -89,6 +89,25 @@ inline constexpr CoverRow COVER_IN[] = {{0.00f, 0.60f}, {0.05f, 0.75f}, {0.10f, 
 static_assert(sizeof COVER_IN / sizeof *COVER_IN == size_t(CoverChannel::Count) && sizeof COVER_OUT / sizeof *COVER_OUT == size_t(CoverChannel::Count));
 [[nodiscard]] inline float cover_seconds(float turn_deg, float rule_s, float stress) noexcept {   // un demi-tour sur place : 1,1 s au calme, 0,85 s sous le feu
   return std::max(rule_s * 1.6f, 0.28f + std::fabs(turn_deg) / (230 + 100 * std::clamp(stress * 1.25f, 0.f, 1.f))); }
+// Dos au mur, à l'angle : dix clips de MGS2 se suivent. Chaque ligne dit quand chaque partie du corps entre dans le nouveau clip, en s. Pour se pencher, l'œil passe le premier et les jambes suivent ; pour
+// se rentrer, la tête quitte d'abord l'angle ; pour sortir, les jambes partent, le tronc les suit et la tête cherche déjà la cible ; en rentrant, il garde l'œil dehors le plus longtemps.
+// release : le temps de rendre la main à ce qui suit. Les bras n'y sont pas : ils tiennent l'arme. DÉCLARÉ.
+enum class CornerMove : uint8_t { Lean, Hold, Back, SwingOut, SwingIn, Count };
+enum class CornerPart : uint8_t { Legs, Spine, Head, Count };
+struct CornerRow { CoverRow part[size_t(CornerPart::Count)]; BlendCurve curve; float release; };
+inline constexpr CornerRow CORNER[] = {
+  {{{0.05f, 0.33f}, {0.02f, 0.28f}, {0.00f, 0.22f}}, BlendCurve::Smooth, 0.22f},
+  {{{0.00f, 0.25f}, {0.00f, 0.25f}, {0.00f, 0.30f}}, BlendCurve::Smooth, 0.22f},
+  {{{0.04f, 0.32f}, {0.02f, 0.28f}, {0.00f, 0.22f}}, BlendCurve::Smooth, 0.25f},
+  {{{0.00f, 0.26f}, {0.02f, 0.30f}, {0.00f, 0.24f}}, BlendCurve::Smooth, 0.36f},
+  {{{0.00f, 0.26f}, {0.03f, 0.32f}, {0.08f, 0.42f}}, BlendCurve::Smooth, 0.36f}};
+static_assert(sizeof CORNER / sizeof *CORNER == size_t(CornerMove::Count));
+[[nodiscard]] inline float corner_pace(Alertness a, float stress) noexcept { return (a == Alertness::Combat ? 0.85f : 1.f) * (1 - 0.25f * std::clamp(stress, 0.f, 1.f)); }   // en alerte et sous le feu, il enchaîne plus vite
+[[nodiscard]] inline float corner_weight(CornerMove m, CornerPart p, float age, float pace) noexcept { const CornerRow& r = CORNER[size_t(m)]; const CoverRow& q = r.part[size_t(p)]; return ease(r.curve, (age / std::max(0.2f, pace) - q.start) / (q.end - q.start)); }
+// Glisser le long du mur : demi-vies, s, pour prendre le pas et le quitter. Les jambes d'abord ; la tête regarde où il va et revient la dernière. DÉCLARÉ.
+struct SlideRow { float take, leave; };
+inline constexpr SlideRow WALL_SLIDE[] = {{0.07f, 0.10f}, {0.12f, 0.14f}, {0.16f, 0.24f}};
+static_assert(sizeof WALL_SLIDE / sizeof *WALL_SLIDE == size_t(CornerPart::Count));
 // Se baisser derrière un muret et en sortir : les clips de Watch Dogs 2 mènent le corps, chaque membre y entre à son heure. Les jambes plient d'abord, le tronc suit, les bras ramènent
 // l'arme contre lui, la tête garde l'œil sur la menace et se cache en dernier. En sortant, la tête passe la première et les jambes finissent. DÉCLARÉ.
 enum class LowCover : uint8_t { Legs, Spine, Arms, Head, Count };

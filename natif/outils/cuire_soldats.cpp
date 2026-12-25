@@ -226,8 +226,13 @@ static void ajouterPassages(Mouvements& M, const fs::path& clips, const fs::path
       for (const Quat& q : p.q) for (float x : {q.x, q.y, q.z, q.w}) m.d.push_back(int16_t(std::lround(x * 32767))); for (float x : {p.bassin.x, p.bassin.y, p.bassin.z}) m.d.push_back(int16_t(std::lround(x * 1000))); for (size_t j = 0; j < 3; ++j) m.d.push_back(int16_t(std::lround(R[size_t(k) * 3 + j].get<float>() * 1000))); }
     std::erase_if(M.clips, [&](const Mouvement& x) { return x.nom == nom; }); M.clips.push_back(std::move(m)); }
 }
+// Dos au mur, glissements et angles de MGS2. Le bassin y tourne dans la pose : son cap passe dans la racine, déroulé (il ne saute pas de 180 à -180°), et la pose reste de face. Le jeu dose alors le demi-tour comme il veut.
 static void ajouterMgs2(Mouvements& M, const Armature& A, const fs::path& clips, const fs::path& anim) {
-  const json J = lireJson(clips); Poses P; std::string e; if (!P.charger(lire(anim), e)) throw std::runtime_error("MGS2 : " + e); for (const json& c : J["clips"]) if (c["nom"] == "mgs2_mur_attente") copier(M, P, c["nom"], c["nom"], c["images"], 0, {}, A);
+  const json J = lireJson(clips); Poses P; std::string e; if (!P.charger(lire(anim), e)) throw std::runtime_error("MGS2 : " + e); const Monde rep = deployer(A, [&] { PoseOs z; for (size_t i = 0; i < NB_OS; ++i) z.q[i] = A.repos[i]; return z; }());
+  for (const json& c : J["clips"]) { const std::string n = c["nom"]; if (n == "mgs2_visee_debout") continue; const bool angle = n.find("_sort_") != std::string::npos || n.find("_rentre_") != std::string::npos; Mouvement m; m.nom = n; m.images = c["images"]; m.fps = 30; m.vitesse = angle ? 0.f : c["root_motion"]["vitesse"].get<float>(); float cap = 0; const json& R = c["root"];
+    for (int i = 0; i < m.images; ++i) { PoseOs p; if (!P.lire(n, float(i), false, p)) throw std::runtime_error("pose absente : " + n); if (angle) { const Point f = tourner(p.q[BASSIN_] * inverse(rep.q[BASSIN_]), {0, 0, 1}); const float a = std::atan2(f.x, f.z); cap += std::remainder(a - cap, 6.2831853f); p.q[BASSIN_] = normer(autour({0, 1, 0}, -cap) * p.q[BASSIN_]); }
+      for (const Quat& q : p.q) for (float x : {q.x, q.y, q.z, q.w}) m.d.push_back(int16_t(std::lround(x * 32767))); for (float x : {p.bassin.x, p.bassin.y, p.bassin.z}) m.d.push_back(int16_t(std::lround(x * 1000))); for (const float x : {angle ? R[size_t(i) * 3].get<float>() : 0.f, angle ? R[size_t(i) * 3 + 1].get<float>() : 0.f, cap}) m.d.push_back(int16_t(std::lround(x * 1000))); }
+    std::erase_if(M.clips, [&](const Mouvement& x) { return x.nom == n; }); M.clips.push_back(std::move(m)); }
 }
 
 // Franchissement d'un appui de 1 m (Watch Dogs 2) : la partie utile du clip ; racine en z comptée depuis l'obstacle. Images : voir VAULT_STAND et VAULT_RUN.

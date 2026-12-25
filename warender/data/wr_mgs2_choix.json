@@ -8,6 +8,17 @@
     { "nom": "mgs2_visee_debout", "famille": "visee", "mouvement": 2, "mains_jointes": true, "masque": ["torse", "bras_g", "bras_d", "tete"] },
     { "nom": "mgs2_mur_attente", "famille": "couverture", "mouvement": 55, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
     { "nom": "mgs2_mur_glisse_g", "famille": "couverture", "mouvement": 57, "boucle": true, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
-    { "nom": "mgs2_mur_glisse_d", "famille": "couverture", "mouvement": 58, "boucle": true, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] }
-  ]
+    { "nom": "mgs2_mur_glisse_d", "famille": "couverture", "mouvement": 58, "boucle": true, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_coin_g_va", "famille": "couverture", "mouvement": 61, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_coin_g", "famille": "couverture", "mouvement": 62, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_coin_g_rentre", "famille": "couverture", "mouvement": 65, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_coin_d_va", "famille": "couverture", "mouvement": 63, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_coin_d", "famille": "couverture", "mouvement": 64, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_coin_d_rentre", "famille": "couverture", "mouvement": 66, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_sort_g", "famille": "couverture", "mouvement": 97, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_rentre_g", "famille": "couverture", "mouvement": 98, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_sort_d", "famille": "couverture", "mouvement": 95, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] },
+    { "nom": "mgs2_rentre_d", "famille": "couverture", "mouvement": 96, "masque": ["jambes", "bassin", "torse", "bras_g", "bras_d", "tete"] }
+  ],
+  "_coin": "angle d'un mur, g : à sa gauche, d : à sa droite. coin_*_va, coin_*, coin_*_rentre : il se penche, regarde, revient ; sort_* : il quitte l'angle en se retournant pour viser ; rentre_* : l'inverse"
 }

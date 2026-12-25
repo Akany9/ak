@@ -25,6 +25,11 @@ inline constexpr Timing TIMINGS[NB_MOVES] = {{},
 // Ce qui touche, et quand. MESURÉ sur les paires : l'image où les jointures arrivent à la surface du corps de l'autre.
 struct Strike { bool victim = false, left = false, right = false; float from = -1, to = -1, rise = 0.16f, fall = 0.18f; };   // victim : c'est l'homme saisi qui frappe (il repousse) ; from..to : contact, s ; rise, fall : la main s'ajuste avant, revient après, s (DÉCLARÉ)
 inline constexpr std::array<std::array<Strike, 2>, NB_MOVES> STRIKES{{{}, {{{false, true, false, 0.483f, 0.500f}, {false, false, true, 3.040f, 3.060f}}}, {{{false, false, true, 0.605f, 0.630f}}}, {{{false, true, false, 0.500f, 0.515f}}}, {{{false, true, true, 0.80f, 4.45f, 0.35f, 0.40f}}}, {{{true, true, true, 0.38f, 0.58f}}}}};
+// Avant le contact, l'homme visé est libre. Le coup porte s'il l'atteint vraiment, à cet instant : à portée du bras, dans l'axe, sans rien entre eux.
+[[nodiscard]] constexpr bool strikes_free(Move m) noexcept { return m == Move::FrontCombo || m == Move::FrontQuick || m == Move::BackStrike; }
+inline constexpr float REACH_LONG = 0.30f, REACH_SIDE = 0.30f, REACH_NEAR = 0.55f, REACH_HEIGHT = 0.5f;   // m d'écart à la distance mesurée du clip : plus loin, de côté, plus près ; ce que le buste, la clavicule et le bras rattrapent (DÉCLARÉ)
+inline constexpr float TRACK_MS = 1.5f, TRACK_RADS = 2.5f, COMMIT_S = 0.15f, MISS_S = 0.35f, MISS_REST_S = 1.0f;   // il suit sa cible d'un pas et du bassin, puis son poing est parti ; dans le vide, il va au bout du geste et se reprend (DÉCLARÉ)
+inline constexpr float DODGE_MS = 2.6f, DODGE_S = 0.35f, DODGE_SEE_S = 0.30f, DODGE = 0.7f;                  // le pas de recul : vitesse, durée, combien de temps avant le coup, part de la chance de parer (DÉCLARÉ)
 struct Offset { float x, z; };
 [[nodiscard]] constexpr Offset path(Move m, bool victim, float t) noexcept {  // t : s depuis le début de la scène
   const Timing& T = timing(m); const float f = std::clamp(t * 30.f + float(T.first), float(T.first), float(T.last)); size_t i = 0; while (i + 2 < T.k.size() && f > float(T.k[i + 1].frame)) ++i;

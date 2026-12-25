@@ -62,7 +62,7 @@ class RenduMonde {
   void uniformes(const float eye[3], const Eclairage& E, float mode);
   static constexpr int NIVEAUX = 5; bgfx::TextureHandle tFx_ = BGFX_INVALID_HANDLE, tOnde_ = BGFX_INVALID_HANDLE, tHalo_[NIVEAUX], tImage_ = BGFX_INVALID_HANDLE; bgfx::FrameBufferHandle fbFx_ = BGFX_INVALID_HANDLE, fbOnde_ = BGFX_INVALID_HANDLE, fbHalo_[NIVEAUX], fbImage_ = BGFX_INVALID_HANDLE;   // halo : 1/2 à 1/32
   bgfx::ProgramHandle pHalo_ = BGFX_INVALID_HANDLE, pImage_ = BGFX_INVALID_HANDLE, pRotor_ = BGFX_INVALID_HANDLE; bgfx::UniformHandle sScene_ = BGFX_INVALID_HANDLE, sOnde_ = BGFX_INVALID_HANDLE, sHalo_ = BGFX_INVALID_HANDLE, uHalo_ = BGFX_INVALID_HANDLE, uImage_ = BGFX_INVALID_HANDLE, uMobile_ = BGFX_INVALID_HANDLE, uRayons_ = BGFX_INVALID_HANDLE, uVpPrec_ = BGFX_INVALID_HANDLE; bgfx::VertexBufferHandle vbQuad_ = BGFX_INVALID_HANDLE;
-  float vpPrec_[16] = {}, oeilPrec_[3] = {}, originePrec_[2] = {}, joueurPrec_[3] = {}; bool precedent_ = false; void liberer();
+  float vpPrec_[16] = {}, oeilPrec_[3] = {}, originePrec_[2] = {}, joueurPrec_[3] = {}; bool precedent_ = false; void liberer(); uint64_t ticksVus_ = 0;
   void triangle(bgfx::ViewId vue, bgfx::ProgramHandle p, uint64_t etat); void image(const OptionsRendu& o, const Eclairage& E);
   void construireChunk(Chunk& c, bool creer);
   void cible(int w, int h);

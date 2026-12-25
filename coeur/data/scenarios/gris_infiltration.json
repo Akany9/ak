@@ -2,8 +2,8 @@
  "base": "terrain_gris",
  "id": "gris_infiltration",
  "nom": "Terrain gris — infiltration d'un bâtiment",
- "_note": "Cinq hommes discrets doivent prendre un poste tenu par cinq autres, dont deux en ronde. Ils approchent au pas, évitent de tirer tant qu'on ne les a pas vus, puis fouillent salle par salle.",
- "heure_depart": 22,
+ "_note": "Six hommes discrets doivent prendre un immeuble de cinq niveaux tenu par sept autres : deux en ronde, un en bas, quatre dans les étages. Ils approchent au pas, évitent de tirer tant qu'on ne les a pas vus, puis fouillent salle par salle.",
+ "heure_depart": 6,
  "structures": [
   {
    "role": "usine",
@@ -269,56 +269,11 @@
   }
  ],
  "escouades": [
-  {
-   "faction": "ouest",
-   "pos": [
-    30,
-    -100
-   ],
-   "nb": 6,
-   "arme": "uzi",
-   "objectif": [
-    120,
-    -100
-   ],
-   "discret": true
-  },
-  {
-   "faction": "est",
-   "pos": [
-    120,
-    -100
-   ],
-   "nb": 3,
-   "arme": "ak74"
-  },
-  {
-   "faction": "est",
-   "pos": [
-    108,
-    -86
-   ],
-   "nb": 2,
-   "arme": "ak74",
-   "ronde": [
-    [
-     106,
-     -86
-    ],
-    [
-     134,
-     -86
-    ],
-    [
-     134,
-     -114
-    ],
-    [
-     106,
-     -114
-    ]
-   ]
-  }
+  {"faction": "ouest", "pos": [30, -100], "nb": 6, "arme": "uzi", "objectif": [120, -100], "discret": true},
+  {"faction": "est", "pos": [108, -86], "nb": 2, "arme": "ak74", "ronde": [[106, -86], [134, -86], [134, -114], [106, -114]]},
+  {"faction": "est", "pos": [120, -100], "nb": 1, "arme": "ak74"},
+  {"faction": "est", "pos": [120, -100], "nb": 2, "arme": "ak74", "etage": 1},
+  {"faction": "est", "pos": [120, -100], "nb": 2, "arme": "ak74", "etage": 3}
  ],
  "joueur": {
   "pos": [

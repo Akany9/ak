@@ -2,7 +2,7 @@
  "base": "terrain_gris",
  "id": "gris_braquage",
  "nom": "Terrain gris — braquage en équipe",
- "_note": "Six braqueurs à leur planque, un fourgon et une berline ; à 560 m, un dépôt gardé par trois hommes. Rien n'est joué d'avance : l'IA de l'escouade juge le lot, cache ses armes au coffre, embarque, roule, vole et rentre — ou y laisse des hommes.",
+ "_note": "Six braqueurs à leur planque, un fourgon et une berline ; à 560 m, un dépôt et sa ronde, et un QG de cinq niveaux gardé au deuxième étage. Rien n'est joué d'avance : l'IA de l'escouade juge le lot, cache ses armes au coffre, embarque, roule, vole et rentre — ou y laisse des hommes.",
  "structures": [
   {
    "role": "usine",
@@ -298,41 +298,8 @@
  ],
  "trafic": 5,
  "escouades": [
-  {
-   "faction": "mafia",
-   "pos": [
-    -256,
-    -112
-   ],
-   "nb": 6,
-   "arme": "akms"
-  },
-  {
-   "faction": "ouest",
-   "pos": [
-    254,
-    98
-   ],
-   "nb": 2,
-   "arme": "m16a2",
-   "ronde": [
-    [
-     252,
-     84
-    ],
-    [
-     252,
-     110
-    ],
-    [
-     282,
-     110
-    ],
-    [
-     282,
-     84
-    ]
-   ]
-  }
+  {"faction": "mafia", "pos": [-256, -112], "nb": 6, "arme": "akms"},
+  {"faction": "ouest", "pos": [254, 98], "nb": 2, "arme": "m16a2", "ronde": [[252, 84], [252, 110], [282, 110], [282, 84]]},
+  {"faction": "ouest", "pos": [300, 150], "nb": 2, "arme": "m16a2", "etage": 2}
  ]
 }

@@ -14,8 +14,8 @@ Un scénario qui commence par `"base": "terrain_gris"` ne redonne que les clés 
 | Scénario | Ce qu'on y pose |
 |---|---|
 | `gris_maison` | cinq braqueurs dans leur immeuble, quatre maisons dont deux avec coffre-fort (`"butin": true`), une patrouille |
-| `gris_braquage` | six braqueurs, un dépôt et un QG gardés |
-| `gris_infiltration` | la nuit, six hommes discrets contre un QG et ses rondes |
+| `gris_braquage` | six braqueurs, un dépôt et sa ronde, un QG gardé au deuxième étage |
+| `gris_infiltration` | à l’aube, six hommes discrets contre un QG de cinq niveaux : ronde, rez-de-chaussée, étages |
 | `gris_immeuble` | six hommes contre un immeuble de quatre niveaux tenu par cinq autres, répartis dans les étages |
 | `gris_escouades` | escouades contre escouades |
 | `gris_port` | l'arme en main, à la bretelle, dans la caisse |

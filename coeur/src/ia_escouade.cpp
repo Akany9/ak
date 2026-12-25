@@ -257,6 +257,7 @@ void IaEscouade::agir(Unite& u, double dt) {
     bool pris = false; for (const Unite& q : m_.unites) pris |= q.id != u.id && q.faction == u.faction && debout(q) && dhypot(q.x - o.x, q.z - o.z) < d; float r; int b; if (pris || (m_.physique && m_.physique->raycast(float(u.x), float(u.y + 0.7), float(u.z), float(dx / d), 0, float(dz / d), float(d), r, b))) continue;   // un seul y va, le plus proche, en ligne droite
     u.stress = s.stress; u.alerte = 2; u.adosse = u.couvert = u.couche = false; u.cible = o.id; u.etat = EtatUnite::Engagement; u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.tangage = 0; deplacer(m_, u, float(dx / d) * vit, float(dz / d) * vit, dt); return; }
   if (soupconner(u, v, s, dt)) { u.stress = s.stress; u.alerte = 1; return; }
+  if (ecouterTemoin(u, v, s, dt)) { u.stress = s.stress; u.alerte = 0; u.adosse = u.couvert = false; return; }
   if (approcher(u, v, s, dt)) { u.stress = s.stress; u.alerte = 1; return; }
   if (vehicules(u, v, s, dt)) { u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Calme ? 0 : 1; u.adosse = false; return; }
   if (porter(u, v, s, dt)) { u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Combat ? 2 : s.alerte == wr::ai::Alerte::Calme ? 0 : 1; return; }

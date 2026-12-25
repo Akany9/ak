@@ -49,6 +49,8 @@ Sept suspensions (`vehicule_trains.cpp`) donnent à Jolt ses ressorts, amortisse
 | Hiace | 36 cm |
 | Casspir | 1 cm |
 
+**Éjecté par le pare-brise** (idée de GTA IV, formules à nous, DÉCLARÉ) : choc de front, 11 m/s perdus au moins (certain à 19), pas de ceinture en 1987 ; l'homme de devant garde 80 % de l'élan et tombe en corps articulé. Un mur au-dessus du capot, un blindé ou un choc plus lent le laissent à bord.
+
 Coût des conséquences, machine de développement : 0,04 ms au pire à 2 voitures, 0,15 à 0,32 ms à 10. Tick complet avec un choc entre deux voitures : 0,2 à 0,4 ms. **Pas mesuré sur un Ryzen 5 5600H.**
 
 ## Armes contre carrosserie

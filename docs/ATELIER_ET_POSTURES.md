@@ -35,7 +35,7 @@ Chaque arme porte sa distance d'écoute (`bruit`, en mètres, dans `armes.json`)
 
 ## À plat ventre (`Z`, soit `W` sur un clavier AZERTY)
 
-0,9 s pour se coucher ou se relever. Cible de 0,45 m de haut au lieu de 1,8, bouche de l'arme à 0,32 m, dispersion réduite de 40 % à l'arrêt, repéré quatre fois moins vite qu'un homme debout, 0,7 m/s en rampant. Sauter ou courir relève. Un soldat cloué en terrain nu se couche.
+0,9 s pour se coucher ou se relever. Cible de 0,45 m de haut au lieu de 1,8, bouche de l'arme à 0,32 m, dispersion réduite de 40 % à l'arrêt, repéré quatre fois moins vite qu'un homme debout, 0,7 m/s en rampant (clips de MGS2). Sauter ou courir relève. Un soldat cloué en terrain nu se couche.
 
 La pose est calculée, pas tirée d'un clip : aucun clip local ne montre un homme couché.
 

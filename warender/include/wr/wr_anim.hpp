@@ -47,7 +47,6 @@ struct Clip {
 // Règle de fondu : la première qui convient s'applique. Un sélecteur est « * », un nom de couche, « famille:<nom> » ou « rien » (calque haut vide).
 struct RegleFondu {
   std::string de = "*", vers = "*"; float duree = -1;                      // s ; −1 : durée générale ci-dessous
-  bool lisse = false;                                                      // départ et arrivée progressifs (3t² − 2t³), sinon linéaire
   bool pied = false;                                                       // la boucle reprend sur le pied déjà posé
 };
 
@@ -59,7 +58,7 @@ struct Declares {
   float virageAngleMin = 67;                                               // ° : en dessous, le cap tourne sans clip de virage
   float pivotAngleMin = 60;                                                // ° : à l'arrêt, écart à partir duquel le corps pivote par un clip
   float appuiHauteur = 0.10f, appuiVitesse = 1.8f; int appuiImagesMin = 3; // détection automatique des pieds posés
-  std::vector<RegleFondu> fondus;                                          // vide : tout linéaire, durées générales
+  std::vector<RegleFondu> fondus;                                          // vide : durées générales
   float allures[5] = {0, 1.096f, 2.944f, 3.758f, 6.937f};                  // m/s : gameSpeed de run_1_1 … run_4_4 (EXTRAIT)
 };
 // Lignes d'Animetable employées (contenu EXTRAIT ; la situation associée à chaque ligne est DÉCLARÉE, cf. LigneTable de gameplay_cpp).
@@ -86,8 +85,8 @@ std::vector<Appui> detecterAppuis(std::span<const Point> gauche, std::span<const
 // mix : boucle de l'allure voisine, lue à la même phase, pour une vitesse entre deux allures (−1 : aucune). cadence : facteur de lecture.
 struct Lecture { int clip = -1; float image = 0; int mix = -1; float poidsMix = 0, cadence = 1; };
 struct Voie {                                                              // un clip et celui qu'il remplace
-  Lecture cur, prec; float ecoule = 0, duree = 0; bool lisse = false; int coupes = 0;   // coupes : fondus interrompus par un autre
-  float poids() const { const float t = duree <= 0 || ecoule >= duree ? 1.f : ecoule / duree; return lisse ? t * t * (3 - 2 * t) : t; }   // poids de cur ; prec a le complément
+  Lecture cur, prec; float ecoule = 0, duree = 0; int coupes = 0;   // coupes : fondus interrompus par un autre
+  float poids() const { const float t = duree <= 0 || ecoule >= duree ? 1.f : ecoule / duree; return t * t * (3 - 2 * t); }   // départ et arrivée progressifs, toujours ; poids de cur ; prec a le complément
 };
 struct Commande { float vitesse = 0, angleDeg = 0; };                      // vitesse voulue ; direction voulue moins cap (à l'arrêt : orientation voulue)
 enum class Reponse : uint8_t { Accepte, FenetreFermee, VoieOccupee, Invalide };

@@ -93,7 +93,6 @@ float Graphe::imageSurAppui(int b) const {
 void Graphe::jouer(Voie& v, int c, float fondu, float image) {
   const RegleFondu* r = regle(v.cur.clip, c); if (r && r->duree >= 0) fondu = r->duree;
   if (v.poids() < 1) ++v.coupes;
-  v.lisse = r && r->lisse;
   v.prec = v.cur; v.cur = {c, image}; v.ecoule = 0; v.duree = v.prec.clip < 0 && &v == &corps_ ? 0 : fondu;
 }
 

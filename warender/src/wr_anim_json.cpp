@@ -130,13 +130,13 @@ std::string ecrireUnifie(const Banque& b) {
 static bool lireFondus(const json& L, std::vector<RegleFondu>& r, std::string& err) {
   if (!L.is_array()) { err = "fondus : liste attendue"; return false; }
   std::vector<RegleFondu> v;
-  for (const json& j : L) { RegleFondu f; std::string courbe = "lineaire"; const std::string n = "fondus : règle " + std::to_string(v.size()) + " : ";
+  for (const json& j : L) { RegleFondu f; std::string courbe = "lisse"; const std::string n = "fondus : règle " + std::to_string(v.size()) + " : ";
     if (!j.is_object() || !texte(j, "de", f.de) || !texte(j, "vers", f.vers) || !texte(j, "courbe", courbe) || !booleen(j, "pied", f.pied) || !reel(j, "duree", f.duree)) { err = n + "champ de mauvais type"; return false; }
     for (const auto& [k, x] : j.items()) if (k[0] != '_' && k != "de" && k != "vers" && k != "courbe" && k != "pied" && k != "duree") { err = n + "champ inconnu " + k; return false; }
     const auto ok = [](const std::string& s) { return s == "*" || s == "rien" || s == "locomotion" || s == "tactique" || s == "contextuelle" || (s.starts_with("famille:") && s.size() > 8); };
     if (!ok(f.de) || !ok(f.vers)) { err = n + "sélecteur inconnu"; return false; }
-    if ((courbe != "lisse" && courbe != "lineaire") || (j.contains("duree") && (f.duree < 0 || f.duree > 2))) { err = n + "courbe ou durée invalide"; return false; }
-    f.lisse = courbe == "lisse"; v.push_back(std::move(f)); }
+    if (courbe != "lisse" || (j.contains("duree") && (f.duree < 0 || f.duree > 2))) { err = n + "courbe ou durée invalide"; return false; }
+    v.push_back(std::move(f)); }
   r = std::move(v); return true;
 }
 

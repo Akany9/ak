@@ -301,7 +301,9 @@ Assaut d'un bâtiment de deux pièces, 6 contre 2 défenseurs actifs, 200 partie
 - MESURÉ (banc sans rendu, 1 200 civils) : 0,6 ms par pas au calme, 1,0 ms sous les tirs. 94 à 98 % des marcheurs hors de la chaussée, passages exclus.
 - Élan (`elanDe`, `coeur/src/combat.cpp`) : un civil ou un soldat de l'IA accélère comme les acteurs des clips de départ (MESURÉ : 2,4 m/s² au pas, 3,7 pour un civil affolé, 5,4 pour un sprint, 2,8 en se relevant), moins vite s'il doit d'abord se retourner. Le joueur garde les 9 m/s² de `reglages.json`.
 - Une sentinelle ne se retourne plus sur un vague pressentiment (`eveil` sous 0,3) : même seuil que pour l'alerte.
-- Pas fait : prévenir la patrouille ou le poste le plus proche (à pied : en Angola en 1987, un passant n'a pas de téléphone sous la main), fuir en prenant une voiture, s'éviter les uns les autres dans la fuite.
+- Témoins (`EtatCivil::Previent`) : qui a entendu le tir à moins de 45 m ou a eu très peur se met à l'abri, se calme, puis, selon son courage et son souci des autres, court prévenir un soldat au calme (en patrouille ou de garde). À pied : en Angola en 1987, un passant n'a pas de téléphone sous la main. Deux témoins au plus pour un même homme, jamais quelqu'un qui est déjà sur place. Il s'arrête à 2,6 m, raconte environ 2,6 s (l'homme de garde s'arrête à 7 m, se tourne vers lui et écoute), et l'escouade reçoit un indice non confirmé dont le rayon grandit avec l'âge du souvenir (4 m + 0,1 m par seconde). DÉCLARÉ. Pas de clip de récit : il garde le geste de discussion.
+- S'éviter (`ecarterCivils`) : ils se voient venir à 3 m et 0,8 s et passent chacun de son côté ; au contact (0,46 m) la vitesse vers l'autre s'annule en S. MESURÉ, quartier de 45 s avec fusillade, couples à moins de 0,30 m : 38 pas avant, 0 après.
+- Pas fait : fuir en prenant une voiture.
 
 ## Rôles (`npc_roles.hpp`)
 
@@ -328,6 +330,9 @@ Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.
 `Soldat::pas` lit position, cap, visée, état et rend 21 matrices (20 os et l'arme) ; rien ne revient à la simulation.
 - Allures mélangées selon la vitesse, foulées en phase (nombre de foulées et pied d'appui MESURÉS sur les chevilles), recul en lecture inverse, hanches tournées vers la marche et buste vers la cible.
 - Par-dessus : visée avec tangage, position accroupie, rechargement, grenade, impact, morts avec déplacement ; main gauche ramenée sur l'arme par IK.
+- **Rien de linéaire** : une courbe droite n'existe plus dans `BlendCurve`, ni dans `Voie::poids`, ni entre deux allures (`entre`), ni entre deux pas du cœur (`tick_blend.hpp`, Hermite), ni dans les fondus d'écran. `wr_declares.json` refuse `lineaire`.
+- **Squelette** (`charniere`, `articuler`) : le genou ne plie que dans son plan et jamais à l'envers, la cheville reste entre 40° levée et 78° tendue, sans vrille de plus de 25° ; le talon se lève au lieu de tordre la cheville. MESURÉ sur les clips bruts : genou jusqu'à -20°, 33° de travers, cheville de -67 à 109°. Contrôle permanent `osEtGenoux`.
+- **Ramper** : `mgs2_rampe_avant` et `mgs2_rampe_arriere` (mouvements 8 et 9 de `raiden.mar`), à la place du glissement sur le ventre. L'avance est MESURÉE sur la main au sol : le corps va de 0,13 à 1,16 m/s à chaque traction, la main posée glisse de moins de 1 cm par image. L'arme reste au poing droit. À l'arrêt, un homme couché tient toujours son arme en joue ; un coude qui passerait sous le sol s'ouvre vers le dehors. Contrôle `reptation` (seul et vite : `QUE=rampe`).
 - **Fondus selon la circonstance** (`contextual_blend.hpp`) : posture de départ, posture d'arrivée, angle et stress désignent une règle (durée, courbe) ; `compute_circumstantial_duration`
   la raccourcit en alerte (× 0,85), sous le feu (× 0,75), en course (× 0,80), jamais sous 0,08 s. Un fondu coupé repart de sa valeur, sans saut.
 - **Jambes PES 2019, buste WD2, mur MGS2** (options `--pes` et `--mgs2` de `g1_cuire_soldats` ; sans elles, tout vient de WD2). Allure du quadrant le plus proche, hanches tournées de 45° au plus :
@@ -352,7 +357,7 @@ Chaque facteur est entre 0 et 1 ; un facteur nul annule l'action.
 - Poignets : `Poignet` = flexion, déviation, torsion, mesurées par rapport à la charnière du coude, bornées par `LimitesPoignet`. La torsion se répartit sur l'avant-bras (2 relais par bras). Personnages cuits avant : à recuire (`outils/creer_soldats.sh`), sinon les mains restent d'un bloc.
 - `inventory_rig.hpp` (`wr::inv`) : contenants, temps d'accès, poids, faim, et `decide_kit` (soin et changement d'arme d'un soldat de l'IA). `quick_cross_menu.hpp` (`wr::ui`) : menu en croix sans affichage (l'hôte dessine).
 - `body_masks.hpp` : neuf parties, mains séparées, et `resolve_hands` (pose de chaque main ; cadre 1987, sans téléphone portable). `CigaretteHold` et `Pointing` sont déclarés, jamais demandés.
-- Comparer : panneau « Animation » du jeu, ou `--sans-table` (tous les fondus linéaires, 0,16 s).
+- Comparer : panneau « Animation » du jeu, ou `--sans-table` (tous les fondus à 0,16 s).
 - Test `wr_soldats_test [assets/personnages]` : glisse du pied d'appui, hauteur des chevilles, continuité des mains, formats abîmés. Sans argument, le mannequin seul.
 - MESURÉ : `wd2_recharge_fusil` et `wd2_recharge_abri_d` ont la scène entière avec le haut en +z (les autres : +y) ; `redresser` les remet debout à la lecture.
 - Pas encore repris de `Animateur` : verrou des pieds au sol et adaptation à la pente.

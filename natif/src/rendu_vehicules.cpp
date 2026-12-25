@@ -113,15 +113,24 @@ void RenduVehicules::poser(const Modele& M, int bloc, const Piece& p, int niveau
   const Lot& L = p.lod[niveau]; if (!L.sommets) return; Inst i; const uint32_t cle = remplir(niveau, i); if (L.opaque) tole_[cle].push_back(i); if (L.vitre && !sansVitre) verre_[cle].push_back(i);
 }
 
+void RenduVehicules::Courbe::poser(const float* b, int n) { for (int k = 0; k < n; ++k) { de[k] = but[k] = vers[k] = vue[k] = b[k]; m0[k] = m1[k] = va[k] = 0; } t = 1; }
+void RenduVehicules::Courbe::viser(const float* b, int n) {
+  float s = 0; for (int k = 3; k < 7; ++k) s += vue[k] * b[k]; for (int k = 0; k < n; ++k) { const float nouveau = k > 2 && k < 7 && s < 0 ? -b[k] : b[k], d = nouveau - vue[k]; m1[k] = nouveau - but[k]; m0[k] = va[k]; if (std::fabs(m0[k] - d) > 0.25f) m0[k] = m0[k] * d <= 0 ? 0 : std::fabs(m0[k]) > 3 * std::fabs(d) ? 3 * d : m0[k];   // choc : il ne traverse pas le mur
+    if (m1[k] * d <= 0 && std::fabs(d) > 0.02f) m1[k] = 0; de[k] = vue[k]; but[k] = nouveau; vers[k] = b[k]; } t = 0;
+}
+void RenduVehicules::Courbe::pas(float dt, int n) {
+  t = std::min(1.f, t + dt / 0.05f); const float r = 1 - t, u = t * t * (3 - 2 * t); float l = 0; for (int k = 0; k < n; ++k) { const float d = but[k] - de[k]; vue[k] = de[k] + d * u + m0[k] * t * r * r - m1[k] * t * t * r; va[k] = 6 * d * t * r + m0[k] * r * (1 - 3 * t) + m1[k] * t * (3 * t - 2); if (k > 2 && k < 7) l += vue[k] * vue[k]; }
+  l = 1 / std::sqrt(std::max(1e-9f, l)); for (int k = 3; k < 7; ++k) vue[k] *= l;
+}
 void RenduVehicules::suivre(float dt) {
   const int n = g1_vehicules_count(); const float* V = g1_vehicules(); ++suivies_; lignes_.assign(V ? V : nullptr, V ? V + size_t(n) * G1_STRIDE_VEHICULE : nullptr);
   for (int i = 0; i < nombre(); ++i) { float* v = &lignes_[size_t(i) * G1_STRIDE_VEHICULE]; Place& P = places_[int(v[46])]; float brut[8]; std::memcpy(brut, v + 1, 7 * sizeof(float)); brut[7] = v[49]; const bool neuf = P.image + 1 != suivies_ || std::hypot(brut[0] - P.vers[0], brut[1] - P.vers[1], brut[2] - P.vers[2]) > 6; P.image = suivies_;
-    if (neuf) { std::memcpy(P.de, brut, sizeof brut); std::memcpy(P.vers, brut, sizeof brut); P.t = 1; } else if (std::memcmp(P.vers, brut, sizeof brut)) { std::memcpy(P.de, P.vue, sizeof brut); std::memcpy(P.vers, brut, sizeof brut); P.t = 0; }
-    P.t = std::min(1.f, P.t + dt / 0.05f); float s = 0; for (int k = 3; k < 7; ++k) s += P.de[k] * P.vers[k]; for (int k = 0; k < 8; ++k) P.vue[k] = P.de[k] * (1 - P.t) + P.vers[k] * P.t * (k > 2 && k < 7 && s < 0 ? -1.f : 1.f); float l = 0; for (int k = 3; k < 7; ++k) l += P.vue[k] * P.vue[k]; l = 1 / std::sqrt(std::max(1e-9f, l)); for (int k = 3; k < 7; ++k) P.vue[k] *= l;
+    if (neuf) P.poser(brut, 8); else if (std::memcmp(P.vers, brut, sizeof brut)) P.viser(brut, 8);
+    P.pas(dt, 8);
     std::memcpy(v + 1, P.vue, 7 * sizeof(float)); v[49] = P.vue[7]; }
   // débris : même lissage entre deux pas du cœur, sans quoi ils avancent par saccades
-  const float* D = g1_debris(); debris_.assign(D, D + G1_NB_DEBRIS * G1_DEBRIS); for (size_t i = 0; i < G1_NB_DEBRIS; ++i) { float* q = &debris_[i * G1_DEBRIS]; Vole& P = voles_[i]; if (q[0] < 0) { P.numero = -1; continue; } const float* brut = q + 3; if (P.numero != int(q[26]) || std::hypot(brut[0] - P.vers[0], brut[1] - P.vers[1], brut[2] - P.vers[2]) > 8) { P.numero = int(q[26]); std::memcpy(P.de, brut, 28); std::memcpy(P.vers, brut, 28); P.t = 1; } else if (std::memcmp(P.vers, brut, 28)) { std::memcpy(P.de, P.vue, 28); std::memcpy(P.vers, brut, 28); P.t = 0; }
-    P.t = std::min(1.f, P.t + dt / 0.05f); float s = 0, l = 0; for (int k = 3; k < 7; ++k) s += P.de[k] * P.vers[k]; for (int k = 0; k < 7; ++k) { P.vue[k] = P.de[k] * (1 - P.t) + P.vers[k] * P.t * (k > 2 && s < 0 ? -1.f : 1.f); if (k > 2) l += P.vue[k] * P.vue[k]; } l = 1 / std::sqrt(std::max(1e-9f, l)); for (int k = 3; k < 7; ++k) P.vue[k] *= l; std::memcpy(q + 3, P.vue, 28); }
+  const float* D = g1_debris(); debris_.assign(D, D + G1_NB_DEBRIS * G1_DEBRIS); for (size_t i = 0; i < G1_NB_DEBRIS; ++i) { float* q = &debris_[i * G1_DEBRIS]; Vole& P = voles_[i]; if (q[0] < 0) { P.numero = -1; continue; } const float* brut = q + 3; if (P.numero != int(q[26]) || std::hypot(brut[0] - P.vers[0], brut[1] - P.vers[1], brut[2] - P.vers[2]) > 8) { P.numero = int(q[26]); P.poser(brut, 7); } else if (std::memcmp(P.vers, brut, 28)) P.viser(brut, 7);
+    P.pas(dt, 7); std::memcpy(q + 3, P.vue, 28); }
   if (suivies_ % 512 == 0) std::erase_if(places_, [&](const auto& p) { return p.second.image != suivies_; });
 }
 namespace {

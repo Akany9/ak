@@ -136,6 +136,7 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   if (t == "traite") return std::string(nombre(e, "accord") > 0 ? "Traité signé : " : "Traité rejeté : ") + texteDe(e, "texte");
   if (t == "terraformation") return "Terrassement de " + texteDe(e, "volume_m3") + " m³, coût " + texteDe(e, "cout") + ", " + texteDe(e, "ressources_detruites_t") + " t de ressources détruites";
   if (t == "renforts") return "Renforts pour " + faction(e, "faction");
+  if (t == "temoin") return "Un passant a prévenu une patrouille : " + faction(e, "faction");
   if (t == "civil_tue") { const std::string r = texteDe(e, "role"); return r.empty() || r == "civil" ? "Un civil a été tué" : "Un civil a été tué (" + r + ")"; }
   if (t == "releve") return "Relève de la garde";
   if (t == "ordre") { const std::string q = escouade(int(nombre(e, "escouade", -1))), s = texteDe(e, "etat"); if (q.empty()) return "";

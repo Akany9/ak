@@ -8,7 +8,7 @@
 
 namespace wr::anim {
 enum class Stance : uint8_t { Calm, Moving, Aiming, Cover, Vault, Dead, Any };
-enum class BlendCurve : uint8_t { Linear, EaseIn, EaseOut, Smooth };
+enum class BlendCurve : uint8_t { EaseIn, EaseOut, Smooth };         // aucune ligne droite : elle n'existe pas dans la table
 enum class ClipSource : uint8_t { PES, MGS2, WD2 };
 enum class Alertness : uint8_t { Calm, Suspicious, Combat };
 
@@ -18,18 +18,19 @@ struct BlendContext {
   int support_foot = -1; bool cancellable = true;            // physique : 0 gauche, 1 droit, −1 aucun ; le clip en cours peut-il être coupé
 };
 struct BlendRule {                                             // lower, upper, upper_only et allow_cancel décrivent le choix ; l’affichage ne les lit pas : il suit déjà ces sources, et tout fondu coupé repart de sa valeur
-  Stance from = Stance::Any, to = Stance::Any; float duration_s = 0.16f; BlendCurve curve = BlendCurve::Linear;
+  Stance from = Stance::Any, to = Stance::Any; float duration_s = 0.24f; BlendCurve curve = BlendCurve::Smooth;
   ClipSource lower = ClipSource::PES, upper = ClipSource::WD2;
   bool upper_only = false, foot_sync = false, warp_to_contact = false, allow_cancel = true;
   float min_turn_deg = 0, min_stress = 0;                    // conditions : la règle ne vaut qu'au-delà
 };
+// Une courbe en S va 1,5 fois plus vite en son milieu qu'une droite de même durée : les règles qui étaient droites durent 1,5 fois plus, la pointe reste la même.
 inline constexpr BlendRule BLEND_RULES[] = {
   {Stance::Any, Stance::Dead, 0.08f, BlendCurve::EaseIn, ClipSource::WD2, ClipSource::WD2, false, false, false, false},              // priorité absolue
-  {Stance::Any, Stance::Vault, 0.14f, BlendCurve::Linear, ClipSource::WD2, ClipSource::WD2, false, false, true},
-  {Stance::Vault, Stance::Any, 0.16f, BlendCurve::Linear, ClipSource::PES, ClipSource::PES, false, true},
+  {Stance::Any, Stance::Vault, 0.20f, BlendCurve::EaseOut, ClipSource::WD2, ClipSource::WD2, false, false, true},
+  {Stance::Vault, Stance::Any, 0.24f, BlendCurve::Smooth, ClipSource::PES, ClipSource::PES, false, true},
   {Stance::Any, Stance::Cover, 0.14f, BlendCurve::EaseIn, ClipSource::MGS2, ClipSource::MGS2, false, false, true, true, 0, 0.5f},    // sous le feu
   {Stance::Any, Stance::Cover, 0.18f, BlendCurve::EaseIn, ClipSource::MGS2, ClipSource::MGS2, false, false, true},
-  {Stance::Any, Stance::Aiming, 0.10f, BlendCurve::Linear, ClipSource::PES, ClipSource::WD2, true},                                  // la note demande MGS2 en haut : sa visée est une prise de pistolet (mains à 6 cm, MESURÉ), inutilisable au fusil
+  {Stance::Any, Stance::Aiming, 0.20f, BlendCurve::Smooth, ClipSource::PES, ClipSource::WD2, true},                                  // la note demande MGS2 en haut : sa visée est une prise de pistolet (mains à 6 cm, MESURÉ), inutilisable au fusil
   {Stance::Moving, Stance::Moving, 0.12f, BlendCurve::EaseOut, ClipSource::PES, ClipSource::WD2, false, true, false, true, 22.5f},   // virage
   {},
 };
@@ -45,14 +46,17 @@ inline constexpr BlendRule BLEND_RULES[] = {
   const float raw = rule.duration_s * factor;
   return (raw < 0.08f) ? 0.08f : raw;                        // plancher : jamais de saut
 }
+// Courbes en S : vitesse nulle aux deux bouts, pointe à 1,5 fois la moyenne (le degré 5 monte à 1,9 : en 0,1 s, la main va plus vite qu'une vraie main, MESURÉ). EaseIn part lentement et finit vite, EaseOut l'inverse ; aucune des trois ne part ni ne s'arrête sec.
 [[nodiscard]] constexpr float ease(BlendCurve c, float t) noexcept {
-  t = std::clamp(t, 0.f, 1.f); return c == BlendCurve::EaseIn ? t * t : c == BlendCurve::EaseOut ? t * (2 - t) : c == BlendCurve::Smooth ? t * t * (3 - 2 * t) : t;
+  t = std::clamp(t, 0.f, 1.f); const float u = c == BlendCurve::EaseIn ? t * (0.6f + 0.4f * t) : c == BlendCurve::EaseOut ? t * (1.4f - 0.4f * t) : t; return u * u * (3 - 2 * u);
 }
-// Un poids qui va vers son but en un temps donné, d'où qu'il parte : interrompu, il repart de sa valeur, sans saut.
+// Poids entre deux allures selon la vitesse : une S plus douce (pente 0,8 aux bouts, 1,1 au milieu), pour que passer d'un nœud à l'autre ne donne ni cassure ni coup de pied.
+[[nodiscard]] constexpr float entre(float t) noexcept { t = std::clamp(t, 0.f, 1.f); return 0.8f * t + 0.2f * ease(BlendCurve::Smooth, t); }
+// Un poids qui va vers son but en un temps donné, d'où qu'il parte : interrompu, il repart de sa valeur et de sa vitesse, sans saut ni à-coup.
 struct Fade {
-  float value = 0, target = 0, from = 0, t = 1, duration = 0.16f; BlendCurve curve = BlendCurve::Linear;
-  void to(float goal, float seconds, BlendCurve c) noexcept { if (goal == target) return; from = value; target = goal; t = 0; duration = std::max(1e-3f, seconds); curve = c; }
-  void tick(float dt) noexcept { if (t >= 1) { value = target; return; } t = std::min(1.f, t + dt / duration); value = from + (target - from) * ease(curve, t); }
+  float value = 0, target = 0, from = 0, t = 1, duration = 0.16f; BlendCurve curve = BlendCurve::Smooth; float speed = 0, elan = 0;
+  void to(float goal, float seconds, BlendCurve c) noexcept { if (goal == target) return; from = value; target = goal; t = 0; duration = std::max(1e-3f, seconds); curve = c; elan = speed * duration; }
+  void tick(float dt) noexcept { if (t >= 1) { value = target; speed = 0; return; } const float avant = value; t = std::min(1.f, t + dt / duration); const float r = 1 - t; value = std::clamp(from + (target - from) * ease(curve, t) + elan * t * r * r * r, 0.f, 1.f); if (dt > 1e-5f) speed = (value - avant) / dt; }
 };
 // Une valeur qui rejoint son but à secousse minimale (degré 5). Relancée en route, elle garde sa position, sa vitesse et son accélération : interrompre un geste ne fait ni saut ni à-coup.
 struct Reach {

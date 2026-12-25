@@ -3,7 +3,7 @@
 #include <cmath>
 #include <initializer_list>
 
-static float interp(float t, float a, float b, float d) { return t < 0 || t > d ? (t > d ? b : a) : a + (b - a) * t / d; }   // Interpol:Float du jeu : linéaire
+static float interp(float t, float a, float b, float d) { const float u = std::clamp(t / d, 0.f, 1.f); return a + (b - a) * u * u * (3 - 2 * u); }   // mêmes bornes et durées que l'Interpol:Float du jeu, mais en S : l'écran ne change pas d'un coup
 static float vague(float t, float f, float g) { return std::sin(t * f * 6.2832f + g) * 0.6f + std::sin(t * f * 10.3f + g * 2.7f) * 0.4f; }
 
 static constexpr float DEG = 0.0174533f, UNITE_EXPLOSION = 2.2f * DEG, UNITE_ARME = 9 * DEG;   // DÉCLARÉ : angle d'une amplitude de 1 (le fichier ne donne pas l'unité)

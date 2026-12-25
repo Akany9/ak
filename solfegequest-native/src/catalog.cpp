@@ -1,5 +1,10 @@
 #include "catalog.hpp"
 
+#include <array>
+#include <string_view>
+
+#include "core/analog.hpp"
+
 #include <algorithm>
 
 #include "assets.hpp"
@@ -77,12 +82,23 @@ void Catalog::load() {
         instruments.push_back(i);
         if (std::find(categories.begin(), categories.end(), i.cat) == categories.end()) categories.push_back(i.cat);
     }
-    // cloches réalistes (synthèse modale, core/bell.hpp)
-    for (auto [id, nm] : {std::pair{"bells", "Cloche d'église"}, std::pair{"tubular", "Cloches tubulaires"}}) {
+    // cloches réalistes (synthèse modale, core/bell.hpp ; cloches tubulaires enregistrées si les sons HD sont inclus),
+    // instruments africains enregistrés (sons HD), synthétiseurs analogiques (core/analog.hpp)
+    std::vector<std::array<const char*, 3>> extra = {{"bells", "Cloche d'église", "Percussions"},
+                                                     {"tubular", "Cloches tubulaires", "Percussions"},
+                                                     {"balafon", "Balafon (Afrique de l'Ouest)", "Monde"},
+                                                     {"mbira", "Mbira (Zimbabwe)", "Monde"},
+                                                     {"dantranh", "Dan tranh (cithare vietnamienne)", "Monde"},
+                                                     {"ejazz", "Guitare jazz (archtop)", "Guitare"},
+                                                     {"ukulele", "Ukulélé / cavaquinho", "Guitare"}};
+    for (const auto& a : analog::kPresets) extra.push_back({a.id, a.name, "Synthé"});
+    for (auto [id, nm, cat] : extra) {
         Instrument i;
         i.id = id;
         i.name = nm;
-        i.cat = "Percussions";
+        i.cat = cat;
+        if (std::string_view(cat) == "Synthé")   // Smart Controls des synthés analogiques : temps d'enveloppe, brillance
+            i.ctl = {{"atk", "Attaque", 0.5f}, {"rel", "Relâche", 0.5f}, {"cut", "Brillance", 1.f}};
         instruments.push_back(i);
         if (std::find(categories.begin(), categories.end(), i.cat) == categories.end()) categories.push_back(i.cat);
     }
@@ -185,6 +201,105 @@ void Catalog::load() {
             if (inst(pt.inst)) patches.push_back(pt);
         }
     }
+    // Synthés analogiques et styles : réglages de mixage relevés dans la pratique des studios (prises directes, amplis,
+    // compression, réverbérations à plaque ou de pièce, échos à bande), appliqués aux instruments intégrés.
+    // Créations originales : aucun son ni preset de produit commercial n'est copié.
+    {
+        auto amp = [](const char* type, float gain, float tone, float dist, float rev, float echo = 0, float echot = 0.4f) {
+            return json{{"on", true}, {"type", type}, {"p", {{"gain", gain}, {"tone", tone}, {"dist", dist}, {"rev", rev}, {"echo", echo}, {"echot", echot}}}};
+        };
+        auto ped = [](const char* type, json p) { return json{{"type", type}, {"on", true}, {"p", p}}; };
+        auto eq = [](float low, float mid, float high, float lowcut = 0.1f, float midf = 0.5f) {
+            return json{{"low", low}, {"mid", mid}, {"midf", midf}, {"high", high}, {"lowcut", lowcut}};
+        };
+        struct G { const char* c; const char* n; const char* inst; json p, fx; };
+        const G gs[] = {
+            // ---------------------------------------------------------------- synthés analogiques
+            {"analog", "Nappe — Polysynthé chaud (chorus stéréo)", "an-pad", json::object(),
+             {{"rev", 0.45}, {"pedals", {ped("chorus", {{"rate", 0.25}, {"depth", 0.5}, {"mix", 0.45}})}}, {"eq", eq(0.05f, -0.1f, 0.05f, 0.15f)}}},
+            {"analog", "Cordes synthé — Disco de Philadelphie", "an-strings", json::object(),
+             {{"rev", 0.4}, {"pedals", {ped("chorus", {{"rate", 0.45}, {"depth", 0.55}, {"mix", 0.5}})}}, {"eq", eq(-0.1f, 0, 0.15f, 0.25f)}}},
+            {"analog", "Cordes synthé — Ensemble des années 70 (phaser)", "an-strings", {{"atk", 0.6}},
+             {{"rev", 0.45}, {"pedals", {ped("phaser", {{"rate", 0.12}, {"depth", 0.55}, {"mix", 0.4}}), ped("chorus", {{"rate", 0.5}, {"depth", 0.5}, {"mix", 0.4}})}}}},
+            {"analog", "Cuivres synthé — Fanfare des années 80", "an-brass", json::object(),
+             {{"rev", 0.3}, {"comp", 0.3}, {"pedals", {ped("chorus", {{"rate", 0.3}, {"depth", 0.3}, {"mix", 0.3}})}}}},
+            {"analog", "PWM — Nappe soul", "an-pwm", json::object(), {{"rev", 0.4}, {"del", 0.12}}},
+            {"analog", "Supersaw — Danse / trance", "an-supersaw", json::object(),
+             {{"rev", 0.35}, {"del", 0.22}, {"comp", 0.35}, {"eq", eq(-0.1f, -0.05f, 0.2f, 0.3f)}}},
+            {"analog", "Polysynthé — Accords synthwave", "an-poly", json::object(),
+             {{"rev", 0.4}, {"del", 0.25}, {"pedals", {ped("chorus", {{"rate", 0.3}, {"depth", 0.45}, {"mix", 0.4}})}}}},
+            {"analog", "Nappe de verre — Ambient", "an-glass", json::object(), {{"rev", 0.7}, {"del", 0.35}, {"amb", 0.25}}},
+            {"analog", "Lead — Mono analogique (solo)", "an-lead", json::object(),
+             {{"rev", 0.25}, {"del", 0.28}, {"pedals", {ped("drive", {{"drive", 0.2}, {"tone", 0.55}, {"level", 0.55}})}}}},
+            {"analog", "Lead — G-funk sifflé", "an-funk", json::object(), {{"rev", 0.3}, {"del", 0.2}}},
+            {"analog", "Basse — Analogique ronde (funk)", "an-bass", json::object(), {{"comp", 0.4}, {"eq", eq(0.2f, -0.1f, 0, 0)}}},
+            {"analog", "Basse — Acid (résonante)", "an-bass", {{"cut", 0.8}},
+             {{"comp", 0.3}, {"pedals", {ped("drive", {{"drive", 0.45}, {"tone", 0.6}, {"level", 0.5}})}}, {"del", 0.12}}},
+            {"analog", "Bourdon — Musique de film sombre", "an-drone", json::object(), {{"rev", 0.75}, {"amb", 0.35}, {"eq", eq(0.15f, -0.15f, -0.2f, 0.05f)}}},
+            {"analog", "Balayage — Filtre lent", "an-sweep", json::object(),
+             {{"rev", 0.55}, {"pedals", {ped("phaser", {{"rate", 0.06}, {"depth", 0.4}, {"mix", 0.3}})}}}},
+            {"analog", "Clavier — Pluck synthwave", "an-keys", json::object(), {{"rev", 0.35}, {"del", 0.4}}},
+            {"analog", "Voix synthé — Néo-soul", "an-vox", json::object(), {{"rev", 0.5}, {"pedals", {ped("chorus", {{"rate", 0.2}, {"depth", 0.4}, {"mix", 0.35}})}}}},
+            // ---------------------------------------------------------------- guitares du monde
+            {"styles", "Guitare — Highlife (Ghana, cristalline)", "eclean", {{"bright", 0.75}},
+             {{"amp", amp("clean", 0.35f, 0.72f, 0, 0.18f, 0.15f, 0.25f)}, {"comp", 0.3}, {"eq", eq(-0.15f, 0.1f, 0.2f, 0.25f, 0.6f)}}},
+            {"styles", "Guitare — Soukous / sebene (Congo, aiguë)", "eclean", {{"bright", 0.8}},
+             {{"amp", amp("clean", 0.4f, 0.78f, 0, 0.15f, 0.22f, 0.2f)},
+              {"pedals", {ped("chorus", {{"rate", 0.35}, {"depth", 0.25}, {"mix", 0.3}})}}, {"comp", 0.35}, {"eq", eq(-0.2f, 0.15f, 0.2f, 0.3f, 0.65f)}}},
+            {"styles", "Guitare — Afrobeat (étouffée, percussive)", "muted", json::object(),
+             {{"amp", amp("clean", 0.4f, 0.7f, 0, 0.08f)}, {"comp", 0.5}, {"eq", eq(-0.25f, 0.2f, 0.15f, 0.35f, 0.6f)}}},
+            {"styles", "Guitare — Mbalax / désert (sahélienne)", "eclean", {{"bright", 0.6}},
+             {{"amp", amp("british", 0.45f, 0.6f, 0.1f, 0.25f, 0.2f, 0.35f)}, {"pedals", {ped("delay", {{"time", 0.35}, {"fb", 0.3}, {"mix", 0.2}, {"tone", 0.45}})}}}},
+            {"styles", "Tres cubain — Son montuno (octaves doublées)", "nylon", {{"bright", 0.8}},
+             {{"pedals", {ped("octave", {{"mix", 0.5}, {"tone", 0.7}, {"level", 0.6}})}}, {"comp", 0.25}, {"rev", 0.2}, {"eq", eq(-0.1f, 0.15f, 0.2f, 0.2f, 0.6f)}}},
+            {"styles", "Guitare — Bossa nova (nylon intime)", "nylon", {{"bright", 0.4}}, {{"rev", 0.18}, {"comp", 0.15}, {"eq", eq(0.05f, -0.05f, -0.05f)}}},
+            {"styles", "Violão — Samba / choro (nylon brillant)", "nylon", {{"bright", 0.65}}, {{"rev", 0.22}, {"comp", 0.25}}},
+            {"styles", "Cavaquinho — Samba / pagode", "ukulele", json::object(), {{"rev", 0.2}, {"comp", 0.3}, {"eq", eq(-0.2f, 0.1f, 0.2f, 0.3f)}}},
+            {"styles", "Ukulélé — Chaleureux", "ukulele", json::object(), {{"rev", 0.25}}},
+            {"styles", "Guitare — Kompa / zouk (chorus)", "eclean", {{"bright", 0.65}},
+             {{"amp", amp("clean", 0.35f, 0.65f, 0, 0.2f)}, {"pedals", {ped("chorus", {{"rate", 0.3}, {"depth", 0.45}, {"mix", 0.4}})}}, {"comp", 0.3}}},
+            {"styles", "Guitare — Reggae (skank)", "eclean", {{"bright", 0.6}},
+             {{"amp", amp("clean", 0.35f, 0.6f, 0, 0.2f, 0.25f, 0.375f)}, {"comp", 0.4}, {"eq", eq(-0.3f, 0.15f, 0.1f, 0.4f)}}},
+            {"styles", "Guitare — Flamenco / rumba catalane", "nylon", {{"bright", 0.75}}, {{"rev", 0.25}, {"comp", 0.3}}},
+            // ---------------------------------------------------------------- soul, jazz, RnB, rock
+            {"styles", "Jazz — Archtop micro manche (Wes, Grant)", "ejazz", json::object(),
+             {{"amp", amp("clean", 0.3f, 0.35f, 0, 0.15f)}, {"eq", eq(0.1f, 0.05f, -0.3f)}, {"rev", 0.15}}},
+            {"styles", "Jazz — Soul jazz (orgue + guitare)", "ejazz", json::object(),
+             {{"amp", amp("clean", 0.35f, 0.45f, 0, 0.22f)}, {"comp", 0.2}, {"eq", eq(0.05f, 0.1f, -0.15f)}}},
+            {"styles", "Soul — Guitare Motown (claire, tremolo)", "eclean", {{"bright", 0.6}},
+             {{"amp", amp("clean", 0.3f, 0.6f, 0, 0.25f)}, {"pedals", {ped("trem", {{"rate", 0.55}, {"depth", 0.3}})}}, {"comp", 0.35}}},
+            {"styles", "RnB — Guitare néo-soul (chorus, accords neuvièmes)", "ejazz", json::object(),
+             {{"amp", amp("clean", 0.3f, 0.5f, 0, 0.25f)}, {"pedals", {ped("chorus", {{"rate", 0.22}, {"depth", 0.4}, {"mix", 0.35}})}}, {"comp", 0.3}}},
+            {"styles", "RnB — Piano électrique (trémolo stéréo)", "epiano", {{"trem", 0.45}, {"bright", 0.45}},
+             {{"rev", 0.3}, {"comp", 0.3}, {"pedals", {ped("chorus", {{"rate", 0.2}, {"depth", 0.3}, {"mix", 0.25}})}}}},
+            {"styles", "Funk — Guitare scratch (wah)", "muted", json::object(),
+             {{"amp", amp("clean", 0.4f, 0.7f, 0, 0.1f)}, {"pedals", {ped("wah", {{"pedal", 0.6}, {"auto", 0.55}, {"q", 0.6}})}}, {"comp", 0.5}}},
+            {"styles", "Rock 60s — Jangle 12 cordes (type The Hollies)", "eclean", {{"bright", 0.8}},
+             {{"amp", amp("clean", 0.35f, 0.75f, 0, 0.22f)},
+              {"pedals", {ped("comp", {{"amount", 0.55}, {"level", 0.55}}), ped("octave", {{"mix", 0.35}, {"tone", 0.65}, {"level", 0.6}})}}}},
+            {"styles", "Rock 60s — Riff en accord ouvert (type Rolling Stones)", "edrive", {{"drive", 0.3}, {"bright", 0.6}},
+             {{"amp", amp("british", 0.55f, 0.6f, 0.18f, 0.12f)}, {"eq", eq(0, 0.15f, 0.05f, 0.15f, 0.55f)}}},
+            {"styles", "Rock — Fuzz psychédélique 1967", "edrive", {{"drive", 0.5}},
+             {{"amp", amp("british", 0.6f, 0.5f, 0.3f, 0.2f)}, {"pedals", {ped("fuzz", {{"fuzz", 0.65}, {"tone", 0.55}, {"level", 0.5}})}}}},
+            {"styles", "Blues — Crunch de combo (micro manche)", "edrive", {{"drive", 0.25}, {"bright", 0.45}},
+             {{"amp", amp("british", 0.5f, 0.45f, 0.12f, 0.22f)}, {"comp", 0.15}}},
+            // ---------------------------------------------------------------- Afrique, Caraïbes, Asie : instruments enregistrés
+            {"styles", "Balafon — Mandingue (bois chaud)", "balafon", json::object(), {{"rev", 0.25}, {"amb", 0.15}}},
+            {"styles", "Mbira — Zimbabwe (résonance)", "mbira", json::object(), {{"rev", 0.3}, {"amb", 0.2}}},
+            {"styles", "Kalimba — Berceuse", "kalimba", json::object(), {{"rev", 0.4}, {"del", 0.2}}},
+            {"styles", "Dan tranh — Vietnam (cithare)", "dantranh", json::object(), {{"rev", 0.35}, {"amb", 0.15}}},
+            {"styles", "Percussions — Afro-cubaines (congas, bongos, clave)", "kit-perc", json::object(), {{"rev", 0.2}, {"amb", 0.2}}},
+        };
+        for (auto& g : gs) {
+            Patch pt;
+            pt.cat = g.c;
+            pt.name = g.n;
+            pt.inst = g.inst;
+            pt.p = g.p;
+            pt.fx = g.fx;
+            if (inst(pt.inst)) patches.push_back(pt);
+        }
+    }
     if (d.contains("loopStyles"))
         for (auto& j : d["loopStyles"])
             loopStyles.push_back({j.value("id", ""), j.value("n", ""), j.value("from", ""), j.value("mode", "maj"), j.value("info", ""), j.value("bpm", 110.0)});
@@ -196,7 +311,13 @@ void Catalog::load() {
         l.inst = j.value("inst", "grand");
         l.mode = j.value("mode", "maj");
         l.bars = j.value("bars", 4);
-        for (auto& n : j["notes"]) l.notes.push_back({n.value("t", 0.0), n.value("d", 1.0), n.value("m", 60), n.value("v", 92)});
+        for (auto& n : j["notes"]) {
+            Note x{n.value("t", 0.0), n.value("d", 1.0), n.value("m", 60), n.value("v", 92)};
+            x.gl = std::clamp(n.value("gl", 0.f), -24.f, 24.f);   // glissements (log drum, flûte, basse glissée)
+            x.gs = std::clamp(n.value("gs", 0.5f), 0.f, 1.f);
+            x.gc = uint8_t(std::clamp(n.value("gc", 0), 0, 3));
+            l.notes.push_back(x);
+        }
         l.style = j.value("style", "");
         l.tags = j.value("tags", "");
         l.bpm = j.value("bpm", 0.0);
@@ -237,7 +358,9 @@ const std::vector<PatchCat>& patchCats() {
     static const std::vector<PatchCat> v = {{"piano", "Pianos & claviers", "piano"}, {"cordes", "Cordes", "feather"}, {"guitare", "Guitares", "guitar"},
                                             {"basse", "Basses", "bars"},           {"synthe", "Synthés", "cpu"},  {"vents", "Vents", "wind"},
                                             {"monde", "Monde & percussions", "globe"}, {"voix", "Voix & chœurs", "mic"}, {"batt", "Batteries", "drum"},
-                                            {"sombre", "Sombre (cloches, leads, nappes)", "moon"}};
+                                            {"sombre", "Sombre (cloches, leads, nappes)", "moon"},
+                                            {"analog", "Synthés analogiques", "cpu"},
+                                            {"styles", "Styles : Afrique, Caraïbes, Brésil, soul, jazz, RnB, rock", "globe"}};
     return v;
 }
 

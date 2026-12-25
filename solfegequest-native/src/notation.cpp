@@ -69,6 +69,9 @@ const std::vector<ScaleDef>& scales() {
         {"loc", "Locrien", {0, 1, 3, 5, 6, 8, 10}},           {"pmaj", "Pentatonique majeure", {0, 2, 4, 7, 9}},
         {"pmin", "Pentatonique mineure", {0, 3, 5, 7, 10}},   {"blues", "Blues", {0, 3, 5, 6, 7, 10}},
         {"chrom", "Chromatique", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}},
+        // gammes du monde (tempérament égal)
+        {"in", "Gamme in (Japon)", {0, 1, 5, 7, 8}},          {"hijaz", "Hijaz (phrygien dominant)", {0, 1, 4, 5, 7, 8, 10}},
+        {"bebop", "Bebop de dominante", {0, 2, 4, 5, 7, 9, 10, 11}}, {"bmaj", "Blues majeur", {0, 2, 3, 4, 7, 9}},
     };
     return v;
 }
@@ -87,6 +90,8 @@ const std::vector<ChordDef>& chords() {
         {"dim7", "Diminué 7", "diminué 7", {0, 3, 6, 9}}, {"6", "Sixte ajoutée", "6", {0, 4, 7, 9}},
         {"m6", "Mineur 6", "m6", {0, 3, 7, 9}},     {"add9", "Add9", "add9", {0, 4, 7, 14}},
         {"9", "9ᵉ", "9", {0, 4, 7, 10, 14}},
+        {"maj9", "9ᵉ majeure", "9ᵉ majeure", {0, 4, 7, 11, 14}}, {"m9", "Mineur 9", "mineur 9", {0, 3, 7, 10, 14}},
+        {"7♯9", "7♯9", "7♯9 (accord « funk »)", {0, 4, 7, 10, 15}},
     };
     return v;
 }
@@ -176,7 +181,7 @@ Dsl scaleDsl(const std::string& root, const std::string& type, const std::string
     if (!g) g = scale("maj");
     int oct = clef == "bass" ? 3 : 4;
     int ks = ksOfType(root, type);
-    std::vector<ScaleNote> M = scaleNotes(root, g->iv, oct, down ? int(g->iv.size()) * 2 + 1 : -1, type == "blues" ? 1 : -1);
+    std::vector<ScaleNote> M = scaleNotes(root, g->iv, oct, down ? int(g->iv.size()) * 2 + 1 : -1, type == "blues" || type == "in" ? 1 : -1);
     if (down) {
         std::vector<ScaleNote> up(M.begin(), M.begin() + long(g->iv.size()) + 1);
         std::vector<ScaleNote> rv(M.begin(), M.begin() + long(g->iv.size()));
@@ -214,7 +219,7 @@ Dsl chordDsl(const std::string& root, const std::string& type, const std::string
         if (type == "sus2") D = std::vector<int>{0, 1, 4}[C];
         if (type == "6" || type == "m6") D = std::vector<int>{0, 2, 4, 5}[C];
         if (type == "add9") D = std::vector<int>{0, 2, 4, 1}[C];
-        if (type == "9") D = std::vector<int>{0, 2, 4, 6, 1}[C];
+        if (type == "9" || type == "maj9" || type == "m9" || type == "7♯9") D = std::vector<int>{0, 2, 4, 6, 1}[C];
         int a = (s.idx + D) % 7;
         int w = (((s.pc + I) % 12 - kStepPc[a]) % 12 + 12) % 12;
         if (w > 6) w -= 12;

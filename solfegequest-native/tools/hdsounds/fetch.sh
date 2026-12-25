@@ -18,10 +18,14 @@ G=https://github.com/freepats
 for u in "$G/button-accordion-HN/releases/download/2024-03-29/ButtonAccordionHN-SFZ+FLAC-20240329.7z" \
          "$G/electric-guitar-FSBS-clean/releases/download/2026-08-07/EGuitarFSBS-clean-SFZ+FLAC-20260807.7z" \
          "$G/electric-guitar-FSBS-dist2/releases/download/2022-09-11/EGuitarFSBS-dist2-SFZ+FLAC-20220911.7z" \
+         "$G/electric-guitar-FSBS-jazz/releases/download/2026-08-07/EGuitarFSBS-jazz-SFZ+FLAC-20260807.7z" \
+         "$G/ukulele1/releases/download/2026-08-11/Ukulele-SFZ+FLAC-20260811.7z" \
+         "$G/world-percussion/releases/download/2020-09-05/WorldPercussion-SFZ+FLAC-20200905.7z" \
          "https://freepats.zenvoid.org/Guitar/SpanishClassicalGuitar/SpanishClassicalGuitar-SFZ+FLAC-20190618.7z"; do
     f="freepats/$(basename "$u")"
     [ -f "$f" ] || curl -fL --retry 4 -o "$f" "$u"
-    python3 -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$f" freepats
+    # quelques archives récentes contiennent un fichier WAV que py7zr ne sait pas décompresser : non utilisé, ignoré
+    python3 -c "import py7zr,sys; py7zr.SevenZipFile(sys.argv[1]).extractall(sys.argv[2])" "$f" freepats || true
 done
 # guitare folk : Meta Steel Guitar (CC0), seul le dossier de l'instrument
 if [ ! -d meta-open-sound ]; then

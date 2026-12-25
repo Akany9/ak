@@ -99,6 +99,67 @@ INSTRUMENTS = {
                          parts=[dict(sfz='virtuosity_drums/Programs/01-basic-kit.sfz', mix=True, maxLayers=6)]),
 }
 
+# ---------------------------------------------------------------- percussions du monde (VCSL, CC0) : touches General MIDI
+SM = 'Membranophones/Struck Membranophones'
+SI = 'Idiophones/Struck Idiophones'
+PERC_MAP = [
+    (35, f'{SI}/Cajon', ['Cajon_hit1_mp_rr1*', 'Cajon_hit1_f_rr1*', 'Cajon_hit1_fff_rr1*']),          # cajón (grave)
+    (36, f'{SI}/Cajon', ['Cajon_hit1_mp_rr2*', 'Cajon_hit1_f_rr2*', 'Cajon_hit1_fff_rr2*']),
+    (38, f'{SI}/Cajon', ['Cajon_hit2_pp_rr1*', 'Cajon_hit2_mp_rr1*', 'Cajon_hit2_f_rr1*']),           # cajón (claqué)
+    (39, f'{SI}/Claps', ['SoloClap_vl1*', 'SoloClap_vl2*', 'SoloClap_vl3*', 'SoloClap_vl4*']),
+    (41, f'{SM}/Frame Drum', ['HDrumL_Hit_v2_rr1*', 'HDrumL_Hit_v3_rr1*']),                          # tambour sur cadre
+    (43, f'{SM}/Frame Drum', ['HDrumS_Hit*v2_rr1*', 'HDrumS_Hit*v3_rr1*']),
+    (45, f'{SM}/Darbuka', ['Darbuka_3_hit_vl1_rr1*', 'Darbuka_3_hit_vl2_rr1*']),                      # darbouka
+    (47, f'{SM}/Darbuka', ['Darbuka_4_hit_vl1_rr1*', 'Darbuka_4_hit_vl2_rr1*']),
+    (48, f'{SI}/Slit Drum', ['LogDrumLo_MedM_v1*', 'LogDrumLo_MedM_v2*', 'LogDrumLo_MedM_v3*']),       # tambour à fente
+    (50, f'{SI}/Slit Drum', ['LogDrumHi_MedM_v1*', 'LogDrumHi_MedM_v2*', 'LogDrumHi_MedM_v3*']),
+    (54, f'{SI}/Tambourine 1', ['Tamb1_Hit_v1*', 'Tamb1_Hit_v2*']),
+    (56, f'{SI}/Cowbells', ['Cowbell1_Normal_v2*', 'Cowbell1_Normal_v3*']),
+    (60, f'{SM}/Bongos', ['BongoH_Hit1_v1_rr1*', 'BongoH_Hit1_v2_rr1*', 'BongoH_Hit1_v3_rr1*']),
+    (61, f'{SM}/Bongos', ['BongoL_Hit1_v1_rr1*', 'BongoL_Hit1_v2_rr1*', 'BongoL_Hit1_v3_rr1*']),
+    (62, f'{SM}/Conga', ['Quinto_HitFM1_v1_rr1*', 'Quinto_HitFM1_v2_rr1*']),                        # conga étouffée
+    (63, f'{SM}/Conga', ['Quinto_HitN_v1_rr1*', 'Quinto_HitN_v2_rr1*', 'Quinto_HitN_v3_rr1*']),     # conga ouverte
+    (64, f'{SM}/Conga', ['Conga_HitN_v1_rr1*', 'Conga_HitN_v2_rr1*', 'Conga_HitN_v3_rr1*']),        # conga grave
+    (65, f'{SM}/Darbuka', ['Darbuka_1_hit_vl1_rr1*', 'Darbuka_1_hit_vl2_rr1*']),
+    (66, f'{SM}/Darbuka', ['Darbuka_2_hit_vl1_rr1*', 'Darbuka_2_hit_vl2_rr1*']),
+    (67, f'{SI}/Agogo Bells', ['Agogo_High_v1*', 'Agogo_High_v2*', 'Agogo_High_v3*']),
+    (68, f'{SI}/Agogo Bells', ['Agogo_Low_v1*', 'Agogo_Low_v2*']),
+    (69, f'{SI}/Cabasa', ['Cabasa1_Hit_rr1*']),
+    (70, None, ['Maracas/01_02*', 'Maracas/01_05*']),                                      # maracas (FreePats)
+    (71, f'{SI}/Slit Drum', ['LogDrumHi_MedM_v2*']),
+    (72, f'{SI}/Slit Drum', ['LogDrumLo_MedM_v2*']),
+    (73, f'{SI}/Guiro', ['Guiro_Hit_rr1*']),
+    (74, f'{SI}/Guiro', ['Guiro_Med_rr1*']),
+    (75, f'{SI}/Claves', ['Claves1_Hit_v1*', 'Claves1_Hit_v2*', 'Claves1_Hit_v3*']),
+    (76, f'{SI}/Woodblock', ['wood_click_pp_rr1*', 'wood_click_mp*', 'wood_click_f_rr1*']),
+    (77, f'{SI}/Woodblock', ['wood_click3_vl1*', 'wood_click3_vl2*']),
+    (78, f'{SM}/Conga', ['Tumba_HitFM_v2_rr1*', 'Tumba_HitFM_v3_rr1*']),
+    (79, f'{SM}/Conga', ['Tumba_HitN_v1_rr1*', 'Tumba_HitN_v2_rr1*', 'Tumba_HitN_v3_rr1*']),
+    (80, f'{SI}/Triangles', ['Triangle1_HitM_v1_rr2*']),
+    (81, f'{SI}/Triangles', ['Triangle1_Hit_v1_rr1*', 'Triangle1_Hit_v2_rr1*']),
+    (82, f'{SI}/Shaker, Small', ['Mid_ShakerHighFaster_Down_rr1*']),
+    (84, None, ['EggShaker/fast_01*', 'EggShaker/fast_03*']),                                   # œuf (FreePats)
+    (85, None, ['Castanets/01*', 'Castanets/05*', 'Castanets/09*']),                           # castagnettes (FreePats)
+    (86, None, ['CajonFlamenco/102*', 'CajonFlamenco/106*', 'CajonFlamenco/110*']),
+]
+INSTRUMENTS.update({
+    'kit-perc': dict(name='Percussions du monde', src=S_VCSL + ' ; World Percussion, FreePats (CC0)', release=1200, maxSec=(4, 3), peak=0.78,
+                     parts=[dict(map=[m for m in PERC_MAP if m[1]], base=VCSL),
+                            dict(map=[(n, '', p) for n, d, p in PERC_MAP if not d], base=f'{FP}/WorldPercussion SFZ+FLAC-20200905/samples')]),
+    'ejazz': dict(name='Guitare jazz (archtop)', src=S_FP, release=500, maxSec=(7, 4), peak=0.66,
+                  parts=[dict(sfz=f'{FP}/EGuitarFSBS-jazz SFZ+FLAC-20260807/EGuitarFSBS-jazz bridge 20260807.sfz', maxLayers=4)]),
+    'ukulele': dict(name='Ukulélé (petite guitare à 4 cordes)', src=S_FP, release=500, maxSec=(5, 3), peak=0.66,
+                    parts=[dict(sfz=f'{FP}/Ukulele SFZ+FLAC-20260811/Ukulele 20260811.sfz', filter=r'/[A-G]#?[0-9]\.flac$', fill=(55, 96))]),
+    'dantranh': dict(name='Dan tranh (cithare vietnamienne)', src=S_VCSL, release=1200, maxSec=(6, 4), peak=0.66,
+                     parts=[dict(dir=f'{VCSL}/Chordophones/Zithers/Dan Tranh/Normal', glob='*.wav', maxLayers=3)]),
+    'balafon': dict(name='Balafon', src=S_VCSL, release=900, maxSec=(4, 3), peak=0.7,
+                    parts=[dict(dir=f'{VCSL}/{SI}/Balafon/Traditional Mallet', glob='*.wav')]),
+    'mbira': dict(name='Mbira (Zimbabwe)', src=S_VCSL, release=1500, maxSec=(6, 4), peak=0.66,
+                  parts=[dict(dir=f'{VCSL}/Idiophones/Plucked Idiophones/Mbira Mavembe (Gandanga), Zimbabwe, Low G', glob='*.wav')]),
+    'tubular': dict(name='Cloches tubulaires', src=S_VCSL, release=2500, maxSec=(9, 7), peak=0.7,
+                    parts=[dict(dir=f'{VCSL}/{SI}/Tubular Bells 1', glob='*.wav', shift=0)]),
+})
+
 CREDITS = """Sons haute définition de Solfège Quest — enregistrements réels, licences libres.
 
 Piano de concert : Salamander Grand Piano V3 (Yamaha C5), échantillons d'Alexander Holm,
@@ -115,8 +176,10 @@ Chœurs : pupitres réalisés pour Solfège Quest à partir des chanteurs réels
   licence CC BY 4.0. Notes tenues découpées, réaccordées, prolongées et additionnées (6 à 8 chanteurs par note).
 Guitare folk : Meta Steel Guitar, Meta Open Sound (facebookincubator/Meta-open-sound), CC0 1.0
 Batterie acoustique : Virtuosity Drums, Karoryfer Samples, CC0 1.0
-Guitare classique, guitares électriques, accordéon : projet FreePats
-  (freepats.zenvoid.org), CC0 1.0
+Guitare classique, guitares électriques (claire, saturée, jazz), ukulélé, accordéon, maracas, castagnettes,
+  œuf, cajón flamenco : projet FreePats (freepats.zenvoid.org), CC0 1.0
+Percussions du monde (cajón, congas, bongos, darbouka, djembé sur cadre, agogo, guiro, claves, tambour à fente…),
+  balafon, mbira, cloches tubulaires, dan tranh : Versilian Community Sample Library, CC0 1.0
 
 Les échantillons ont été rééchantillonnés en 44,1 kHz, recadrés, mis à niveau et bouclés pour Solfège Quest.
 """

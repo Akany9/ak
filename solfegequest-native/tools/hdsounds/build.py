@@ -245,6 +245,28 @@ def zones_dir(spec, root, mono):
     return zones
 
 
+def zones_map(spec, root):
+    """batterie / percussions : une touche = un instrument, nuances de la plus douce à la plus forte
+    spec['map'] = [(note, dossier, [motif de fichier par nuance…]), …] (premier fichier trié de chaque motif)"""
+    zones = []
+    for note, d, pats in spec['map']:
+        files = []
+        for pat in pats:
+            hits = sorted((root / spec.get('base', '') / d).glob(pat))
+            if hits:
+                files.append(hits[0])
+        if not files:
+            print(f'    (aucun fichier pour {note} : {d} {pats})')
+            continue
+        n = len(files)
+        for li, f in enumerate(files):
+            vlo, vhi = (1 + (127 * li) // n, (127 * (li + 1)) // n) if n > 1 else (1, 127)
+            zones.append({'lo': note, 'hi': note, 'root': note, 'vlo': vlo, 'vhi': vhi,
+                          'srcs': [(f, spec.get('gain', 1.0), 0)], 'layered': n > 1})
+    print(f'    {len(spec["map"])} touches, {len(zones)} zones')
+    return zones
+
+
 def zones_sfz(spec, root):
     regs = sfz.parse(root / spec['sfz'])
     regs = [r for r in regs if os.path.exists(r['sample'])]
@@ -300,7 +322,7 @@ def build_instrument(iid, cfg, src_root, out_dir, cache):
     mono = cfg.get('mono', False)
     zones = []
     for spec in cfg['parts']:
-        zones += zones_sfz(spec, src_root) if 'sfz' in spec else zones_dir(spec, src_root, mono)
+        zones += zones_sfz(spec, src_root) if 'sfz' in spec else zones_map(spec, src_root) if 'map' in spec else zones_dir(spec, src_root, mono)
     if not zones:
         raise SystemExit(f'{iid} : aucune zone')
     # décodage, mélange des sources d'une zone

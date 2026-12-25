@@ -14,6 +14,7 @@
 #include "audio.hpp"
 #include "core/pedal.hpp"
 #include "core/legato.hpp"
+#include "core/analog.hpp"
 #include "core/bell.hpp"
 #include "core/glide.hpp"
 
@@ -191,7 +192,7 @@ struct Snapshot {
 
 // ======================================================================== voix
 enum class VKind : uint8_t { Off, Sample, Synth, Click };
-enum class Syn : uint8_t { Sine, EPiano, Organ, Pluck, Bell, Saw, Square, Pad, Sub, Choir, Mallet, Steel, Modal };
+enum class Syn : uint8_t { Sine, EPiano, Organ, Pluck, Bell, Saw, Square, Pad, Sub, Choir, Mallet, Steel, Modal, Analog };
 
 struct Audio::Voice {
     VKind kind = VKind::Off;
@@ -221,16 +222,19 @@ struct Audio::Voice {
     uint8_t bKind = 0, bN = 0;
     uint32_t rng = 0x9E3779B9u;
     float nz = 0, nzPrev = 0;
+    // synthèse analogique (core/analog.hpp) : voix stéréo complète (unisson, filtre, enveloppes)
+    analog::Voice an;
 };
 
 static Syn synthFor(const std::string& id) {
+    if (analog::find(id)) return Syn::Analog;
     if (id == "epiano") return Syn::EPiano;
     if (id == "organ" || id == "accordion") return Syn::Organ;
-    if (id == "harpsichord" || id == "pipa" || id == "kora" || id == "pluck") return Syn::Pluck;
+    if (id == "harpsichord" || id == "pipa" || id == "kora" || id == "pluck" || id == "dantranh" || id == "ukulele" || id == "ejazz") return Syn::Pluck;
     if (id == "steel") return Syn::Steel;
     if (id == "bells" || id == "tubular") return Syn::Modal;
-    if (id == "celesta" || id == "kalimba") return Syn::Bell;
-    if (id == "vibes" || id == "marimba") return Syn::Mallet;
+    if (id == "celesta" || id == "kalimba" || id == "mbira") return Syn::Bell;
+    if (id == "vibes" || id == "marimba" || id == "balafon") return Syn::Mallet;
     if (id == "lead" || id == "tosc" || id == "bsynth") return Syn::Saw;
     if (id == "sqlead") return Syn::Square;
     if (id == "pad" || id == "sweep") return Syn::Pad;
@@ -1510,6 +1514,18 @@ void Audio::startNote(const Snapshot& s, int track, const std::string& inst, int
     }
     v.cut = v.syn == Syn::Saw ? 0.18f : v.syn == Syn::Square ? 0.22f : v.syn == Syn::Pad ? 0.07f : 0.12f;
     v.freq0 = v.freq;
+    if (v.syn == Syn::Analog) {   // enveloppes propres à la voix ; réglages de piste appliqués aux temps d'attaque et de relâchement
+        v.an.start(*analog::find(inst), vel01, float(kRate), 0x2545F491u ^ uint32_t(midi * 2654435761u) ^ uint32_t(rr_++ * 40503u),
+                   1.f / std::max(0.05f, atkScale), relScale);
+        v.gain = 0.5f;
+        v.env = 1;
+        v.att = 1;
+        v.rel = 1;
+        v.dec = 1;
+        if (softMs > 0.5f) { v.sr = 0; v.sStep = 1.f / (softMs * 0.001f * float(kRate)); }
+        *slot = v;
+        return;
+    }
     tune(v);
     *slot = v;
 }
@@ -1772,6 +1788,18 @@ void Audio::render(float* out, uint32_t frames) {
                 out[2 * i + 1] += x;
                 continue;
             } else {
+                if (v.syn == Syn::Analog) {   // voix stéréo : rendu direct
+                    if (v.released && !v.an.released) v.an.release();
+                    float aL, aR;
+                    if (!v.an.render(v.freq, aL, aR)) { v.kind = VKind::Off; break; }
+                    if (!v.released && --v.hold <= 0) v.released = true;
+                    if (v.sr < 1) v.sr = std::min(1.f, v.sr + v.sStep);
+                    const float g = v.gain * v.sr;
+                    dst[2 * i] += aL * g * gl;
+                    dst[2 * i + 1] += aR * g * gr;
+                    peak = std::max(peak, std::max(std::fabs(aL), std::fabs(aR)) * g);
+                    continue;
+                }
                 double f = v.freq;
                 v.t += 1.0 / kRate;
                 v.ph += f / kRate;
@@ -1846,6 +1874,7 @@ void Audio::render(float* out, uint32_t frames) {
                         break;
                     }
                     case Syn::Sub: x = float(std::sin(2 * kPi * p)) * 1.2f; break;
+                    case Syn::Analog: break;   // rendu à part (voix stéréo, plus haut)
                     case Syn::Choir: {
                         v.ph2 += f * 0.995 / kRate;
                         if (v.ph2 >= 1) v.ph2 -= 1;

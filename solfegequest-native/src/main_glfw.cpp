@@ -101,6 +101,35 @@ static void runTest(const std::string& script, ImVec2* hover) {
             if (const char* o = std::getenv("SQ_WAV"))
                 if (FILE* f = std::fopen(o, "wb")) { std::fwrite(pcm.data(), sizeof(float), pcm.size(), f); std::fclose(f); }
         }
+        if (k == "stylewav") {   // stylewav=<style> : toutes les boucles du style ensemble, 8 mesures, rendues dans SQ_WAV
+            sq::Project P;
+            P.name = v;
+            for (auto& st : sq::catalog().loopStyles)
+                if (st.id == v) P.bpm = st.bpm;
+            for (auto& l : sq::catalog().loops) {
+                if (l.style != v) continue;
+                sq::Track t;
+                t.id = sq::newId('t');
+                t.name = l.name;
+                t.inst = l.inst;
+                if (l.vol >= 0) t.vol = l.vol;
+                t.pan = l.pan;
+                sq::Region r;
+                r.id = sq::newId('r');
+                r.len = r.ll = 32;
+                const double L = l.bars * 4.0;
+                for (double o = 0; o < 32 - 1e-9; o += L)
+                    for (auto n : l.notes) { n.t += o; r.notes.push_back(n); }
+                t.regions.push_back(r);
+                P.tracks.push_back(t);
+            }
+            sq::Audio::RenderJob job;
+            job.end = 32;
+            job.tail = 2;
+            auto pcm = sq::Audio::renderProject(P, job);
+            if (const char* o = std::getenv("SQ_WAV"))
+                if (FILE* f = std::fopen(o, "wb")) { std::fwrite(pcm.data(), sizeof(float), pcm.size(), f); std::fclose(f); }
+        }
         if (k == "demo") {   // demo=-1|0|1 : charge une démonstration ; avec SQ_WAV, la rend entièrement hors temps réel
             a.loadDemo(std::atoi(v.c_str()));
             if (std::getenv("SQ_DUMP"))

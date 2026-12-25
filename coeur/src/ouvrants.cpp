@@ -14,10 +14,24 @@ V3 Parc::poignee(const Vehicule& v, int k) const {
   if (o.genre == 'r') l = o.p + tourner(l - o.p, o.axe, u * o.course); else if (o.genre == 'g') l = l + o.p * (0.07 * std::min(1.0, u / 0.15)) + o.axe * (o.course * std::max(0.0, u - 0.1) / 0.9);
   return origine(v) + axesDe(v).versMonde(l);
 }
-int Parc::porteDuSiege(const Vehicule& v, int s) const {   // la portière la plus proche de la place, du même côté
-  const VehiculeCfg& c = cfg(v); if (s < 0 || size_t(s) >= c.sieges.size()) return -1; const V3& q = c.sieges[size_t(s)]; int k = -1; double b = 1.7;
-  for (int i = PorteAvG; i <= PorteArD; ++i) { const Ouvrant& o = c.ouvrants[size_t(i)]; if (!o.genre || (v.detachees >> i & 1)) continue; const V3 m = o.genre == 'r' ? (o.p + o.poignee) * 0.5 : o.poignee; const double d = std::fabs(m.z - q.z) + (c.genre == Genre::Roues && m.x * q.x < 0 && std::fabs(q.x) > 0.15 ? 1.2 : 0.4 * std::fabs(m.x - q.x)); if (d < b) { b = d; k = i; } }
-  return k;
+// côté habitacle, là où l'on tire la portière à soi : l'accoudoir, plus près de la charnière que la poignée (DÉCLARÉ : 55 % du battant, 8 cm sous la poignée)
+V3 Parc::tirant(const Vehicule& v, int k) const {
+  const Ouvrant& o = cfg(v).ouvrants[size_t(k)]; if (o.genre != 'r') return poignee(v, k); V3 l = o.p + (o.poignee - o.p) * 0.55; l.y = o.poignee.y - 0.08; l.x -= (o.poignee.x < 0 ? -1 : 1) * 0.07; return origine(v) + axesDe(v).versMonde(o.p + tourner(l - o.p, o.axe, v.ouverture[size_t(k)] * o.course));
+}
+int Parc::porteDuSiege(const Vehicule& v, int s) const {   // au rang avant, la portière avant de son côté ; derrière, la portière arrière s'il y en a une ; sinon la plus proche
+  const VehiculeCfg& c = cfg(v); if (s < 0 || size_t(s) >= c.sieges.size()) return -1; const V3& q = c.sieges[size_t(s)]; const auto la = [&](int i) { return c.ouvrants[size_t(i)].genre != 0; };
+  const bool civil = c.genre == Genre::Roues && !blinde(v), avant = civil && std::fabs(q.z - c.sieges[0].z) < 0.3; if (avant && std::fabs(q.x) > 0.15) { const int p = q.x > 0 ? PorteAvG : PorteAvD; if (la(p)) return v.detachees >> p & 1 ? -1 : p; }
+  const auto milieu = [&](int i) { const Ouvrant& o = c.ouvrants[size_t(i)]; return o.genre == 'r' ? (o.p + o.poignee) * 0.5 : o.poignee; }; const bool arriere = civil && !avant && ((la(PorteArG) && std::fabs(milieu(PorteArG).x) > 0.3) || (la(PorteArD) && std::fabs(milieu(PorteArD).x) > 0.3));
+  for (const bool tout : {false, true}) { int k = -1; double b = arriere && !tout ? 2.2 : 1.7; if (!tout && !arriere) continue;   // on n'enjambe pas le siège du conducteur quand le fourgon a une porte latérale
+    for (int i = PorteAvG; i <= PorteArD; ++i) { if (!la(i) || (v.detachees >> i & 1) || (!tout && i < PorteArG)) continue; const V3 m = milieu(i); const double d = std::fabs(m.z - q.z) + (c.genre == Genre::Roues && m.x * q.x < 0 && std::fabs(q.x) > 0.15 ? 1.2 : 0.4 * std::fabs(m.x - q.x)); if (d < b) { b = d; k = i; } }
+    if (k >= 0) return k; }
+  return -1;
+}
+// Le chemin du corps, repère du véhicule : dehors, derrière l'arc que balaie le battant ; puis l’ouverture, aux deux tiers côté tranche. Écarts DÉCLARÉS : 48 cm du flanc, 30 cm derrière la tranche.
+bool Parc::passage(const Vehicule& v, int s, V3& seuil, V3& dehors) const {
+  const VehiculeCfg& c = cfg(v); const int p = c.genre == Genre::Roues && !blinde(v) ? porteDuSiege(v, s) : -1; if (p < 0) return false; const Ouvrant& o = c.ouvrants[size_t(p)]; if (o.genre != 'r' || o.tourelle || std::fabs(o.axe.y) < 0.7) return false;
+  const double L = (o.poignee.z - o.p.z) * 1.06, sens = L < 0 ? -1 : 1, cote = o.poignee.x < 0 ? -1 : 1; if (std::fabs(L) < 0.4 || std::fabs(o.poignee.x) < 0.3) return false;
+  seuil = {o.poignee.x, 0, o.p.z + L * 0.68}; dehors = {o.poignee.x + cote * 0.48, 0, o.p.z + L + sens * 0.30}; return true;
 }
 // à pied : l'ouvrant dont la poignée est à portée de main et devant soi ; assis : sa propre portière
 int Parc::ouvrantProche(const Unite& u, int* vehicule) const {

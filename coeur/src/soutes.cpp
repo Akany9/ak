@@ -66,12 +66,15 @@ bool Parc::echange(bool deposer) {   // une seule touche : l'arme en main à la 
   else { const bool p = m_.D.armes[size_t(T[size_t(place)].weapon_id) % m_.D.armes.size()].poing; for (int i : {2, 0, 1}) if (m_.sac.l.weapons[size_t(i)].weapon_id < 0 && (i == 2) == p) { e = i; break; } if (e < 0) return m_.refuserSac("vos emplacements sont pleins"); }
   return ranger(e, 1 + s, place, deposer);
 }
-// l'arme de rechange d'un soldat de l'IA, du dos au coffre et retour ; il ne prend jamais que la sienne
-bool Parc::rangerIA(Unite& u, Vehicule& v, bool deposer) {
-  auto& P = u.poche; if (v.epave) return false;
+// l'arme d'un soldat de l'IA, au coffre ou sur un siège libre (siege), et retour ; il ne prend jamais que la sienne
+bool Parc::rangerIA(Unite& u, Vehicule& v, bool deposer, int siege) {
+  auto& P = u.poche; if (v.epave && (deposer || u.depot < 0 || !(u.depot & 4))) return false;
+  const auto poser = [&](VehicleWeaponSlot& w, int place, float kg) { w.weapon_id = P.arme; w.ammo = uint16_t(std::max(0, P.munitions)); w.reserve = P.reserve; w.condition = 1 - P.usure; w.weight_kg = kg; P.arme = -1; P.munitions = P.reserve = 0; P.usure = 0; P.enraye = false; P.amel = {}; u.depot = v.id * 8 + place; evenement(v, "range", 0, 1); return true; };
+  if (deposer && siege >= 0) { if (siege > 3 || size_t(siege) >= v.rangement.seat_slots_total || P.arme < 0) return false; auto& w = v.rangement.seat_weapons[size_t(siege)]; return w.weapon_id < 0 && !w.occupied_by_pax && poser(w, 4 + siege, poids(m_, P.arme, 1)); }
   if (deposer) { const Soute* S = soute(v, 0); if (!S || S->petit || P.arme < 0) return false; const float kg = poids(m_, P.arme, 1); if (v.rangement.current_cargo_kg + kg > v.rangement.max_cargo_kg) return false;
-    for (size_t k = 0; k < S->ancres.size(); ++k) if (auto& w = v.rangement.trunk_weapons[k]; w.weapon_id < 0) { w.weapon_id = P.arme; w.ammo = uint16_t(std::max(0, P.munitions)); w.reserve = P.reserve; w.condition = 1 - P.usure; w.weight_kg = kg; v.rangement.current_cargo_kg += kg; P.arme = -1; P.munitions = P.reserve = 0; P.usure = 0; P.enraye = false; P.amel = {}; u.depot = v.id * 8 + int(k); evenement(v, "range", 0, 1); return true; } return false; }
-  if (u.depot < 0 || u.depot / 8 != v.id || P.arme >= 0) return false; auto& w = v.rangement.trunk_weapons[size_t(u.depot & 3)]; u.depot = -1; if (w.weapon_id < 0) return false; P.arme = w.weapon_id; P.munitions = w.ammo; P.reserve = w.reserve; P.usure = 1 - w.condition; v.rangement.current_cargo_kg = std::max(0.f, v.rangement.current_cargo_kg - w.weight_kg); w = {}; w.kind = VehicleSlotKind::TrunkOrBed; evenement(v, "prend", 0, 1); return true;
+    for (size_t k = 0; k < S->ancres.size() && k < 4; ++k) if (auto& w = v.rangement.trunk_weapons[k]; w.weapon_id < 0) { v.rangement.current_cargo_kg += kg; return poser(w, int(k), kg); } return false; }
+  if (u.depot < 0 || u.depot / 8 != v.id || P.arme >= 0) return false; const bool assise = u.depot & 4; auto& w = (assise ? v.rangement.seat_weapons : v.rangement.trunk_weapons)[size_t(u.depot & 3)]; u.depot = -1; if (w.weapon_id < 0) return false;
+  P.arme = w.weapon_id; P.munitions = w.ammo; P.reserve = w.reserve; P.usure = 1 - w.condition; if (!assise) v.rangement.current_cargo_kg = std::max(0.f, v.rangement.current_cargo_kg - w.weight_kg); const bool pris = w.occupied_by_pax; w = {}; w.occupied_by_pax = assise && pris; w.kind = assise ? VehicleSlotKind::UnoccupiedSeat : VehicleSlotKind::TrunkOrBed; evenement(v, "prend", 0, 1); return true;
 }
 // ce que le véhicule porte et où : fret au coffre, armes, occupants (80 kg sur leur siège)
 void Parc::charge(Vehicule& v) const {
@@ -96,7 +99,7 @@ void Parc::geste(Unite& u, int quoi, Vehicule& v, int siege, const V3& d, int s,
 void Parc::gestes(double dt) {   // la portière s'ouvre quand la main tient la poignée, et se referme une fois assis ou dehors
   for (Unite& u : m_.unites) { auto& G = u.gv; if (!G.quoi) continue; if (u.etat == EtatUnite::Mort || G.vehicule < 0 || size_t(G.vehicule) >= V.size() || V[size_t(G.vehicule)].epave) { G = {}; continue; }
     Vehicule& v = V[size_t(G.vehicule)]; const Move m = Move(G.quoi); const float avant = G.t; G.t += float(dt); if (wr::veh::stowing(m)) { if (u.humain && !(m_.sac.t > 0 && m_.sac.tache == 3)) { ouvrirSoute(v, G.soute, false); G = {}; continue; } if (G.t > G.duree + 0.5f) G = {}; continue; } if (!wr::veh::leaving(m) && u.vehicule != G.vehicule) { G = {}; continue; }
-    const bool glisse = m == Move::SlideLeft || m == Move::SlideRight; const int p = glisse || cfg(v).genre == Genre::DeuxRoues ? -1 : porteDuSiege(v, G.siege); const float ouvre = wr::veh::handle_s(m), assis = wr::veh::seated_s(m), ferme = assis + (G.duree - assis) * 0.5f;
+    const bool glisse = m == Move::SlideLeft || m == Move::SlideRight; const int p = glisse || cfg(v).genre == Genre::DeuxRoues ? -1 : porteDuSiege(v, G.siege); const float ouvre = wr::veh::door_s(m), assis = wr::veh::seated_s(m), ferme = assis + (G.duree - assis) * 0.5f;
     if (p >= 0) { const uint32_t bit = 1u << p; if (avant < ouvre && G.t >= ouvre && !(v.ouvertes & bit)) { v.ouvertes |= bit; G.prise = true; } if (avant < ferme && G.t >= ferme) { bool autre = false; for (const Unite& o : m_.unites) if (o.id != u.id && o.gv.quoi && o.gv.vehicule == v.id && !wr::veh::stowing(Move(o.gv.quoi)) && porteDuSiege(v, o.gv.siege) == p && o.gv.t < G.t) autre = true; if (!autre) v.ouvertes &= ~(bit & ~v.faussees); } }
     if (G.t >= G.duree) G = {}; }
 }

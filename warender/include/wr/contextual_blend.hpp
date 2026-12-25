@@ -69,6 +69,11 @@ enum class DoorChannel : uint8_t { Head, Chest, Hand, Count };
 struct DoorRow { float delay, length, back; };                                 // en part du temps jusqu'au contact ; s pour revenir
 inline constexpr DoorRow DOOR[] = {{0.00f, 0.60f, 0.45f}, {0.10f, 0.90f, 0.50f}, {0.18f, 0.82f, 0.38f}};
 static_assert(sizeof DOOR / sizeof *DOOR == size_t(DoorChannel::Count));
+// Monter en voiture l'arme à la main : elle descend le long de la cuisse, canon bas, pendant que l'autre main va à la portière ; elle passe le seuil avec les hanches et finit debout entre les
+// genoux, ou posée côté passager par le conducteur. Ouvrir : la main libre part la première, le buste ne se penche que s'il le faut. DÉCLARÉ.
+enum class BoardingChannel : uint8_t { Lower, Lean, Free, Regain, Count };
+inline constexpr DoorRow BOARDING[] = {{0.00f, 0.80f, 0.40f}, {0.15f, 0.85f, 0.45f}, {0.10f, 0.90f, 0.32f}, {0.00f, 1.00f, 0.60f}};   // Regain : descendu, les bras et l'arme reviennent ensemble à la garde
+static_assert(sizeof BOARDING / sizeof *BOARDING == size_t(BoardingChannel::Count));
 // Se mettre dos au mur et le quitter : quand chaque partie du corps part et arrive, en part de la durée du geste. Il regarde d'abord, la poitrine suit, puis le bassin, que les pieds
 // accompagnent pas à pas ; la pose de MGS2 ne prend qu'une fois presque de face, et le dos touche en dernier. Dans l'autre sens, il se décolle avant de tourner. DÉCLARÉ.
 enum class CoverChannel : uint8_t { Head, Chest, Hips, Pose, Contact, Count };

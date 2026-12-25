@@ -9,11 +9,30 @@
 namespace g1 {
 using wr::veh::Move;
 static bool debout(const Unite& u) { return u.etat != EtatUnite::Mort && u.pv > 0; }
+static constexpr float DECROCHE_S = 0.9f;   // comme ia_port.cpp
 bool IaEscouade::auCoffre(Unite& u, Suivi& w, Vehicule& v, double dt) {   // derrière la voiture, le hayon s'ouvre, l'arme longue y va ou en revient
   Parc& P = *m_.parc; const Soute* S = P.soute(v, 0); if (!S) return false; const V3 o = P.origine(v), a = o + axesDe(v).versMonde(S->acces), l = axesDe(v).versLocal(V3{u.x, u.y, u.z} - o); const VehiculeCfg& c = P.cfg(v); const double d = dhypot(a.x - u.x, a.z - u.z); u.couvert = u.couche = false; u.etat = EtatUnite::Patrouille; u.cible = -1; u.tangage = 0;
   if (d <= 0.7) { u.lacet = float(datan2(o.x - u.x, o.z - u.z)); P.geste(u, int(Move::Stow), v, -1, l, 0, std::max(0, u.depot & 3)); P.ouvrirSoute(v, 0, true); return true; }
   V3 b = a; if (l.z > c.zArriere - 0.2 && std::fabs(S->acces.z - c.zArriere) < 1.5) { const double bord = (l.x < 0 ? -1 : 1) * (c.l * 0.5 + 0.8); b = o + axesDe(v).versMonde(V3{bord, 0, l.z > c.zAvant && std::fabs(l.x) < c.l * 0.5 + 0.4 ? l.z : c.zArriere - 0.7}); }   // il longe la voiture
   const double dx = b.x - u.x, dz = b.z - u.z, e = std::max(0.1, dhypot(dx, dz)); if (e > 6 && suivre(u, w, b.x, b.z, 3.2f, dt)) return true; deplacer(m_, u, float(dx / e * std::min(2.4, e / dt)), float(dz / e * std::min(2.4, e / dt)), dt); u.lacet = float(datan2(dx, dz)); return true;
+}
+// Où voyagera l'arme longue ? Avec lui si ça peut tirer, au coffre pour un coup discret ou une longue route, sur le siège d'à côté pour un conducteur seul devant. Il compare, comme pour la
+// bretelle (ia_port.cpp). Poids DÉCLARÉS.
+IaEscouade::Range IaEscouade::ouRanger(const Unite& u, const Vehicule& v, int siege) const {
+  const int k = groupeDe(u.id); if (k < 0 || u.depot >= 0 || !cachable(u)) return Range::Garder; const Parc& P = *m_.parc; const Equipee& q = G[size_t(k)].eq; const wr::ai::Contact* m = C.menace(u.id); const bool coup = q.phase == Equipee::Embarque || q.phase == Equipee::Roule;
+  const float danger = std::min(1.f, (m && C.temps - m->vuA < 30 ? 0.6f : 0.f) + (C.temps < C.E[size_t(G[size_t(k)].esc)].combatJusqua ? 0.4f : 0.f) + (coup && q.retour ? 0.3f : 0.f)), route = coup ? float(std::min(0.2, dhypot(q.x - v.p.x, q.z - v.p.z) / 3000)) : 0.f;
+  const Soute* S = P.soute(v, 0); bool place = false; if (S && !S->fixe && !S->petit && v.rangement.current_cargo_kg + 6 < v.rangement.max_cargo_kg) for (size_t i = 0; i < S->ancres.size() && i < 4; ++i) place |= v.rangement.trunk_weapons[i].weapon_id < 0;
+  bool seul = siege == 0 && v.rangement.seat_slots_total > 1 && v.occupants.size() > 1 && v.occupants[1] < 0 && v.rangement.seat_weapons[1].weapon_id < 0 && !(m_.conteneurs && m_.conteneurs->siegePris(v.id, 1)); for (const auto& o : q.places) seul &= !(o[1] == v.id && o[2] == 1);
+  const float garder = 0.4f + 0.9f * danger + (siege ? 0.1f : -0.25f), coffre = place && u.vehicule < 0 ? 0.35f + (coup && q.raid && !q.force && !q.retour ? 0.35f : 0.f) + route - 0.8f * danger : -1.f, assise = seul ? 0.45f + 0.8f * danger : -1.f;
+  return coffre > garder && coffre > assise ? Range::Coffre : assise > garder ? Range::Siege : Range::Garder;
+}
+// Assis, une arme en travers du dos est intenable : il la décroche en approchant et la tient d'une main, l'autre ouvrira la portière. Vrai : il peut monter.
+bool IaEscouade::auPoing(Unite& u, double reste, double dt) { u.portT = std::max(0.f, u.portT - float(dt)); if (u.port == 1 && reste < 7) { u.port = 0; u.portT = DECROCHE_S; dire(u, "main"); } return u.port != 1 && u.portT <= 0; }
+void IaEscouade::armeABord(Unite& u) {   // assis au volant, personne à côté : elle va sur le siège
+  if (u.siege || u.depot >= 0 || u.gv.quoi || groupeDe(u.id) < 0) return; Vehicule& v = m_.parc->V[size_t(u.vehicule)]; if (ouRanger(u, v, 0) != Range::Siege) return; rentrer(u); if (m_.parc->rangerIA(u, v, true, 1)) { u.port = 2; dire(u, "siege"); } else reprendreArme(u);
+}
+void IaEscouade::armeDuSiege(Unite& u) {   // il descend : il la reprend sur le siège
+  if (u.depot < 0 || !(u.depot & 4) || u.vehicule != u.depot / 8) return; if (m_.parc->rangerIA(u, m_.parc->V[size_t(u.vehicule)], false)) { if (u.poche.enPoing || u.arme == nues_) reprendreArme(u); u.port = 0; u.portT = 0.4f; dire(u, "reprend_siege"); } else u.depot = -1;
 }
 bool IaEscouade::vehicules(Unite& u, Suivi& w, const wr::ai::Soldat& s, double dt) {
   if (!m_.parc) return false; Parc& P = *m_.parc; const Unite& J = m_.unites[size_t(m_.joueur)]; auto& G = u.gv;
@@ -32,6 +51,6 @@ bool IaEscouade::vehicules(Unite& u, Suivi& w, const wr::ai::Soldat& s, double d
   int place = -1; for (int milieu : {0, 1}) for (size_t k = 1; k < v.occupants.size() && place < 0; ++k) { if ((c.genre == Genre::Roues && k < c.sieges.size() && std::fabs(c.sieges[k].x) < 0.15) != (milieu == 1)) continue; if (v.occupants[k] >= 0 || (m_.conteneurs && m_.conteneurs->siegePris(v.id, int(k))) || (k < 4 && v.rangement.seat_weapons[k].weapon_id >= 0)) continue; if (rang-- == 0) place = int(k); } if (place < 0) return false;   // plus de place : il suit à pied
   if (u.depot < 0 && u.poche.arme >= 0 && !u.poche.enPoing && !m_.D.armes[size_t(u.poche.arme) % m_.D.armes.size()].poing) if (const Soute* S = P.soute(v, 0); S && !S->fixe) { bool libre = false, attend = false; for (size_t k = 0; k < S->ancres.size(); ++k) libre |= v.rangement.trunk_weapons[k].weapon_id < 0; for (const Unite& o : m_.unites) if (o.id != u.id && wr::veh::stowing(Move(o.gv.quoi)) && o.gv.vehicule == v.id) attend = true; if (libre && attend) { const V3 q = P.origine(v) + axesDe(v).versMonde(S->acces); if (dhypot(q.x - u.x, q.z - u.z) > 3) vers(q.x, q.z); else deplacer(m_, u, 0, 0, dt); return true; }   // chacun son tour
     if (libre && v.rangement.current_cargo_kg + 6 < v.rangement.max_cargo_kg) { coffre(v); return true; } }
-  if (P.proche(u, 1.3) == v.id) { if (P.monter(u, v.id, place)) { w.route.clear(); return true; } return false; } vers(v.p.x, v.p.z); return true;
+  const bool pret = auPoing(u, dhypot(v.p.x - u.x, v.p.z - u.z) - c.L * 0.5, dt); if (P.proche(u, 1.3) == v.id) { if (!pret) { deplacer(m_, u, 0, 0, dt); return true; } if (P.monter(u, v.id, place)) { w.route.clear(); return true; } return false; } vers(v.p.x, v.p.z); return true;
 }
 }  // namespace g1

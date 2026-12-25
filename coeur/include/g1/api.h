@@ -14,7 +14,7 @@ extern "C" {
 #define G1_API __attribute__((visibility("default")))
 #endif
 
-/* unité, colonnes 67 à 78 : main sur un battant (porte de bâtiment ou ouvrant de véhicule) : 1 ouvre, 2 ferme, 3 pousse de l'épaule ; s avant le contact ; 1 : elle tient encore ; poignée x y z ; sens de la poussée ; sens des doigts */
+/* unité, colonnes 67 à 78 : main sur un battant (porte de bâtiment ou ouvrant de véhicule) : 1 ouvre, 2 ferme, 3 pousse de l'épaule, 4 et 5 ouvre et referme la portière en montant ou en descendant ; s avant le contact ; 1 : elle tient encore ; poignée x y z ; sens de la poussée ; sens des doigts */
 #define G1_STRIDE_UNITE 79      /* x y z lacet tangage vitesse pv faction etat arme munitions jambe bras humain couvert id macro(SimLOD) chaleur(FLIR) recharge(s) lancer(s, > 0 : bras armé)
                                    stress(0..1) alerte(0 calme, 1 doute ou recherche, 2 combat) adosse(1 : debout, dos à un mur ; 2, 3 : accroupi contre un muret, le mur à sa droite ou à sa gauche) mur(cap qui tourne le dos au mur)
                                    saut(0 : aucun, sinon avancement jusqu'à 1) saut_cap saut_avant(m du départ à l'obstacle) saut_course(1 : lancé) radio(1 : combiné en main) ; 29 arme de poing en main ; 30 geste : 1 se panse, 2 mange, 3 change d'arme, 4 fouille un mort ; corps à corps : 31 geste (wr::melee::Move, + 8 pour la victime ; un mort garde le sien)
@@ -122,7 +122,7 @@ G1_API void g1_catalogue_radios(const char* json); G1_API int g1_vehicule_radio(
 G1_API int g1_vehicule_soute_proche(int* laquelle);   /* véhicule dont le joueur atteint un rangement, −1 : aucun ; laquelle : 0 principal, 1 fixe */
 G1_API int g1_vehicule_echange(int deposer);           /* pose l'arme en main, ou reprend la première arme rangée */
 G1_API int g1_armes_rangees_count(void); G1_API const float* g1_armes_rangees(void); G1_API const float* g1_vehicule_soutes(int v);
-#define G1_STRIDE_GESTE 36
+#define G1_STRIDE_GESTE 43   /* 36 : 1 = il passe par une portière à battant ; 37 à 39 le milieu de l'ouverture, 40 à 42 la place dehors, derrière le battant */
 G1_API const float* g1_unites_gestes(void);
 /* garage : quoi 0 teinte, 1 seconde teinte, 2 finition (0 à 5), 3 plaque, 4 inscription, 5 blindage de fortune, 6 moteur réglé */
 G1_API double g1_vehicule_valeur(int v); G1_API int g1_vehicule_vendre(void); G1_API int g1_vehicule_acheter(const char* id); G1_API int g1_vehicule_personnaliser(int quoi, int valeur, const char* texte); G1_API const char* g1_vehicule_plaque(int v);

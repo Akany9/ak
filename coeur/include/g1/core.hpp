@@ -121,7 +121,7 @@ struct Unite {
   int charge = -1;                          // conteneur dans les bras d'un soldat de l'IA (−1 : aucun)
   int vehicule = -1, siege = 0; float monte = 0, renverse = 0;   // à bord : véhicule et siège ; monte : s avant d'être installé ; renverse : s au sol après un choc
   struct Projection { uint8_t genre = 0; float t = 0, duree = 0, haut = 0, cap = 0, v = 0; } proj;   // corps lancé par un souffle ou un véhicule : 1 projeté, 2 bousculé sans tomber ; t : s ; duree : s en l'air ; haut : m ; cap : où il part ; v : m/s à plat
-  // geste autour d'un véhicule (wr::veh::Move) : t < 0, il en fait le tour jusqu'à la portière ; dx, dy, dz : d'où il part, dans le repère du véhicule ; depot : −1, ou véhicule × 8 + place où l'IA a laissé son arme de rechange
+  // geste autour d'un véhicule (wr::veh::Move) : t < 0, il en fait le tour jusqu'à la portière ; dx, dy, dz : d'où il part, dans le repère du véhicule ; depot : −1, ou véhicule × 8 + place où l'IA a laissé son arme (0 à 3 : coffre ; 4 + n : siège n)
   struct GesteVeh { uint8_t quoi = 0; bool prise = false; int vehicule = -1, siege = -1, soute = -1, place = -1; float t = 0, duree = 0, lacet = 0; double dx = 0, dy = 0, dz = 0, wx = 0, wz = 0; bool neuf = true; } gv; int depot = -1;
   uint8_t port = 0; float portT = 0, portA = 0, portG = 0, portL = 0, portCalme = 0; int cache = -1, portC = -1;   // ia_port.cpp. port : 0 arme en main, 1 à la bretelle, 2 cachée ; portT : s avant de pouvoir tirer ; cache : caisse × 8 + case où il a laissé son arme longue ; portC : caisse vers laquelle il va
   bool couche = false; float pose = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)

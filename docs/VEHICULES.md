@@ -146,3 +146,11 @@ Chaque véhicule porte ses `volumes`, **mesurés** sur le maillage par `outils/v
 ### Braises
 
 La carcasse rougeoie seulement dans ses creux, sous une croûte de cendre, rouge sombre à orangé. La lueur monte en 4 s, baisse quand le feu tombe, et se devine à peine en plein soleil.
+
+## Monter et descendre par la portière
+
+- **Quelle portière** (`Parc::porteDuSiege`) : au rang avant, la portière avant de son côté ; derrière, la portière arrière si le véhicule en a une ; sinon la plus proche. Portière avant arrachée : il n'ouvre pas celle de derrière. Avant, seule la distance comptait : l'UAZ-469 et la Peugeot 404 ouvraient la porte arrière pour le siège avant.
+- **Par où passe le corps** (`Parc::passage`) : place d'attente derrière l'arc que balaie le battant, puis l'ouverture, puis le siège. Les points viennent des charnières et poignées de chaque modèle ; écarts DÉCLARÉS (48 cm du flanc, 30 cm derrière la tranche, aux deux tiers de l'ouverture). Portes coulissantes, blindés, avions : ancien trajet.
+- **L'arme** : prise en main avant l'embarquement, une main la tient, l'autre ouvre puis referme. L'IA la garde, la pose au coffre ou sur un siège libre, selon le danger, la durée du trajet et si elle conduit.
+- **Mesuré** (vrais personnages, clips WD2) : aucun os ne traverse le battant ouvert dans les huit cas de test (charnière devant ou derrière, gauche et droite, entrée et sortie) ; hanches à 3 m/s au plus sur les véhicules essayés.
+- **Limites** : quand la porte se referme de l'intérieur, un bout de main peut dépasser une image ; en se refermant de dehors, le battant frôle l'avant-bras. Écoutilles et bennes : pas de geste, il s'assoit d'un coup.

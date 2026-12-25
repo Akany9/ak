@@ -1,0 +1,209 @@
+{
+ "base": "terrain_gris",
+ "id": "gris_port",
+ "nom": "Terrain gris — porter, accrocher ou cacher son arme",
+ "_note": "Une escouade au repos dans son camp : l'arme passe dans le dos, puis pour certains dans une caisse. Une escouade adverse est en marche vers eux.",
+ "structures": [
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    40
+   ],
+   "dim": [
+    4,
+    0.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -52,
+    40
+   ],
+   "dim": [
+    4,
+    1,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -44,
+    40
+   ],
+   "dim": [
+    4,
+    1.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -36,
+    40
+   ],
+   "dim": [
+    4,
+    2,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -28,
+    40
+   ],
+   "dim": [
+    4,
+    3,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -20,
+    40
+   ],
+   "dim": [
+    4,
+    5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -12,
+    40
+   ],
+   "dim": [
+    4,
+    10,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -4,
+    40
+   ],
+   "dim": [
+    4,
+    20,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    60
+   ],
+   "dim": [
+    1,
+    1,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -50,
+    60
+   ],
+   "dim": [
+    2,
+    2,
+    2
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -40,
+    60
+   ],
+   "dim": [
+    3,
+    3,
+    3
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -30,
+    60
+   ],
+   "dim": [
+    5,
+    5,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "qg",
+   "pos": [
+    120,
+    -60
+   ],
+   "dim": [
+    18,
+    12,
+    12
+   ],
+   "materiau": "beton",
+   "faction": "ouest",
+   "interieur": 1
+  }
+ ],
+ "escouades": [
+  {
+   "faction": "ouest",
+   "pos": [
+    112,
+    -46
+   ],
+   "nb": 6,
+   "arme": "m16a2"
+  },
+  {
+   "faction": "est",
+   "pos": [
+    110,
+    300
+   ],
+   "nb": 5,
+   "arme": "ak74",
+   "objectif": [
+    116,
+    -40
+   ]
+  }
+ ],
+ "joueur": {
+  "pos": [
+   150,
+   -20
+  ]
+ }
+}

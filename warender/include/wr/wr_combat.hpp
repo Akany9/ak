@@ -70,7 +70,7 @@ enum class Role : uint8_t { Appui, Manoeuvre };
 
 struct Soldat {
   int camp = 0, escouade = -1; bool joueur = false, actif = true;                         // inactif : mis en sommeil par le jeu (loin de la caméra), ne perçoit rien et n'est pas perçu ; à décider par escouade entière. joueur : perçu et prévenu comme les autres, jamais commandé
-  Point pos, regard{0, 0, 1}; float vitesse = 0, sante = 1, munitions = 1; bool accroupi = false, couche = false, cache = false;   // écrits par le jeu ; cache : corps dissimulé, que personne ne peut voir
+  Point pos, regard{0, 0, 1}; float vitesse = 0, sante = 1, munitions = 1; bool accroupi = false, couche = false, cache = false; float suspect = 1;   // écrits par le jeu ; cache : corps dissimulé, que personne ne peut voir ; suspect : vitesse à laquelle on le reconnaît au-delà de vuePres × 2 (arme cachée : bien moins vite)
   float portee = 1e9f;                                                                    // m : portée utile de son arme ; la plus petite des deux avec Reglages::portee
   int grenades = 0;                                                                       // écrit par le jeu ; intention.grenade demande d'en lancer une sur tirSur
   Intention intention; Alerte alerte = Alerte::Calme; float stress = 0, moral = 1;

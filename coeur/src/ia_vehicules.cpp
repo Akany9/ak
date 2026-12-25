@@ -9,13 +9,20 @@
 namespace g1 {
 using wr::veh::Move;
 static bool debout(const Unite& u) { return u.etat != EtatUnite::Mort && u.pv > 0; }
+bool IaEscouade::auCoffre(Unite& u, Suivi& w, Vehicule& v, double dt) {   // derrière la voiture, le hayon s'ouvre, l'arme longue y va ou en revient
+  Parc& P = *m_.parc; const Soute* S = P.soute(v, 0); if (!S) return false; const V3 o = P.origine(v), a = o + axesDe(v).versMonde(S->acces), l = axesDe(v).versLocal(V3{u.x, u.y, u.z} - o); const VehiculeCfg& c = P.cfg(v); const double d = dhypot(a.x - u.x, a.z - u.z); u.couvert = u.couche = false; u.etat = EtatUnite::Patrouille; u.cible = -1; u.tangage = 0;
+  if (d <= 0.7) { u.lacet = float(datan2(o.x - u.x, o.z - u.z)); P.geste(u, int(Move::Stow), v, -1, l, 0, std::max(0, u.depot & 3)); P.ouvrirSoute(v, 0, true); return true; }
+  V3 b = a; if (l.z > c.zArriere - 0.2 && std::fabs(S->acces.z - c.zArriere) < 1.5) { const double bord = (l.x < 0 ? -1 : 1) * (c.l * 0.5 + 0.8); b = o + axesDe(v).versMonde(V3{bord, 0, l.z > c.zAvant && std::fabs(l.x) < c.l * 0.5 + 0.4 ? l.z : c.zArriere - 0.7}); }   // il longe la voiture
+  const double dx = b.x - u.x, dz = b.z - u.z, e = std::max(0.1, dhypot(dx, dz)); if (e > 6 && suivre(u, w, b.x, b.z, 3.2f, dt)) return true; deplacer(m_, u, float(dx / e * std::min(2.4, e / dt)), float(dz / e * std::min(2.4, e / dt)), dt); u.lacet = float(datan2(dx, dz)); return true;
+}
 bool IaEscouade::vehicules(Unite& u, Suivi& w, const wr::ai::Soldat& s, double dt) {
   if (!m_.parc) return false; Parc& P = *m_.parc; const Unite& J = m_.unites[size_t(m_.joueur)]; auto& G = u.gv;
   if (wr::veh::stowing(Move(G.quoi))) {   // le geste du coffre, jusqu'au bout sauf danger
-    Vehicule& v = P.V[size_t(G.vehicule)]; if (s.alerte == wr::ai::Alerte::Combat || dhypot(v.v.x, v.v.z) > 1) { P.ouvrirSoute(v, 0, false); G = {}; return false; } deplacer(m_, u, 0, 0, dt); if (!G.prise && G.t >= wr::veh::seated_s(Move::Stow)) { G.prise = true; P.rangerIA(u, v, u.depot < 0); P.ouvrirSoute(v, 0, false); } if (G.t >= G.duree) G = {}; return true; }
+    Vehicule& v = P.V[size_t(G.vehicule)]; if (s.alerte == wr::ai::Alerte::Combat || dhypot(v.v.x, v.v.z) > 1) { P.ouvrirSoute(v, 0, false); G = {}; return false; } deplacer(m_, u, 0, 0, dt); if (!G.prise && G.t >= wr::veh::seated_s(Move::Stow)) { G.prise = true; const bool pose = u.depot < 0; if (pose && cachable(u)) { rentrer(u); if (P.rangerIA(u, v, true)) { u.port = 2; dire(u, "coffre"); } else reprendreArme(u); } else if (P.rangerIA(u, v, pose) && !pose && u.poche.enPoing) { reprendreArme(u); u.port = 0; u.portT = 0.4f; dire(u, "reprend_coffre"); } P.ouvrirSoute(v, 0, false); } if (G.t >= G.duree) G = {}; return true; }
+  if (const int k = groupeDe(u.id); k >= 0 && this->G[size_t(k)].eq.phase == Equipee::Embarque && u.pv > 0 && embarquer(u, w, s, dt)) return true;
   if (s.alerte == wr::ai::Alerte::Combat || u.pv <= 0 || u.charge >= 0) return false; const int g = groupeDe(u.id); if (g < 0) return false;
   const auto vers = [&](double x, double z) { const double d = dhypot(x - u.x, z - u.z); u.couvert = u.couche = false; u.etat = EtatUnite::Patrouille; u.cible = -1; if (d > 2 && suivre(u, w, x, z, d > 8 ? 4.5f : 2.6f, dt)) return; deplacer(m_, u, float((x - u.x) / std::max(d, 0.1) * 2), float((z - u.z) / std::max(d, 0.1) * 2), dt); u.lacet = float(datan2(x - u.x, z - u.z)); };
-  const auto coffre = [&](Vehicule& v) { const V3 a = P.origine(v) + axesDe(v).versMonde(P.soute(v, 0)->acces); if (dhypot(a.x - u.x, a.z - u.z) > 0.7) { vers(a.x, a.z); return; } const V3 o = P.origine(v); u.lacet = float(datan2(o.x - u.x, o.z - u.z)); P.geste(u, int(Move::Stow), v, -1, axesDe(v).versLocal(V3{u.x, u.y, u.z} - o), 0, std::max(0, u.depot & 3)); P.ouvrirSoute(v, 0, true); };
+  const auto coffre = [&](Vehicule& v) { auCoffre(u, w, v, dt); };
   const bool avec = J.vehicule >= 0 && J.pv > 0;
   if (u.depot >= 0 && (!avec || J.vehicule != u.depot / 8)) {   // descendu : il reprend son arme, si personne ne s'est servi
     Vehicule& v = P.V[size_t(u.depot / 8)]; if (v.epave || v.feu > 0 || dhypot(v.v.x, v.v.z) > 1 || v.rangement.trunk_weapons[size_t(u.depot & 3)].weapon_id < 0 || dhypot(v.p.x - u.x, v.p.z - u.z) > 25) { u.depot = -1; return false; } coffre(v); return true; }

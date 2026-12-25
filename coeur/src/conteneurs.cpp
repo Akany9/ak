@@ -47,11 +47,11 @@ int Conteneurs::creer(int k, double x, double z, float lacet, int faction, const
 }
 // Le long d'un mur de `s` : dans ses salles si l'on peut y entrer, contre sa façade sinon ; jamais devant une porte.
 void Conteneurs::mur(int si) {
-  const Structure& s = m_.structures[size_t(si)]; const auto& K = m_.D.conteneurs; const Interieur* r = s.interieur >= 0 ? &m_.interieurs[size_t(s.interieur)] : nullptr; const bool planque = s.c.role == Role::Residentiel; auto L = K.lieux.find(planque ? "planque" : roleDe(s.c.role)); if (L == K.lieux.end()) return;
+  const Structure& s = m_.structures[size_t(si)]; const auto& K = m_.D.conteneurs; const Interieur* r = s.interieur >= 0 ? &m_.interieurs[size_t(s.interieur)] : nullptr; const bool planque = s.c.role == Role::Residentiel; auto L = K.lieux.find(s.c.butin && planque ? "maison" : planque ? "planque" : roleDe(s.c.role)); if (L == K.lieux.end()) return;
   std::string camp = campDe(s.c.faction); int f = s.c.faction; if (planque && f < 0) camp = hache(s.c.x, s.c.z, 91) & 1 ? "est" : "ouest"; int mis = 0;
   for (size_t n = 0; n < L->second.size() && C.size() < NB_MAX; ++n) {
     const int k = K.cfg(L->second[n]); if (k < 0) continue; const ConteneurCfg& c = K.cfgs[size_t(k)]; const auto g = K.garnitures.find(c.id); if (g == K.garnitures.end() || (!g->second.count(camp) && !g->second.count("defaut"))) continue;   // pas de RPG-7 chez l'Ouest
-    if (planque && mis >= 2) break; if (planque && part(hache(s.c.x, s.c.z, uint32_t(40 + n))) > 0.6f) continue; bool pose = false;
+    if (planque && !s.c.butin && mis >= 2) break; if (planque && !s.c.butin && part(hache(s.c.x, s.c.z, uint32_t(40 + n))) > 0.6f) continue; bool pose = false;
     for (uint32_t e = 0; e < 48 && !pose; ++e) { const uint32_t h = hache(s.c.x, s.c.z, uint32_t(n * 64 + e)); const int cote = int(h & 3); const float u = part(h >> 7) * 2 - 1; double lx, lz; float la; Pan p{0, 0, s.c.l * 0.5f, s.c.p * 0.5f, 0, 0}; if (r) p = r->salles[(h >> 3) % r->salles.size()];
       const double sens = r ? -1 : 1, recul = c.l * 0.5 + (r ? ECART : 0.15), demi = (cote < 2 ? p.hx : p.hz) - c.L * 0.5 - 0.1; if (demi < 0) continue;   // cote : 0 −z, 1 +z, 2 −x, 3 +x ; dedans on regarde la salle, dehors on lui tourne le dos
       const double bord = (cote < 2 ? p.hz : p.hx) + sens * recul, w = cote & 1 ? 1 : -1; lx = p.x + (cote < 2 ? u * demi : w * bord); lz = p.z + (cote < 2 ? w * bord : u * demi); const double nx = cote < 2 ? 0 : w * sens, nz = cote < 2 ? w * sens : 0; la = float(datan2(nx, nz));
@@ -65,7 +65,8 @@ void Conteneurs::mur(int si) {
 void Conteneurs::peupler() {
   if (m_.D.conteneurs.cfgs.empty()) return; const std::string& e = m_.D.scenario.epoque; int annee = 0; for (size_t i = 0; i + 4 <= e.size(); ++i) if (std::all_of(e.begin() + long(i), e.begin() + long(i) + 4, [](char c) { return c >= '0' && c <= '9'; })) annee = std::max(annee, std::stoi(e.substr(i, 4))); if (annee < m_.D.conteneurs.depuis) return;   // rien avant leur époque
   for (size_t s = 0; s < m_.structures.size(); ++s) if (m_.structures[s].etat < 2 && m_.structures[s].c.faction >= 0 && *roleDe(m_.structures[s].c.role)) mur(int(s));
-  size_t planques = 0; for (size_t s = 0; s < m_.structures.size() && planques < PLANQUES_MAX; ++s) { const Structure& t = m_.structures[s]; if (t.c.role == Role::Residentiel && t.interieur >= 0 && part(hache(t.c.x, t.c.z, 90)) < PLANQUE) { const size_t n = C.size(); mur(int(s)); planques += C.size() > n; } }
+  for (size_t s = 0; s < m_.structures.size(); ++s) if (m_.structures[s].c.butin && m_.structures[s].c.role == Role::Residentiel && m_.structures[s].interieur >= 0 && m_.structures[s].c.faction < 0) mur(int(s));   // maison qui vaut le détour
+  size_t planques = 0; for (size_t s = 0; s < m_.structures.size() && planques < PLANQUES_MAX; ++s) { const Structure& t = m_.structures[s]; if (t.c.role == Role::Residentiel && !t.c.butin && t.interieur >= 0 && part(hache(t.c.x, t.c.z, 90)) < PLANQUE) { const size_t n = C.size(); mur(int(s)); planques += C.size() > n; } }
 }
 
 // ---- chaque tick : couvercles, conteneur porté, conteneurs en route

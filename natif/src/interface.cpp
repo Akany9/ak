@@ -1,3 +1,4 @@
+#include <map>
 #include "interface.hpp"
 #include <g1/api.h>
 #include <wr/crafting.hpp>
@@ -82,6 +83,10 @@ static std::string phrase(const std::string& t, const json& e, bool& grave) {
   static const char* ROLES[16] = {"Résidentiel", "Hôpital", "Usine", "Pont", "QG", "Avant-poste", "Mine", "Radio", "Banque", "Ruine", "Stade", "Dépôt", "Caserne", "Aérodrome", "Base navale", "Radar"};
   static const char* ACTES[6] = {"", "I", "II", "III", "IV", "V"};
   if (t == "capture") return std::string(ROLES[std::clamp(int(nombre(e, "role")), 0, 15)]) + " : prise par " + faction(e, "par");
+  if (t == "equipee" || t == "traque" || t == "port") {   // seulement ce que fait son propre camp : l'ennemi ne s'annonce pas
+    const int k = int(nombre(e, "unite", -1)), n = g1_unites_count(); if (k < 0 || k >= n || int(g1_unites()[k * G1_STRIDE_UNITE + 7]) != int(g1_etat()[16])) return "";
+    static const std::map<std::string, const char*> P = {{"equipee/coup", "Une escouade part pour un coup de main"}, {"equipee/trajet", "Une escouade prend la route"}, {"equipee/arrivee", "L'escouade descend de voiture"}, {"equipee/retour", "L'escouade rentre avec ce qu'elle a pris"}, {"equipee/rentree", "L'escouade est de retour"}, {"traque/debut", "Un homme part éliminer une sentinelle"}, {"traque/faite", "Sentinelle éliminée en silence"}, {"traque/abandon", "La sentinelle se méfie : il renonce"}, {"port/coffre", "Un homme range son arme au coffre"}, {"port/reprend_coffre", "Un homme reprend son arme au coffre"}, {"port/caisse", "Un homme cache son arme dans une caisse"}, {"port/reprend_caisse", "Un homme reprend son arme dans la caisse"}};
+    const auto i = P.find(t + "/" + texteDe(e, "nature")); return i == P.end() ? "" : i->second; }
   if (t == "pont_coupe") return "Pont détruit : itinéraires recalculés";
   if (t == "convoi_detruit") return "Convoi détruit : " + faction(e, "faction");
   if (t == "convoi_bloque") return "Convoi bloqué (" + faction(e, "faction") + ") : il attend qu'une route se rouvre";
@@ -162,7 +167,7 @@ std::vector<Evenement> evenements(const std::string& txt) {
   std::vector<Evenement> r; const json J = json::parse(txt, nullptr, false); if (!J.is_array()) return r;
   for (const json& e : J) { if (!e.is_object()) continue; Evenement v; v.type = texteDe(e, "type"); v.texte = v.type == "negociation" ? texteDe(e, "texte") : phrase(v.type, e, v.grave);
     if (v.type == "negociation") { v.de = int(nombre(e, "de", -1)); v.vers = int(nombre(e, "vers", -1)); v.utilite = float(nombre(e, "utilite")); }
-    v.x = float(nombre(e, "x")); v.y = float(nombre(e, "y")); v.z = float(nombre(e, "z")); v.r = float(nombre(e, "r")); if (v.type == "explosion") { v.tnt = float(nombre(e, "tnt", -1)); v.sol = float(nombre(e, "sol")); v.effet = int(nombre(e, "effet")); v.surface = int(nombre(e, "surface")); v.arme = texteDe(e, "arme"); } if (v.type == "vehicule") { v.nature = texteDe(e, "nature"); v.nom = texteDe(e, "nom"); v.id = int(nombre(e, "id", -1)); } if (v.type == "tir_vehicule") { v.id = int(nombre(e, "id", -1)); v.genre = int(nombre(e, "genre")); v.cal = float(nombre(e, "cal")); static const char* K[6] = {"dx", "dy", "dz", "lx", "ly", "lz"}; for (int k = 0; k < 6; ++k) (k < 3 ? v.d[k] : v.l[k - 3]) = float(nombre(e, K[k])); } r.push_back(std::move(v)); }
+    v.unite = int(nombre(e, "unite", -1)); if (v.type == "port" || v.type == "traque" || v.type == "equipee") v.nature = texteDe(e, "nature"); v.x = float(nombre(e, "x")); v.y = float(nombre(e, "y")); v.z = float(nombre(e, "z")); v.r = float(nombre(e, "r")); if (v.type == "explosion") { v.tnt = float(nombre(e, "tnt", -1)); v.sol = float(nombre(e, "sol")); v.effet = int(nombre(e, "effet")); v.surface = int(nombre(e, "surface")); v.arme = texteDe(e, "arme"); } if (v.type == "vehicule") { v.nature = texteDe(e, "nature"); v.nom = texteDe(e, "nom"); v.id = int(nombre(e, "id", -1)); } if (v.type == "tir_vehicule") { v.id = int(nombre(e, "id", -1)); v.genre = int(nombre(e, "genre")); v.cal = float(nombre(e, "cal")); static const char* K[6] = {"dx", "dy", "dz", "lx", "ly", "lz"}; for (int k = 0; k < 6; ++k) (k < 3 ? v.d[k] : v.l[k - 3]) = float(nombre(e, K[k])); } r.push_back(std::move(v)); }
   return r;
 }
 

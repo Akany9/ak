@@ -18,3 +18,4 @@ xargs -P "${PARALLELE:-4}" -L 1 sh -c 'n=$1; shift; E="$OUT/export/$n"; [ -s "$E
   [ -s "$E.lod2.glb" ] && echo "exporté : $n" || { echo "ÉCHEC   : $n (voir $E.log)"; exit 1; }' _ < "$OUT/export/commandes.txt"
 for a; do shift; case $a in --*) set -- "$@" "$a";; *) set -- "$@" "$(cd "$DEPART" && abs "$a")";; esac; done   # chemins relatifs au dossier de départ
 "$CUIRE" "$R/assets/soldats.json" "$D" "$OUT/export" "$SQ" "$CL" "$AN" "$OUT" "$@"
+"$CUIRE" "$R/assets/soldats.json" "$D" "$OUT/export" "$SQ" "$CL" "$AN" "$OUT/origine" --origine   # tenues d’origine : bascule --tenues-origine, touche F6 ou panneau « Affichage »

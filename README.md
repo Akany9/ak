@@ -42,6 +42,7 @@ build_natif/g1_natif --scenario berlin_1945            # F : vision thermique FL
 build_natif/g1_natif --scenario frontiere_1987         # couche stratégique : cinq camps, joueur Commandant
 build_natif/g1_natif --scenario cuba_1958 --headless 720   # AppState Headless : 30 jours sans fenêtre ni GPU
 build_natif/g1_natif --editeur                         # AppState Editor : sculpture du terrain (vue carte)
+build_natif/g1_natif --scenario gris_maison --reporter mafia --nu   # terrain gradué : regarder l’IA (docs/TERRAIN_GRIS.md)
 
 # cœur par CMake ; Jolt Physics (MIT) est téléchargé et compilé avec lui
 cmake -G Ninja -S coeur -B build_coeur && ninja -C build_coeur && build_coeur/g1_tests coeur/data

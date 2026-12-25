@@ -1,0 +1,402 @@
+{
+ "id": "terrain_gris",
+ "nom": "Terrain gris gradué",
+ "epoque": "Uchronie : 1987 (tout est fictif)",
+ "graine": 1987,
+ "heure_depart": 10,
+ "_note": "Terrain d'essai plat. « grille » : sol et murs gris, traits tous les 1, 5 et 10 m, cotes en mètres au sol (x, z) et sur les murs (hauteur). Un scénario qui cite « base » reprend celui-ci et ne remplace que ses propres clés. Aucune mise en scène : lieux, hommes, engins et objectifs ; l'IA fait le reste.",
+ "grille": true,
+ "monde": {
+  "taille": 1024,
+  "cellule": 8,
+  "alt_min": 40,
+  "alt_max": 40.01,
+  "rugosite": 0,
+  "niveau_eau": 20
+ },
+ "aplanir": [
+  [
+   -512,
+   -512,
+   512,
+   512,
+   40
+  ]
+ ],
+ "factions": [
+  {
+   "id": "ouest",
+   "poing": "beretta_m9",
+   "nom": "Garnison (camp de l'Ouest, fictif)",
+   "type": "etat",
+   "couleur": "#3b78c2",
+   "tresor": 2000000,
+   "masse_monetaire": 20000000,
+   "impot": 0.22,
+   "budget": {
+    "education": 0.1,
+    "defense": 0.45,
+    "sante": 0.12,
+    "infrastructures": 0.12,
+    "dette": 0.03
+   },
+   "doctrine": "assaut_urbain",
+   "doctrine_strategique": "precision",
+   "frappes": [
+    0,
+    0,
+    0
+   ],
+   "arme": "m16a2",
+   "grenade": "grenade_m67",
+   "grenades": 2,
+   "agressivite": 0.5,
+   "prudence": 0.5,
+   "corruption": 0.1,
+   "moral": 0.75,
+   "stabilite": 0.7,
+   "ia": true
+  },
+  {
+   "id": "est",
+   "poing": "makarov",
+   "nom": "Garnison (camp de l'Est, fictif)",
+   "type": "etat",
+   "couleur": "#c0392b",
+   "tresor": 2000000,
+   "masse_monetaire": 20000000,
+   "impot": 0.22,
+   "budget": {
+    "education": 0.1,
+    "defense": 0.45,
+    "sante": 0.12,
+    "infrastructures": 0.12,
+    "dette": 0.03
+   },
+   "doctrine": "assaut_urbain",
+   "doctrine_strategique": "masse",
+   "frappes": [
+    0,
+    0,
+    0
+   ],
+   "arme": "ak74",
+   "grenade": "grenade_f1",
+   "grenades": 2,
+   "agressivite": 0.7,
+   "prudence": 0.4,
+   "corruption": 0.1,
+   "moral": 0.7,
+   "stabilite": 0.6,
+   "ia": true
+  },
+  {
+   "id": "mafia",
+   "poing": "makarov",
+   "nom": "Équipe de braqueurs (fictive)",
+   "type": "cartel",
+   "couleur": "#8e44ad",
+   "tresor": 2000000,
+   "masse_monetaire": 20000000,
+   "impot": 0.22,
+   "budget": {
+    "education": 0.1,
+    "defense": 0.45,
+    "sante": 0.12,
+    "infrastructures": 0.12,
+    "dette": 0.03
+   },
+   "doctrine": "assaut_urbain",
+   "doctrine_strategique": "precision",
+   "frappes": [
+    0,
+    0,
+    0
+   ],
+   "arme": "akms",
+   "grenade": "grenade_f1",
+   "grenades": 1,
+   "agressivite": 0.9,
+   "prudence": 0.3,
+   "corruption": 0.1,
+   "moral": 0.9,
+   "stabilite": 0.7,
+   "ia": true
+  },
+  {
+   "id": "neutre",
+   "poing": "beretta_m9",
+   "nom": "Habitants (neutres)",
+   "type": "etat",
+   "couleur": "#d4b13f",
+   "tresor": 2000000,
+   "masse_monetaire": 20000000,
+   "impot": 0.22,
+   "budget": {
+    "education": 0.1,
+    "defense": 0.45,
+    "sante": 0.12,
+    "infrastructures": 0.12,
+    "dette": 0.03
+   },
+   "doctrine": "defense_en_profondeur",
+   "doctrine_strategique": "defense",
+   "frappes": [
+    0,
+    0,
+    0
+   ],
+   "arme": "m16a2",
+   "grenade": "",
+   "grenades": 2,
+   "agressivite": 0.3,
+   "prudence": 0.8,
+   "corruption": 0.1,
+   "moral": 0.7,
+   "stabilite": 0.8,
+   "ia": true
+  }
+ ],
+ "relations": [
+  [
+   "ouest",
+   "est",
+   -100,
+   "guerre"
+  ],
+  [
+   "mafia",
+   "ouest",
+   -100,
+   "guerre"
+  ],
+  [
+   "mafia",
+   "est",
+   -100,
+   "guerre"
+  ],
+  [
+   "ouest",
+   "neutre",
+   20
+  ],
+  [
+   "est",
+   "neutre",
+   0
+  ]
+ ],
+ "quartiers": [],
+ "structures": [
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    40
+   ],
+   "dim": [
+    4,
+    0.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -52,
+    40
+   ],
+   "dim": [
+    4,
+    1,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -44,
+    40
+   ],
+   "dim": [
+    4,
+    1.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -36,
+    40
+   ],
+   "dim": [
+    4,
+    2,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -28,
+    40
+   ],
+   "dim": [
+    4,
+    3,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -20,
+    40
+   ],
+   "dim": [
+    4,
+    5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -12,
+    40
+   ],
+   "dim": [
+    4,
+    10,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -4,
+    40
+   ],
+   "dim": [
+    4,
+    20,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    60
+   ],
+   "dim": [
+    1,
+    1,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -50,
+    60
+   ],
+   "dim": [
+    2,
+    2,
+    2
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -40,
+    60
+   ],
+   "dim": [
+    3,
+    3,
+    3
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -30,
+    60
+   ],
+   "dim": [
+    5,
+    5,
+    5
+   ],
+   "materiau": "beton"
+  }
+ ],
+ "routes": [
+  [
+   0,
+   -480,
+   0,
+   480
+  ],
+  [
+   -480,
+   0,
+   480,
+   0
+  ],
+  [
+   -240,
+   -480,
+   -240,
+   480
+  ],
+  [
+   240,
+   -480,
+   240,
+   480
+  ],
+  [
+   -480,
+   200,
+   480,
+   200
+  ],
+  [
+   -480,
+   -200,
+   480,
+   -200
+  ]
+ ],
+ "trafic": 0,
+ "stationnes": 0,
+ "vehicules": [],
+ "escouades": [],
+ "joueur": {
+  "faction": "neutre",
+  "statut": "voyageur",
+  "pos": [
+   -40,
+   24
+  ],
+  "poing": "makarov",
+  "arme": "akm"
+ },
+ "chronologie": []
+}

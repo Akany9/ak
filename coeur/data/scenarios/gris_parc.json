@@ -1,0 +1,529 @@
+{
+ "base": "terrain_gris",
+ "id": "gris_parc",
+ "nom": "Terrain gris — véhicules, civils, militaires, aéronefs",
+ "_note": "Engins alignés tous les 10 m pour les mesurer ; circulation, passants, une section au repos, trois aéronefs en vol.",
+ "structures": [
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    40
+   ],
+   "dim": [
+    4,
+    0.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -52,
+    40
+   ],
+   "dim": [
+    4,
+    1,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -44,
+    40
+   ],
+   "dim": [
+    4,
+    1.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -36,
+    40
+   ],
+   "dim": [
+    4,
+    2,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -28,
+    40
+   ],
+   "dim": [
+    4,
+    3,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -20,
+    40
+   ],
+   "dim": [
+    4,
+    5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -12,
+    40
+   ],
+   "dim": [
+    4,
+    10,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -4,
+    40
+   ],
+   "dim": [
+    4,
+    20,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    60
+   ],
+   "dim": [
+    1,
+    1,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -50,
+    60
+   ],
+   "dim": [
+    2,
+    2,
+    2
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -40,
+    60
+   ],
+   "dim": [
+    3,
+    3,
+    3
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -30,
+    60
+   ],
+   "dim": [
+    5,
+    5,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "avant_poste",
+   "pos": [
+    30,
+    60
+   ],
+   "dim": [
+    8,
+    3,
+    6
+   ],
+   "materiau": "beton",
+   "faction": "ouest"
+  }
+ ],
+ "vehicules": [
+  {
+   "id": "peugeot_404",
+   "pos": [
+    -105,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "renault_12",
+   "pos": [
+    -95,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "vw_beetle",
+   "pos": [
+    -85,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "datsun_120y",
+   "pos": [
+    -75,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "vip_mercedes_w123",
+   "pos": [
+    -65,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "taxi_peugeot_504",
+   "pos": [
+    -55,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "peugeot_j7",
+   "pos": [
+    -45,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "vw_combi_t2",
+   "pos": [
+    -35,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "gbaka_hiace",
+   "pos": [
+    -25,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "ambulance_peugeot_504",
+   "pos": [
+    -15,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "firetruck_mb",
+   "pos": [
+    -5,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "bus_mb_o303",
+   "pos": [
+    5,
+    90
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "t55",
+   "pos": [
+    -105,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "olifant_mk1a",
+   "pos": [
+    -95,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "bmp1",
+   "pos": [
+    -85,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "btr60pb",
+   "pos": [
+    -75,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "ratel_20",
+   "pos": [
+    -65,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "eland_90",
+   "pos": [
+    -55,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "casspir",
+   "pos": [
+    -45,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "ural_4320",
+   "pos": [
+    -35,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "samil_50",
+   "pos": [
+    -25,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "toyota_technical",
+   "pos": [
+    -15,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "bm21_grad",
+   "pos": [
+    -5,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "zsu_23_4_shilka",
+   "pos": [
+    5,
+    120
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "mig21_bis",
+   "pos": [
+    -130,
+    165
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "mirage_f1",
+   "pos": [
+    -100,
+    165
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "su22",
+   "pos": [
+    -70,
+    165
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "impala_mk2",
+   "pos": [
+    -40,
+    165
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "alouette_3",
+   "pos": [
+    -10,
+    165
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "mi24_hind",
+   "pos": [
+    20,
+    165
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "sa330_puma",
+   "pos": [
+    50,
+    165
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "an26_transport",
+   "pos": [
+    94,
+    165
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  },
+  {
+   "id": "alouette_3",
+   "pos": [
+    60,
+    -60
+   ],
+   "lacet": 0,
+   "faction": "ouest",
+   "pilote": "ronde",
+   "vers": [
+    0,
+    60
+   ]
+  },
+  {
+   "id": "mi8_hip",
+   "pos": [
+    -160,
+    -60
+   ],
+   "lacet": 0,
+   "faction": "ouest",
+   "pilote": "ronde",
+   "vers": [
+    -40,
+    40
+   ]
+  },
+  {
+   "id": "impala_mk2",
+   "pos": [
+    200,
+    -200
+   ],
+   "lacet": 0,
+   "faction": "ouest",
+   "pilote": "ronde",
+   "vers": [
+    0,
+    0
+   ]
+  }
+ ],
+ "quartiers": [
+  {
+   "rect": [
+    60,
+    -160,
+    200,
+    -40
+   ],
+   "zone": "residentiel_moyen",
+   "densite": 0.5,
+   "hauteur": [
+    4,
+    8
+   ],
+   "materiau": "brique",
+   "interieurs": 0.4,
+   "civils": 24
+  }
+ ],
+ "trafic": 10,
+ "escouades": [
+  {
+   "faction": "ouest",
+   "pos": [
+    20,
+    50
+   ],
+   "nb": 7,
+   "arme": "m16a2"
+  }
+ ]
+}

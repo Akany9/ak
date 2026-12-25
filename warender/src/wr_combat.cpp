@@ -101,7 +101,7 @@ void Combat::percevoir(int id, float dt) {
   for (int i = 0; i < n; ++i) { const auto [d, q] = pr[size_t(i)]; const Soldat& a = S[size_t(q)]; if (!vue(o, oeil(a.pos, a.accroupi))) continue;
     Contact* c = place(s, q, a.pos); if (!c) continue; const size_t ic = size_t(c - s.contacts.data()); vus[ic] = true;
     const bool dos = dot(plat(a.pos - s.pos), s.regard) < -0.3f * d && a.vitesse < 3;                                                              // tout près mais dans le dos, au pas : il le sent venir, en deux secondes debout, cinq accroupi ; au contact, à la course, tout de suite
-    const float gain = dos ? (a.couche ? 0.1f : a.accroupi ? 0.2f : 0.5f) : (eveille ? 4.f : 1.6f) * (1.2f - d / portee) * (a.couche ? 0.25f : a.accroupi ? 0.5f : 1.f) * (a.vitesse > 0.5f ? 1.5f : 1.f) * (dot(plat(a.pos - s.pos), s.regard) > R.vueNette * d ? 1.f : R.vuePeriph) + (d < R.vuePres * 2 ? 5.f : 0.f);
+    const float gain = dos ? (a.couche ? 0.1f : a.accroupi ? 0.2f : 0.5f) : (eveille ? 4.f : 1.6f) * (1.2f - d / portee) * (a.couche ? 0.25f : a.accroupi ? 0.5f : 1.f) * (a.vitesse > 0.5f ? 1.5f : 1.f) * (dot(plat(a.pos - s.pos), s.regard) > R.vueNette * d ? 1.f : R.vuePeriph) * (d < R.vuePres * 2 ? 1.f : a.suspect < 0.1f ? 0.f : a.suspect) + (d < R.vuePres * 2 ? 5.f : 0.f);
     if (c->eveil < 1) { c->eveil += gain * dt; if (c->eveil >= 1) c->connuA = temps + (eveille ? R.reactionMin : R.reactionMax) * (0.8f + 0.4f * tirage(s.alea)); }
     if (c->vuA > -1e8f && c->visible && dt > 0) c->vitesse = plat(a.pos - c->pos) * (1 / dt);
     c->visible = true; c->vuA = temps; c->pos = a.pos; c->rayon0 = R.incertVue; c->origine = Origine::Vue; }

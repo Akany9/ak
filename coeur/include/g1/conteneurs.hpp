@@ -25,6 +25,7 @@ struct Depot { int genre = 0; V3 bord, poste; float cap = 0; };                 
 struct Appret { float t = 0; double x = 0, z = 0; float cap = 0; bool sol = false; };   // avant de se baisser : durée, s ; où se placer et vers où se tourner, pour une caisse au sol
 class Conteneurs {
  public:
+  int place(const Conteneur& c, const Arme& a) const;                               // une ancre libre faite pour cette arme, −1 : aucune
   static float dureePrise(float kg) { return 1.3f + kg * 0.025f; } static float dureePose(float kg) { return 1 + kg * 0.012f; }   // s, DÉCLARÉS : se baisser, saisir, se relever ; plus lourd, plus lent
   static float dureeCharge(float kg) { return 1.9f + kg * 0.02f; }                   // s, DÉCLARÉE : hisser et pousser, ou tirer et prendre contre soi
   enum Op : int { Prendre, Deposer, Soulever, Poser, Charger, Asseoir, Decharger, Forcer };   // gestes du joueur qui prennent du temps
@@ -45,7 +46,7 @@ class Conteneurs {
   bool aServir(const Unite& u) const { return size_t(u.id) < affaires.size() && affaires[size_t(u.id)].reserve && u.munitions + u.reserve > 0; }   // il ira à la caisse : pas de ravitaillement d'office, sauf à sec
   bool emporter(Unite& u, int k); void tomber(Unite& u); bool adopter(Unite& u, int vehicule); bool sansGarde(const Vehicule& v) const; bool acces(const Conteneur& c, double& x, double& z) const; bool atteignable(const Conteneur& c, const Unite& u) const; bool tient(const Vehicule& v, const Conteneur& c) const { return rangees(v, &c, -1, nullptr, nullptr, nullptr); } void signaler(const Conteneur& c) { evenement(c, "pille"); }
  private:
-  Monde& m_; float t_ = 0; int recevoir(Case& s, int source, std::string& nom, bool echanger); void devoiler(int faction); int place(const Conteneur& c, const Arme& a) const; void poserA(Conteneur& c, double x, double z); void garnir(Conteneur& c, const std::string& camp, uint32_t graine); std::string campDe(int faction) const; void evenement(const Conteneur& c, const char* nature, const std::string& objet = ""); void mur(int s); void placer(const Conteneur& c, V3& p, float& lacet) const;
+  Monde& m_; float t_ = 0; int recevoir(Case& s, int source, std::string& nom, bool echanger); void devoiler(int faction);  void poserA(Conteneur& c, double x, double z); void garnir(Conteneur& c, const std::string& camp, uint32_t graine); std::string campDe(int faction) const; void evenement(const Conteneur& c, const char* nature, const std::string& objet = ""); void mur(int s); void placer(const Conteneur& c, V3& p, float& lacet) const;
   bool rangees(const Vehicule& v, const Conteneur* plus, int cherche, V3* ou, float* lacet, const char** refus) const; uint32_t banquette(const Vehicule& v, const Conteneur& c, const Unite& u, const char** refus) const; bool derriere(const Vehicule& v, const Unite& u) const; bool deposable(const Unite& u, const Conteneur& c, double& x, double& z) const; bool tache(int op, int c, int k, float duree); void surprendre(const Conteneur& c);
 };
 }  // namespace g1

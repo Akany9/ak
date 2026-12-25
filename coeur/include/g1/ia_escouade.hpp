@@ -66,19 +66,27 @@ class IaEscouade final : public wr::ai::Terrain {
   void ebranler(int faction, const std::vector<char>& secteurs, float force);       // QG perdu : stress des siens dans ces secteurs
   bool renseigner(int faction, double x, double z, float rayon, float portee);
   void bruit(double x, double z, bool tir) { F.bruit({float(x), 0, float(z)}, tir); }
+  // équipée : l'escouade prend ses véhicules pour un long trajet ou un coup de main, et revient avec (ia_equipee.cpp)
+  struct Equipee { enum Phase : uint8_t { Rien, Embarque, Roule, SurPlace }; uint8_t phase = Rien; bool force = false, raid = false, retour = false; float depuis = 0, repos = 1, calme = 0; double x = 0, z = 0, bx = 0, bz = 0, ox = 0, oz = 0; std::vector<int> v; std::vector<std::array<int, 3>> places; int partis = 0; };   // x z : but ; bx bz : d'où il est parti ; ox oz : l'objectif d'avant ; places : homme, véhicule, siège
+  bool resteABord(const Unite& u) const; bool enCoup(int u) const { const int g = groupeDe(u); return g >= 0 && G[size_t(g)].eq.raid; } const Equipee& equipee(int g) const { return G[size_t(g)].eq; }
   Navigation nav; wr::ai::Combat C; wr::ai::Foule F; long bloques = 0;
  private:
   struct Suivi { float son = 0, fige = 0; double x = 0, z = 0; bool repli = false; std::vector<wr::ai::Point> route; size_t etape = 0; double butX = 1e30, butZ = 1e30; float refaire = 0; int64_t murDe = INT64_MIN; bool mur = false; float murX = 0, murZ = 0, murD = 0; };   // mur : celui de l'abri murDe, sens et distance
-  struct Groupe { std::vector<int> u; int esc = -1; double objX = 0, objZ = 0; bool proche = false, detail = false, joueur = false, ronde = false; float calme = 0;
-    bool parJoueur = false, suit = false, muet = false, arrive = false, designe = false; EtatOrdre etat = EtatOrdre::Aucun; wr::ai::Ordre ordre; wr::ai::Point vise; int iRonde = -1, cfg = -1, bat = -1, rang = 0; float releveA = 0, nettoieA = -1e9f, emis = 0, casse = 0; double avX = 0, avZ = 0; };   // avX, avZ : objectif de l'état-major, rendu par « Reprendre »
+  struct Traque { int homme = -1, cible = -1; float depuis = 0, fige = 0; };                          // un homme parti éliminer une sentinelle au corps à corps
+  struct Groupe { std::array<Traque, 2> traques; float traqueA = 0; std::vector<int> u; int esc = -1; double objX = 0, objZ = 0; bool proche = false, detail = false, joueur = false, ronde = false; float calme = 0;
+    bool parJoueur = false, suit = false, muet = false, arrive = false, designe = false; EtatOrdre etat = EtatOrdre::Aucun; wr::ai::Ordre ordre; wr::ai::Point vise; int iRonde = -1, cfg = -1, bat = -1, rang = 0; float releveA = 0, nettoieA = -1e9f, emis = 0, casse = 0; double avX = 0, avZ = 0; Equipee eq; uint8_t inv = 0; int invBat = -1; float invCalme = 0, guet = 0; wr::ai::Point guetP; bool guetOk = false; };   // inv : bâtiment ennemi à prendre, 1 approche, 2 fouille, 3 pris ; avX, avZ : objectif de l'état-major, rendu par « Reprendre »
   void peupler(); void civils(double dt); bool civilDansLaLigne(const Unite& u, double x, double z) const; std::vector<Suivi> suiviC_;
   void relever(Groupe& g); void rattacher(size_t depuis); void detacher(Groupe& g); void reprendre(Groupe& g);
   std::vector<int> salles(int interieur, wr::ai::Point depuis); int batiment(wr::ai::Point p, double marge) const; void nettoyerSeul(Groupe& g);
-  bool vehicules(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt);   // ia_vehicules.cpp
+  void equipees(double dt); void deciderEquipee(int k); void clore(Groupe& g); bool partir(Groupe& g, double x, double z, bool raid, bool retour); bool trajet(const Vehicule& v, double x, double z, double recul, std::vector<V3>& r) const; bool embarquer(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt); bool reprendrait(const Groupe& g, double x, double z, double rayon) const;   // ia_equipee.cpp
+  bool investir(Groupe& g, const Unite& t, double dt); wr::ai::Point posteDeGuet(int interieur, wr::ai::Point porte, wr::ai::Point ici); bool discrete(int g) const { return g >= 0 && C.E[size_t(G[size_t(g)].esc)].ordre.posture == wr::ai::Posture::Discrete; }
+  static constexpr double ROTATION_MAX = 4.2; bool ignore(const Groupe& g, const Unite& o) const; void traquer(int k, double dt); bool approcher(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt); bool enTraque(int g) const { return g >= 0 && (G[size_t(g)].traques[0].homme >= 0 || G[size_t(g)].traques[1].homme >= 0); }   // ia_traque.cpp
+  bool porter(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt); bool cachable(const Unite& u) const; void rentrer(Unite& u); void reprendreArme(Unite& u); int nues_ = -1; void dire(const Unite& u, const char* quoi);   // ia_port.cpp
+  bool auCoffre(Unite& u, Suivi& v, Vehicule& q, double dt); bool vehicules(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt);   // ia_vehicules.cpp
   bool caisses(Unite& u, Suivi& v, const wr::ai::Soldat& s, double dt); bool affaire(Unite& u, const wr::ai::Soldat& s, bool sec);   // ia_conteneurs.cpp
   bool equiper(Unite& u, const wr::ai::Soldat& s, double dt); int corpsUtile(const Unite& u, double portee) const;   // gestes d'équipement ; vrai : le geste l'occupe tout entier
   bool adosser(Unite& u, Suivi& v, const wr::ai::Soldat& s) const; void ajouter(); void sommeil(); void ordres(double dt); void tenirOrdre(int k, double dt); void emettreOrdre(Groupe& g, wr::ai::Point d); void annoncer(int k, const char* etat); bool commandable(const Groupe& g) const; int chef(const Groupe& g) const; bool accessible(wr::ai::Point& p) const; void relations(); void viser(Unite& u, const wr::ai::Intention& i, double dt); void replier(Unite& u, Suivi& v, double dt); bool suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt);
   bool connu(int id) const { return id >= 0 && size_t(id) < C.S.size(); }
-  Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<int> groupe_; uint64_t dernier_ = 0;
+  Monde& m_; std::vector<Suivi> suivi_; std::vector<Groupe> G; std::vector<float> coupA_; std::vector<int> groupe_; uint64_t dernier_ = 0;
 };
 }  // namespace g1

@@ -1,0 +1,338 @@
+{
+ "base": "terrain_gris",
+ "id": "gris_braquage",
+ "nom": "Terrain gris — braquage en équipe",
+ "_note": "Six braqueurs à leur planque, un fourgon et une berline ; à 560 m, un dépôt gardé par trois hommes. Rien n'est joué d'avance : l'IA de l'escouade juge le lot, cache ses armes au coffre, embarque, roule, vole et rentre — ou y laisse des hommes.",
+ "structures": [
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    40
+   ],
+   "dim": [
+    4,
+    0.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -52,
+    40
+   ],
+   "dim": [
+    4,
+    1,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -44,
+    40
+   ],
+   "dim": [
+    4,
+    1.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -36,
+    40
+   ],
+   "dim": [
+    4,
+    2,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -28,
+    40
+   ],
+   "dim": [
+    4,
+    3,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -20,
+    40
+   ],
+   "dim": [
+    4,
+    5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -12,
+    40
+   ],
+   "dim": [
+    4,
+    10,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -4,
+    40
+   ],
+   "dim": [
+    4,
+    20,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    60
+   ],
+   "dim": [
+    1,
+    1,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -50,
+    60
+   ],
+   "dim": [
+    2,
+    2,
+    2
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -40,
+    60
+   ],
+   "dim": [
+    3,
+    3,
+    3
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -30,
+    60
+   ],
+   "dim": [
+    5,
+    5,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "qg",
+   "pos": [
+    -272,
+    -120
+   ],
+   "dim": [
+    18,
+    12,
+    12
+   ],
+   "materiau": "brique",
+   "faction": "mafia",
+   "interieur": 1
+  },
+  {
+   "role": "depot",
+   "pos": [
+    268,
+    96
+   ],
+   "dim": [
+    18,
+    4.5,
+    14
+   ],
+   "materiau": "beton",
+   "faction": "ouest",
+   "interieur": 1
+  },
+  {
+   "role": "qg",
+   "pos": [
+    300,
+    150
+   ],
+   "dim": [
+    22,
+    15,
+    16
+   ],
+   "materiau": "beton",
+   "faction": "ouest",
+   "interieur": 1
+  },
+  {
+   "role": "residentiel",
+   "pos": [
+    216,
+    130
+   ],
+   "dim": [
+    14,
+    12,
+    12
+   ],
+   "materiau": "brique",
+   "interieur": 1
+  },
+  {
+   "role": "residentiel",
+   "pos": [
+    216,
+    160
+   ],
+   "dim": [
+    12,
+    9,
+    12
+   ],
+   "materiau": "brique",
+   "interieur": 1
+  },
+  {
+   "role": "residentiel",
+   "pos": [
+    270,
+    140
+   ],
+   "dim": [
+    12,
+    6,
+    10
+   ],
+   "materiau": "brique",
+   "interieur": 1
+  }
+ ],
+ "vehicules": [
+  {
+   "id": "peugeot_j7",
+   "pos": [
+    -250,
+    -104
+   ],
+   "lacet": 0,
+   "faction": "mafia"
+  },
+  {
+   "id": "peugeot_404",
+   "pos": [
+    -250,
+    -92
+   ],
+   "lacet": 0,
+   "faction": "mafia"
+  },
+  {
+   "id": "land_rover_s3",
+   "pos": [
+    252,
+    84
+   ],
+   "lacet": 3.14,
+   "faction": "ouest"
+  }
+ ],
+ "quartiers": [
+  {
+   "rect": [
+    -200,
+    60,
+    -80,
+    180
+   ],
+   "zone": "residentiel_moyen",
+   "densite": 0.5,
+   "hauteur": [
+    4,
+    8
+   ],
+   "materiau": "brique",
+   "interieurs": 0.4,
+   "civils": 14
+  }
+ ],
+ "trafic": 5,
+ "escouades": [
+  {
+   "faction": "mafia",
+   "pos": [
+    -256,
+    -112
+   ],
+   "nb": 6,
+   "arme": "akms"
+  },
+  {
+   "faction": "ouest",
+   "pos": [
+    254,
+    98
+   ],
+   "nb": 2,
+   "arme": "m16a2",
+   "ronde": [
+    [
+     252,
+     84
+    ],
+    [
+     252,
+     110
+    ],
+    [
+     282,
+     110
+    ],
+    [
+     282,
+     84
+    ]
+   ]
+  }
+ ]
+}

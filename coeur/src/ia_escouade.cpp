@@ -10,7 +10,7 @@
 namespace g1 {
 using wr::ai::Geste; using wr::ai::Point; using wr::ai::Soldat; using wr::ai::TypeOrdre;
 namespace {
-constexpr double ROTATION = 4.2;          // rad/s : les épaules suivent le regard voulu
+constexpr double APPROCHE_M = 90, ROTATION = 4.2;          // rad/s : les épaules suivent le regard voulu
 constexpr double SOUTIEN = 180;           // m : escouades ennemies à cette distance d'une escouade détaillée, détaillées aussi
 constexpr int EFFECTIF_MAX = 8;           // au-delà, un groupe est partagé en plusieurs escouades
 const Point LOIN{1e6f, 0, 1e6f};          // ordres de l'état-major : toujours par radio
@@ -21,7 +21,7 @@ wr::ai::Reglages reglages(const Monde& m, const std::string& txt, std::string& a
 }
 }  // namespace
 
-IaEscouade::IaEscouade(Monde& m, const std::string& txt, std::string& av) : nav(m), C(*this, reglages(m, txt, av), uint32_t(m.D.scenario.graine)), F(*this, {}, uint32_t(m.D.scenario.graine)), m_(m) { nav.actualiser(); relations(); ajouter(); peupler(); }
+IaEscouade::IaEscouade(Monde& m, const std::string& txt, std::string& av) : nav(m), C(*this, reglages(m, txt, av), uint32_t(m.D.scenario.graine)), F(*this, {}, uint32_t(m.D.scenario.graine)), m_(m) { nav.actualiser(); relations(); ajouter(); peupler(); for (size_t a = 0; a < m.D.armes.size(); ++a) if (m.D.armes[a].id == "mains_nues") nues_ = int(a); }
 
 bool IaEscouade::vue(Point a, Point b) const {
   const float ay = nav.sol(a.x, a.z) + a.y, dx = b.x - a.x, dy = nav.sol(b.x, b.z) + b.y - ay, dz = b.z - a.z, l = std::sqrt(dx * dx + dy * dy + dz * dz); if (l < 1e-3f) return true;
@@ -44,13 +44,13 @@ void IaEscouade::ajouter() {   // unités nouvelles : début de partie, renforts
     for (size_t k = a; k < b; ++k) { Soldat& s = C.S[k]; s.joueur = g.joueur; s.portee = m_.D.armes[size_t(U[k].arme) % m_.D.armes.size()].portee * 0.7f; if (!debout(U[k])) s.sante = 0; }
     const int e = U[a].escouade; if (!g.joueur && e >= 0 && size_t(e) < cfg.size() && cfg[size_t(e)].ronde.size() > 1 && int(a) == U[a].id && (a == 0 || U[a - 1].escouade != e)) {
       std::vector<wr::ai::PointRonde> pts; for (auto& q : cfg[size_t(e)].ronde) { wr::ai::PointRonde r; r.pos = {float(q[0]), 0, float(q[1])}; pts.push_back(r); } g.ronde = true; std::vector<int> h{int(a)}; if (b - a > 1) h.push_back(int(a) + 1); g.iRonde = C.patrouille(h, pts, wr::ai::TypeRonde::Boucle); g.cfg = e; }
-    if (!g.joueur && !g.ronde && e >= 0 && size_t(e) < cfg.size() && !cfg[size_t(e)].bataillon.empty()) g.cfg = e;
+    if (!g.joueur && !g.ronde && e >= 0 && size_t(e) < cfg.size() && (!cfg[size_t(e)].bataillon.empty() || cfg[size_t(e)].discret)) g.cfg = e;
     G.push_back(g); if (!g.joueur && !g.ronde) G.back().objX = 1e30;   // l'ordre part au premier tick
   }
   if (G.size() > avant) rattacher(avant);
 }
 void IaEscouade::rattacher(size_t depuis) {   // bataillons du scénario, formés une fois : même nom, même camp
-  const auto& cfg = m_.D.scenario.escouades; for (size_t a = depuis; a < G.size(); ++a) { if (G[a].cfg < 0 || G[a].ronde || G[a].bat >= 0) continue; const EscouadeCfg& c = cfg[size_t(G[a].cfg)]; std::vector<int> esc; std::vector<size_t> qui;
+  const auto& cfg = m_.D.scenario.escouades; for (size_t a = depuis; a < G.size(); ++a) { if (G[a].cfg < 0 || G[a].ronde || G[a].bat >= 0 || cfg[size_t(G[a].cfg)].bataillon.empty()) continue; const EscouadeCfg& c = cfg[size_t(G[a].cfg)]; std::vector<int> esc; std::vector<size_t> qui;
     for (size_t b = a; b < G.size(); ++b) if (G[b].cfg >= 0 && !G[b].ronde && cfg[size_t(G[b].cfg)].bataillon == c.bataillon && cfg[size_t(G[b].cfg)].faction == c.faction) { esc.push_back(G[b].esc); qui.push_back(b); }
     if (esc.size() < 2) continue; const int n = C.bataillon(C.E[size_t(G[a].esc)].camp, esc, {float(c.objX), 0, float(c.objZ)}); for (size_t k = 0; k < qui.size(); ++k) { G[qui[k]].bat = n; G[qui[k]].rang = int(k); } }
 }
@@ -65,7 +65,7 @@ void IaEscouade::relever(Groupe& g) {   // les deux suivants de l'escouade, vali
 
 void IaEscouade::sommeil() {
   const Unite& J = m_.unites[size_t(m_.joueur)]; const double bulle = m_.D.reglages.bulleTps; auto& U = m_.unites; struct Centre { double x = 0, z = 0; int n = 0; }; std::vector<Centre> c(G.size());
-  for (size_t g = 0; g < G.size(); ++g) { G[g].proche = false; for (int k : G[g].u) if (debout(U[size_t(k)])) { const Unite& u = U[size_t(k)]; c[g].x += u.x; c[g].z += u.z; ++c[g].n; G[g].proche |= u.humain || dhypot(u.x - J.x, u.z - J.z) <= bulle; } if (c[g].n) { c[g].x /= c[g].n; c[g].z /= c[g].n; } }
+  for (size_t g = 0; g < G.size(); ++g) { G[g].proche = G[g].eq.phase != Equipee::Rien;   /* partie en équipée : suivie de près jusqu'au bout, si loin qu'elle aille */ for (int k : G[g].u) if (debout(U[size_t(k)])) { const Unite& u = U[size_t(k)]; c[g].x += u.x; c[g].z += u.z; ++c[g].n; G[g].proche |= u.humain || dhypot(u.x - J.x, u.z - J.z) <= bulle; } if (c[g].n) { c[g].x /= c[g].n; c[g].z /= c[g].n; } }
   for (size_t g = 0; g < G.size(); ++g) { bool d = G[g].proche; if (!d && c[g].n) for (size_t q = 0; q < G.size() && !d; ++q) d = G[q].proche && c[q].n && C.ennemis(C.E[size_t(G[g].esc)].camp, C.E[size_t(G[q].esc)].camp) && dhypot(c[g].x - c[q].x, c[g].z - c[q].z) < SOUTIEN;
     if (d && !G[g].detail) for (int k : G[g].u) { Soldat& s = C.S[size_t(k)]; s.route.clear(); s.contacts = {}; s.prochain = s.avant = C.temps; suivi_[size_t(k)].route.clear(); suivi_[size_t(k)].fige = 0; }                                 // réveil : rien de ce qu'il croyait n'est encore vrai
     G[g].detail = d; for (int k : G[g].u) C.S[size_t(k)].actif = d; }
@@ -75,8 +75,9 @@ void IaEscouade::ordres(double dt) {   // l'objectif stratégique devient un ord
   for (size_t k = 0; k < G.size(); ++k) if (G[k].parJoueur) tenirOrdre(int(k), dt);
   for (Groupe& g : G) if (g.iRonde >= 0 && g.detail && !g.parJoueur) relever(g);
   for (Groupe& g : G) { if (g.joueur || g.parJoueur || g.ronde || !g.detail) continue; const wr::ai::Escouade& e = C.E[size_t(g.esc)]; const Unite* t = nullptr; for (int k : g.u) if (debout(m_.unites[size_t(k)])) { t = &m_.unites[size_t(k)]; break; } if (!t) continue;
-    if (e.aContact) nettoyerSeul(g);
+    if (e.aContact) nettoyerSeul(g); if (g.eq.phase == Equipee::Embarque || g.eq.phase == Equipee::Roule) continue;
     if (g.bat >= 0) { if (!g.rang && dhypot(t->objX - g.objX, t->objZ - g.objZ) > 2) { g.objX = t->objX; g.objZ = t->objZ; C.B[size_t(g.bat)].objectif = {float(g.objX), 0, float(g.objZ)}; } continue; }   // son chef de bataillon lui donne ses ordres
+    if (investir(g, *t, dt)) continue;
     const bool change = dhypot(t->objX - g.objX, t->objZ - g.objZ) > 2, repris = !e.aContact && e.moral >= 0.45f && e.effectif != TypeOrdre::Repli; g.calme = repris ? g.calme + float(dt) : 0.f;
     const bool perdu = g.calme > 15 && (std::fabs(e.ordre.cible.x - float(g.objX)) > 5 || std::fabs(e.ordre.cible.z - float(g.objZ)) > 5); if (!change && !perdu) continue;
     g.objX = t->objX; g.objZ = t->objZ; g.calme = 0; wr::ai::Ordre o; o.cible = {float(g.objX), 0, float(g.objZ)}; const double d = dhypot(g.objX - t->x, g.objZ - t->z); o.type = d > 25 ? TypeOrdre::Bonds : TypeOrdre::Tenir;
@@ -174,14 +175,16 @@ bool IaEscouade::renseigner(int faction, double x, double z, float rayon, float 
 void IaEscouade::avant(double dt) {
   auto& U = m_.unites; if (U.size() < C.S.size()) return; nav.actualiser(); relations(); ajouter(); const bool reprise = m_.ticks != dernier_ + 1; dernier_ = m_.ticks;
   for (size_t k = 0; k < U.size(); ++k) { const Unite& u = U[k]; Soldat& s = C.S[k]; s.pos = {float(u.x), 0, float(u.z)}; if (!debout(u)) { s.sante = 0; continue; }
-    s.regard = {dsin(u.lacet), 0, dcos(u.lacet)}; s.vitesse = std::sqrt(u.vx * u.vx + u.vz * u.vz); s.accroupi = u.couvert; s.couche = u.pose > 0.7f; s.sante = std::max(0.001f, u.pv / 100);
+    s.regard = {dsin(u.lacet), 0, dcos(u.lacet)}; s.vitesse = std::sqrt(u.vx * u.vx + u.vz * u.vz); s.accroupi = u.couvert; s.couche = u.pose > 0.7f; s.suspect = u.vehicule >= 0 && u.port && m_.parc->V[size_t(u.vehicule)].tubes.empty() ? 0.06f : u.port == 2 && s.vitesse < 3 ? 0.12f : u.port == 1 ? 0.75f : 1.f; if (s.accroupi && C.visibilite < 0.7f && s.vitesse < 2) s.suspect *= s.vitesse < 0.3f ? 0.3f : 0.4f;   // ramassé dans le noir, on ne le distingue pas d'un muret
+  s.sante = std::max(0.001f, u.pv / 100);
     s.portee = m_.D.armes[size_t(u.arme) % m_.D.armes.size()].portee * 0.7f; s.munitions = u.enraye || u.recharge > 0 || u.poche.t > 0 ? 0.f : float(u.munitions) / float(std::max(1, m_.D.armes[size_t(u.arme) % m_.D.armes.size()].chargeur)); s.grenades = u.lancer == 0 && u.recharge <= 0 && u.poche.t <= 0 ? u.grenades : 0; s.moral = std::min(s.moral, 0.6f + 0.4f * std::clamp(m_.factions[size_t(u.faction)].moral, 0.f, 1.f)); if (m_.strat && !u.humain) s.moral = std::min(s.moral, m_.strat->plafondMoral(u));
     if (reprise) { s.contacts = {}; s.stress = 0; s.route.clear(); } }                                                                                    // retour de la vue stratégique : des heures ont passé
   if (m_.strat && m_.ticks % 40 == 1) for (Groupe& g : G) if (const int c = chef(g); c >= 0) C.E[size_t(g.esc)].radio = m_.strat->delaiRadio(m_.unites[size_t(c)].x, m_.unites[size_t(c)].z, m_.unites[size_t(c)].faction);
-  sommeil(); ordres(dt); const Unite& J = U[size_t(m_.joueur)]; C.camera = {float(J.x), 0, float(J.z)}; C.visibilite = float(m_.porteeVue() / std::max(1.f, m_.D.reglages.perception));
+  sommeil(); equipees(dt); ordres(dt); const Unite& J = U[size_t(m_.joueur)]; C.camera = {float(J.x), 0, float(J.z)}; C.visibilite = float(m_.porteeVue() / std::max(1.f, m_.D.reglages.perception));
   for (size_t k = 0; k < U.size(); ++k) { Suivi& v = suivi_[k]; v.son -= float(dt); if (C.S[k].present() && C.S[k].vitesse > 3 && v.son <= 0) { v.son = 0.5f; C.pasEntendu(int(k)); } }
   for (const Unite& u : U) if (u.cac.geste == 4 && u.cac.victime && debout(u)) C.S[size_t(u.id)].contacts = {};   // étranglé : il ne peut prévenir personne
-  C.pas(float(dt)); for (size_t k = 0; k < U.size(); ++k) if (C.S[k].present()) U[k].suppression = C.S[k].stress;
+  C.pas(float(dt)); for (size_t k = 0; k < G.size(); ++k) traquer(int(k), dt);   // avant le premier coup de feu
+  for (size_t k = 0; k < U.size(); ++k) if (C.S[k].present()) U[k].suppression = C.S[k].stress;
   civils(dt);
 }
 
@@ -190,8 +193,9 @@ void IaEscouade::viser(Unite& u, const wr::ai::Intention& i, double dt) {
   if (vu) { tx += c->vitesse.x * d0 / a.v0; tz += c->vitesse.z * d0 / a.v0; }                                                                        // un peu devant celui qui court
   const double dx = tx - u.x, dz = tz - u.z, d = dhypot(dx, dz), dy = nav.sol(tx, tz) + (vu && C.S[size_t(c->cible)].accroupi ? 0.8 : 1.25) - (u.y + (u.couvert ? 1.05 : 1.45)); if (d < 0.5) return;
   const double cap = datan2(dx, dz), ec = angle(cap - u.lacet); u.lacet = float(u.lacet + std::clamp(ec, -ROTATION * dt, ROTATION * dt)); u.tangage = float(datan2(dy, d) + 0.5 * m_.D.reglages.gravite * d / (a.v0 * a.v0));   // chute de la balle compensée
+  if (vu && !u.humain && (discrete(groupeDe(u.id)) || enTraque(groupeDe(u.id))) && !sait(m_.unites[size_t(c->cible)], u) && C.S[size_t(u.id)].stress < 0.4f) return;   // discret : personne ne l'a vu, il approche au lieu de tirer
   if (!i.tir || std::fabs(ec) > 0.2 || (a.explosif && d < a.rayonExplosion * 2)) return;
-  if (u.cadence > 0 || u.recharge > 0 || u.enraye || u.munitions <= 0 || u.poche.t > 0 || civilDansLaLigne(u, tx, tz) || a.antiaerien || (a.souffle > 0 && m_.amiDerriere(u, a.souffle, cap))) return; const double eL = m_.rng.gauss() * i.dispersion, eT = m_.rng.gauss() * i.dispersion; m_.tirer(u, float(cap + eL), float(u.tangage + eT));
+  if (u.port || u.portT > 0 || u.cadence > 0 || u.recharge > 0 || u.enraye || u.munitions <= 0 || u.poche.t > 0 || civilDansLaLigne(u, tx, tz) || a.antiaerien || (a.souffle > 0 && m_.amiDerriere(u, a.souffle, cap))) return; const double eL = m_.rng.gauss() * i.dispersion, eT = m_.rng.gauss() * i.dispersion; m_.tirer(u, float(cap + eL), float(u.tangage + eT));
 }
 
 bool IaEscouade::suivre(Unite& u, Suivi& v, double x, double z, float vitesse, double dt) {   // itinéraire hors combat, refait si le but change
@@ -239,20 +243,24 @@ void IaEscouade::agir(Unite& u, double dt) {
     wr::melee::View w; w.distance = float(d); w.victim_cos = float(-(dsin(o.lacet) * dx + dcos(o.lacet) * dz) / d); w.victim_aware = o.humain ? w.victim_cos > -0.3f : sait(o, u); w.victim_busy = o.recharge > 0 || o.enraye || o.munitions <= 0 || o.poche.t > 0; w.attacker_health = u.pv / 100; const float vit = wr::melee::ai_closes(w, u.munitions > 0 && u.recharge <= 0 && !u.enraye && u.poche.t <= 0, s.stress); if (vit <= 0) continue;
     bool pris = false; for (const Unite& q : m_.unites) pris |= q.id != u.id && q.faction == u.faction && debout(q) && dhypot(q.x - o.x, q.z - o.z) < d; float r; int b; if (pris || (m_.physique && m_.physique->raycast(float(u.x), float(u.y + 0.7), float(u.z), float(dx / d), 0, float(dz / d), float(d), r, b))) continue;   // un seul y va, le plus proche, en ligne droite
     u.stress = s.stress; u.alerte = 2; u.adosse = u.couvert = u.couche = false; u.cible = o.id; u.etat = EtatUnite::Engagement; u.lacet = float(u.lacet + std::clamp(angle(datan2(dx, dz) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.tangage = 0; deplacer(m_, u, float(dx / d) * vit, float(dz / d) * vit, dt); return; }
+  if (approcher(u, v, s, dt)) { u.stress = s.stress; u.alerte = 1; return; }
   if (vehicules(u, v, s, dt)) { u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Calme ? 0 : 1; u.adosse = false; return; }
+  if (porter(u, v, s, dt)) { u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Combat ? 2 : s.alerte == wr::ai::Alerte::Calme ? 0 : 1; return; }
   if (caisses(u, v, s, dt)) { u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Combat ? 2 : s.alerte == wr::ai::Alerte::Calme ? 0 : 1; u.adosse = false; v.repli = false; return; }
   if (!m_.conteneurs || !m_.conteneurs->aServir(u)) m_.ravitailler(u); const bool occupe = equiper(u, s, dt); const Arme& a = m_.D.armes[size_t(u.arme) % m_.D.armes.size()];
   if (u.poche.t <= 0 && u.recharge <= 0 && u.reserve > 0) { if (u.enraye) u.recharge = a.rechargement * 1.5f; else if (u.munitions <= 0 || (i.recharger && u.munitions < a.chargeur)) u.recharge = a.rechargement * (1 + u.bras); }
   u.stress = s.stress; u.alerte = s.alerte == wr::ai::Alerte::Combat ? 2 : s.alerte == wr::ai::Alerte::Calme ? 0 : 1; u.adosse = false;
   if (occupe) { deplacer(m_, u, 0, 0, dt); u.couvert = true; u.cible = -1; u.etat = EtatUnite::Couverture; return; }   // accroupi, arrêté, le temps du geste
-  const bool calme = s.alerte != wr::ai::Alerte::Combat, sec = (u.munitions <= 0 && u.reserve <= 0) || (calme && u.poche.enPoing && u.poche.munitions + u.poche.reserve <= 0); v.repli = sec || (calme && u.pv < (v.repli ? 60 : 30)); if (v.repli) { replier(u, v, dt); return; }
+  const bool calme = s.alerte != wr::ai::Alerte::Combat, sec = (u.munitions <= 0 && u.reserve <= 0 && !(calme && (u.depot >= 0 || u.cache >= 0))) || (calme && u.poche.enPoing && u.depot < 0 && u.cache < 0 && u.poche.munitions + u.poche.reserve <= 0); v.repli = sec || (calme && u.pv < (v.repli ? 60 : 30)); if (v.repli) { replier(u, v, dt); return; }
 
   if (i.grenade) m_.armerGrenade(u, i.tirSur.x, i.tirSur.z);
   if (u.lancer > 0) { deplacer(m_, u, 0, 0, dt); u.lacet = float(u.lacet + std::clamp(angle(datan2(u.lancerX - u.x, u.lancerZ - u.z) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.couvert = false; u.etat = EtatUnite::Engagement; return; }   // debout, arrêté, le temps du geste
   const wr::ai::Contact* c = C.menace(u.id); u.cible = c && c->visible ? c->cible : -1; u.couvert = i.accroupi; u.couche = i.geste == Geste::Clouer && !s.aAbri && !a.explosif && i.vitesse <= 0;   // cloué en terrain nu : à plat ventre
+  const bool attend = enTraque(groupeDe(u.id)), feutre = (attend || discrete(groupeDe(u.id))) && s.stress < 0.3f && s.alerte != wr::ai::Alerte::Combat;   // à pas de loup : moins de 3 m/s, on ne l'entend pas
+  bool pres = false; if (feutre) { for (const wr::ai::Contact& o : s.contacts) pres |= o.cible >= 0 && C.temps - o.vuA < 20 && dhypot(o.pos.x - u.x, o.pos.z - u.z) < APPROCHE_M; if (pres || attend) u.couvert = true; }   // en vue de l'ennemi, il finit accroupi
   switch (i.geste) { case Geste::Decrocher: case Geste::Fuir: u.etat = EtatUnite::Repli; break; case Geste::Couvrir: case Geste::Clouer: case Geste::Recharger: u.etat = EtatUnite::Couverture; break; case Geste::Appuyer: case Geste::Nettoyer: u.etat = EtatUnite::Engagement; break;
     case Geste::Manoeuvrer: u.etat = c ? EtatUnite::Engagement : EtatUnite::Patrouille; break; default: u.etat = EtatUnite::Patrouille; }
-  const double dx = i.destination.x - u.x, dz = i.destination.z - u.z, d = dhypot(dx, dz); const float vit = d > 0.05 ? std::min(i.vitesse * (1 - 0.6f * u.jambe), float(d / dt)) : 0.f; u.adosse = adosser(u, v, s); if (!u.adosse && vit > 0.5f && d > 1) m_.franchir(u, dx, dz); if (!u.adosse) deplacer(m_, u, d > 0.05 ? float(dx / d) * vit : 0.f, d > 0.05 ? float(dz / d) * vit : 0.f, dt);
+  const double dx = i.destination.x - u.x, dz = i.destination.z - u.z, d = dhypot(dx, dz); const float vit = d > 0.05 ? std::min((feutre ? std::min(i.vitesse, attend ? 0.f : pres ? 1.5f : 2.4f) : i.vitesse) * (1 - 0.6f * u.jambe), float(d / dt)) : 0.f; u.adosse = adosser(u, v, s); if (!u.adosse && vit > 0.5f && d > 1) m_.franchir(u, dx, dz); if (!u.adosse) deplacer(m_, u, d > 0.05 ? float(dx / d) * vit : 0.f, d > 0.05 ? float(dz / d) * vit : 0.f, dt);
   if (u.saut.t > 0) return; if (!u.adosse && vit > 0.5f && d > 1) { v.fige += float(dt); if (dhypot(u.x - v.x, u.z - v.z) > 0.6) { v.fige = 0; v.x = u.x; v.z = u.z; } else if (v.fige > 2) { v.fige = 0; ++bloques; s.route.clear(); s.but = {1e9f, 0, 0}; s.replanifier = 0; } } else v.fige = 0;      // coincé : un autre itinéraire
   if (i.viser && (i.tir || (c && c->visible))) viser(u, i, dt); else if (i.regard.x != 0 || i.regard.z != 0) { u.lacet = float(u.lacet + std::clamp(angle(datan2(i.regard.x, i.regard.z) - u.lacet), -ROTATION * dt, ROTATION * dt)); u.tangage = 0; }
 }

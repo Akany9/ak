@@ -82,9 +82,17 @@ RenduVehicules::Brut RenduVehicules::charger(int b) const {   // inverse de `tas
       q = &o[c]; c += size_t(n[1]) * 2; R.resize(n[1]); int haut = 0; for (size_t i = 0; i < n[1]; ++i) { const int v = haut - (q[i] | q[n[1] + i] << 8); if (v < 0 || size_t(v) >= N) { bon = false; break; } R[i] = uint16_t(v); haut = std::max(haut, v + 1); }
       for (int g = 0; g < 2 && bon; ++g) { for (size_t i = 0; i + 2 < R.size(); i += 3) if ((S[L.base + R[i]].a[2] == VERRE) == (g == 1)) I.insert(I.end(), R.begin() + long(i), R.begin() + long(i) + 3); if (!g) L.opaque = uint32_t(I.size()) - L.i0; else L.vitre = uint32_t(I.size()) - L.i0 - L.opaque; } }
     if (M.rang[size_t(p.id)] < 0) M.rang[size_t(p.id)] = int16_t(M.pieces.size()); M.pieces.push_back(p); }
+  if (bon) for (const Piece& p : M.pieces) if (p.id == M.pieces[0].id) { const Lot& L = p.lod[0]; for (uint32_t t = L.i0; t + 2 < L.i0 + L.opaque; t += 3) { std::array<Vec, 3> f; for (size_t k = 0; k < 3; ++k) { const Som& s = S[L.base + I[t + k]]; f[k] = {s.p[0], s.p[1], s.p[2]}; }   // le dessous du pavillon : ce qui est couché, au-dessus des sièges
+        const Vec n = vect(f[1] - f[0], f[2] - f[0]); if (std::min({f[0].y, f[1].y, f[2].y}) > 1 && std::fabs(n.y) > 0.6f * std::sqrt(scal(n, n))) M.toit.push_back(f); } }
   if (bon) for (size_t k = 0; k < fiches_.size(); ++k) if (fiches_[k].bloc == b) { if (const float* q = g1_vehicule_eclats(int(k))) for (int i = 0; i < 8; ++i) tailler(sortie, q + i * 6, ECLAT + i); break; }
   if (!bon || S.empty()) { std::fprintf(stderr, "véhicule %s tronqué\n", B.id.c_str()); M.pieces.clear(); S.clear(); }
   return sortie;
+}
+
+float RenduVehicules::plafond(int cfg, Vec p) {
+  if (cfg < 0 || size_t(cfg) >= fiches_.size() || fiches_[size_t(cfg)].bloc < 0) return 1e9f; const Modele& M = modele(fiches_[size_t(cfg)].bloc); float r = 1e9f;
+  for (const auto& f : M.toit) { const auto c = [&](const Vec& a, const Vec& b) { return (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x); }; const float u = c(f[0], f[1]), v = c(f[1], f[2]), w = c(f[2], f[0]); if (!((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0))) continue; const float s = u + v + w; if (std::fabs(s) < 1e-9f) continue; const float y = (f[2].y * u + f[0].y * v + f[1].y * w) / s; if (y > p.y) r = std::min(r, y); }
+  return r;
 }
 
 // Un éclat : les triangles de la tôle recoupés à sa boîte. Il garde les matières et la teinte du modèle.

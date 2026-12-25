@@ -30,12 +30,13 @@ class RenduVehicules {
   void dessinerOmbres(bgfx::ViewId vue, const std::function<void()>& uniformes);            // profondeur vue du soleil
   void dessinerVitres(bgfx::ViewId vue, const std::function<void()>& uniformes);            // ombres, impacts et vitres, par-dessus tout ce qui est opaque
   const float* phares() const { return phares_; }                               // u_phares (lueurs.sh) : les quatre véhicules les plus proches qui éclairent
+  float plafond(int cfg, Vec p);                                               // hauteur de la garniture au-dessus d'un point (repère de l'engin), mesurée sur le maillage ; 1e9 : rien
   int triangles = 0, dessines = 0;
  private:
   struct Bloc { std::string id; size_t debut = 0; uint32_t brut = 0, serre = 0; };
   struct Lot { uint32_t base = 0, sommets = 0, i0 = 0, opaque = 0, vitre = 0; };                                  // indices : la tôle, puis le verre
   struct Piece { int id = 0; Vec pivot, axe, centre, bas, haut; float rayon = 0; Lot lod[3]; };
-  struct Brut; struct Modele { std::future<std::shared_ptr<Brut>> attente; bool pret = false, bon = false; std::vector<Piece> pieces; std::array<int16_t, 128> rang; uint32_t couleur = 0, seconde = 0; int motif = 0; float chX = 0, chPas = 0.1f, chLong = 0, chSens = 1; std::vector<std::array<float, 2>> chenille; std::vector<float> chS; bgfx::VertexBufferHandle vb = BGFX_INVALID_HANDLE; bgfx::IndexBufferHandle ib = BGFX_INVALID_HANDLE; };
+  struct Brut; struct Modele { std::future<std::shared_ptr<Brut>> attente; bool pret = false, bon = false; std::vector<Piece> pieces; std::array<int16_t, 128> rang; uint32_t couleur = 0, seconde = 0; int motif = 0; float chX = 0, chPas = 0.1f, chLong = 0, chSens = 1; std::vector<std::array<float, 2>> chenille; std::vector<float> chS; std::vector<std::array<Vec, 3>> toit; bgfx::VertexBufferHandle vb = BGFX_INVALID_HANDLE; bgfx::IndexBufferHandle ib = BGFX_INVALID_HANDLE; };
   struct Fiche { int bloc = -1; int8_t lunette = -1, secours = -1, logo = -1; bool pli[2] = {}; Vec pliM[2]; float altitude[3] = {-2.2f, 4.4f, 60}; };   // ouvrant qui emporte la pièce ; articulation des portes pliantes
   struct Suivi { float angle[2] = {}, chenille[2] = {}, rotor = 0, train = 0; bool trainHaut = false; uint32_t image = 0; };
   struct Place { float de[8] = {}, vers[8] = {}, vue[8] = {}, t = 1; uint32_t image = 0; }; std::map<int, Place> places_; struct Vole { float de[7] = {}, vers[7] = {}, vue[7] = {}, t = 1; int numero = -1; }; std::array<Vole, G1_NB_DEBRIS> voles_; std::vector<float> debris_; std::vector<float> lignes_; uint32_t suivies_ = 0;   // x y z, quaternion, volant

@@ -1,0 +1,347 @@
+{
+ "base": "terrain_gris",
+ "id": "gris_maison",
+ "nom": "Terrain gris — maison à braquer",
+ "_note": "Cinq braqueurs dans leur immeuble ; de l'autre côté du quartier, trois maisons habitées dont deux avec coffre-fort, et une patrouille de trois hommes à une rue de là. L'IA choisit la maison, les places dans les voitures et le moment de partir.",
+ "structures": [
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    40
+   ],
+   "dim": [
+    4,
+    0.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -52,
+    40
+   ],
+   "dim": [
+    4,
+    1,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -44,
+    40
+   ],
+   "dim": [
+    4,
+    1.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -36,
+    40
+   ],
+   "dim": [
+    4,
+    2,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -28,
+    40
+   ],
+   "dim": [
+    4,
+    3,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -20,
+    40
+   ],
+   "dim": [
+    4,
+    5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -12,
+    40
+   ],
+   "dim": [
+    4,
+    10,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -4,
+    40
+   ],
+   "dim": [
+    4,
+    20,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    60
+   ],
+   "dim": [
+    1,
+    1,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -50,
+    60
+   ],
+   "dim": [
+    2,
+    2,
+    2
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -40,
+    60
+   ],
+   "dim": [
+    3,
+    3,
+    3
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -30,
+    60
+   ],
+   "dim": [
+    5,
+    5,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "qg",
+   "pos": [
+    -272,
+    -120
+   ],
+   "dim": [
+    18,
+    12,
+    12
+   ],
+   "materiau": "brique",
+   "faction": "mafia",
+   "interieur": 1
+  },
+  {
+   "role": "residentiel",
+   "pos": [
+    222,
+    72
+   ],
+   "dim": [
+    14,
+    6.5,
+    11
+   ],
+   "materiau": "brique",
+   "interieur": 1,
+   "butin": true
+  },
+  {
+   "role": "residentiel",
+   "pos": [
+    262,
+    72
+   ],
+   "dim": [
+    13,
+    6.5,
+    12
+   ],
+   "materiau": "brique",
+   "interieur": 1,
+   "butin": true
+  },
+  {
+   "role": "residentiel",
+   "pos": [
+    262,
+    108
+   ],
+   "dim": [
+    12,
+    6.5,
+    10
+   ],
+   "materiau": "brique",
+   "interieur": 1
+  },
+  {
+   "role": "residentiel",
+   "pos": [
+    222,
+    112
+   ],
+   "dim": [
+    14,
+    9,
+    12
+   ],
+   "materiau": "brique",
+   "interieur": 1
+  },
+  {
+   "role": "caserne",
+   "pos": [
+    330,
+    -60
+   ],
+   "dim": [
+    20,
+    12,
+    12
+   ],
+   "materiau": "beton",
+   "faction": "ouest",
+   "interieur": 1
+  }
+ ],
+ "vehicules": [
+  {
+   "id": "vw_combi_t2",
+   "pos": [
+    -250,
+    -104
+   ],
+   "lacet": 0,
+   "faction": "mafia"
+  },
+  {
+   "id": "peugeot_404",
+   "pos": [
+    -250,
+    -92
+   ],
+   "lacet": 0,
+   "faction": "mafia"
+  },
+  {
+   "id": "renault_12",
+   "pos": [
+    234,
+    60
+   ],
+   "lacet": 0
+  },
+  {
+   "id": "police_peugeot_504",
+   "pos": [
+    318,
+    -44
+   ],
+   "lacet": 0,
+   "faction": "ouest"
+  }
+ ],
+ "quartiers": [
+  {
+   "rect": [
+    -200,
+    60,
+    -80,
+    180
+   ],
+   "zone": "residentiel_moyen",
+   "densite": 0.5,
+   "hauteur": [
+    6,
+    12
+   ],
+   "materiau": "brique",
+   "interieurs": 0.4,
+   "civils": 14
+  }
+ ],
+ "trafic": 5,
+ "escouades": [
+  {
+   "faction": "mafia",
+   "pos": [
+    -256,
+    -112
+   ],
+   "nb": 5,
+   "arme": "akms"
+  },
+  {
+   "faction": "ouest",
+   "pos": [
+    352,
+    -40
+   ],
+   "nb": 3,
+   "arme": "uzi",
+   "ronde": [
+    [
+     352,
+     -40
+    ],
+    [
+     352,
+     10
+    ],
+    [
+     410,
+     10
+    ],
+    [
+     410,
+     -40
+    ]
+   ]
+  }
+ ]
+}

@@ -4,6 +4,7 @@
 // nouveau chemin (plus long) ou bloque le convoi, qui repart dès qu'une route se rouvre. Destination perdue : il livre ailleurs. Capture d'avant-postes, renforts (conscrits adultes), brouillard.
 #include <algorithm>
 #include <cmath>
+#include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
 #include "g1/strategie.hpp"
 
@@ -92,6 +93,7 @@ void Monde::tickCapture(double dt) {
     for (auto& u : unites) {
       if (u.etat == EtatUnite::Mort || dhypot(u.x - s.c.x, u.z - s.c.z) > R.captureRayon) continue;
       if (u.humain && statut != Statut::Commandant && suspicion < 1) continue;   // l'agent incognito ne capture rien
+      if (ia && ia->enCoup(u.id)) continue;                                        // venu voler, pas s'installer
       const int camp = s.c.faction >= 0 && strat && strat->allies(u.faction, s.c.faction) ? s.c.faction : u.faction;   // un allié garde le poste, il ne le prend pas
       if (present < 0) present = camp; else if (present != camp) conteste = true;
     }

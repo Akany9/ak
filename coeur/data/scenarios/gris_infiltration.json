@@ -1,0 +1,329 @@
+{
+ "base": "terrain_gris",
+ "id": "gris_infiltration",
+ "nom": "Terrain gris — infiltration d'un bâtiment",
+ "_note": "Cinq hommes discrets doivent prendre un poste tenu par cinq autres, dont deux en ronde. Ils approchent au pas, évitent de tirer tant qu'on ne les a pas vus, puis fouillent salle par salle.",
+ "heure_depart": 22,
+ "structures": [
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    40
+   ],
+   "dim": [
+    4,
+    0.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -52,
+    40
+   ],
+   "dim": [
+    4,
+    1,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -44,
+    40
+   ],
+   "dim": [
+    4,
+    1.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -36,
+    40
+   ],
+   "dim": [
+    4,
+    2,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -28,
+    40
+   ],
+   "dim": [
+    4,
+    3,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -20,
+    40
+   ],
+   "dim": [
+    4,
+    5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -12,
+    40
+   ],
+   "dim": [
+    4,
+    10,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -4,
+    40
+   ],
+   "dim": [
+    4,
+    20,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    60
+   ],
+   "dim": [
+    1,
+    1,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -50,
+    60
+   ],
+   "dim": [
+    2,
+    2,
+    2
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -40,
+    60
+   ],
+   "dim": [
+    3,
+    3,
+    3
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -30,
+    60
+   ],
+   "dim": [
+    5,
+    5,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "qg",
+   "pos": [
+    120,
+    -100
+   ],
+   "dim": [
+    22,
+    15,
+    16
+   ],
+   "materiau": "beton",
+   "faction": "est",
+   "interieur": 1
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    70,
+    -84
+   ],
+   "dim": [
+    8,
+    1.2,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    84,
+    -112
+   ],
+   "dim": [
+    1,
+    1.2,
+    8
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "residentiel",
+   "pos": [
+    52,
+    -120
+   ],
+   "dim": [
+    10,
+    5,
+    8
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    96,
+    -72
+   ],
+   "dim": [
+    6,
+    2.5,
+    4
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    44,
+    -104
+   ],
+   "dim": [
+    1,
+    1.5,
+    6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    58,
+    -94
+   ],
+   "dim": [
+    1,
+    1.5,
+    6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    100,
+    -104
+   ],
+   "dim": [
+    1,
+    1.2,
+    5
+   ],
+   "materiau": "beton"
+  }
+ ],
+ "escouades": [
+  {
+   "faction": "ouest",
+   "pos": [
+    30,
+    -100
+   ],
+   "nb": 6,
+   "arme": "uzi",
+   "objectif": [
+    120,
+    -100
+   ],
+   "discret": true
+  },
+  {
+   "faction": "est",
+   "pos": [
+    120,
+    -100
+   ],
+   "nb": 3,
+   "arme": "ak74"
+  },
+  {
+   "faction": "est",
+   "pos": [
+    108,
+    -86
+   ],
+   "nb": 2,
+   "arme": "ak74",
+   "ronde": [
+    [
+     106,
+     -86
+    ],
+    [
+     134,
+     -86
+    ],
+    [
+     134,
+     -114
+    ],
+    [
+     106,
+     -114
+    ]
+   ]
+  }
+ ],
+ "joueur": {
+  "pos": [
+   60,
+   40
+  ]
+ }
+}

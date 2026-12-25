@@ -11,6 +11,7 @@ SAMPLER2D(s_layerGrass, 2);
 SAMPLER2D(s_layerDirt, 3);
 SAMPLER2D(s_layerRock, 4);
 SAMPLER2D(s_layerSnow, 5);
+#include "grille.sh"
 vec3 rampe(float t) { return mix(mix(vec3(0.12, 0.22, 0.55), vec3(0.15, 0.75, 0.55), smoothstep(0.0, 0.5, t)), vec3(0.98, 0.82, 0.25), smoothstep(0.5, 1.0, t)); }
 void main() {
   vec3 n = normalize(cross(dFdx(v_monde), dFdy(v_monde)));
@@ -18,6 +19,7 @@ void main() {
   vec4 w = v_splat; w /= max(w.x + w.y + w.z + w.w, 0.0001);
   vec2 uv = v_monde.xz * 0.1;   // tuilage à l'échelle du monde
   vec3 albedo = texture2D(s_layerGrass, uv).rgb * w.x + texture2D(s_layerDirt, uv).rgb * w.y + texture2D(s_layerRock, uv * 0.5).rgb * w.z + texture2D(s_layerSnow, uv).rgb * w.w;
+  if (u_mode.y > 0.5) albedo = grilleSol(v_monde, w.y);
   float lambert = max(dot(n, normalize(u_soleil.xyz)), 0.0);
   if (u_mode.x > 0.5) {   // température du sol : rayonnement solaire absorbé, roche et terre plus chaudes que l'herbe
     float t = 0.12 + 0.18 * lambert * length(u_couleurSoleil.xyz) * (0.6 + 0.4 * (w.y + w.z)) - 0.08 * w.w;

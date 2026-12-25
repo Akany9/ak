@@ -39,6 +39,7 @@ class RenduMonde {
   float joueur[4] = {0, 0, 0, 0};                           // position lissée du joueur (x, y, z, lacet)
   int tirsJoueur = 0, armeJoueur = -1;                       // coups partis dans l'image, rang de son arme dans persos.armes
   int batimentsVisibles = 0, batimentsCulles = 0, chunksVisibles = 0, chunksMisAJour = 0;
+  bool grille = false;                                       // terrain d'essai gradué (fs_terrain.sc, grille.sh)
   RenduPersos persos; Effets effets; RenduConteneurs conteneurs; RenduVehicules vehicules; RenduMunitions munitions;
   void tirVehicule(int id, int genre, float cal, const float* local, const float* direction);   // un véhicule a tiré : souffle à sa bouche, là où il est dessiné
   static constexpr bgfx::ViewId VUE_OMBRE = 0, VUE_SCENE = 2, VUE_CONTOUR = 3, VUE_FX = 4, VUE_ONDE = 5, VUE_HALO = 6, VUE_IMAGE = 15, VUE_POST = 16, OMBRE = 2048;   // 0 et 1 : le soleil, près puis loin ; 4 : scène lissée puis particules ; 5 : réfractions ; 6 à 14 : halo ; 15 : assemblage

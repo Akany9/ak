@@ -1,0 +1,382 @@
+{
+ "base": "terrain_gris",
+ "id": "gris_escouades",
+ "nom": "Terrain gris — guerre d'escouades",
+ "_note": "Deux escouades de sept contre deux, 170 m, obstacles cotés de 1,2 à 3 m ; chacune veut le terrain de l'autre.",
+ "structures": [
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    40
+   ],
+   "dim": [
+    4,
+    0.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -52,
+    40
+   ],
+   "dim": [
+    4,
+    1,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -44,
+    40
+   ],
+   "dim": [
+    4,
+    1.5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -36,
+    40
+   ],
+   "dim": [
+    4,
+    2,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -28,
+    40
+   ],
+   "dim": [
+    4,
+    3,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -20,
+    40
+   ],
+   "dim": [
+    4,
+    5,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -12,
+    40
+   ],
+   "dim": [
+    4,
+    10,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -4,
+    40
+   ],
+   "dim": [
+    4,
+    20,
+    0.6
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -60,
+    60
+   ],
+   "dim": [
+    1,
+    1,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -50,
+    60
+   ],
+   "dim": [
+    2,
+    2,
+    2
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -40,
+    60
+   ],
+   "dim": [
+    3,
+    3,
+    3
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "usine",
+   "pos": [
+    -30,
+    60
+   ],
+   "dim": [
+    5,
+    5,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    -20,
+    -60
+   ],
+   "dim": [
+    8,
+    1.2,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    14,
+    -48
+   ],
+   "dim": [
+    1,
+    1.2,
+    8
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    30,
+    -70
+   ],
+   "dim": [
+    6,
+    2.5,
+    4
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    -36,
+    -84
+   ],
+   "dim": [
+    5,
+    3,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    4,
+    -92
+   ],
+   "dim": [
+    8,
+    1.2,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    -14,
+    -112
+   ],
+   "dim": [
+    1,
+    1.2,
+    7
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    24,
+    -108
+   ],
+   "dim": [
+    6,
+    2.5,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    -34,
+    -124
+   ],
+   "dim": [
+    8,
+    1.2,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    8,
+    -136
+   ],
+   "dim": [
+    7,
+    3,
+    5
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "ruine",
+   "pos": [
+    36,
+    -138
+   ],
+   "dim": [
+    8,
+    1.2,
+    1
+   ],
+   "materiau": "beton"
+  },
+  {
+   "role": "avant_poste",
+   "pos": [
+    0,
+    -30
+   ],
+   "dim": [
+    8,
+    3,
+    6
+   ],
+   "materiau": "beton",
+   "faction": "ouest"
+  },
+  {
+   "role": "avant_poste",
+   "pos": [
+    0,
+    -182
+   ],
+   "dim": [
+    8,
+    3,
+    6
+   ],
+   "materiau": "beton",
+   "faction": "est"
+  }
+ ],
+ "escouades": [
+  {
+   "faction": "ouest",
+   "pos": [
+    -22,
+    -40
+   ],
+   "nb": 7,
+   "arme": "m16a2",
+   "objectif": [
+    0,
+    -168
+   ]
+  },
+  {
+   "faction": "ouest",
+   "pos": [
+    22,
+    -40
+   ],
+   "nb": 7,
+   "arme": "r1_fal",
+   "objectif": [
+    20,
+    -168
+   ]
+  },
+  {
+   "faction": "est",
+   "pos": [
+    -20,
+    -172
+   ],
+   "nb": 7,
+   "arme": "ak74",
+   "objectif": [
+    0,
+    -42
+   ]
+  },
+  {
+   "faction": "est",
+   "pos": [
+    20,
+    -172
+   ],
+   "nb": 7,
+   "arme": "akm",
+   "objectif": [
+    -20,
+    -42
+   ]
+  }
+ ],
+ "joueur": {
+  "pos": [
+   90,
+   -100
+  ]
+ }
+}

@@ -60,9 +60,9 @@ struct FactionCfg {
   float moral = 0.6f, stabilite = 0.6f; bool ia = true; std::string arme, doctrineStrategique; std::array<int, 3> frappes{}; std::string grenade, poing; int grenades = 2;   // frappes : salves d'artillerie, missiles, CBRN disponibles
     // arme à délai portée par chaque homme ; vide : aucune
 };
-struct StructureCfg { Role role = Role::Residentiel; double x = 0, z = 0; float l = 10, h = 10, p = 10, lacet = 0; int materiau = 0, faction = -1; float interieur = 0; };   // interieur : chance (0 à 1) d'avoir un rez-de-chaussée praticable
+struct StructureCfg { Role role = Role::Residentiel; double x = 0, z = 0; float l = 10, h = 10, p = 10, lacet = 0; int materiau = 0, faction = -1; float interieur = 0; bool butin = false; };   // interieur : chance (0 à 1) d'avoir un rez-de-chaussée praticable
 struct QuartierCfg { double x0, z0, x1, z1; Zone zone; float densite = 0.6f, hauteurMin = 8, hauteurMax = 20; int materiau = 0; float ruine = 0; int faction = -1; float interieur = 0; int civils = 0; };
-struct EscouadeCfg { int faction = 0; double x = 0, z = 0; int nb = 4; std::string arme; double objX = 0, objZ = 0; std::vector<std::array<double, 2>> ronde; float releve = 0; std::string bataillon; };   // ronde : points suivis en boucle par deux hommes, relevés toutes les `releve` s (0 : jamais) ; bataillon : escouades de même nom, commandées ensemble vers l'objectif de la première
+struct EscouadeCfg { int faction = 0; double x = 0, z = 0; int nb = 4; std::string arme; double objX = 0, objZ = 0; std::vector<std::array<double, 2>> ronde; float releve = 0; std::string bataillon; bool discret = false; };   // ronde : points suivis en boucle par deux hommes, relevés toutes les `releve` s (0 : jamais) ; bataillon : escouades de même nom, commandées ensemble vers l'objectif de la première
 struct EvenementCfg { double heure = 0; std::string type, cible; float valeur = 0; std::string texte; };   // séquenceur (« logiciel de montage »)
 struct ScenarioCfg {
   std::string id, nom, epoque, script; uint64_t graine = 1;
@@ -118,6 +118,7 @@ struct Unite {
   struct Projection { uint8_t genre = 0; float t = 0, duree = 0, haut = 0, cap = 0, v = 0; } proj;   // corps lancé par un souffle ou un véhicule : 1 projeté, 2 bousculé sans tomber ; t : s ; duree : s en l'air ; haut : m ; cap : où il part ; v : m/s à plat
   // geste autour d'un véhicule (wr::veh::Move) : t < 0, il en fait le tour jusqu'à la portière ; dx, dy, dz : d'où il part, dans le repère du véhicule ; depot : −1, ou véhicule × 8 + place où l'IA a laissé son arme de rechange
   struct GesteVeh { uint8_t quoi = 0; bool prise = false; int vehicule = -1, siege = -1, soute = -1, place = -1; float t = 0, duree = 0, lacet = 0; double dx = 0, dy = 0, dz = 0, wx = 0, wz = 0; bool neuf = true; } gv; int depot = -1;
+  uint8_t port = 0; float portT = 0, portA = 0, portG = 0, portL = 0, portCalme = 0; int cache = -1, portC = -1;   // ia_port.cpp. port : 0 arme en main, 1 à la bretelle, 2 cachée ; portT : s avant de pouvoir tirer ; cache : caisse × 8 + case où il a laissé son arme longue ; portC : caisse vers laquelle il va
   bool couche = false; float pose = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)
   wr::inv::WeaponUpgradeLevels amel; int engin = -1;   // améliorations de l'arme en main ; engin : ce qu'il lance à la place de sa grenade (−1 : rien)
   // équipement d'un soldat de l'IA : l'arme qu'il n'a pas en main, ses pansements, le geste en cours (1 se panse, 2 change d'arme, 3 fouille un mort)

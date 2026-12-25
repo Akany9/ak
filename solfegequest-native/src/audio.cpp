@@ -234,7 +234,7 @@ static Syn synthFor(const std::string& id) {
     if (id == "steel") return Syn::Steel;
     if (id == "bells" || id == "tubular") return Syn::Modal;
     if (id == "celesta" || id == "kalimba" || id == "mbira") return Syn::Bell;
-    if (id == "vibes" || id == "marimba" || id == "balafon") return Syn::Mallet;
+    if (id == "vibes" || id == "marimba" || id == "balafon" || id == "timpani") return Syn::Mallet;
     if (id == "lead" || id == "tosc" || id == "bsynth") return Syn::Saw;
     if (id == "sqlead") return Syn::Square;
     if (id == "pad" || id == "sweep") return Syn::Pad;

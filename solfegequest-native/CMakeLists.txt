@@ -162,7 +162,7 @@ if(SQ_BUILD_UI)
     target_link_libraries(SolfegeQuest PRIVATE ${GLFW_LIBRARIES} OpenGL::GL ${CMAKE_DL_LIBS})
     # ressources embarquées par .incbin : chemin des fichiers
     set_source_files_properties(src/assets.cpp PROPERTIES COMPILE_DEFINITIONS "SQ_ASSET_DIR=\"${CMAKE_SOURCE_DIR}/assets\""
-                                OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/assets/edu.json;${CMAKE_SOURCE_DIR}/assets/data.json;${CMAKE_SOURCE_DIR}/assets/instart.bin;${CMAKE_SOURCE_DIR}/assets/homeart.bin;${CMAKE_SOURCE_DIR}/assets/logo.bin;${CMAKE_SOURCE_DIR}/assets/bwv565.json")
+                                OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/assets/edu.json;${CMAKE_SOURCE_DIR}/assets/data.json;${CMAKE_SOURCE_DIR}/assets/instart.bin;${CMAKE_SOURCE_DIR}/assets/homeart.bin;${CMAKE_SOURCE_DIR}/assets/logo.bin;${CMAKE_SOURCE_DIR}/assets/bwv565.json;${CMAKE_SOURCE_DIR}/assets/knights.json")
   endif()
   target_include_directories(SolfegeQuest PRIVATE ${IMGUI} ${IMGUI}/backends third_party src)
   target_compile_definitions(SolfegeQuest PRIVATE IMGUI_DEFINE_MATH_OPERATORS IMGUI_ENABLE_FREETYPE)

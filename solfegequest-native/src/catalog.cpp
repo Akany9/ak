@@ -86,6 +86,7 @@ void Catalog::load() {
     // instruments africains enregistrés (sons HD), synthétiseurs analogiques (core/analog.hpp)
     std::vector<std::array<const char*, 3>> extra = {{"bells", "Cloche d'église", "Percussions"},
                                                      {"tubular", "Cloches tubulaires", "Percussions"},
+                                                     {"timpani", "Timbales", "Percussions"},
                                                      {"balafon", "Balafon (Afrique de l'Ouest)", "Monde"},
                                                      {"mbira", "Mbira (Zimbabwe)", "Monde"},
                                                      {"dantranh", "Dan tranh (cithare vietnamienne)", "Monde"},

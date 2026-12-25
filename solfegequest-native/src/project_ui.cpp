@@ -152,6 +152,8 @@ void shareWindow(App& A) {
     grid(3, &i, tw);
     if (tile("demo565", ICON_SPARK, "Toccata et fugue (Bach)", "BWV 565 complète, orchestre : cordes, bois, cuivres, harpe, chœurs, orgue", tw)) gConfirm = 5;
     grid(3, &i, tw);
+    if (tile("knights", ICON_SPARK, "Danse des chevaliers (Prokofiev)", "Roméo et Juliette op. 64 : cordes, cuivres, timbales, grosse caisse, cymbales", tw)) gConfirm = 6;
+    grid(3, &i, tw);
     if (tile("help", ICON_HELP, "Aide rapide", "Raccourcis clavier (F1)", tw)) { gShare = false; gHelp = true; }
     ImGui::Spacing();
     ImGui::TextDisabled(ICON_CHECK "  Sauvegarde automatique : le projet est enregistré toutes les 3 secondes après une modification.");
@@ -247,6 +249,11 @@ void helpWindow() {
     ImGui::Spacing();
     ImGui::TextDisabled("Toccata et fugue en ré mineur BWV 565 (J.-S. Bach) : notes d'après l'édition Bach-Gesellschaft (1867) "
                         "saisie par le Mutopia Project (mutopiaproject.org, domaine public) ; orchestration réalisée par l'application.");
+    ImGui::Spacing();
+    ImGui::TextDisabled("Danse des chevaliers (S. Prokofiev, Roméo et Juliette op. 64, 1935-1936) : notes et tempos d'après le fichier MIDI "
+                        "de Pierre Gouin (Les Éditions Outremontaises, 2017), publié sur IMSLP sous licence Creative Commons BY-SA 4.0 ; "
+                        "orchestration réalisée par l'application. L'œuvre est du domaine public dans l'Union européenne depuis 2024, "
+                        "mais pas encore aux États-Unis.");
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
     if (skeuo::glossButton("hclose", "Fermer", true, ImVec2(120 * s, 30 * s))) gHelp = false;

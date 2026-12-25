@@ -118,9 +118,10 @@ void App::newProject() {
 
 Project psychedelicDemo(int which);   // demos67.cpp
 Project bachToccataDemo();            // demo565.cpp
+Project knightsDemo();                // demo_knights.cpp
 
 void App::loadDemo(int which) {
-    doc.setProject(which < 0 ? demoProject() : which == 2 ? bachToccataDemo() : psychedelicDemo(which));
+    doc.setProject(which < 0 ? demoProject() : which == 2 ? bachToccataDemo() : which == 3 ? knightsDemo() : psychedelicDemo(which));
     doc.path.clear();
     audio().stop();
     audio().seek(0);

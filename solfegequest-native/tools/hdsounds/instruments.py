@@ -24,6 +24,21 @@ CHOIR = dict(loop=True, release=450, maxSec=(4.4, 4.4), even=0.35)
 STR = dict(loop=True, release=320, maxSec=(9, 7), even=0.4)
 WIND = dict(loop=True, release=180, maxSec=(7, 6), even=0.65)
 
+# percussions d'orchestre (VSCO 2 CE) : grosse caisse, caisse claire, cymbales, tam-tam, triangle (touches proches du GM)
+_VP = 'Percussion'
+ORCH_PERC_MAP = [
+    (35, _VP, ['BDrumNewhit_v2_rr1*', 'BDrumNewhit_v4_rr1*', 'BDrumNewhit_v7_rr1*']),     # grosse caisse
+    (36, _VP, ['BDrumNewhit_v3_rr2*', 'BDrumNewhit_v5_rr2*', 'BDrumNewhit_v7_rr2*']),
+    (38, _VP, ['Snare2-HitSN_v3_rr1*', 'Snare2-HitSN_v5_rr1*', 'Snare2-HitSN_v9_rr1*']),   # caisse claire
+    (40, _VP, ['Snare2-rollSN_v3_rr1*', 'Snare2-rollSN_v5_rr1*']),                         # roulement
+    (49, _VP, ['cymbal-crash1_mp_rr1*', 'cymbal-crash1_mf_rr1*', 'cymbal-crash1_ff_rr1*']),
+    (51, _VP, ['susCymb1-hit_mp_rr1*', 'susCymb1-hit_f_rr1*', 'susCymb1-hit_fff_rr1*']),   # cymbale suspendue
+    (52, _VP, ['susCymb1-cresc-Short_v1*']),                                               # roulement de cymbale
+    (53, _VP, ['gongHit_p*', 'gongHit_mf*', 'gongHit_fff*']),                              # tam-tam
+    (57, 'VSCO 1 Percussion/varMetal/Cymbals/clash', ['crash_hit_mp_loose*', 'crash_hit_ff_loose*', 'crash_hit_fff_loose.wav']),  # cymbales frappées
+    (81, _VP, ['Triangle3-Hit_v1_rr1*', 'Triangle3-Hit_v2_rr1*']),
+]
+
 INSTRUMENTS = {
     # ---------------------------------------------------------------- claviers
     'grand': dict(name='Piano de concert', src=S_SAL, release=420, maxSec=(12, 4), peak=0.72,
@@ -158,6 +173,10 @@ INSTRUMENTS.update({
                   parts=[dict(dir=f'{VCSL}/Idiophones/Plucked Idiophones/Mbira Mavembe (Gandanga), Zimbabwe, Low G', glob='*.wav')]),
     'tubular': dict(name='Cloches tubulaires', src=S_VCSL, release=2500, maxSec=(9, 7), peak=0.7,
                     parts=[dict(dir=f'{VCSL}/{SI}/Tubular Bells 1', glob='*.wav', shift=0)]),
+    'timpani': dict(name='Timbales', src=S_VSCO + ' ; fûts accordés au demi-ton pour Music Learning', release=1800, maxSec=(6, 5), peak=0.8,
+                    parts=[dict(dir='derived/timpani', glob='Timp_*.wav', shift=0, extend=4, keys=(34, 64))]),
+    'kit-orch': dict(name="Percussions d'orchestre", src=S_VSCO, release=2500, maxSec=(7, 5), peak=0.8,
+                     parts=[dict(map=ORCH_PERC_MAP, base=VSCO)]),
 })
 
 CREDITS = """Sons haute définition de Solfège Quest — enregistrements réels, licences libres.
@@ -166,7 +185,7 @@ Piano de concert : Salamander Grand Piano V3 (Yamaha C5), échantillons d'Alexan
   licence Creative Commons Attribution 3.0 (CC BY 3.0) — https://creativecommons.org/licenses/by/3.0/
 Piano électrique : jRhodes3c, échantillons de Jeff Learman, licence CC BY 4.0 —
   https://creativecommons.org/licenses/by/4.0/
-Cordes, bois, cuivres : VSCO 2 Community Edition, Versilian Studios LLC, CC0 1.0 (domaine public)
+Cordes, bois, cuivres, timbales, percussions d'orchestre : VSCO 2 Community Edition, Versilian Studios LLC, CC0 1.0 (domaine public)
 Piano droit, clavecin, orgue d'église, vibraphone, marimba, kalimba, harpe, saxophone ténor :
   Versilian Community Sample Library (VCSL), Versilian Studios LLC, CC0 1.0
 Contrebasse pizzicato : Meatbass, Karoryfer Samples, CC0 1.0

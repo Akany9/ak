@@ -19,6 +19,7 @@ SQ_RES_INSTART 10 "../assets/instart.bin"
 SQ_RES_HOMEART 10 "../assets/homeart.bin"
 SQ_RES_LOGO 10 "../assets/logo.bin"
 SQ_RES_BWV565 10 "../assets/bwv565.json"
+SQ_RES_KNIGHTS 10 "../assets/knights.json"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION SQ_VERSION_RC

@@ -36,7 +36,16 @@ Coups de poing (geste 1, 2, 3) : la victime reste libre jusqu'à l'instant du co
 
 MESURÉ (`g1_test_ragdoll assets/personnages`, neuf corps, sept coups, quatre chutes dont on se relève) : ni genou ni coude à l'envers, 3,1 cm d'écart au plus aux articulations, 4,8 cm au plus dans le sol.
 
-**Reste ouvert** dans ce test : 4 contrôles sur 2 002. Trois fois, un pied va trop vite (9 à 10 m/s) à la fin d'un relèvement depuis le ventre (`civil_3`, `sovietique_2`), défaut antérieur aux armes au sol ; une fois, des doigts finissent à 5,5 cm dans le sol après un choc à 40 km/h (`civil_1`) : ils n'ont pas de physique propre.
+**Le relèvement sans à-coup** (test « il se relève sans à-coup » : ce que la vitesse d'un os change d'une image à l'autre, 3,5 m/s au plus, DÉCLARÉ). MESURÉ sur onze corps, huit chutes chacun : 2,2 m/s en moyenne et 2,9 au pire, contre 7,5 et 11,1 avant. Ce qui a changé :
+- **Debout, fin du clip** : tout le corps sautait de 10 cm en une image, parce que la position suivie était restée celle du départ du clip. Elle est recalée, et l'écart des hanches, des jambes, de la nuque et des bras vides avec la pose debout s'éteint en 0,5 s (`raccord_`).
+- **Au départ** : la hauteur au-dessus du sol exigée de chaque membre part de celle du corps mou et arrive à celle du clip (`exige`) ; elle s'imposait d'un coup.
+- **Un bras presque vertical** garde son sens de rotation au lieu d'hésiter d'un côté à l'autre (`plat`).
+- **Coude près du sol** : il tourne autour de la ligne épaule-main avec un léger retard au lieu de changer de place d'un coup.
+- **Premiers petits pas** : pendant 1,5 s, le pied part d'où il était posé et décolle en douceur. Marche, courses et demi-tours n'y passent pas : leurs mesures sont restées identiques.
+
+Le clip d'origine a lui-même un démarrage franc vers 0,5 s (la main quitte le sol) : il est gardé tel quel.
+
+**Reste ouvert** dans ce test : 1 contrôle sur 2 090. Des doigts finissent à 5,5 cm dans le sol après un choc à 40 km/h (`civil_1`) : ils n'ont pas de physique propre.
 
 ## Armes qui tombent
 **La règle** (cœur, `coeur/src/armes_sol.cpp`, déterministe) : au combat, un soldat dont le bras est blessé au-delà de 0,65 (DÉCLARÉ) laisse tomber son arme longue, avec ses cartouches et son usure, et sort son pistolet. À la bretelle, elle y reste. Plus d'ennemi en vue et le bras pansé, il va la reprendre si elle est à moins de 25 m. Le joueur peut la ramasser comme il fouille un corps ; celle qu'il échange reste par terre. 128 armes au sol au plus. Lecture : `g1_armes_sol` ; champ 66 de `g1_unites` = 3 pendant que le pistolet sort de l'étui.

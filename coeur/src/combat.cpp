@@ -351,6 +351,7 @@ static float elanDe(const Monde& m, const Unite& u, float tx, float tz) {
 }
 void deplacer(Monde& m, Unite& u, float cibleVx, float cibleVz, double dt) {
   if (m.refermePorte(u)) { if (!u.main.fait) return; u.main.fait = false; }   // il referme une porte : c'est ce geste qui le déplace
+  if (wr::getup::prone_moving(u.couche, u.pose)) { cibleVx = cibleVz = 0; if (u.pose > 0) u.vx = u.vz = 0; }   // il se couche ou se relève : pas un pas
   if (u.saut.t > 0 || u.cac.geste) return;                                              // en plein franchissement : c'est lui qui avance le corps
   { double x = u.x, z = u.z; if (const float v = std::hypot(cibleVx, cibleVz); v > 0.8f && dansEscalier(m, u, x, z)) { const float k = (v > m.D.reglages.course * 1.1f ? 2.0f : v > m.D.reglages.marche * 1.2f ? 1.6f : 0.8f) / v; if (k < 1) { cibleVx *= k; cibleVz *= k; } } }   // une marche à la fois au pas, deux en courant : 0,8, 1,6 et, à toutes jambes, 2,0 m/s à l'horizontale (DÉCLARÉ)
   if (const float v = std::hypot(cibleVx, cibleVz); v > wr::fallen::OVER_MPS && !u.macro && m.surGisant(u)) { const float k = wr::fallen::OVER_MPS / v; cibleVx *= k; cibleVz *= k; }   // un corps sous ses pas : il raccourcit la foulée et passe par-dessus
@@ -392,6 +393,13 @@ static void caler(Monde& m, Unite& u, double nx, double nz, bool marches, bool s
   }
   if (m.parc) m.parc->repousser(nx, nz, u.y, RAYON_CORPS); if (m.conteneurs) m.conteneurs->repousser(nx, nz, u.y, RAYON_CORPS);
   double lim = m.taille * 0.5 - 2; u.x = std::clamp(nx, -lim, lim); u.z = std::clamp(nz, -lim, lim); u.y = surPont ? sol : m.sol(u.x, u.z, u.y);
+}
+
+// Se coucher, se relever : le corps bascule autour de ses appuis, donc sa place avance pendant qu'il descend et revient quand il se lève ; ni pas ni demi-tour pendant ce temps.
+void Monde::tickPose(Unite& u, double dt) {
+  namespace g = wr::getup; if (u.couche && u.pose <= 0 && dhypot(u.vx, u.vz) > double(g::PRONE_START_MPS)) return; const float avant = u.pose; u.pose = u.couche ? std::min(1.f, u.pose + float(dt) / g::PRONE_DOWN_S) : std::max(0.f, u.pose - float(dt) / g::PRONE_UP_S);
+  if (avant == u.pose) return; if (avant <= 0 || avant >= 1) u.poseCap = u.lacet; if (u.vehicule >= 0) return; const double d = double(g::prone_travel(u.pose) - g::prone_travel(avant)); if (std::fabs(d) < 1e-6) return;
+  const double nx = u.x + dsin(u.poseCap) * d, nz = u.z + dcos(u.poseCap) * d, y = sol(nx, nz, u.y); if (std::fabs(y - u.y) > 0.25) return; const int c = celluleIndex(nx, nz); if (c >= 0 && cellules[size_t(c)].biome == Biome::Eau) return; caler(*this, u, nx, nz, false, false, y, 0, 0);
 }
 
 static const Structure* obstacle(const Monde& m, double x, double z) {
@@ -710,6 +718,7 @@ void Monde::tickCombat(double dt) {
     if (u.renverse > 0) { u.renverse -= float(dt); u.recharge = 0; if (u.proj.genre) avancerProjection(u, dt); else deplacer(*this, u, 0, 0, dt * 0.5); continue; }   // il finit sa chute, puis se relève
     u.proj = {}; if (u.main.suit && parc->refermer(u, dt)) { if (u.humain) tickSac(dt); continue; }   // il referme sa portière
     if (u.humain) { tickSac(dt); tickJoueur(u, dt); } else if (ia) ia->agir(u, dt); else tickIA(u, dt);
+    if (u.pose > 0 && wr::getup::prone_moving(u.couche, u.pose)) u.lacet = u.poseCap;   // il ne pivote pas sur la main qui le porte
   }
   jugerMorts(); separer(dt); if (!portes.empty() || J.main.quoi) tickPortes(dt);
   for (auto& s : structures) s.chaleur += (0.25f - s.chaleur) * std::min(1.f, 0.002f * float(dt));   // incendies qui s'éteignent

@@ -8,7 +8,6 @@
 
 namespace g1 {
 using namespace wr::inv;
-constexpr float COUCHER_S = 0.9f;        // DÉCLARÉ : de debout à plat ventre
 constexpr float FEU_PAS = 0.5f;          // EXTRAIT de Crysis : Burn interval
 
 int Monde::chargeurDe(const Unite& u) const { return compute_effective_stats(1, 1, 1, D.armes[size_t(u.arme) % D.armes.size()].chargeur, u.amel).mag_capacity; }
@@ -74,5 +73,4 @@ float Monde::libreDevant(const Unite& u, float max) const {   // au ras du canon
   if (!physique) return max; const double c = dcos(u.tangage); const float dx = float(dsin(u.lacet) * c), dy = float(dsin(u.tangage)), dz = float(dcos(u.lacet) * c); float r = max, d; int b;
   for (const float h : {0.f, -0.12f}) if (physique->raycast(float(u.x), float(u.y + hauteurCanon(u)) + h, float(u.z), dx, dy, dz, r, d, b)) r = std::min(r, d); return r;
 }
-void Monde::tickPose(Unite& u, double dt) { const float d = float(dt) / COUCHER_S; u.pose = u.couche ? std::min(1.f, u.pose + d) : std::max(0.f, u.pose - d); }
 }  // namespace g1

@@ -4,6 +4,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <wr/getup.hpp>
 #include <wr/melee.hpp>
 #include "g1/ia_escouade.hpp"
 #include "g1/monde.hpp"
@@ -27,6 +28,9 @@ int main(int argc, char** argv) {
     ranger(); poser(m, a, -8, Z); poser(m, b, 8, Z + cote); double pres = 9, pas = 0; int t = 0; for (; t < 400 && (a.x < 7 || b.x > -7); ++t) { const double x = a.x, z = a.z; deplacer(m, a, float(v), 0, DT); deplacer(m, b, float(-v), 0, DT); m.separer(DT); pres = std::min(pres, ecart(a, b)); pas = std::max(pas, dhypot(a.x - x, a.z - z)); }
     VERIFIER(pres > 0.38 && a.x >= 7 && b.x <= -7 && t * DT < 14 / v + 3 && pas < v * DT + 0.2, "deux hommes de face à %.1f m/s, décalés de %.1f m : ils se croisent à %.2f m, en %.1f s, %.2f m au plus par pas", v, cote, pres, t * DT, pas); }
   { ranger(); poser(m, a, 0, Z); poser(m, b, 0, Z); int t = 0; for (; t < 60 && ecart(a, b) < 0.49; ++t) m.separer(DT); VERIFIER(ecart(a, b) >= 0.49 && t > 1 && t < 20, "deux hommes au même endroit : séparés à %.2f m en %.2f s, sans saut", ecart(a, b), t * DT); }
+  { ranger(); const Unite garde = a; poser(m, a, 0, Z); a.lacet = 0.6f; a.vx = 3; a.couche = true; double pas = 0, derive = 0; int t = 0, freine = 0; for (; t < 80 && a.pose < 1; ++t) { const double x = a.x, z = a.z; m.tickPose(a, DT); const double px = a.x, pz = a.z; deplacer(m, a, 5, 0, DT); if (a.pose <= 0) { ++freine; continue; } if (a.pose < 1) derive += dhypot(a.x - px, a.z - pz); pas = std::max(pas, dhypot(px - x, pz - z)); }   // il court, on lui dit de se coucher, puis de se lever, sans lâcher la commande de courir
+    const double x1 = a.x, z1 = a.z; const int bas = t; a.couche = false; for (t = 0; t < 80 && a.pose > 0; ++t) { m.tickPose(a, DT); const double px = a.x, pz = a.z; if (a.pose > 0) { deplacer(m, a, 5, 0, DT); derive += dhypot(a.x - px, a.z - pz); } }
+    const double d = dhypot(a.x - x1, a.z - z1), avance = (x1 - a.x) * dsin(0.6) + (z1 - a.z) * dcos(0.6); VERIFIER(freine > 0 && derive < 1e-9 && pas < 0.09 && std::fabs(d - double(wr::getup::PRONE_M)) < 0.01 && std::fabs(avance - d) < 0.01, "il se couche en %.2f s après avoir freiné, se relève en %.2f s : aucun pas pendant ce temps (%.3f m), sa place avance de %.2f m et revient", (bas - freine) * DT, t * DT, derive, d); a = garde; }
   { ranger(); poser(m, a, -5, Z); poser(m, b, 0, Z); b.adosse = true; const double x = b.x, z = b.z; double pres = 9; for (int t = 0; t < 200; ++t) { deplacer(m, a, 1.4f, 0, DT); m.separer(DT); pres = std::min(pres, ecart(a, b)); } VERIFIER(b.x == x && b.z == z && pres > 0.38 && a.x > 3, "un homme à couvert ne bouge pas, l'autre le contourne à %.2f m et continue (%.1f m plus loin)", pres, a.x); }
   { ranger(); for (size_t i = 0; i < N; ++i) poser(m, m.unites[i], -6 + double(i % 5) * 3, -12 - double(i / 5) * 3); bool dedans = false; double pres = 9; const Structure& q = m.structures[0]; for (int t = 0; t < 400; ++t) { for (size_t i = 0; i < N; ++i) { Unite& u = m.unites[i]; const double dx = 0 - u.x, dz = -5 - u.z, n = std::max(0.1, dhypot(dx, dz)); deplacer(m, u, float(dx / n * 3), float(dz / n * 3), DT); } m.separer(DT);
       for (size_t i = 0; i < N; ++i) { const Unite& u = m.unites[i]; dedans |= std::fabs(u.x - q.c.x) < q.c.l * 0.5 && std::fabs(u.z - q.c.z) < q.c.p * 0.5 && q.interieur < 0; if (t > 200) for (size_t j = i + 1; j < N; ++j) pres = std::min(pres, ecart(u, m.unites[j])); } }

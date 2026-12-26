@@ -126,7 +126,7 @@ struct Unite {
   // geste autour d'un véhicule (wr::veh::Move) : t < 0, il en fait le tour jusqu'à la portière ; dx, dy, dz : d'où il part, dans le repère du véhicule ; depot : −1, ou véhicule × 8 + place où l'IA a laissé son arme (0 à 3 : coffre ; 4 + n : siège n)
   struct GesteVeh { uint8_t quoi = 0; bool prise = false; int vehicule = -1, siege = -1, soute = -1, place = -1; float t = 0, duree = 0, lacet = 0; double dx = 0, dy = 0, dz = 0, wx = 0, wz = 0; bool neuf = true; } gv; int depot = -1;
   uint8_t port = 0; float portT = 0, portA = 0, portG = 0, portL = 0, portCalme = 0; int cache = -1, portC = -1;   // ia_port.cpp. port : 0 arme en main, 1 à la bretelle, 2 cachée ; portT : s avant de pouvoir tirer ; cache : caisse × 8 + case où il a laissé son arme longue ; portC : caisse vers laquelle il va
-  bool couche = false; float pose = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)
+  bool couche = false; float pose = 0, poseCap = 0;      // couché ; pose : 0 debout ou accroupi, 1 à plat ventre (transition)
   wr::inv::WeaponUpgradeLevels amel; int engin = -1;   // améliorations de l'arme en main ; engin : ce qu'il lance à la place de sa grenade (−1 : rien)
   // équipement d'un soldat de l'IA : l'arme qu'il n'a pas en main, ses pansements, le geste en cours (1 se panse, 2 change d'arme, 3 fouille un mort)
   struct Poche { int arme = -1, munitions = 0, reserve = 0; float usure = 0; bool enraye = false, enPoing = false, lache = false /* il vient de laisser tomber son arme longue et tire son arme de poing */; uint8_t pansements = 2, geste = 0; wr::inv::WeaponUpgradeLevels amel; float t = 0, pv = 0; int corps = -1, sol = -1 /* l'arme à terre qu'il ramasse */; } poche;

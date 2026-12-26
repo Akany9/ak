@@ -45,7 +45,18 @@ MESURÉ (`g1_test_ragdoll assets/personnages`, neuf corps, sept coups, quatre ch
 
 Le clip d'origine a lui-même un démarrage franc vers 0,5 s (la main quitte le sol) : il est gardé tel quel.
 
-**Reste ouvert** dans ce test : 1 contrôle sur 2 090. Des doigts finissent à 5,5 cm dans le sol après un choc à 40 km/h (`civil_1`) : ils n'ont pas de physique propre.
+**Il ne glisse plus** (test « ses appuis ne glissent pas », « couché, il ne traîne pas », « une main plantée porte son poids » ; onze corps, douze chutes). MESURÉ, à chaque image sur le point d'appui le plus fixe : 7 cm en moyenne et 24 au pire pendant tout le relèvement, contre 1,8 et 2,8 m avant ; 3 cm en moyenne et 39 au pire entre la chute et le relèvement. Une main posée porte au moins 0,2 s dans les 132 chutes. Ce qui a changé :
+- **La cause** : `place()` rendait l'origine du modèle, à un mètre du bassin. Le clip se posait à côté du corps, puis on le ramenait. Le clip est maintenant posé là où le corps repose, et n'en bouge plus.
+- **En l'air seulement**, l'élan est ajusté pour l'amener près de sa place. À terre, rien ne le pousse : ce qui touche le sol freine (9 m/s², DÉCLARÉ).
+- **Les clips glissaient eux-mêmes** : `ancrer` retire ce glissement au chargement, d'après leurs propres appuis.
+- **La main** se plante là où le clip la pose ; le coude et l'épaule s'y adaptent (IK) jusqu'à ce qu'elle quitte le sol.
+- **L'écart qui reste avec sa place** se fait debout, en marchant. Dans cette seconde et demie, un pied en l'air ne dépasse pas 5 m/s (DÉCLARÉ).
+- **Un bras qui doit faire un demi-tour** le finit après le fondu (`tourne`) au lieu de sauter.
+
+**Se coucher, se relever volontairement** (`getup::PRONE`, `Soldat`, `Monde::tickPose`). Avant, une pose glissait vers l'autre en 0,9 s à vitesse constante : 1 m de glisse, aucune main au sol, à-coups de 15 m/s ; aujourd'hui 20 cm répartis sur tout le geste, une main qui porte 0,33 puis 0,50 s, 4,8 m/s (MESURÉ sur kaki_1). Maintenant le vrai clip WD2 `wd2_releve_ventre_fusil` sert dans les deux sens : 1,5 s pour descendre, 1,7 s pour se relever (DÉCLARÉ), un pied puis l'autre, la main gauche au sol. Il freine d'abord ; pendant le geste, le cœur ne le déplace que de l'avancée du clip (0,41 m, MESURÉ) et fige son cap. Tests : `coucher` dans `wr_soldats_test.cpp`, « il se couche » dans `test_collisions.cpp`.
+- **Limites** : l'aller est le clip du relèvement joué à l'envers, faute de clip « se coucher » dans les données. Si un mur arrête l'avancée de 0,41 m, le corps affiché peut s'écarter un peu de sa place.
+
+**Reste ouvert** dans ce test : 1 contrôle sur 2 882. Des doigts finissent à 5,5 cm dans le sol après un choc à 40 km/h (`civil_1`) : ils n'ont pas de physique propre.
 
 ## Armes qui tombent
 **La règle** (cœur, `coeur/src/armes_sol.cpp`, déterministe) : au combat, un soldat dont le bras est blessé au-delà de 0,65 (DÉCLARÉ) laisse tomber son arme longue, avec ses cartouches et son usure, et sort son pistolet. À la bretelle, elle y reste. Plus d'ennemi en vue et le bras pansé, il va la reprendre si elle est à moins de 25 m. Le joueur peut la ramasser comme il fouille un corps ; celle qu'il échange reste par terre. 128 armes au sol au plus. Lecture : `g1_armes_sol` ; champ 66 de `g1_unites` = 3 pendant que le pistolet sort de l'étui.
